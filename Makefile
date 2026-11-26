@@ -68,6 +68,14 @@ e2e: ## Сквозная проверка поднятого стека
 backup-now: ## Сделать дамп Postgres прямо сейчас
 	$(DC) exec -T backup sh /opt/backup/backup.sh
 
+.PHONY: test-db
+test-db: ## Тесты схемы БД (временный Postgres в Docker или свой DATABASE_URL)
+	@deploy/scripts/test-db.sh
+
+.PHONY: migrate
+migrate: ## Применить миграции: sqlx migrate run (нужны sqlx-cli и DATABASE_URL)
+	sqlx migrate run --source api/migrations
+
 .PHONY: fmt
 fmt: ## Форматирование Rust и Go
 	cd api && cargo fmt
@@ -75,7 +83,7 @@ fmt: ## Форматирование Rust и Go
 
 .PHONY: lint
 lint: ## fmt --check, clippy, go vet
-	cd api && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+	cd api && cargo fmt --check && cargo clippy --all-targets --features db-tests -- -D warnings
 	@test -z "$$(gofmt -l libs bots)" || { gofmt -l libs bots; echo "gofmt: есть неотформатированные файлы"; exit 1; }
 	@for m in $(GO_MODS); do (cd $$m && echo "go vet $$m" && go vet ./...) || exit 1; done
 

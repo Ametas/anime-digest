@@ -1,0 +1,920 @@
+//! Интеграционные тесты схемы БД. Запуск: `make test-db` (нужен PostgreSQL, переменная DATABASE_URL).
+//! Каждый тест получает свежую базу с применёнными миграциями (`#[sqlx::test]`).
+
+use std::path::PathBuf;
+
+use anime_api::MIGRATOR;
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
+
+// ---------- помощники ----------
+
+async fn exec(pool: &PgPool, sql: &str) {
+    // Тесты: SQL собираем из доверенных литералов и чисел.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+        .execute(pool)
+        .await
+        .unwrap_or_else(|e| panic!("{sql}\n=> {e}"));
+}
+
+async fn scalar_i64(pool: &PgPool, sql: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
+        .fetch_one(pool)
+        .await
+        .unwrap_or_else(|e| panic!("{sql}\n=> {e}"))
+}
+
+async fn ensure_user(pool: &PgPool, telegram_id: &str) -> i64 {
+    sqlx::query_scalar("select hub.ensure_user('telegram', $1, null, null)")
+        .bind(telegram_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn new_title(pool: &PgPool, shikimori_id: i64) -> i64 {
+    sqlx::query_scalar(
+        "insert into catalog.titles (shikimori_id, name_orig, release_status) values ($1, $2, 'released') returning id",
+    )
+    .bind(shikimori_id)
+    .bind(format!("Title {shikimori_id}"))
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn new_entry(pool: &PgPool, user_id: i64, title_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("insert into diary.entries (user_id, title_id, status) values ($1, $2, 'planned')")
+        .bind(user_id)
+        .bind(title_id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+/// SQLSTATE ошибки БД.
+fn code<T: std::fmt::Debug>(res: Result<T, sqlx::Error>) -> String {
+    let err = res.expect_err("ожидалась ошибка БД");
+    err.as_database_error()
+        .unwrap_or_else(|| panic!("не ошибка БД: {err}"))
+        .code()
+        .expect("нет SQLSTATE")
+        .to_string()
+}
+
+const CHECK_VIOLATION: &str = "23514";
+const UNIQUE_VIOLATION: &str = "23505";
+/// Внешний ключ с ON DELETE RESTRICT даёт restrict_violation (23001), а не foreign_key_violation (23503):
+/// API при маппинге ошибок должен учитывать оба кода.
+const RESTRICT_VIOLATION: &str = "23001";
+
+async fn plan_of(pool: &PgPool, user_id: i64) -> (String, Option<bool>) {
+    // второе значение: бессрочный ли план (plan_ends_at IS NULL)
+    let row: (String, bool) = sqlx::query_as(
+        "select plan_code, plan_ends_at is null from billing.v_user_plan where user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (row.0, Some(row.1))
+}
+
+async fn feature(pool: &PgPool, user_id: i64, key: &str) -> (bool, Option<i64>) {
+    sqlx::query_as("select enabled, int_limit from billing.v_user_features where user_id = $1 and feature_key = $2")
+        .bind(user_id)
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn grant(pool: &PgPool, user_id: i64, plan: &str, starts: &str, ends: Option<&str>) {
+    let ends = ends.map_or("null".to_string(), |e| format!("now() + interval '{e}'"));
+    exec(
+        pool,
+        &format!(
+            "insert into billing.subscriptions (user_id, plan_code, status, source, starts_at, ends_at)
+             values ({user_id}, '{plan}', 'active', 'grant', now() + interval '{starts}', {ends})"
+        ),
+    )
+    .await;
+}
+
+// ---------- 1. ensure_user ----------
+
+#[sqlx::test]
+async fn ensure_user_is_idempotent_and_updates_username(pool: PgPool) {
+    let id: i64 = sqlx::query_scalar("select hub.ensure_user('telegram', '100', 'alice', 'Alice')")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let again: i64 = sqlx::query_scalar("select hub.ensure_user('telegram', '100')")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(id, again);
+
+    // NULL не затирает username
+    let username: Option<String> =
+        sqlx::query_scalar("select username from hub.identities where external_id = '100'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(username.as_deref(), Some("alice"));
+
+    // новое значение обновляет username, пользователь тот же
+    let third: i64 = sqlx::query_scalar("select hub.ensure_user('telegram', '100', 'alice2')")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(id, third);
+    let username: Option<String> =
+        sqlx::query_scalar("select username from hub.identities where external_id = '100'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(username.as_deref(), Some("alice2"));
+
+    assert_eq!(scalar_i64(&pool, "select count(*) from hub.users").await, 1);
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.identities").await,
+        1
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.user_settings").await,
+        1
+    );
+    let display: Option<String> =
+        sqlx::query_scalar("select display_name from hub.users where id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(display.as_deref(), Some("Alice"));
+
+    // у пользователя автоматически появился короткий уникальный referral_code
+    let referral: String = sqlx::query_scalar("select referral_code from hub.users where id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(referral.len(), 10);
+}
+
+async fn parallel_pool(opts: PgConnectOptions) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(30)
+        .connect_with(opts)
+        .await
+        .unwrap()
+}
+
+/// Запускает `ensure_user` в `n` задачах строго одновременно: у каждой своё соединение, старт по барьеру.
+async fn ensure_user_concurrently(
+    pool: &PgPool,
+    n: usize,
+    external_id: impl Fn(usize) -> String,
+) -> Vec<i64> {
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(n));
+    let mut tasks = Vec::new();
+    for i in 0..n {
+        let mut conn = pool.acquire().await.unwrap();
+        let barrier = barrier.clone();
+        let external_id = external_id(i);
+        tasks.push(tokio::spawn(async move {
+            barrier.wait().await;
+            sqlx::query_scalar::<_, i64>("select hub.ensure_user('telegram', $1, 'racer', 'Racer')")
+                .bind(external_id)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("ensure_user упал при параллельном вызове")
+        }));
+    }
+    let mut ids = Vec::new();
+    for t in tasks {
+        ids.push(t.await.unwrap());
+    }
+    ids
+}
+
+#[sqlx::test]
+async fn ensure_user_parallel_first_visit_creates_exactly_one_user(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let pool = parallel_pool(opts).await;
+    let ids = ensure_user_concurrently(&pool, 30, |_| "777".to_string()).await;
+    assert!(
+        ids.windows(2).all(|w| w[0] == w[1]),
+        "разные user_id: {ids:?}"
+    );
+
+    assert_eq!(scalar_i64(&pool, "select count(*) from hub.users").await, 1);
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.identities").await,
+        1
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.user_settings").await,
+        1
+    );
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.users u where not exists (select 1 from hub.identities i where i.user_id = u.id)"
+        )
+        .await,
+        0,
+        "осиротевшие users без identity"
+    );
+}
+
+#[sqlx::test]
+async fn ensure_user_parallel_different_people_do_not_block_each_other(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let pool = parallel_pool(opts).await;
+    // 10 разных людей, каждый заходит по 3 раза одновременно
+    ensure_user_concurrently(&pool, 30, |i| (i % 10).to_string()).await;
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.users").await,
+        10
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.identities").await,
+        10
+    );
+}
+
+// ---------- 2–3. тарифы, фичи, исключения ----------
+
+#[sqlx::test]
+async fn user_without_subscriptions_is_on_free_with_free_limits(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    assert_eq!(plan_of(&pool, u).await.0, "free");
+    assert_eq!(
+        feature(&pool, u, "diary.max_entries").await,
+        (true, Some(300))
+    );
+    assert_eq!(feature(&pool, u, "diary.import").await, (false, None));
+}
+
+#[sqlx::test]
+async fn active_pro_subscription_gives_pro_limits(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    grant(&pool, u, "pro", "-1 day", Some("10 days")).await;
+    assert_eq!(plan_of(&pool, u).await.0, "pro");
+    assert_eq!(
+        feature(&pool, u, "diary.max_entries").await,
+        (true, None),
+        "pro: безлимит"
+    );
+    assert_eq!(feature(&pool, u, "diary.import").await, (true, None));
+}
+
+#[sqlx::test]
+async fn expired_canceled_and_future_subscriptions_do_not_count(pool: PgPool) {
+    let expired = ensure_user(&pool, "1").await;
+    grant(&pool, expired, "pro", "-20 days", Some("-10 days")).await; // status active, но срок вышел
+    assert_eq!(plan_of(&pool, expired).await.0, "free");
+
+    let canceled = ensure_user(&pool, "2").await;
+    grant(&pool, canceled, "pro", "-1 day", Some("10 days")).await;
+    exec(
+        &pool,
+        &format!("update billing.subscriptions set status = 'canceled' where user_id = {canceled}"),
+    )
+    .await;
+    assert_eq!(plan_of(&pool, canceled).await.0, "free");
+
+    let future = ensure_user(&pool, "3").await;
+    grant(&pool, future, "pro", "1 day", Some("10 days")).await; // ещё не началась
+    assert_eq!(plan_of(&pool, future).await.0, "free");
+
+    // подписка истекает «на лету»: сначала pro, после сдвига окончания в прошлое — free
+    let flip = ensure_user(&pool, "4").await;
+    grant(&pool, flip, "pro", "-2 days", Some("1 day")).await;
+    assert_eq!(plan_of(&pool, flip).await.0, "pro");
+    exec(&pool, &format!("update billing.subscriptions set ends_at = now() - interval '1 second', starts_at = now() - interval '1 day' where user_id = {flip}")).await;
+    assert_eq!(plan_of(&pool, flip).await.0, "free");
+}
+
+#[sqlx::test]
+async fn perpetual_subscription_wins_at_equal_rank(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    grant(&pool, u, "pro", "-1 day", Some("10 days")).await;
+    grant(&pool, u, "pro", "-1 day", None).await;
+    grant(&pool, u, "pro", "-1 day", Some("20 days")).await;
+    let (plan, perpetual) = plan_of(&pool, u).await;
+    assert_eq!(
+        (plan.as_str(), perpetual),
+        ("pro", Some(true)),
+        "бессрочная выше всех"
+    );
+}
+
+#[sqlx::test]
+async fn later_ending_subscription_wins_at_equal_rank(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    grant(&pool, u, "pro", "-1 day", Some("10 days")).await;
+    grant(&pool, u, "pro", "-1 day", Some("20 days")).await;
+    let days: f64 = sqlx::query_scalar("select (extract(epoch from plan_ends_at - now()) / 86400)::float8 from billing.v_user_plan where user_id = $1")
+        .bind(u)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(
+        (19.0..=20.0).contains(&days),
+        "ожидалась подписка на 20 дней, получили {days}"
+    );
+}
+
+#[sqlx::test]
+async fn higher_rank_beats_perpetual_lower_rank(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    grant(&pool, u, "free", "-1 day", None).await; // бессрочная, но rank 0
+    grant(&pool, u, "pro", "-1 day", Some("5 days")).await;
+    assert_eq!(plan_of(&pool, u).await.0, "pro");
+}
+
+#[sqlx::test]
+async fn personal_override_replaces_plan_value(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    exec(&pool, &format!("insert into billing.user_feature_overrides (user_id, feature_key, enabled, int_limit, reason) values ({u}, 'diary.max_entries', true, 1000, 'compensation')")).await;
+    assert_eq!(
+        feature(&pool, u, "diary.max_entries").await,
+        (true, Some(1000))
+    );
+
+    // исключение с NULL-лимитом — безлимит, полностью заменяет значение тарифа (300)
+    exec(
+        &pool,
+        &format!("update billing.user_feature_overrides set int_limit = null where user_id = {u}"),
+    )
+    .await;
+    assert_eq!(feature(&pool, u, "diary.max_entries").await, (true, None));
+
+    // флаг, выданный вручную на free
+    exec(&pool, &format!("insert into billing.user_feature_overrides (user_id, feature_key, enabled) values ({u}, 'diary.import', true)")).await;
+    assert_eq!(feature(&pool, u, "diary.import").await, (true, None));
+
+    // исключение может и отобрать фичу у pro
+    let p = ensure_user(&pool, "2").await;
+    grant(&pool, p, "pro", "-1 day", Some("10 days")).await;
+    exec(&pool, &format!("insert into billing.user_feature_overrides (user_id, feature_key, enabled) values ({p}, 'diary.import', false)")).await;
+    assert_eq!(feature(&pool, p, "diary.import").await, (false, None));
+
+    // чужие пользователи не затронуты
+    let other = ensure_user(&pool, "3").await;
+    assert_eq!(
+        feature(&pool, other, "diary.max_entries").await,
+        (true, Some(300))
+    );
+}
+
+#[sqlx::test]
+async fn expired_override_is_ignored(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    exec(&pool, &format!("insert into billing.user_feature_overrides (user_id, feature_key, enabled, int_limit, expires_at) values ({u}, 'diary.max_entries', true, 1000, now() - interval '1 minute')")).await;
+    assert_eq!(
+        feature(&pool, u, "diary.max_entries").await,
+        (true, Some(300)),
+        "истёкшее исключение игнорируется"
+    );
+
+    exec(&pool, &format!("update billing.user_feature_overrides set expires_at = now() + interval '1 hour' where user_id = {u}")).await;
+    assert_eq!(
+        feature(&pool, u, "diary.max_entries").await,
+        (true, Some(1000)),
+        "действующее применяется"
+    );
+}
+
+// ---------- 4. ограничения ----------
+
+#[sqlx::test]
+async fn diary_constraints(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    let t = new_title(&pool, 1).await;
+    new_entry(&pool, u, t).await.unwrap();
+
+    assert_eq!(
+        code(new_entry(&pool, u, t).await),
+        UNIQUE_VIOLATION,
+        "дубль (user_id, title_id)"
+    );
+
+    let t2 = new_title(&pool, 2).await;
+    let insert = |extra_cols: &'static str, extra_vals: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(sqlx::AssertSqlSafe(format!("insert into diary.entries (user_id, title_id, status {extra_cols}) values ($1, $2, 'watching' {extra_vals})")))
+                .bind(u)
+                .bind(t2)
+                .execute(&pool)
+                .await
+        }
+    };
+    assert_eq!(
+        code(insert(", rating", ", 0").await),
+        CHECK_VIOLATION,
+        "оценка 0"
+    );
+    assert_eq!(
+        code(insert(", rating", ", 11").await),
+        CHECK_VIOLATION,
+        "оценка 11"
+    );
+    assert_eq!(
+        code(insert(", progress", ", -1").await),
+        CHECK_VIOLATION,
+        "отрицательный прогресс"
+    );
+    assert_eq!(
+        code(
+            sqlx::query(
+                "insert into diary.entries (user_id, title_id, status) values ($1, $2, 'finished')"
+            )
+            .bind(u)
+            .bind(t2)
+            .execute(&pool)
+            .await
+        ),
+        CHECK_VIOLATION,
+        "неверный статус"
+    );
+
+    let long = "x".repeat(1001);
+    let res = sqlx::query("insert into diary.entries (user_id, title_id, status, note) values ($1, $2, 'planned', $3)").bind(u).bind(t2).bind(&long).execute(&pool).await;
+    assert_eq!(code(res), CHECK_VIOLATION, "заметка 1001 символ");
+    let ok = "я".repeat(1000); // 1000 символов (в байтах больше): считаем символы
+    sqlx::query("insert into diary.entries (user_id, title_id, status, note, rating) values ($1, $2, 'planned', $3, 10)").bind(u).bind(t2).bind(&ok).execute(&pool).await.unwrap();
+
+    // события и импорт
+    assert_eq!(
+        code(
+            sqlx::query(
+                "insert into diary.events (user_id, title_id, kind) values ($1, $2, 'watched')"
+            )
+            .bind(u)
+            .bind(t)
+            .execute(&pool)
+            .await
+        ),
+        CHECK_VIOLATION
+    );
+    assert_eq!(code(sqlx::query("insert into diary.import_jobs (user_id, source, external_username) values ($1, 'kitsu', 'x')").bind(u).execute(&pool).await), CHECK_VIOLATION);
+
+    // удаление тайтла с записями пользователей падает; без записей — проходит
+    assert_eq!(
+        code(
+            sqlx::query("delete from catalog.titles where id = $1")
+                .bind(t)
+                .execute(&pool)
+                .await
+        ),
+        RESTRICT_VIOLATION
+    );
+    let lonely = new_title(&pool, 3).await;
+    sqlx::query("delete from catalog.titles where id = $1")
+        .bind(lonely)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn billing_and_hub_constraints(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+
+    // ends_at <= starts_at
+    for ends in ["now()", "now() - interval '1 day'"] {
+        let res = sqlx::query(sqlx::AssertSqlSafe(format!("insert into billing.subscriptions (user_id, plan_code, status, source, starts_at, ends_at) values ($1, 'pro', 'active', 'grant', now(), {ends})")))
+            .bind(u)
+            .execute(&pool)
+            .await;
+        assert_eq!(code(res), CHECK_VIOLATION, "ends_at = {ends}");
+    }
+    assert_eq!(code(sqlx::query("insert into billing.subscriptions (user_id, plan_code, status, source) values ($1, 'pro', 'paused', 'grant')").bind(u).execute(&pool).await), CHECK_VIOLATION);
+
+    // платёж: дубль (provider, provider_charge_id), отрицательная сумма
+    let pay = "insert into billing.payments (user_id, bot_code, provider_charge_id, amount, status) values ($1, 'diary', 'ch-1', $2, 'paid')";
+    sqlx::query(pay)
+        .bind(u)
+        .bind(299_i64)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        code(sqlx::query(pay).bind(u).bind(299_i64).execute(&pool).await),
+        UNIQUE_VIOLATION
+    );
+    assert_eq!(code(sqlx::query("insert into billing.payments (bot_code, provider_charge_id, amount, status) values ('diary', 'ch-2', -1, 'paid')").execute(&pool).await), CHECK_VIOLATION);
+
+    // тарифы и фичи
+    assert_eq!(code(sqlx::query("insert into billing.plans (code, name, rank, price_stars) values ('pro2', 'Pro 2', 10, 1)").execute(&pool).await), UNIQUE_VIOLATION, "rank уникален");
+    assert_eq!(code(sqlx::query("insert into billing.plans (code, name, rank, price_stars) values ('bad', 'Bad', 99, -1)").execute(&pool).await), CHECK_VIOLATION);
+    assert_eq!(
+        code(
+            sqlx::query("insert into billing.features (key, kind) values ('nodot', 'flag')")
+                .execute(&pool)
+                .await
+        ),
+        CHECK_VIOLATION,
+        "формат ключа"
+    );
+    assert_eq!(code(sqlx::query("insert into billing.features (key, bot_code, kind) values ('other.x', 'diary', 'flag')").execute(&pool).await), CHECK_VIOLATION, "префикс ключа = бот");
+    assert_eq!(code(sqlx::query("insert into billing.plan_features (plan_code, feature_key, int_limit) values ('free', 'diary.import', -5)").execute(&pool).await), CHECK_VIOLATION);
+    assert_eq!(code(sqlx::query("insert into billing.usage_counters (user_id, feature_key, period_start, used) values ($1, 'diary.max_entries', current_date, -1)").bind(u).execute(&pool).await), CHECK_VIOLATION);
+
+    // identities / users
+    assert_eq!(
+        code(
+            sqlx::query(
+                "insert into hub.identities (user_id, provider, external_id) values ($1, 'vk', '1')"
+            )
+            .bind(u)
+            .execute(&pool)
+            .await
+        ),
+        CHECK_VIOLATION,
+        "провайдер вне списка"
+    );
+    assert_eq!(code(sqlx::query("insert into hub.identities (user_id, provider, external_id) values ($1, 'telegram', '1')").bind(u).execute(&pool).await), UNIQUE_VIOLATION);
+    assert_eq!(
+        code(
+            sqlx::query("update hub.users set status = 'banned' where id = $1")
+                .bind(u)
+                .execute(&pool)
+                .await
+        ),
+        CHECK_VIOLATION
+    );
+    assert_eq!(
+        code(
+            sqlx::query("update hub.users set referred_by = id where id = $1")
+                .bind(u)
+                .execute(&pool)
+                .await
+        ),
+        CHECK_VIOLATION,
+        "самореферал"
+    );
+
+    // RESTRICT на hub.bots и billing.plans
+    assert_eq!(
+        code(
+            sqlx::query("delete from hub.bots where code = 'diary'")
+                .execute(&pool)
+                .await
+        ),
+        RESTRICT_VIOLATION
+    );
+    grant(&pool, u, "pro", "-1 day", Some("1 day")).await;
+    assert_eq!(
+        code(
+            sqlx::query("delete from billing.plans where code = 'pro'")
+                .execute(&pool)
+                .await
+        ),
+        RESTRICT_VIOLATION
+    );
+}
+
+#[sqlx::test]
+async fn updated_at_is_touched_on_update(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    let before: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("select updated_at from hub.users where id = $1")
+            .bind(u)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    exec(
+        &pool,
+        &format!("update hub.users set display_name = 'x' where id = {u}"),
+    )
+    .await;
+    let after: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("select updated_at from hub.users where id = $1")
+            .bind(u)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(after > before);
+}
+
+// ---------- 5. каскады ----------
+
+#[sqlx::test]
+async fn deleting_user_cascades_all_personal_data(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    let friend = ensure_user(&pool, "2").await;
+    exec(
+        &pool,
+        &format!("update hub.users set referred_by = {u} where id = {friend}"),
+    )
+    .await;
+    let t = new_title(&pool, 1).await;
+
+    exec(&pool, &format!(
+        "insert into hub.user_bots (user_id, bot_code, chat_id) values ({u}, 'diary', 42);
+         insert into billing.user_feature_overrides (user_id, feature_key) values ({u}, 'diary.import');
+         insert into billing.usage_counters (user_id, feature_key, period_start, used) values ({u}, 'diary.max_entries', current_date, 3);
+         insert into diary.entries (user_id, title_id, status) values ({u}, {t}, 'planned');
+         insert into diary.events (user_id, title_id, kind) values ({u}, {t}, 'added');
+         insert into diary.settings (user_id) values ({u});
+         insert into diary.import_jobs (user_id, source, external_username) values ({u}, 'shikimori', 'someone');
+         insert into hub.outbox (topic, payload) values ('user.deleted', '{{}}');
+         insert into hub.audit_log (actor_type, action, entity, entity_id) values ('system', 'test', 'user', '{u}');"
+    )).await;
+    grant(&pool, u, "pro", "-1 day", Some("10 days")).await;
+    let sub = scalar_i64(
+        &pool,
+        &format!("select id from billing.subscriptions where user_id = {u}"),
+    )
+    .await;
+    exec(&pool, &format!("insert into billing.payments (user_id, subscription_id, bot_code, provider_charge_id, amount, status) values ({u}, {sub}, 'diary', 'ch-1', 299, 'paid')")).await;
+
+    let personal = [
+        "hub.identities",
+        "hub.user_settings",
+        "hub.user_bots",
+        "billing.subscriptions",
+        "billing.user_feature_overrides",
+        "billing.usage_counters",
+        "diary.entries",
+        "diary.events",
+        "diary.settings",
+        "diary.import_jobs",
+    ];
+    for table in personal {
+        assert_eq!(
+            scalar_i64(
+                &pool,
+                &format!("select count(*) from {table} where user_id = {u}")
+            )
+            .await,
+            1,
+            "до удаления: {table}"
+        );
+    }
+    let catalog_before = (
+        scalar_i64(&pool, "select count(*) from catalog.titles").await,
+        scalar_i64(&pool, "select count(*) from billing.features").await,
+        scalar_i64(&pool, "select count(*) from billing.plan_features").await,
+        scalar_i64(&pool, "select count(*) from hub.bots").await,
+    );
+
+    exec(&pool, &format!("delete from hub.users where id = {u}")).await;
+
+    for table in personal {
+        assert_eq!(
+            scalar_i64(
+                &pool,
+                &format!("select count(*) from {table} where user_id = {u}")
+            )
+            .await,
+            0,
+            "после удаления: {table}"
+        );
+    }
+    // платёж остаётся обезличенным
+    let (payment_user, payment_sub): (Option<i64>, Option<i64>) = sqlx::query_as(
+        "select user_id, subscription_id from billing.payments where provider_charge_id = 'ch-1'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((payment_user, payment_sub), (None, None));
+    // приглашённый остаётся, ссылка на удалённого обнулена
+    let referred_by: Option<i64> =
+        sqlx::query_scalar("select referred_by from hub.users where id = $1")
+            .bind(friend)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(referred_by, None);
+    // каталог, биллинг-справочники, outbox и аудит не тронуты
+    let catalog_after = (
+        scalar_i64(&pool, "select count(*) from catalog.titles").await,
+        scalar_i64(&pool, "select count(*) from billing.features").await,
+        scalar_i64(&pool, "select count(*) from billing.plan_features").await,
+        scalar_i64(&pool, "select count(*) from hub.bots").await,
+    );
+    assert_eq!(catalog_before, catalog_after);
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.outbox").await,
+        1
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.audit_log").await,
+        1
+    );
+}
+
+// ---------- 6. триграм-поиск ----------
+
+#[sqlx::test]
+async fn trigram_search_finds_typos_and_uses_index(pool: PgPool) {
+    // 60 тысяч тайтлов со случайными кириллическими названиями (алфавит 32 буквы, как у настоящих названий) + целевые
+    exec(&pool, "
+        insert into catalog.titles (shikimori_id, name_orig, release_status)
+        select i, 'orig ' || i, 'released' from generate_series(1, 60000) i;
+        insert into catalog.title_names (title_id, name, kind)
+        select t.id,
+               (select string_agg(chr(1072 + (abs(hashtext(t.id::text || ':' || g)) % 32)), '') from generate_series(1, 14) g),
+               'main'
+        from catalog.titles t;
+        insert into catalog.titles (shikimori_id, name_orig, release_status) values (900001, 'Shingeki no Kyojin', 'released'), (900002, 'Naruto', 'released');
+        insert into catalog.title_names (title_id, name, kind)
+        select id, 'Атака титанов', 'main' from catalog.titles where shikimori_id = 900001;
+        insert into catalog.title_names (title_id, name, kind)
+        select id, 'Naruto', 'main' from catalog.titles where shikimori_id = 900002;
+        analyze catalog.title_names;
+    ").await;
+
+    let search = "select t.shikimori_id from catalog.title_names n join catalog.titles t on t.id = n.title_id
+                  where lower(n.name) % lower($1) order by similarity(lower(n.name), lower($1)) desc limit 5";
+
+    // опечатка в кириллице: «титонов» вместо «титанов»
+    let found: Vec<i64> = sqlx::query_scalar(search)
+        .bind("Атака титонов")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        found.first(),
+        Some(&900001),
+        "кириллица с опечаткой: {found:?}"
+    );
+    // регистр не важен
+    let found: Vec<i64> = sqlx::query_scalar(search)
+        .bind("АТАКА ТИТАНОВ")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(found.first(), Some(&900001));
+    // латиница с опечаткой
+    let found: Vec<i64> = sqlx::query_scalar(search)
+        .bind("Narutto")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        found.first(),
+        Some(&900002),
+        "латиница с опечаткой: {found:?}"
+    );
+
+    // план запроса использует GIN-индекс
+    let plan: Vec<String> =
+        sqlx::query_scalar("explain select title_id from catalog.title_names where lower(name) % lower('Атака титонов')").fetch_all(&pool).await.unwrap();
+    let plan = plan.join("\n");
+    assert!(
+        plan.contains("title_names_name_trgm_idx"),
+        "индекс не используется:\n{plan}"
+    );
+    assert!(
+        !plan.contains("Seq Scan on title_names"),
+        "полный перебор:\n{plan}"
+    );
+}
+
+#[sqlx::test]
+async fn migration_refuses_database_with_c_locale(_: PgPoolOptions, opts: PgConnectOptions) {
+    // В локали C триграммы кириллицы пустые; миграция catalog должна упасть понятной ошибкой, а не молча.
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    exec(&admin, "drop database if exists trgm_c_locale_guard").await;
+    exec(
+        &admin,
+        "create database trgm_c_locale_guard template template0 encoding 'UTF8' locale 'C'",
+    )
+    .await;
+
+    let c_pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.database("trgm_c_locale_guard"))
+        .await
+        .unwrap();
+    let err = MIGRATOR
+        .run(&c_pool)
+        .await
+        .expect_err("миграции не должны проходить в локали C");
+    assert!(
+        err.to_string().contains("pg_trgm не видит кириллицу"),
+        "неожиданная ошибка: {err}"
+    );
+
+    c_pool.close().await;
+    exec(&admin, "drop database trgm_c_locale_guard").await;
+}
+
+// ---------- правило «view только с user_id» ----------
+
+#[sqlx::test]
+async fn views_push_user_id_filter_down(pool: PgPool) {
+    exec(
+        &pool,
+        "
+        insert into hub.users (display_name) select 'u' || i from generate_series(1, 20000) i;
+        insert into billing.subscriptions (user_id, plan_code, status, source, starts_at, ends_at)
+        select id, 'pro', 'active', 'grant', now() - interval '1 day', now() + interval '10 days'
+        from hub.users where id % 10 = 0;
+        analyze hub.users; analyze billing.subscriptions; analyze billing.user_feature_overrides;
+    ",
+    )
+    .await;
+
+    for sql in [
+        "explain select * from billing.v_user_plan where user_id = 12345",
+        "explain select * from billing.v_user_features where user_id = 12345",
+    ] {
+        let plan: Vec<String> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+        let plan = plan.join("\n");
+        assert!(
+            plan.contains("users_pkey"),
+            "фильтр по user_id не дошёл до hub.users:\n{plan}"
+        );
+        assert!(
+            !plan.contains("Seq Scan on users"),
+            "полный перебор пользователей:\n{plan}"
+        );
+    }
+}
+
+// ---------- 7. миграции ----------
+
+fn migration_files() -> Vec<PathBuf> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "sql"))
+        .collect();
+    files.sort();
+    files
+}
+
+#[sqlx::test]
+async fn migrations_are_idempotent(pool: PgPool) {
+    // 1) sqlx: повторный прогон — no-op
+    MIGRATOR.run(&pool).await.unwrap();
+
+    // 2) сырой повторный прогон каждого файла по порядку не ломается и не меняет данные
+    let before = scalar_i64(&pool, "select count(*) from billing.plan_features").await;
+    for file in migration_files() {
+        let sql = std::fs::read_to_string(&file).unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("повторный прогон {}: {e}", file.display()));
+    }
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from billing.plan_features").await,
+        before
+    );
+    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 1);
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from billing.plans").await,
+        2
+    );
+
+    // стартовая таблица из 0001 заменена hub.users
+    let legacy: Option<String> = sqlx::query_scalar("select to_regclass('public.users')::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(legacy, None);
+}
+
+#[sqlx::test]
+async fn schemas_and_seed_are_in_place(pool: PgPool) {
+    let schemas: Vec<String> = sqlx::query_scalar("select schema_name from information_schema.schemata where schema_name in ('hub','billing','catalog','diary') order by 1").fetch_all(&pool).await.unwrap();
+    assert_eq!(schemas, ["billing", "catalog", "diary", "hub"]);
+
+    // enum-типов нет: статусы — text + CHECK
+    assert_eq!(scalar_i64(&pool, "select count(*) from pg_type t join pg_namespace n on n.oid = t.typnamespace where t.typtype = 'e' and n.nspname in ('hub','billing','catalog','diary')").await, 0);
+
+    let plans: Vec<(String, i32, i32, Option<i32>)> = sqlx::query_as(
+        "select code, rank, price_stars, period_days from billing.plans order by rank",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        plans,
+        [
+            ("free".to_string(), 0, 0, None),
+            ("pro".to_string(), 10, 299, Some(30))
+        ]
+    );
+}
