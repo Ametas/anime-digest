@@ -56,7 +56,7 @@ paths:
     get:
       tags:
       - system
-      summary: Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+      summary: Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
       operationId: ping
       parameters:
       - name: X-Telegram-Id

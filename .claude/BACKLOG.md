@@ -15,6 +15,7 @@
 - [x] docker-compose (core/edge, профиль `edge`), dev-режим (cargo-watch, air), бэкапы `pg_dump`
 - [x] CI: fmt, clippy, test, go vet, проверка контракта, docker build + e2e
 - [x] README, `.claude/SPECS.md`
+- [x] Схема БД: `hub`, `billing`, `catalog`, `diary`, seed, тесты (`make test-db`), `db/README.md`
 
 ## Дальше — окружение
 
@@ -30,6 +31,17 @@
 - [ ] Ротация токенов сервисов без простоя (сейчас токены читаются при старте api)
 - [ ] Решить, какие скиллы из `.skills/` подключать в `.claude/skills/`; для архитектуры — найти пакет под Rust/Go (сейчас примеры на Python)
 - [ ] Закрепить версию modern-web-guidance, если понадобится `npx`-режим (сейчас в SKILL.md `@latest`)
+
+## Дальше — БД
+
+- [ ] Решить до запуска заглушки из seed: лимит Free (300), цена Pro (299 Stars), период Pro (30 дней), импорт на Free (выключен) — список в `db/README.md`
+- [ ] API: маппинг SQLSTATE `23001` (RESTRICT), `23503`, `23505`, `23514` в понятные ответы
+- [ ] API: после `hub.ensure_user` проверять `users.status` (`deleted`/`blocked`)
+- [ ] Фоновая задача удаления аккаунта (`status='deleted'` → `DELETE` после периода ожидания) и выбор периода
+- [ ] Воркер: публикация `hub.outbox` в Redis Streams и очистка опубликованного
+- [ ] Фоновый пересчёт `subscriptions.status` в `expired` (view и так считает по датам)
+- [ ] Очистка/партиционирование `hub.audit_log`, `diary.events` при росте
+- [ ] Ограничить число активных `diary.import_jobs` на пользователя (сейчас только индекс по активным)
 
 ## Дальше — продукт (вне текущего объёма)
 
