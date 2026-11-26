@@ -54,6 +54,10 @@ gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 new-bot: ## Новый бот из шаблона: make new-bot name=xxx
 	@deploy/scripts/new-bot.sh "$(name)"
 
+.PHONY: sync-bots
+sync-bots: ## Обновить боты-заглушки из шаблона (кроме перечисленных в bots/.custom)
+	@deploy/scripts/sync-bots.sh
+
 .PHONY: test-event
 test-event: ## Тестовое событие в Redis Stream: make test-event bot=announcer
 	@test -n "$(bot)" || { echo "usage: make test-event bot=<name>"; exit 1; }
@@ -106,6 +110,10 @@ lint: ## fmt --check, clippy, go vet, версия Postgres
 	@for m in $(GO_MODS); do (cd $$m && echo "go vet $$m" && go vet ./...) || exit 1; done
 
 .PHONY: test
-test: ## Тесты Rust и Go
+test: ## Все тесты: Rust (в т.ч. API и worker на настоящих Postgres/Redis) и Go. Нужен Docker или DATABASE_URL + TEST_REDIS_URL
+	@TEST_MODE=all deploy/scripts/test-db.sh
+
+.PHONY: test-unit
+test-unit: ## Быстрые тесты без Docker: unit-тесты Rust и Go (интеграционный тест redisconsumer пропускается без TEST_REDIS_URL)
 	cd api && cargo test
 	@for m in $(GO_MODS); do (cd $$m && echo "go test $$m" && go test -race ./...) || exit 1; done

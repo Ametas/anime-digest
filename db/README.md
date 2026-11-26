@@ -43,7 +43,8 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
 
 * **`hub`** — ядро, владеет пользователем: `users`, `identities` (способы входа), `bots` (реестр), `user_bots`
   (кому можно писать от имени бота), `user_settings` (общие настройки), `outbox` (транзакционный outbox), `audit_log`
-  (без внешних ключей, живёт дольше пользователей). Функция `hub.ensure_user(provider, external_id, username, display_name)`.
+  (без внешних ключей, живёт дольше пользователей). Функции `hub.ensure_user(provider, external_id, username, display_name)`,
+  `hub.ensure_user_ex(...)` (то же + реферальный код, возвращает признак создания) и `hub.emit_event(topic, user_id, data)`.
 * **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
   `subscriptions`, `payments`, `usage_counters` и два view.
 * **`catalog`** — общий каталог, принадлежит системе: `genres`, `titles`, `title_names`, `title_genres`.
@@ -223,6 +224,28 @@ limit 10;
 виденного»: он пропустит событие, закоммиченное позже. Правильно: `select ... from hub.outbox where published_at is null order by id
 for update skip locked limit N`, затем `update ... set published_at = now()`.
 
+## Миграция 0008: hub-домен
+
+Минимум схемы под hub-домен API ([`docs/hub-design.md`](../docs/hub-design.md)); правила по-прежнему живут в Rust. Применённые миграции
+не правим — всё ниже добавлено новой миграцией.
+
+| Что | Зачем |
+|---|---|
+| `hub.bots.username` (+ `CHECK` формата) | Telegram username бота: бот сообщает его сам (`PUT /v1/bots/self`), по нему строятся ссылки `https://t.me/<username>`. Бот `hub` добавлен в реестр |
+| `billing.features.period` (`none`/`day`/`month`) | как сбрасывается счётчик лимита; колонка добавлена в `v_user_features` (в конец) |
+| `billing.current_period_start(period, tz)` | начало периода счётчика в часовом поясе пользователя (арифметика, не правило лимита) |
+| `billing.renewal_grace()` = 1 час | запас для автопродляемых подписок: платёж продления может прийти позже `ends_at`. Одно значение для `v_user_plan` и воркера истечения; менять новой миграцией |
+| `v_user_plan`: колонки `plan_ends_at`, `subscription_id`, `auto_renew`, `source` | в конец, прежние не менялись. Доступ автопродляемой подписки держится ещё `renewal_grace()` |
+| уникальный индекс `subscriptions_one_auto_renew_per_plan` | две гонящиеся оплаты не создадут две активные автопродляемые подписки на один тариф |
+| уникальный индекс `subscriptions_referral_once` | награда за приглашение выдаётся один раз (ключ — `provider_subscription_id = 'referral:<id>'`) |
+| индекс `outbox_published_at_idx` | очистка опубликованных записей outbox |
+| `hub.emit_event(topic, user_id, data)` | единый конверт события в `hub.outbox`: `id` (uuid, по нему дедуплицируют), `v`, `topic`, `ts`, `user_id`, `data` |
+| `hub.ensure_user_ex(...)` | находит или создаёт пользователя; реферальный код учитывается **только** в ветке создания (в той же блокировке), пишет `user.created` и `referral.attributed`. `hub.ensure_user` оставлена как обёртка с прежней сигнатурой |
+
+Проверено в `api/tests/db.rs`: идемпотентность каждого файла миграций на чистой базе, реферал только при создании пользователя,
+конверт `emit_event`, доступ автопродляемой подписки в льготный период, начало периода в часовом поясе пользователя,
+уникальные индексы (двойное автопродление и двойная награда).
+
 ## Решить до запуска
 
 В seed (`0006_seed.sql`) помечены комментариями как **временные заглушки**:
@@ -238,5 +261,6 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 Прочие открытые вопросы:
 
 * Период ожидания перед физическим удалением аккаунта и фоновая задача удаления.
-* Пересчёт `subscriptions.status` в `expired` фоновой задачей: view и так считает по датам, но сам статус нужен для отчётов.
-* Партиционирование или очистка `hub.audit_log`, `diary.events`, `hub.outbox` (опубликованные строки) при росте.
+* Пересчёт `subscriptions.status` в `expired` — сделан воркером (`jobs/expire.rs`, с льготным периодом для автопродления).
+* Партиционирование или очистка `hub.audit_log`, `diary.events` при росте. Опубликованные строки `hub.outbox` воркер чистит сам
+  (`OUTBOX_RETENTION_DAYS`).

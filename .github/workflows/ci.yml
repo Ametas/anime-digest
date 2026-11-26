@@ -29,7 +29,7 @@ jobs:
       - run: cargo test
 
   db:
-    name: DB (Postgres 18, sqlx migrate run, тесты схемы)
+    name: DB и API (Postgres 18, Redis, интеграционные тесты, sqlx migrate run)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -39,8 +39,14 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - name: Версия Postgres одна во всех файлах
@@ -49,9 +55,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: api
-      - name: "Тесты схемы (как make test-db, но с DATABASE_URL сервиса)"
+      - name: "Тесты схемы, API, платежей и worker на настоящих Postgres и Redis"
         working-directory: api
-        run: cargo test --features db-tests --test db
+        run: cargo test --features db-tests
       - uses: actions/cache@v4
         id: sqlx-cli
         with:

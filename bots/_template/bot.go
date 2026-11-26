@@ -4,46 +4,152 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 )
 
-// Bot — обработчики команд. Единственная зависимость от внешнего мира — клиент API.
+func init() {
+	i18n.Register("ru", map[string]string{
+		"tpl.pong":        "pong",
+		"tpl.api_down":    "API недоступен, попробуйте позже",
+		"tpl.plan":        "Ваш тариф: {plan}{until}",
+		"tpl.plan_until":  ", действует до {date}",
+		"tpl.feature":     "• {key}: {value}",
+		"tpl.unlimited":   "без ограничений",
+		"tpl.off":         "недоступно на вашем тарифе",
+		"tpl.on":          "доступно",
+		"tpl.used_of":     "{used} из {limit}",
+		"tpl.used":        "использовано {used}",
+		"tpl.use_usage":   "Использовано: {used}{of}",
+		"tpl.use_example": "Укажите ключ лимита, например: /use diary.max_entries",
+	})
+}
+
+// HubAPI — то, что бот использует от клиента хаба. Реализация — *apiclient.Hub; в тестах подставляется заглушка.
+type HubAPI interface {
+	botmw.API
+	Ping(ctx context.Context) (*apiclient.Pong, error)
+	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
+	Consume(ctx context.Context, key string, amount int64) (*apiclient.UsageResult, error)
+	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
+}
+
+// Bot — обработчики команд. Бизнес-логику нового бота добавляем сюда.
 type Bot struct {
-	api *apiclient.ClientWithResponses
+	api HubAPI
+	mw  *botmw.Middleware
 	log *slog.Logger
 }
 
-// handleStart отвечает на /start: дёргает /v1/ping в API и отвечает «pong».
-func (b *Bot) handleStart(ctx context.Context, tg *bot.Bot, update *models.Update) {
-	if update.Message == nil || update.Message.From == nil {
-		return
+// options собирает опции Telegram-клиента: middleware, нужные апдейты и команды.
+// Одна и та же сборка используется в main и в тестах.
+func (b *Bot) options(extra ...bot.Option) []bot.Option {
+	opts := []bot.Option{
+		// Не ходим в getMe при создании: контейнер остаётся живым и с токеном-заглушкой,
+		// а ошибки Telegram видны в логах long polling.
+		bot.WithSkipGetMe(),
+		bot.WithErrorsHandler(func(err error) { b.log.Error("telegram", "err", err) }),
+		bot.WithAllowedUpdates(botmw.AllowedUpdates),
+		bot.WithMiddlewares(b.mw.Wrap),
+		bot.WithMessageTextHandler("start", bot.MatchTypeCommandStartOnly, b.handleStart),
+		bot.WithMessageTextHandler("plan", bot.MatchTypeCommandStartOnly, b.handlePlan),
+		bot.WithMessageTextHandler("use", bot.MatchTypeCommandStartOnly, b.handleUse),
 	}
-	userID := update.Message.From.ID
-	text := "pong"
-	if err := b.ping(ctx, userID); err != nil {
-		b.log.Error("api ping failed", "telegram_id", userID, "err", err)
-		text = "API недоступен, попробуйте позже"
-	}
-	if _, err := tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: update.Message.Chat.ID, Text: text}); err != nil {
-		b.log.Error("send message", "err", err)
+	return append(opts, extra...)
+}
+
+func (b *Bot) reply(ctx context.Context, tg *bot.Bot, s *botmw.Session, text string) {
+	if _, err := tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: s.ChatID, Text: text}); err != nil {
+		b.log.Error("send message", "request_id", s.RequestID, "err", err)
 	}
 }
 
-func (b *Bot) ping(ctx context.Context, telegramID int64) error {
-	resp, err := b.api.PingWithResponse(ctx, &apiclient.PingParams{XTelegramId: telegramID})
+// handleStart отвечает на /start «pong»: к этому моменту middleware уже создал пользователя и обновил статус бота.
+func (b *Bot) handleStart(ctx context.Context, tg *bot.Bot, update *models.Update) {
+	s := botmw.SessionFrom(ctx)
+	if s == nil {
+		return
+	}
+	text := i18n.T(s.Lang, "tpl.pong")
+	if _, err := b.api.Ping(ctx); err != nil {
+		b.log.Error("api ping failed", "request_id", s.RequestID, "err", err)
+		text = i18n.T(s.Lang, "tpl.api_down")
+	}
+	b.reply(ctx, tg, s, text)
+}
+
+// handlePlan показывает тариф и фичи с остатками лимитов (данные из API всегда свежие).
+func (b *Bot) handlePlan(ctx context.Context, tg *bot.Bot, update *models.Update) {
+	s := botmw.SessionFrom(ctx)
+	if s == nil {
+		return
+	}
+	ent, err := b.api.Entitlements(ctx)
 	if err != nil {
-		return err
+		b.log.Error("entitlements", "request_id", s.RequestID, "err", err)
+		b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.api_down"))
+		return
 	}
-	if resp.JSON200 == nil || !resp.JSON200.Pong {
-		return fmt.Errorf("unexpected api response: %s", resp.Status())
+	until := ""
+	if ent.Plan.EndsAt != nil {
+		until = i18n.T(s.Lang, "tpl.plan_until", "date", ent.Plan.EndsAt.Format("02.01.2006"))
 	}
-	b.log.Info("api ping ok", "telegram_id", telegramID, "user_id", resp.JSON200.UserId)
-	return nil
+	lines := []string{i18n.T(s.Lang, "tpl.plan", "plan", ent.Plan.Name, "until", until)}
+	for _, f := range ent.Features {
+		value := i18n.T(s.Lang, "tpl.on")
+		switch {
+		case !f.Enabled:
+			value = i18n.T(s.Lang, "tpl.off")
+		case f.Kind == "limit" && f.Limit == nil:
+			value = i18n.T(s.Lang, "tpl.unlimited")
+		case f.Kind == "limit":
+			value = i18n.T(s.Lang, "tpl.used_of", "used", deref(f.Used), "limit", *f.Limit)
+		}
+		lines = append(lines, i18n.T(s.Lang, "tpl.feature", "key", f.Key, "value", value))
+	}
+	b.reply(ctx, tg, s, strings.Join(lines, "\n"))
+}
+
+func deref(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+// handleUse потребляет лимит (`/use diary.max_entries`). Исчерпан лимит или фича недоступна на тарифе:
+// общий хелпер отвечает пользователю и показывает кнопку «Купить Pro» в бота-хаб.
+func (b *Bot) handleUse(ctx context.Context, tg *bot.Bot, update *models.Update) {
+	s := botmw.SessionFrom(ctx)
+	if s == nil {
+		return
+	}
+	fields := strings.Fields(update.Message.Text)
+	if len(fields) < 2 {
+		b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.use_example"))
+		return
+	}
+	res, err := b.api.Consume(ctx, fields[1], 1)
+	if err != nil {
+		if !b.mw.ReplyAPIError(ctx, tg, s, err) {
+			b.log.Error("consume", "request_id", s.RequestID, "err", err)
+			b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.api_down"))
+		}
+		return
+	}
+	of := ""
+	if res.Limit != nil {
+		of = fmt.Sprintf(" из %d", *res.Limit)
+	}
+	b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.use_usage", "used", res.Used, "of", of))
 }
 
 // handleEvent получает события API из Redis Stream, адресованные этому боту.
@@ -51,4 +157,27 @@ func (b *Bot) ping(ctx context.Context, telegramID int64) error {
 func (b *Bot) handleEvent(_ context.Context, ev redisconsumer.Event) error {
 	b.log.Info("event received", "id", ev.ID, "type", ev.Type, "payload", ev.Payload)
 	return nil
+}
+
+// registerSelf сообщает хабу Telegram username бота (getMe), чтобы другие боты могли строить ссылки на него.
+// Токен-заглушка: getMe не проходит, после нескольких попыток перестаём (в логе предупреждение).
+func (b *Bot) registerSelf(ctx context.Context, tg *bot.Bot) {
+	for attempt := 1; attempt <= 5; attempt++ {
+		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		me, err := tg.GetMe(callCtx)
+		if err == nil && me.Username != "" {
+			_, err = b.api.RegisterSelf(callCtx, me.Username)
+		}
+		cancel()
+		if err == nil {
+			b.log.Info("registered in the hub registry")
+			return
+		}
+		b.log.Warn("cannot register in the hub registry", "attempt", attempt, "err", err)
+		select {
+		case <-time.After(time.Duration(attempt) * 30 * time.Second):
+		case <-ctx.Done():
+			return
+		}
+	}
 }

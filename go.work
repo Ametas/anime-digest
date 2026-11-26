@@ -8,5 +8,6 @@ use (
 	./bots/diary
 	./bots/whatanime
 	./bots/moderation
+	./bots/hub
 	./libs/go
 )

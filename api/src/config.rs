@@ -1,10 +1,48 @@
 //! Конфигурация из переменных окружения.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
-use crate::auth::ServiceTokens;
+use crate::auth::{Principals, Scope};
 
 const SERVICE_TOKEN_PREFIX: &str = "SERVICE_TOKEN_";
+const SERVICE_SCOPES_PREFIX: &str = "SERVICE_SCOPES_";
+const ADMIN_TOKEN_PREFIX: &str = "ADMIN_TOKEN_";
+
+/// Telegram разрешает подписки Stars только с периодом 30 дней (2592000 с).
+pub const SUBSCRIPTION_PERIOD_SECS: i64 = 2_592_000;
+/// Бот-хаб: единственный по умолчанию, кому разрешены платёжные эндпоинты.
+pub const HUB_BOT_CODE: &str = "hub";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BillingMode {
+    /// Автопродляемая подписка Stars (основная модель).
+    Subscription,
+    /// Разовая покупка на период тарифа (запасной вариант).
+    OneTime,
+}
+
+#[derive(Debug, Clone)]
+pub struct BillingConfig {
+    pub mode: BillingMode,
+    /// Срок годности счёта (payload): после него pre-checkout отклоняется.
+    pub invoice_ttl_secs: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReferralConfig {
+    /// По умолчанию ВЫКЛЮЧЕНА. Значения ниже — заглушки до решения владельца.
+    pub reward_enabled: bool,
+    pub reward_plan: String,
+    pub reward_days: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct RateConfig {
+    pub token_per_min: u32,
+    pub user_per_min: u32,
+    /// Префикс ключей Redis (в тестах свой на каждый тест).
+    pub prefix: String,
+}
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -12,8 +50,17 @@ pub struct Config {
     pub database_url: String,
     pub redis_url: String,
     pub shikimori_base_url: String,
+    /// Старый адресный стрим тестовых событий (`/v1/events/test`).
     pub events_stream: String,
-    pub service_tokens: ServiceTokens,
+    /// Префикс стримов доменных событий: `<prefix>.hub`, `<prefix>.billing`.
+    pub stream_prefix: String,
+    pub principals: Principals,
+    /// Секрет HMAC для подписи payload счетов. Только из env.
+    pub payload_secret: Vec<u8>,
+    pub billing: BillingConfig,
+    pub referral: ReferralConfig,
+    pub rate: RateConfig,
+    pub supported_languages: Vec<String>,
 }
 
 impl Config {
@@ -29,21 +76,66 @@ impl Config {
                 .filter(|v| !v.is_empty())
                 .with_context(|| format!("env {key} is required"))
         };
+        let parse = |key: &str, default: i64| -> Result<i64> {
+            get(key)
+                .filter(|v| !v.is_empty())
+                .map(|v| v.parse::<i64>())
+                .transpose()
+                .with_context(|| format!("{key} must be a number"))
+                .map(|v| v.unwrap_or(default))
+        };
+        let flag = |key: &str, default: bool| -> Result<bool> {
+            match get(key).as_deref() {
+                None | Some("") => Ok(default),
+                Some("true" | "1") => Ok(true),
+                Some("false" | "0") => Ok(false),
+                Some(other) => bail!("{key} must be true or false, got {other:?}"),
+            }
+        };
 
-        let mut tokens = Vec::new();
+        let mut principals = Principals::default();
         for (key, value) in &vars {
             if let Some(name) = key.strip_prefix(SERVICE_TOKEN_PREFIX) {
                 if name.is_empty() || value.is_empty() {
                     continue;
                 }
-                tokens.push((name.to_lowercase(), value.clone()));
+                let name = name.to_lowercase();
+                let scopes = match get(&format!("{SERVICE_SCOPES_PREFIX}{}", name.to_uppercase())) {
+                    Some(list) if !list.is_empty() => Scope::parse_list(&list)?,
+                    // По умолчанию платёжные права только у бота-хаба.
+                    _ if name == HUB_BOT_CODE => vec![Scope::Bot, Scope::Payments],
+                    _ => vec![Scope::Bot],
+                };
+                principals.add(name, value.clone(), scopes);
+            } else if let Some(name) = key.strip_prefix(ADMIN_TOKEN_PREFIX) {
+                if name.is_empty() || value.is_empty() {
+                    continue;
+                }
+                principals.add(
+                    format!("admin:{}", name.to_lowercase()),
+                    value.clone(),
+                    vec![Scope::Admin],
+                );
             }
         }
-        if tokens.is_empty() {
+        if principals.is_empty() {
             bail!(
                 "no {SERVICE_TOKEN_PREFIX}<NAME> variables set: bots would not be able to call the API"
             );
         }
+        principals.ensure_distinct_tokens()?;
+
+        let payload_secret = required("PAYMENT_PAYLOAD_SECRET")?;
+        ensure!(
+            payload_secret.len() >= 32,
+            "PAYMENT_PAYLOAD_SECRET must be at least 32 characters"
+        );
+
+        let mode = match get("BILLING_MODE").as_deref() {
+            None | Some("") | Some("subscription") => BillingMode::Subscription,
+            Some("one_time") => BillingMode::OneTime,
+            Some(other) => bail!("BILLING_MODE must be subscription or one_time, got {other:?}"),
+        };
 
         Ok(Self {
             port: get("PORT")
@@ -55,7 +147,29 @@ impl Config {
             redis_url: required("REDIS_URL")?,
             shikimori_base_url: get("SHIKIMORI_BASE_URL").unwrap_or_default(),
             events_stream: get("EVENTS_STREAM").unwrap_or_else(|| "events".to_string()),
-            service_tokens: ServiceTokens::new(tokens),
+            stream_prefix: get("EVENTS_STREAM_PREFIX").unwrap_or_else(|| "events".to_string()),
+            principals,
+            payload_secret: payload_secret.into_bytes(),
+            billing: BillingConfig {
+                mode,
+                invoice_ttl_secs: parse("INVOICE_TTL_SECONDS", 3600)?,
+            },
+            referral: ReferralConfig {
+                reward_enabled: flag("REFERRAL_REWARD_ENABLED", false)?,
+                reward_plan: get("REFERRAL_REWARD_PLAN")
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "pro".to_string()),
+                reward_days: parse("REFERRAL_REWARD_DAYS", 7)?,
+            },
+            rate: RateConfig {
+                token_per_min: parse("RATE_LIMIT_TOKEN_PER_MIN", 6000)? as u32,
+                user_per_min: parse("RATE_LIMIT_USER_PER_MIN", 120)? as u32,
+                prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
+            },
+            supported_languages: get("SUPPORTED_LANGUAGES")
+                .filter(|v| !v.is_empty())
+                .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
+                .unwrap_or_else(|| vec!["ru".to_string(), "en".to_string()]),
         })
     }
 }
@@ -65,31 +179,90 @@ mod tests {
     use super::*;
 
     fn vars(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-        pairs
+        let mut v: Vec<(String, String)> = pairs
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect()
+            .collect();
+        v.push(("DATABASE_URL".into(), "postgres://x".into()));
+        v.push(("REDIS_URL".into(), "redis://x".into()));
+        v.push(("PAYMENT_PAYLOAD_SECRET".into(), "s".repeat(40)));
+        v
     }
 
     #[test]
-    fn collects_service_tokens_by_prefix() {
+    fn collects_service_tokens_by_prefix_with_default_scopes() {
         let cfg = Config::from_vars(vars(&[
-            ("DATABASE_URL", "postgres://x"),
-            ("REDIS_URL", "redis://x"),
             ("SERVICE_TOKEN_ANNOUNCER", "aaa"),
-            ("SERVICE_TOKEN_SUBS", "bbb"),
+            ("SERVICE_TOKEN_HUB", "hhh"),
             ("BOT_ANNOUNCER_TOKEN", "must-be-ignored"),
         ]))
         .unwrap();
         assert_eq!(cfg.port, 8080);
-        assert_eq!(cfg.service_tokens.authenticate("aaa"), Some("announcer"));
-        assert_eq!(cfg.service_tokens.authenticate("bbb"), Some("subs"));
-        assert_eq!(cfg.service_tokens.authenticate("must-be-ignored"), None);
+        let announcer = cfg.principals.authenticate("aaa").unwrap();
+        assert_eq!(announcer.name, "announcer");
+        assert!(announcer.has(Scope::Bot) && !announcer.has(Scope::Payments));
+        let hub = cfg.principals.authenticate("hhh").unwrap();
+        assert!(hub.has(Scope::Bot) && hub.has(Scope::Payments));
+        assert!(cfg.principals.authenticate("must-be-ignored").is_none());
     }
 
     #[test]
-    fn fails_without_tokens_or_database() {
-        assert!(Config::from_vars(vars(&[("DATABASE_URL", "x"), ("REDIS_URL", "y")])).is_err());
-        assert!(Config::from_vars(vars(&[("REDIS_URL", "y"), ("SERVICE_TOKEN_A", "t")])).is_err());
+    fn admin_tokens_get_only_admin_scope_and_scopes_can_be_overridden() {
+        let cfg = Config::from_vars(vars(&[
+            ("SERVICE_TOKEN_SUBS", "bbb"),
+            ("SERVICE_SCOPES_SUBS", "bot,payments"),
+            ("ADMIN_TOKEN_OPS", "ooo"),
+        ]))
+        .unwrap();
+        assert!(
+            cfg.principals
+                .authenticate("bbb")
+                .unwrap()
+                .has(Scope::Payments)
+        );
+        let admin = cfg.principals.authenticate("ooo").unwrap();
+        assert_eq!(admin.name, "admin:ops");
+        assert!(admin.has(Scope::Admin) && !admin.has(Scope::Bot));
+    }
+
+    #[test]
+    fn rejects_bad_configuration() {
+        // нет токенов
+        assert!(Config::from_vars(vars(&[])).is_err());
+        // короткий секрет
+        let mut short = vars(&[("SERVICE_TOKEN_A", "t")]);
+        short.retain(|(k, _)| k != "PAYMENT_PAYLOAD_SECRET");
+        short.push(("PAYMENT_PAYLOAD_SECRET".into(), "short".into()));
+        assert!(Config::from_vars(short).is_err());
+        // одинаковые токены у разных сервисов
+        assert!(
+            Config::from_vars(vars(&[
+                ("SERVICE_TOKEN_A", "same"),
+                ("SERVICE_TOKEN_B", "same")
+            ]))
+            .is_err()
+        );
+        // неизвестный режим и scope
+        assert!(
+            Config::from_vars(vars(&[
+                ("SERVICE_TOKEN_A", "t"),
+                ("BILLING_MODE", "weekly")
+            ]))
+            .is_err()
+        );
+        assert!(
+            Config::from_vars(vars(&[
+                ("SERVICE_TOKEN_A", "t"),
+                ("SERVICE_SCOPES_A", "root")
+            ]))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn referral_reward_is_off_by_default() {
+        let cfg = Config::from_vars(vars(&[("SERVICE_TOKEN_A", "t")])).unwrap();
+        assert!(!cfg.referral.reward_enabled);
+        assert_eq!(cfg.billing.mode, BillingMode::Subscription);
     }
 }

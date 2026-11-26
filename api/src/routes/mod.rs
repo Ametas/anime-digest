@@ -1,0 +1,137 @@
+//! HTTP-маршруты. Хендлеры тонкие: разбирают запрос и зовут сервисный слой.
+
+pub mod admin;
+pub mod catalog;
+pub mod me;
+pub mod payments;
+pub mod system;
+
+use axum::{
+    Router,
+    http::Request,
+    middleware,
+    routing::{delete, get, post, put},
+};
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
+use tracing::Level;
+
+use crate::{
+    auth::{Scope, authenticate, require_scope},
+    error::ApiError,
+    http::request_id::request_id,
+    state::AppState,
+};
+
+/// Путь для логов без персональных данных: числовые и длинные сегменты (Telegram id, charge id) заменяем на `:id`.
+fn redact_path(path: &str) -> String {
+    let personal = |seg: &str| {
+        !seg.is_empty()
+            && (seg.bytes().all(|b| b.is_ascii_digit())
+                // длинные идентификаторы (charge id); ключи фич `<бот>.<фича>` содержат точку и остаются
+                || (seg.len() >= 16 && !seg.contains('.')))
+    };
+    path.split('/')
+        .map(|seg| if personal(seg) { ":id" } else { seg })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+async fn not_found() -> ApiError {
+    ApiError::NotFound("route not found".into())
+}
+
+pub fn router(state: AppState) -> Router {
+    // Пользовательские эндпоинты бота (scope bot): `X-On-Behalf-Of` разбирает AuthContext.
+    let bot_routes = Router::new()
+        .route("/ping", get(system::ping))
+        .route("/events/test", post(system::test_event))
+        .route("/me", get(me::get_me).patch(me::patch_me))
+        .route("/me/settings", put(me::put_settings))
+        .route("/me/bot-state", post(me::bot_state))
+        .route("/me/entitlements", get(me::get_entitlements))
+        .route("/me/features/{key}", get(me::get_feature))
+        .route("/me/usage/{key}", post(me::post_usage))
+        .route("/me/referrals", get(me::get_referrals))
+        .route("/bots", get(catalog::list_bots))
+        .route("/bots/self", put(catalog::register_self))
+        .route("/plans", get(catalog::list_plans))
+        .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
+
+    // Платежи: только токен с scope payments (бот-хаб).
+    let payment_routes = Router::new()
+        .route("/payments/invoices", post(payments::create_invoice))
+        .route("/payments/pre-checkout", post(payments::pre_checkout))
+        .route("/payments/successful", post(payments::successful))
+        .route("/payments/refunds", post(payments::refund))
+        .route("/payments/by-charge/{charge_id}", get(payments::by_charge))
+        .route("/payments/subscription", get(payments::subscription))
+        .route(
+            "/payments/subscription/auto-renew",
+            put(payments::auto_renew),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            Scope::Payments,
+            require_scope,
+        ));
+
+    // Админка: scope admin.
+    let admin_routes = Router::new()
+        .route("/admin/users/{telegram_id}", get(admin::view_user))
+        .route(
+            "/admin/users/{telegram_id}/subscriptions",
+            post(admin::grant),
+        )
+        .route("/admin/subscriptions/{id}", delete(admin::revoke))
+        .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope));
+
+    let v1 = Router::new()
+        .merge(bot_routes)
+        .merge(payment_routes)
+        .merge(admin_routes)
+        .layer(middleware::from_fn_with_state(state.clone(), authenticate));
+
+    Router::new()
+        .route("/health", get(system::health))
+        .route("/ready", get(system::ready))
+        .route("/openapi.json", get(system::openapi_json))
+        .nest("/v1", v1)
+        .fallback(not_found)
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|req: &Request<_>| {
+                    tracing::info_span!(
+                        "http",
+                        method = %req.method(),
+                        path = %redact_path(req.uri().path()),
+                        request_id = req.headers().get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or(""),
+                        service = tracing::field::Empty,
+                        user_id = tracing::field::Empty,
+                    )
+                })
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
+        // Самый внешний слой: идентификатор запроса виден и трассировке, и ошибкам.
+        .layer(middleware::from_fn(request_id))
+        .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_path;
+
+    #[test]
+    fn personal_ids_are_redacted_from_logged_paths() {
+        assert_eq!(
+            redact_path("/v1/admin/users/123456789/subscriptions"),
+            "/v1/admin/users/:id/subscriptions"
+        );
+        assert_eq!(
+            redact_path("/v1/payments/by-charge/stxAbCdEf0123456789"),
+            "/v1/payments/by-charge/:id"
+        );
+        assert_eq!(
+            redact_path("/v1/me/features/diary.max_entries"),
+            "/v1/me/features/diary.max_entries"
+        );
+    }
+}

@@ -70,3 +70,45 @@ func TestConsumerDeliversOnlyTargetedEvents(t *testing.T) {
 		t.Fatalf("pending=%v err=%v", pending, err)
 	}
 }
+
+// Доменные стримы хаба читаются в режиме Broadcast: адресата нет, обработчик получает все поля записи.
+func TestBroadcastConsumerReceivesDomainEvents(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("TEST_REDIS_URL is not set")
+	}
+	opts, err := redis.ParseURL(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(opts)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	stream := "test-domain-" + time.Now().Format("150405.000000")
+	defer client.Del(context.Background(), stream)
+
+	got := make(chan Event, 2)
+	c := &Consumer{
+		Client: client, Stream: stream, Bot: "diary", Name: "test", Broadcast: true,
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Block:   200 * time.Millisecond,
+		Handler: func(_ context.Context, ev Event) error { got <- ev; return nil },
+	}
+	if err := c.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = c.Run(ctx) }()
+	client.XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: map[string]any{
+		"event_id": "e-1", "v": 1, "topic": "subscription.activated", "ts": "x", "user_id": "5", "data": `{"plan":"pro"}`,
+	}})
+	select {
+	case ev := <-got:
+		if ev.Fields["event_id"] != "e-1" || ev.Fields["topic"] != "subscription.activated" || ev.Fields["data"] != `{"plan":"pro"}` {
+			t.Fatalf("поля потеряны: %+v", ev.Fields)
+		}
+	case <-ctx.Done():
+		t.Fatal("доменное событие не доставлено")
+	}
+}

@@ -1,0 +1,458 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/i18n"
+)
+
+// API — что хаб использует от клиента API (реализация — *apiclient.Hub, в тестах — заглушка).
+type API interface {
+	botmw.API
+	Me(ctx context.Context) (*apiclient.Profile, error)
+	PatchMe(ctx context.Context, p apiclient.PatchProfile) (*apiclient.Profile, error)
+	PutSettings(ctx context.Context, s apiclient.PutSettings) (*apiclient.Settings, error)
+	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
+	Referrals(ctx context.Context) (*apiclient.ReferralInfo, error)
+	Plans(ctx context.Context) ([]apiclient.PlanInfo, error)
+	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
+
+	CreateInvoice(ctx context.Context, planCode string) (*apiclient.Invoice, error)
+	PreCheckout(ctx context.Context, req apiclient.PreCheckoutRequest) (*apiclient.PreCheckoutDecision, error)
+	RecordPayment(ctx context.Context, req apiclient.SuccessfulPaymentRequest) (*apiclient.RecordedPayment, error)
+	Refund(ctx context.Context, chargeID, reason string) (*apiclient.RefundResult, error)
+	PaymentByCharge(ctx context.Context, chargeID string) (*apiclient.PaymentLookup, error)
+	PaymentSubscription(ctx context.Context) (*apiclient.PaymentSubscription, error)
+	SetAutoRenew(ctx context.Context, autoRenew bool, reason string) (*apiclient.SubscriptionInfo, error)
+}
+
+// Telegram — методы Bot API, которые использует хаб (их реализует *bot.Bot).
+type Telegram interface {
+	SendMessage(ctx context.Context, p *bot.SendMessageParams) (*models.Message, error)
+	EditMessageText(ctx context.Context, p *bot.EditMessageTextParams) (*models.Message, error)
+	AnswerCallbackQuery(ctx context.Context, p *bot.AnswerCallbackQueryParams) (bool, error)
+	CreateInvoiceLink(ctx context.Context, p *bot.CreateInvoiceLinkParams) (string, error)
+	AnswerPreCheckoutQuery(ctx context.Context, p *bot.AnswerPreCheckoutQueryParams) (bool, error)
+	RefundStarPayment(ctx context.Context, p *bot.RefundStarPaymentParams) (bool, error)
+	EditUserStarSubscription(ctx context.Context, p *bot.EditUserStarSubscriptionParams) (bool, error)
+}
+
+// Hub — обработчики бота-хаба.
+type Hub struct {
+	api     API
+	tg      Telegram
+	state   State
+	pending Pending
+	mw      *botmw.Middleware
+	cfg     Config
+	log     *slog.Logger
+
+	username atomic.Value // Telegram username этого бота (результат getMe)
+}
+
+func (h *Hub) setUsername(u string) { h.username.Store(u) }
+
+// selfURL — ссылка на этого бота: из getMe, а если ещё неизвестна — из реестра ботов.
+func (h *Hub) selfURL(ctx context.Context) string {
+	if u, _ := h.username.Load().(string); u != "" {
+		return "https://t.me/" + u
+	}
+	return h.mw.HubURL(ctx)
+}
+
+// options — опции Telegram-клиента: все апдейты идут в один диспетчер, middleware общий для всех ботов.
+func (h *Hub) options(extra ...bot.Option) []bot.Option {
+	opts := []bot.Option{
+		bot.WithSkipGetMe(),
+		bot.WithErrorsHandler(func(err error) { h.log.Error("telegram", "err", err) }),
+		bot.WithAllowedUpdates(bot.AllowedUpdates{"message", "callback_query", "my_chat_member", "pre_checkout_query", "subscription"}),
+		bot.WithMiddlewares(h.mw.Wrap),
+		bot.WithDefaultHandler(func(ctx context.Context, _ *bot.Bot, u *models.Update) { h.dispatch(ctx, u) }),
+	}
+	return append(opts, extra...)
+}
+
+// dispatch разбирает тип апдейта. Платежи обрабатывает только хаб: остальные боты их не принимают.
+func (h *Hub) dispatch(ctx context.Context, u *models.Update) {
+	switch {
+	case u.PreCheckoutQuery != nil:
+		h.onPreCheckout(ctx, u.PreCheckoutQuery)
+	case u.Subscription != nil:
+		h.onSubscription(ctx, u.Subscription)
+	case u.CallbackQuery != nil:
+		h.onCallback(ctx, u.CallbackQuery)
+	case u.Message != nil:
+		if u.Message.SuccessfulPayment != nil {
+			h.onSuccessfulPayment(ctx, u.Message)
+			return
+		}
+		h.onMessage(ctx, u.Message)
+	}
+}
+
+// ---------- показ экранов ----------
+
+func (h *Hub) send(ctx context.Context, chatID int64, v View) {
+	p := &bot.SendMessageParams{ChatID: chatID, Text: v.Text}
+	if len(v.Rows) > 0 {
+		p.ReplyMarkup = v.Markup()
+	}
+	if _, err := h.tg.SendMessage(ctx, p); err != nil {
+		h.log.Error("send message", "err", err)
+	}
+}
+
+// show показывает экран: в ответ на кнопку правит то же сообщение, на команду отправляет новое.
+func (h *Hub) show(ctx context.Context, s *botmw.Session, msgID int, v View) {
+	if msgID == 0 {
+		h.send(ctx, s.ChatID, v)
+		return
+	}
+	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: msgID, Text: v.Text}
+	if len(v.Rows) > 0 {
+		p.ReplyMarkup = v.Markup()
+	}
+	if _, err := h.tg.EditMessageText(ctx, p); err != nil && !strings.Contains(err.Error(), "message is not modified") {
+		h.log.Error("edit message", "request_id", s.RequestID, "err", err)
+		h.send(ctx, s.ChatID, v) // сообщение удалено или слишком старое: показываем экран новым
+	}
+}
+
+func (h *Hub) answer(ctx context.Context, id, text string) {
+	if _, err := h.tg.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: id, Text: text}); err != nil {
+		h.log.Warn("answer callback", "err", err)
+	}
+}
+
+// fail показывает понятную ошибку; подробности только в лог (с идентификатором запроса).
+func (h *Hub) fail(ctx context.Context, s *botmw.Session, msgID int, key string, err error) {
+	h.log.Error("hub action failed", "request_id", s.RequestID, "screen_error", key, "err", err)
+	h.show(ctx, s, msgID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
+}
+
+// ---------- сообщения ----------
+
+func (h *Hub) onMessage(ctx context.Context, m *models.Message) {
+	s := botmw.SessionFrom(ctx)
+	if s == nil {
+		return
+	}
+	text := strings.TrimSpace(m.Text)
+	cmd, args, _ := strings.Cut(text, " ")
+	cmd, _, _ = strings.Cut(cmd, "@")
+	switch cmd {
+	case "/start":
+		h.cmdStart(ctx, s)
+	case "/menu":
+		_ = h.state.Clear(ctx, s.TelegramID)
+		h.send(ctx, s.ChatID, menuView(s.Lang, ""))
+	case "/help":
+		h.send(ctx, s.ChatID, helpView(s.Lang))
+	case "/paysupport":
+		h.send(ctx, s.ChatID, simpleView(h.paySupportText(s.Lang), toMenu(s.Lang)))
+	case "/terms":
+		h.send(ctx, s.ChatID, simpleView(h.termsText(s.Lang), toMenu(s.Lang)))
+	case "/refund":
+		h.cmdRefund(ctx, s, strings.TrimSpace(args))
+	default:
+		if strings.HasPrefix(cmd, "/") {
+			h.send(ctx, s.ChatID, menuView(s.Lang, ""))
+			return
+		}
+		if st, _ := h.state.Get(ctx, s.TelegramID); st == stateAwaitTZ {
+			h.onTimezoneInput(ctx, s, text)
+			return
+		}
+		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.unknown"), toMenu(s.Lang)))
+	}
+}
+
+func (h *Hub) paySupportText(lang string) string {
+	if h.cfg.SupportContact != "" {
+		return i18n.T(lang, "hub.paysupport", "contact", h.cfg.SupportContact)
+	}
+	return i18n.T(lang, "hub.paysupport_none")
+}
+
+func (h *Hub) termsText(lang string) string {
+	if h.cfg.TermsURL != "" {
+		return i18n.T(lang, "hub.terms_url", "url", h.cfg.TermsURL)
+	}
+	return i18n.T(lang, "hub.terms_default")
+}
+
+// cmdStart: меню; по deep-link `plan_*` открывает витрину, `from_<бот>` показывает, откуда пришёл человек.
+// Реферальный код middleware уже передал API на первом вызове.
+func (h *Hub) cmdStart(ctx context.Context, s *botmw.Session) {
+	_ = h.state.Clear(ctx, s.TelegramID)
+	if s.Start.Plan != "" {
+		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.from_bot", "bot", orDash(s.Start.From)), nil))
+		h.showPro(ctx, s, 0)
+		return
+	}
+	h.send(ctx, s.ChatID, menuView(s.Lang, s.Start.From))
+}
+
+func orDash(v string) string {
+	if v == "" {
+		return "—"
+	}
+	return v
+}
+
+// ---------- кнопки ----------
+
+func (h *Hub) onCallback(ctx context.Context, q *models.CallbackQuery) {
+	s := botmw.SessionFrom(ctx)
+	if s == nil {
+		return
+	}
+	msgID := 0
+	if q.Message.Message != nil {
+		msgID = q.Message.Message.ID
+	}
+	cb, ok := parseCallback(q.Data)
+	if !ok {
+		h.answer(ctx, q.ID, "")
+		return
+	}
+	toast := ""
+	switch cb.Action {
+	case actMenu:
+		_ = h.state.Clear(ctx, s.TelegramID)
+		h.show(ctx, s, msgID, menuView(s.Lang, ""))
+	case actBots:
+		h.showBots(ctx, s, msgID)
+	case actPlan:
+		h.showPlan(ctx, s, msgID)
+	case actPro:
+		h.showPro(ctx, s, msgID)
+	case actBuy:
+		h.buy(ctx, s, msgID, cb.Arg(0))
+	case actCancel:
+		toast = h.cancelAutoRenew(ctx, s, msgID, cb.Arg(0) == "y")
+	case actResume:
+		toast = h.resumeAutoRenew(ctx, s, msgID)
+	case actFriends:
+		h.showFriends(ctx, s, msgID)
+	case actHelp:
+		h.show(ctx, s, msgID, helpView(s.Lang))
+	case actSettings, actTZ, actLang, actDigest, actQuiet, actNotif:
+		toast = h.settingsAction(ctx, s, msgID, cb)
+	}
+	h.answer(ctx, q.ID, toast)
+}
+
+func (h *Hub) showBots(ctx context.Context, s *botmw.Session, msgID int) {
+	bots, err := h.api.Bots(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return
+	}
+	h.show(ctx, s, msgID, botsView(s.Lang, bots))
+}
+
+func (h *Hub) timezone(ctx context.Context) string {
+	if p, err := h.api.Me(ctx); err == nil {
+		return p.Timezone
+	}
+	return "UTC"
+}
+
+func (h *Hub) showPlan(ctx context.Context, s *botmw.Session, msgID int) {
+	ent, err := h.api.Entitlements(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return
+	}
+	h.show(ctx, s, msgID, planView(s.Lang, ent, h.timezone(ctx)))
+}
+
+func (h *Hub) showPro(ctx context.Context, s *botmw.Session, msgID int) {
+	plans, err := h.api.Plans(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return
+	}
+	ent, err := h.api.Entitlements(ctx)
+	if err != nil {
+		ent = nil // витрину можно показать и без сведений о текущем тарифе
+	}
+	h.show(ctx, s, msgID, proView(s.Lang, plans, ent))
+}
+
+func (h *Hub) showFriends(ctx context.Context, s *botmw.Session, msgID int) {
+	ref, err := h.api.Referrals(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return
+	}
+	h.show(ctx, s, msgID, friendsView(s.Lang, ref, h.selfURL(ctx)))
+}
+
+// ---------- настройки ----------
+
+func (h *Hub) showSettings(ctx context.Context, s *botmw.Session, msgID int) {
+	p, err := h.api.Me(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return
+	}
+	h.show(ctx, s, msgID, settingsView(s.Lang, p, len(supportedLanguages()) > 1))
+}
+
+func supportedLanguages() []string {
+	var out []string
+	for _, l := range []string{"ru", "en"} {
+		if i18n.Supported(l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// settingsAction обрабатывает кнопки раздела «Настройки». Все изменения — «установить значение», а не «переключить»:
+// повторное нажатие и повторная доставка апдейта безопасны.
+func (h *Hub) settingsAction(ctx context.Context, s *botmw.Session, msgID int, cb callback) string {
+	lang := s.Lang
+	arg := cb.Arg(0)
+	switch cb.Action {
+	case actSettings:
+		_ = h.state.Clear(ctx, s.TelegramID)
+		h.showSettings(ctx, s, msgID)
+	case actTZ:
+		switch arg {
+		case "":
+			h.show(ctx, s, msgID, timezoneView(lang))
+		case "other":
+			if err := h.state.Set(ctx, s.TelegramID, stateAwaitTZ); err != nil {
+				h.fail(ctx, s, msgID, "hub.err_generic", err)
+				return ""
+			}
+			h.show(ctx, s, msgID, simpleView(i18n.T(lang, "hub.tz_prompt"), backTo(lang, actTZ)))
+		default:
+			if err := h.setTimezone(ctx, s, arg); err != nil {
+				h.show(ctx, s, msgID, simpleView(i18n.T(lang, "hub.settings_failed"), backTo(lang, actSettings)))
+				return ""
+			}
+			h.showSettings(ctx, s, msgID)
+			return i18n.T(lang, "hub.saved")
+		}
+	case actLang:
+		if arg == "" {
+			h.show(ctx, s, msgID, languageView(lang))
+			return ""
+		}
+		if _, err := h.api.PatchMe(ctx, apiclient.PatchProfile{Language: &arg}); err != nil {
+			h.show(ctx, s, msgID, simpleView(i18n.T(lang, "hub.settings_failed"), backTo(lang, actSettings)))
+			return ""
+		}
+		s.Lang = i18n.Lang(arg)
+		h.showSettings(ctx, s, msgID)
+		return i18n.T(s.Lang, "hub.saved")
+	case actDigest:
+		if arg == "" {
+			h.show(ctx, s, msgID, digestView(lang))
+			return ""
+		}
+		return h.updateSettings(ctx, s, msgID, func(cur *apiclient.PutSettings) { cur.DigestTime = arg })
+	case actQuiet:
+		if arg == "" {
+			h.show(ctx, s, msgID, quietView(lang))
+			return ""
+		}
+		return h.updateSettings(ctx, s, msgID, func(cur *apiclient.PutSettings) {
+			if arg == "off" || len(arg) != 9 {
+				cur.QuietFrom, cur.QuietTo = nil, nil
+				return
+			}
+			from, to := arg[:2]+":"+arg[2:4], arg[5:7]+":"+arg[7:9]
+			cur.QuietFrom, cur.QuietTo = &from, &to
+		})
+	case actNotif:
+		return h.updateSettings(ctx, s, msgID, func(cur *apiclient.PutSettings) { cur.NotificationsEnabled = arg == "1" })
+	}
+	return ""
+}
+
+func (h *Hub) setTimezone(ctx context.Context, s *botmw.Session, tz string) error {
+	_, err := h.api.PatchMe(ctx, apiclient.PatchProfile{Timezone: &tz})
+	return err
+}
+
+// updateSettings читает текущие настройки, применяет изменение и сохраняет (PUT заменяет объект целиком).
+func (h *Hub) updateSettings(ctx context.Context, s *botmw.Session, msgID int, change func(*apiclient.PutSettings)) string {
+	p, err := h.api.Me(ctx)
+	if err != nil {
+		h.fail(ctx, s, msgID, "hub.err_generic", err)
+		return ""
+	}
+	cur := apiclient.PutSettings{
+		DigestTime:           p.Settings.DigestTime,
+		NotificationsEnabled: p.Settings.NotificationsEnabled,
+		QuietFrom:            p.Settings.QuietFrom,
+		QuietTo:              p.Settings.QuietTo,
+	}
+	change(&cur)
+	if _, err := h.api.PutSettings(ctx, cur); err != nil {
+		h.fail(ctx, s, msgID, "hub.settings_failed", err)
+		return ""
+	}
+	h.showSettings(ctx, s, msgID)
+	return i18n.T(s.Lang, "hub.saved")
+}
+
+// onTimezoneInput: пользователь ввёл название часового пояса текстом. Проверяет API (по базе часовых поясов Postgres).
+func (h *Hub) onTimezoneInput(ctx context.Context, s *botmw.Session, text string) {
+	if err := h.setTimezone(ctx, s, text); err != nil {
+		var ae *apiclient.APIError
+		if errors.As(err, &ae) && ae.Code == "invalid_payload" {
+			h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.tz_bad"), toMenu(s.Lang)))
+			return // остаёмся в режиме ввода
+		}
+		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.settings_failed"), toMenu(s.Lang)))
+		return
+	}
+	_ = h.state.Clear(ctx, s.TelegramID)
+	p, err := h.api.Me(ctx)
+	if err != nil {
+		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.saved"), toMenu(s.Lang)))
+		return
+	}
+	v := settingsView(s.Lang, p, len(supportedLanguages()) > 1)
+	v.Text = i18n.T(s.Lang, "hub.tz_saved", "tz", p.Timezone) + "\n\n" + v.Text
+	h.send(ctx, s.ChatID, v)
+}
+
+// registerSelf сообщает API username бота (getMe) и запоминает его для ссылок. Токен-заглушка: после нескольких попыток перестаём.
+func (h *Hub) registerSelf(ctx context.Context, tg *bot.Bot) {
+	for attempt := 1; attempt <= 5; attempt++ {
+		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		me, err := tg.GetMe(callCtx)
+		if err == nil && me.Username != "" {
+			h.setUsername(me.Username)
+			_, err = h.api.RegisterSelf(callCtx, me.Username)
+		}
+		cancel()
+		if err == nil {
+			h.log.Info("registered in the hub registry")
+			return
+		}
+		h.log.Warn("cannot register in the hub registry", "attempt", attempt, "err", err)
+		select {
+		case <-time.After(time.Duration(attempt) * 30 * time.Second):
+		case <-ctx.Done():
+			return
+		}
+	}
+}

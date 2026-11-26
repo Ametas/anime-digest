@@ -21,7 +21,8 @@ type Event struct {
 	ID      string
 	Target  string
 	Type    string
-	Payload string // JSON
+	Payload string            // JSON
+	Fields  map[string]string // все поля записи (для доменных событий хаба: event_id, topic, data...)
 }
 
 // Handler обрабатывает событие. Ошибка → событие остаётся в pending и будет прочитано заново.
@@ -37,6 +38,9 @@ type Consumer struct {
 	Log      *slog.Logger
 	Block    time.Duration
 	BatchLen int64
+	// Broadcast: доменный стрим (events.hub, events.billing): записи без адресата, обрабатываются все.
+	// Дедупликация по event_id — на стороне обработчика (пакет events).
+	Broadcast bool
 }
 
 // Group — имя consumer group бота.
@@ -99,13 +103,18 @@ func (c *Consumer) Run(ctx context.Context) error {
 }
 
 func (c *Consumer) handle(ctx context.Context, m redis.XMessage) {
+	fields := make(map[string]string, len(m.Values))
+	for k, v := range m.Values {
+		fields[k] = str(v)
+	}
 	ev := Event{
 		ID:      m.ID,
 		Target:  str(m.Values["target"]),
 		Type:    str(m.Values["type"]),
 		Payload: str(m.Values["payload"]),
+		Fields:  fields,
 	}
-	if ev.Target == c.Bot || ev.Target == "*" {
+	if c.Broadcast || ev.Target == c.Bot || ev.Target == "*" {
 		if err := c.Handler(ctx, ev); err != nil {
 			c.Log.Error("handle event", "id", ev.ID, "type", ev.Type, "err", err)
 			return // без ack: останется в pending

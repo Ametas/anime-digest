@@ -99,4 +99,9 @@ services:
     environment:
       BOT_DIR: moderation
 
+  bot-hub:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: hub
+
   # <<< bots
