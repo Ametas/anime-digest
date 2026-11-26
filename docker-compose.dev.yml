@@ -1,0 +1,97 @@
+# Dev-режим с hot reload: `make dev`.
+# api/worker пересобираются cargo-watch, боты — air. api доступен на localhost:8080.
+# Первая сборка долгая (компиляция зависимостей и cargo-watch), поэтому start_period большой.
+
+x-bot-dev: &bot-dev
+  build: { target: dev }
+  read_only: false
+  cap_drop: []
+  volumes:
+    - ./bots:/src/bots
+    - ./libs:/src/libs
+    - ./go.work:/src/go.work
+    - gomod:/go/pkg/mod
+  healthcheck:
+    test: ["CMD", "/tmp/bot", "-healthcheck"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 120s
+
+volumes:
+  gomod:
+  cargo_registry:
+  cargo_target:
+
+services:
+  api:
+    build: { target: dev }
+    user: root
+    read_only: false
+    cap_drop: []
+    ports:
+      - "127.0.0.1:8080:8080"
+    working_dir: /app
+    volumes:
+      - ./api:/app
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_target:/cache
+    healthcheck:
+      test: ["CMD", "/cache/target/debug/api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 600s
+
+  worker:
+    build: { target: dev }
+    user: root
+    read_only: false
+    cap_drop: []
+    working_dir: /app
+    command: ["cargo", "watch", "-x", "run --bin worker"]
+    environment:
+      CARGO_TARGET_DIR: /cache/target-worker
+    volumes:
+      - ./api:/app
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_target:/cache
+    healthcheck:
+      test: ["CMD", "/cache/target-worker/debug/worker", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 600s
+
+  # >>> bots (ведёт `make new-bot`, маркеры не трогать)
+  bot-announcer:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: announcer
+
+  bot-subs:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: subs
+
+  bot-calendar:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: calendar
+
+  bot-diary:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: diary
+
+  bot-whatanime:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: whatanime
+
+  bot-moderation:
+    <<: *bot-dev
+    environment:
+      BOT_DIR: moderation
+
+  # <<< bots

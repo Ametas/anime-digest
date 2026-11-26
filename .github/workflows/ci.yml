@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  go:
+    name: Go (gofmt, vet, test)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: libs/go/go.mod
+          cache-dependency-path: |
+            libs/go/go.sum
+            bots/*/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l libs bots)" || { gofmt -l libs bots; exit 1; }
+      # Модули проверяем по одному: каталог bots/_template не попадает под ./... из корня.
+      - name: go vet
+        run: |
+          for m in libs/go bots/*; do
+            echo "::group::vet $m"; (cd "$m" && go vet ./...); echo "::endgroup::"
+          done
+      - name: go test
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+        run: |
+          for m in libs/go bots/*; do
+            echo "::group::test $m"; (cd "$m" && go test -race ./...); echo "::endgroup::"
+          done
+
+  contract:
+    name: Contract (openapi.yaml и Go-клиент актуальны)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: libs/go/go.mod
+          cache-dependency-path: deploy/codegen/go.sum
+      - run: make gen
+      - name: Нет расхождений после make gen
+        run: git diff --exit-code -- contracts libs/go/apiclient
+
+  docker:
+    name: Docker (build, up, e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: make env
+      - run: docker compose --profile edge config -q
+      - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
+      - run: make up
+      - run: make e2e
+      - name: Логи при падении
+        if: failure()
+        run: docker compose --profile edge logs --no-color --tail=200
+      - name: Остановить
+        if: always()
+        run: make reset

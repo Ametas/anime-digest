@@ -1,0 +1,228 @@
+name: anime-hub
+
+# Сети:
+#   core — postgres, redis, api, worker, боты (порты наружу не публикуются)
+#   edge — proxy и api (только он смотрит наружу)
+networks:
+  core:
+  edge:
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:
+  caddy_data:
+
+# Общие настройки ботов. У ботов нет DATABASE_URL: environment перечислен явно, env_file не используется.
+x-bot: &bot
+  restart: unless-stopped
+  networks: [core]
+  depends_on:
+    api: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "bot", "-healthcheck"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 10s
+
+x-bot-env: &bot-env
+  API_URL: http://api:8080
+  REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+  EVENTS_STREAM: events
+  LOG_LEVEL: info
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    networks: [core]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      # PGDATA лежит в /var/lib/postgresql/<major>/docker — том на уровень выше, как рекомендует образ.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    networks: [core]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: { context: ./api }
+    restart: unless-stopped
+    networks: [core, edge]
+    environment:
+      PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
+      RUST_LOG: ${RUST_LOG:-info}
+      # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
+      # >>> service-tokens
+      SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
+      SERVICE_TOKEN_SUBS: ${SERVICE_TOKEN_SUBS:?set SERVICE_TOKEN_SUBS in .env}
+      SERVICE_TOKEN_CALENDAR: ${SERVICE_TOKEN_CALENDAR:?set SERVICE_TOKEN_CALENDAR in .env}
+      SERVICE_TOKEN_DIARY: ${SERVICE_TOKEN_DIARY:?set SERVICE_TOKEN_DIARY in .env}
+      SERVICE_TOKEN_WHATANIME: ${SERVICE_TOKEN_WHATANIME:?set SERVICE_TOKEN_WHATANIME in .env}
+      SERVICE_TOKEN_MODERATION: ${SERVICE_TOKEN_MODERATION:?set SERVICE_TOKEN_MODERATION in .env}
+      # <<< service-tokens
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    build: { context: ./api }
+    command: ["worker"]
+    restart: unless-stopped
+    networks: [core]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      RUST_LOG: ${RUST_LOG:-info}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy } # api применяет миграции
+    healthcheck:
+      test: ["CMD", "worker", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  proxy:
+    image: caddy:2-alpine
+    profiles: [edge]
+    restart: unless-stopped
+    networks: [edge]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backup:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    networks: [core]
+    entrypoint: ["sh", "/opt/backup/entrypoint.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_CRON: ${BACKUP_CRON:-0 3 * * *}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup:/opt/backup:ro
+      - backups:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "pidof crond"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # >>> bots (ведёт `make new-bot`, маркеры не трогать)
+  bot-announcer:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: announcer } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: announcer
+      BOT_TOKEN: ${BOT_ANNOUNCER_TOKEN:?set BOT_ANNOUNCER_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
+
+  bot-subs:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: subs } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: subs
+      BOT_TOKEN: ${BOT_SUBS_TOKEN:?set BOT_SUBS_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_SUBS:?set SERVICE_TOKEN_SUBS in .env}
+
+  bot-calendar:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: calendar } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: calendar
+      BOT_TOKEN: ${BOT_CALENDAR_TOKEN:?set BOT_CALENDAR_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_CALENDAR:?set SERVICE_TOKEN_CALENDAR in .env}
+
+  bot-diary:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: diary } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: diary
+      BOT_TOKEN: ${BOT_DIARY_TOKEN:?set BOT_DIARY_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_DIARY:?set SERVICE_TOKEN_DIARY in .env}
+
+  bot-whatanime:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: whatanime } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: whatanime
+      BOT_TOKEN: ${BOT_WHATANIME_TOKEN:?set BOT_WHATANIME_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_WHATANIME:?set SERVICE_TOKEN_WHATANIME in .env}
+
+  bot-moderation:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: moderation } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: moderation
+      BOT_TOKEN: ${BOT_MODERATION_TOKEN:?set BOT_MODERATION_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_MODERATION:?set SERVICE_TOKEN_MODERATION in .env}
+
+  # <<< bots

@@ -1,0 +1,12 @@
+# Hot reload ботов в dev-режиме. Запускается из корня /src, имя бота — в переменной BOT_DIR.
+root = "/src"
+tmp_dir = "/tmp/air"
+
+[build]
+  cmd = "cd /src/bots/${BOT_DIR} && go build -o /tmp/bot ."
+  bin = "/tmp/bot"
+  include_dir = ["bots", "libs"]
+  include_ext = ["go", "mod"]
+  exclude_regex = ["_test\\.go"]
+  delay = 500
+  stop_on_error = true

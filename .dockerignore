@@ -1,0 +1,6 @@
+.git
+.claude
+.env
+**/target
+**/node_modules
+*.md
