@@ -29,11 +29,11 @@ jobs:
       - run: cargo test
 
   db:
-    name: DB (Postgres 16, sqlx migrate run, тесты схемы)
+    name: DB (Postgres 18, sqlx migrate run, тесты схемы)
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: test
         ports: ["5432:5432"]
@@ -43,6 +43,8 @@ jobs:
       DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+      - name: Версия Postgres одна во всех файлах
+        run: deploy/scripts/check-pg-version.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
