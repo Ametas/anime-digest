@@ -2,8 +2,10 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod events;
+pub mod http;
 pub mod openapi;
 pub mod routes;
+pub mod services;
 pub mod state;
 pub mod telemetry;
 

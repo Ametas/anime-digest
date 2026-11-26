@@ -1,17 +1,18 @@
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
+    sync::Arc,
     time::Duration,
 };
 
-use anime_api::{MIGRATOR, config::Config, routes, state::AppState};
+use anime_api::{MIGRATOR, config::Config, http::rate_limit::RateLimiter, routes, state::AppState};
 use anyhow::{Context, Result};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // `api healthcheck` — для HEALTHCHECK в Docker: в образе нет curl.
+    // `api healthcheck` — для HEALTHCHECK в Docker: в образе нет curl. Проверяет готовность (БД и Redis).
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         return healthcheck();
     }
@@ -33,14 +34,16 @@ async fn main() -> Result<()> {
         .await
         .context("connect to redis")?;
 
+    let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
+    let port = config.port;
     let state = AppState {
         db,
         redis,
-        service_tokens: config.service_tokens.clone(),
-        events_stream: config.events_stream.clone(),
+        config: Arc::new(config),
+        limiter,
     };
-    let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], config.port))).await?;
-    tracing::info!(port = config.port, shikimori = %config.shikimori_base_url, "api listening");
+    let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
+    tracing::info!(port, billing_mode = ?state.config.billing.mode, "api listening");
 
     axum::serve(listener, routes::router(state))
         .with_graceful_shutdown(anime_api::shutdown_signal())
@@ -57,12 +60,12 @@ fn healthcheck() -> Result<()> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-    stream.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    stream.write_all(b"GET /ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
     let mut response = String::new();
     stream.read_to_string(&mut response)?;
     anyhow::ensure!(
         response.starts_with("HTTP/1.1 200"),
-        "unhealthy: {}",
+        "not ready: {}",
         response.lines().next().unwrap_or("")
     );
     Ok(())

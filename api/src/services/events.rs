@@ -1,0 +1,64 @@
+//! Запись доменных событий в `hub.outbox`. Конверт собирает SQL-функция `hub.emit_event`
+//! (один формат для Rust и для функций БД); вызывать нужно в той же транзакции, что и изменение данных.
+
+use serde_json::Value;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+/// Топики каталога событий (см. README, «События»).
+pub mod topic {
+    pub const USER_CREATED: &str = "user.created";
+    pub const USER_STARTED_BOT: &str = "user.started_bot";
+    pub const USER_BLOCKED_BOT: &str = "user.blocked_bot";
+    pub const USER_UNBLOCKED_BOT: &str = "user.unblocked_bot";
+    pub const REFERRAL_ATTRIBUTED: &str = "referral.attributed";
+    pub const SUBSCRIPTION_ACTIVATED: &str = "subscription.activated";
+    pub const SUBSCRIPTION_RENEWED: &str = "subscription.renewed";
+    pub const SUBSCRIPTION_CANCELED: &str = "subscription.canceled";
+    pub const SUBSCRIPTION_RESUMED: &str = "subscription.resumed";
+    pub const SUBSCRIPTION_EXPIRED: &str = "subscription.expired";
+    pub const PAYMENT_RECORDED: &str = "payment.recorded";
+    pub const PAYMENT_REFUNDED: &str = "payment.refunded";
+}
+
+pub async fn emit(
+    conn: &mut PgConnection,
+    topic: &str,
+    user_id: Option<i64>,
+    data: Value,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar("select hub.emit_event($1, $2, $3)")
+        .bind(topic)
+        .bind(user_id)
+        .bind(data)
+        .fetch_one(conn)
+        .await
+}
+
+/// Запись в `hub.audit_log` (без внешних ключей: журнал живёт дольше пользователей). Вызывать в транзакции действия.
+#[allow(clippy::too_many_arguments)]
+pub async fn audit(
+    conn: &mut PgConnection,
+    actor_type: &str,
+    actor_id: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+    before: Option<Value>,
+    after: Option<Value>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into hub.audit_log (actor_type, actor_id, action, entity, entity_id, before_data, after_data)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(actor_type)
+    .bind(actor_id)
+    .bind(action)
+    .bind(entity)
+    .bind(entity_id)
+    .bind(before)
+    .bind(after)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}

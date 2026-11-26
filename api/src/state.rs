@@ -1,12 +1,14 @@
+use std::sync::Arc;
+
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 
-use crate::auth::ServiceTokens;
+use crate::{config::Config, http::rate_limit::RateLimiter};
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
     pub redis: ConnectionManager,
-    pub service_tokens: ServiceTokens,
-    pub events_stream: String,
+    pub config: Arc<Config>,
+    pub limiter: RateLimiter,
 }

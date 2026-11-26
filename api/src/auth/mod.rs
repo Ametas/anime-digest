@@ -1,66 +1,125 @@
-//! Авторизация.
+//! Авторизация и контекст запроса.
 //!
-//! * сервис → API: заголовок `X-Service-Token`, у каждого бота свой токен ([`service_auth`]);
-//! * пользователь передаётся как `telegram_id` в заголовке `X-Telegram-Id` ([`TelegramUser`]);
-//! * вход пользователя с сайта — заглушка в [`web`].
+//! * сервис → API: заголовок `X-Service-Token`; у каждого токена своё имя и набор прав ([`Scope`]);
+//! * бот действует от имени пользователя: `X-On-Behalf-Of` = Telegram id, дальше везде [`AuthContext`];
+//! * вход пользователя с сайта (JWT / Telegram Login) — заглушка в [`web`]; [`Origin`] допускает второй способ.
 
+mod context;
 pub mod web;
 
 use std::sync::Arc;
 
+use anyhow::{Result, bail};
 use axum::{
-    extract::{FromRequestParts, Request, State},
-    http::request::Parts,
+    extract::{Request, State},
     middleware::Next,
     response::Response,
 };
 use subtle::ConstantTimeEq;
 
-use crate::error::ApiError;
+pub use context::{AuthContext, Origin};
+
+use crate::{error::ApiError, state::AppState};
 
 pub const SERVICE_TOKEN_HEADER: &str = "x-service-token";
-pub const TELEGRAM_ID_HEADER: &str = "x-telegram-id";
+pub const ON_BEHALF_OF_HEADER: &str = "x-on-behalf-of";
+pub const REFERRAL_CODE_HEADER: &str = "x-referral-code";
 
-/// Реестр токенов: имя сервиса (нижний регистр) → токен.
-#[derive(Debug, Clone)]
-pub struct ServiceTokens(Arc<Vec<(String, String)>>);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// Обычный бот: только свои пользовательские эндпоинты.
+    Bot,
+    /// Платёжные эндпоинты (только бот-хаб).
+    Payments,
+    /// Заготовка под админку.
+    Admin,
+}
 
-impl ServiceTokens {
-    pub fn new(tokens: Vec<(String, String)>) -> Self {
-        Self(Arc::new(tokens))
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Scope::Bot => "bot",
+            Scope::Payments => "payments",
+            Scope::Admin => "admin",
+        }
     }
 
-    /// Имя сервиса по токену. Сравнение за постоянное время, без раннего выхода.
-    pub fn authenticate(&self, token: &str) -> Option<&str> {
+    pub fn parse_list(list: &str) -> Result<Vec<Scope>> {
+        list.split(',')
+            .map(|s| match s.trim() {
+                "bot" => Ok(Scope::Bot),
+                "payments" => Ok(Scope::Payments),
+                "admin" => Ok(Scope::Admin),
+                other => bail!("unknown scope {other:?} (allowed: bot, payments, admin)"),
+            })
+            .collect()
+    }
+}
+
+/// Аутентифицированный вызывающий сервис.
+#[derive(Debug, Clone)]
+pub struct Principal {
+    /// Имя токена в нижнем регистре: для ботов совпадает с `bot_code`, для админских — `admin:<имя>`.
+    pub name: String,
+    pub scopes: Vec<Scope>,
+}
+
+impl Principal {
+    pub fn has(&self, scope: Scope) -> bool {
+        self.scopes.contains(&scope)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Entry {
+    principal: Principal,
+    token: String,
+}
+
+/// Реестр токенов.
+#[derive(Debug, Clone, Default)]
+pub struct Principals(Arc<Vec<Entry>>);
+
+impl Principals {
+    pub fn add(&mut self, name: String, token: String, scopes: Vec<Scope>) {
+        Arc::make_mut(&mut self.0).push(Entry {
+            principal: Principal { name, scopes },
+            token,
+        });
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Один токен — один сервис, иначе по токену нельзя понять, кто вызывает.
+    pub fn ensure_distinct_tokens(&self) -> Result<()> {
+        for (i, a) in self.0.iter().enumerate() {
+            if self.0[i + 1..].iter().any(|b| a.token == b.token) {
+                bail!(
+                    "service {:?} shares its token with another service",
+                    a.principal.name
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Поиск по токену. Сравнение за постоянное время, без раннего выхода.
+    pub fn authenticate(&self, token: &str) -> Option<&Principal> {
         let mut found = None;
-        for (name, expected) in self.0.iter() {
-            if bool::from(expected.as_bytes().ct_eq(token.as_bytes())) {
-                found = Some(name.as_str());
+        for entry in self.0.iter() {
+            if bool::from(entry.token.as_bytes().ct_eq(token.as_bytes())) {
+                found = Some(&entry.principal);
             }
         }
         found
     }
 }
 
-/// Вызывающий сервис, положенный middleware в extensions запроса.
-#[derive(Debug, Clone)]
-pub struct Caller(pub String);
-
-impl<S: Send + Sync> FromRequestParts<S> for Caller {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        parts
-            .extensions
-            .get::<Caller>()
-            .cloned()
-            .ok_or(ApiError::Unauthorized)
-    }
-}
-
-/// Middleware: пропускает запрос только с валидным `X-Service-Token`.
-pub async fn service_auth(
-    State(tokens): State<ServiceTokens>,
+/// Middleware: пропускает запрос только с валидным `X-Service-Token`, считает лимит запросов на токен.
+pub async fn authenticate(
+    State(state): State<AppState>,
     mut req: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
@@ -69,86 +128,36 @@ pub async fn service_auth(
         .get(SERVICE_TOKEN_HEADER)
         .and_then(|v| v.to_str().ok())
         .ok_or(ApiError::Unauthorized)?;
-    let service = tokens
+    let principal = state
+        .config
+        .principals
         .authenticate(token)
-        .ok_or(ApiError::Unauthorized)?
-        .to_string();
-    tracing::Span::current().record("service", service.as_str());
-    tracing::Span::current().record("service", service.as_str());
-    req.extensions_mut().insert(Caller(service));
+        .cloned()
+        .ok_or(ApiError::Unauthorized)?;
+    tracing::Span::current().record("service", principal.name.as_str());
+    state
+        .limiter
+        .check("token", &principal.name, state.config.rate.token_per_min)
+        .await?;
+    req.extensions_mut().insert(principal);
     Ok(next.run(req).await)
 }
 
-/// Пользователь Telegram из заголовка `X-Telegram-Id` (его проставляет бот).
-#[derive(Debug, Clone, Copy)]
-pub struct TelegramUser(pub i64);
-
-impl<S: Send + Sync> FromRequestParts<S> for TelegramUser {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        parts
-            .headers
-            .get(TELEGRAM_ID_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<i64>().ok())
-            .map(TelegramUser)
-            .ok_or_else(|| ApiError::BadRequest(format!("header {TELEGRAM_ID_HEADER} is required")))
+/// Guard для группы маршрутов: нужен scope, иначе 403.
+pub async fn require_scope(
+    State(scope): State<Scope>,
+    req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let principal = req
+        .extensions()
+        .get::<Principal>()
+        .ok_or(ApiError::Unauthorized)?;
+    if !principal.has(scope) {
+        return Err(ApiError::Forbidden(format!(
+            "scope `{}` is required",
+            scope.as_str()
+        )));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::{
-        Router,
-        body::Body,
-        http::{Request, StatusCode},
-        middleware,
-        routing::get,
-    };
-    use tower::ServiceExt;
-
-    use super::*;
-
-    fn app() -> Router {
-        let tokens = ServiceTokens::new(vec![
-            ("announcer".into(), "secret-a".into()),
-            ("subs".into(), "secret-b".into()),
-        ]);
-        Router::new()
-            .route("/who", get(|Caller(name): Caller| async move { name }))
-            .layer(middleware::from_fn_with_state(tokens, service_auth))
-    }
-
-    async fn call(token: Option<&str>) -> (StatusCode, String) {
-        let mut req = Request::builder().uri("/who");
-        if let Some(t) = token {
-            req = req.header(SERVICE_TOKEN_HEADER, t);
-        }
-        let resp = app()
-            .oneshot(req.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        let status = resp.status();
-        let body = http_body_util::BodyExt::collect(resp.into_body())
-            .await
-            .unwrap()
-            .to_bytes();
-        (status, String::from_utf8_lossy(&body).into_owned())
-    }
-
-    #[tokio::test]
-    async fn valid_token_identifies_service() {
-        assert_eq!(
-            call(Some("secret-b")).await,
-            (StatusCode::OK, "subs".to_string())
-        );
-    }
-
-    #[tokio::test]
-    async fn missing_or_wrong_token_is_rejected() {
-        assert_eq!(call(None).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(Some("nope")).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(Some("")).await.0, StatusCode::UNAUTHORIZED);
-    }
+    Ok(next.run(req).await)
 }

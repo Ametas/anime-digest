@@ -3,21 +3,54 @@ use utoipa::{
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
 
-use crate::{auth::SERVICE_TOKEN_HEADER, error, routes};
+use crate::{
+    auth::{ON_BEHALF_OF_HEADER, SERVICE_TOKEN_HEADER},
+    error::Problem,
+    routes::system,
+    services::{admin as admin_svc, billing, bots, entitlements, referrals, users},
+};
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "Anime Hub API", description = "Внутренний API для Telegram-ботов."),
-    paths(routes::health, routes::ping, routes::test_event),
+    info(
+        title = "Anime Hub API",
+        description = "Внутренний API хаба экосистемы Telegram-ботов: пользователь, тариф и лимиты, платежи Stars, события.\n\n\
+            Авторизация: `X-Service-Token` (токен бота, у каждого свой). Пользовательские эндпоинты требуют `X-On-Behalf-Of` \
+            (Telegram id): пользователь создаётся при первом обращении. Необязательные заголовки: `X-Request-Id` (сквозной), \
+            `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`."
+    ),
+    paths(
+        system::health, system::ready, system::ping, system::test_event,
+        crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
+        crate::routes::me::bot_state, crate::routes::me::get_entitlements, crate::routes::me::get_feature,
+        crate::routes::me::post_usage, crate::routes::me::get_referrals,
+        crate::routes::catalog::list_bots, crate::routes::catalog::register_self, crate::routes::catalog::list_plans,
+        crate::routes::payments::create_invoice, crate::routes::payments::pre_checkout, crate::routes::payments::successful,
+        crate::routes::payments::refund, crate::routes::payments::by_charge, crate::routes::payments::subscription,
+        crate::routes::payments::auto_renew,
+        crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke,
+    ),
     components(schemas(
-        routes::HealthStatus,
-        routes::Pong,
-        routes::TestEventRequest,
-        routes::TestEventAccepted,
-        error::ErrorBody,
+        Problem, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
+        users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
+        bots::BotInfo, bots::RegisterSelf,
+        entitlements::Entitlements, entitlements::PlanState, entitlements::FeatureState, entitlements::UsageRequest, entitlements::UsageResult,
+        referrals::ReferralInfo, referrals::RewardInfo,
+        billing::PlanInfo, billing::PlanFeature, billing::SubscriptionInfo, billing::InvoiceRequest, billing::Invoice,
+        billing::PreCheckoutRequest, billing::PreCheckoutDecision, billing::SuccessfulPaymentRequest, billing::RecordedPayment,
+        billing::RefundRequest, billing::RefundResult, billing::PaymentLookup, billing::PaymentSubscription, billing::AutoRenewRequest,
+        admin_svc::GrantRequest, admin_svc::RevokeResult, admin_svc::AdminUserView, admin_svc::PaymentBrief,
     )),
     modifiers(&SecurityAddon),
-    tags((name = "system", description = "Служебные эндпоинты"))
+    tags(
+        (name = "system", description = "Служебные эндпоинты"),
+        (name = "me", description = "Пользователь: профиль, настройки, связь с ботом, рефералы"),
+        (name = "entitlements", description = "Тариф, фичи и лимиты"),
+        (name = "bots", description = "Реестр ботов"),
+        (name = "billing", description = "Тарифы"),
+        (name = "payments", description = "Платежи Telegram Stars (scope payments, только бот-хаб)"),
+        (name = "admin", description = "Заготовка админки (scope admin)"),
+    )
 )]
 pub struct ApiDoc;
 
@@ -30,7 +63,14 @@ impl Modify for SecurityAddon {
             "service_token",
             SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
                 SERVICE_TOKEN_HEADER,
-                "Токен сервиса (у каждого бота свой)",
+                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin.",
+            ))),
+        );
+        components.add_security_scheme(
+            "on_behalf_of",
+            SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
+                ON_BEHALF_OF_HEADER,
+                "Telegram id пользователя, от имени которого действует бот. Пользователь создаётся при первом обращении.",
             ))),
         );
     }
