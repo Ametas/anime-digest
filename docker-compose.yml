@@ -38,7 +38,8 @@ x-bot-env: &bot-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # Версия Postgres зафиксирована решением владельца: 18 (см. .claude/SPECS.md). Менять только с его согласия.
+    image: postgres:18-alpine
     restart: unless-stopped
     networks: [core]
     environment:
@@ -46,8 +47,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     volumes:
-      # В образе 16 PGDATA = /var/lib/postgresql/data. Порт наружу не публикуется (в dev — только на localhost, см. dev-файл).
-      - pgdata:/var/lib/postgresql/data
+      # В образе 18 PGDATA = /var/lib/postgresql/18/docker: том на уровень выше, как рекомендует образ (проще pg_upgrade).
+      # Порт наружу не публикуется (в dev — только на localhost, см. dev-файл).
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -148,7 +150,7 @@ services:
       start_period: 10s
 
   backup:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     networks: [core]
     entrypoint: ["sh", "/opt/backup/entrypoint.sh"]
