@@ -1,0 +1,226 @@
+# База данных
+
+PostgreSQL (в compose сейчас `postgres:19-alpine`; SQL совместим с 16 и проверен на 16.15 и 19.0).
+Расширение одно, `pg_trgm` (поиск названий). Миграции — формат sqlx, лежат в [`api/migrations`](../api/migrations)
+и вшиваются в бинарник api (`sqlx::migrate!`), применяются при его старте.
+
+| Миграция | Что делает |
+|---|---|
+| `0001_create_users` | стартовая таблица для проверки цепочки (заменена в `0002`) |
+| `0002_hub` | схема `hub`: пользователи, identities, боты, настройки, outbox, аудит, `ensure_user`. Удаляет `public.users` из `0001` |
+| `0003_billing` | схема `billing`: тарифы, фичи, подписки, платежи, счётчики, view `v_user_plan` и `v_user_features` |
+| `0004_catalog` | схема `catalog`: жанры, тайтлы, названия с триграм-индексом. Проверяет локаль БД |
+| `0005_diary` | схема `diary`: записи, события, настройки, задачи импорта |
+| `0006_seed` | бот `diary`, тарифы `free`/`pro`, фичи `diary.*` (**значения-заглушки**, см. ниже) |
+
+## Запуск и проверка
+
+```bash
+make migrate    # sqlx migrate run --source api/migrations (нужны sqlx-cli и DATABASE_URL)
+make test-db    # 20 интеграционных тестов схемы; сам поднимает временный Postgres в Docker
+```
+
+`make test-db` берёт образ из `PG_IMAGE` (по умолчанию `postgres:19-alpine`). Если задан `DATABASE_URL`, использует его
+(в CI это сервис `postgres`). Каждый тест получает свежую базу с применёнными миграциями (`#[sqlx::test]`), обычный
+`cargo test` БД не требует: тесты спрятаны за feature `db-tests`.
+
+**Локаль базы.** Базу надо создавать с UTF-8 локалью, например `en_US.utf8` (по умолчанию в образах `postgres`) или `C.utf8`.
+В локали `C` триграммы кириллицы пустые, и поиск по русским названиям молча ничего не находит. Миграция `0004` проверяет это
+и падает с понятным сообщением. Создание базы вручную:
+`createdb --encoding=UTF8 --locale=en_US.utf8 --template=template0 anime`.
+
+## Схемы
+
+Отдельная схема Postgres на каждый домен; каждый будущий бот получает свою.
+
+* **`hub`** — ядро, владеет пользователем: `users`, `identities` (способы входа), `bots` (реестр), `user_bots`
+  (кому можно писать от имени бота), `user_settings` (общие настройки), `outbox` (транзакционный outbox), `audit_log`
+  (без внешних ключей, живёт дольше пользователей). Функция `hub.ensure_user(provider, external_id, username, display_name)`.
+* **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
+  `subscriptions`, `payments`, `usage_counters` и два view.
+* **`catalog`** — общий каталог, принадлежит системе: `genres`, `titles`, `title_names`, `title_genres`.
+* **`diary`** — «Дневник просмотра»: `entries`, `events`, `settings`, `import_jobs`.
+
+Бизнес-правила (автозавершение на последней серии, `planned` → `watching`, проверка лимитов) в БД **не** живут: они в слое
+сервисов API. БД защищает только целостность.
+
+## Диаграмма связей
+
+```mermaid
+erDiagram
+    HUB_USERS ||--o{ HUB_IDENTITIES : "cascade"
+    HUB_USERS ||--o| HUB_USER_SETTINGS : "cascade"
+    HUB_USERS ||--o{ HUB_USER_BOTS : "cascade"
+    HUB_USERS |o--o{ HUB_USERS : "referred_by (set null)"
+    HUB_BOTS ||--o{ HUB_USER_BOTS : "restrict"
+    HUB_BOTS ||--o{ BILLING_FEATURES : "restrict"
+    HUB_BOTS ||--o{ BILLING_PAYMENTS : "restrict"
+
+    BILLING_PLANS ||--o{ BILLING_PLAN_FEATURES : "cascade"
+    BILLING_FEATURES ||--o{ BILLING_PLAN_FEATURES : "cascade"
+    BILLING_FEATURES ||--o{ BILLING_USER_FEATURE_OVERRIDES : "cascade"
+    BILLING_FEATURES ||--o{ BILLING_USAGE_COUNTERS : "cascade"
+    BILLING_PLANS ||--o{ BILLING_SUBSCRIPTIONS : "restrict"
+    HUB_USERS ||--o{ BILLING_SUBSCRIPTIONS : "cascade"
+    HUB_USERS ||--o{ BILLING_USER_FEATURE_OVERRIDES : "cascade"
+    HUB_USERS ||--o{ BILLING_USAGE_COUNTERS : "cascade"
+    HUB_USERS |o--o{ BILLING_PAYMENTS : "set null"
+    BILLING_SUBSCRIPTIONS |o--o{ BILLING_PAYMENTS : "set null"
+
+    CATALOG_TITLES ||--o{ CATALOG_TITLE_NAMES : "cascade"
+    CATALOG_TITLES ||--o{ CATALOG_TITLE_GENRES : "cascade"
+    CATALOG_GENRES ||--o{ CATALOG_TITLE_GENRES : "restrict"
+
+    HUB_USERS ||--o{ DIARY_ENTRIES : "cascade"
+    HUB_USERS ||--o{ DIARY_EVENTS : "cascade"
+    HUB_USERS ||--o| DIARY_SETTINGS : "cascade"
+    HUB_USERS ||--o{ DIARY_IMPORT_JOBS : "cascade"
+    CATALOG_TITLES ||--o{ DIARY_ENTRIES : "restrict"
+    CATALOG_TITLES ||--o{ DIARY_EVENTS : "restrict"
+
+    HUB_OUTBOX { bigint id PK }
+    HUB_AUDIT_LOG { bigint id PK }
+```
+
+`hub.outbox` и `hub.audit_log` связей не имеют намеренно.
+
+## Каскады
+
+| Удаляем | Зависимая таблица | Поведение |
+|---|---|---|
+| `hub.users` | `identities`, `user_settings`, `user_bots`, `billing.subscriptions`, `billing.user_feature_overrides`, `billing.usage_counters`, `diary.entries`, `diary.events`, `diary.settings`, `diary.import_jobs` | **CASCADE** |
+| `hub.users` | `billing.payments.user_id` | **SET NULL** (финансовая история остаётся обезличенно) |
+| `hub.users` | `hub.users.referred_by` | **SET NULL** |
+| `billing.subscriptions` | `billing.payments.subscription_id` | **SET NULL** |
+| `catalog.titles` | `diary.entries`, `diary.events` | **RESTRICT** (тайтл с записями удалить нельзя) |
+| `catalog.titles` | `title_names`, `title_genres` | CASCADE (внутренности каталога) |
+| `catalog.genres` | `title_genres` | **RESTRICT** |
+| `hub.bots` | `user_bots`, `billing.payments`, `billing.features` | **RESTRICT** |
+| `billing.plans` | `billing.subscriptions` | **RESTRICT** |
+| `billing.plans` | `plan_features` | CASCADE |
+| `billing.features` | `plan_features`, `user_feature_overrides`, `usage_counters` | CASCADE |
+
+Две важные детали:
+
+* **`RESTRICT` отдаёт SQLSTATE `23001` (`restrict_violation`), а не `23503`** (`foreign_key_violation`). API при маппинге
+  ошибок должен обрабатывать оба кода. Остальные: `23505` — уникальность, `23514` — CHECK.
+* `hub.outbox` и `hub.audit_log` не удаляются вместе с пользователем: у них нет ключей на `hub.users`.
+
+### Удаление аккаунта (для будущей реализации)
+
+Рабочий сценарий: сначала `users.status = 'deleted'` и `deleted_at = now()`; фоновая задача после периода ожидания делает
+`DELETE FROM hub.users WHERE status = 'deleted' AND deleted_at < now() - <период>`. Каскады сами уберут всё персональное,
+платежи останутся с `user_id = NULL`. Саму задачу и период ожидания ещё предстоит написать и выбрать.
+До физического удаления `ensure_user` вернёт существующего пользователя со статусом `deleted`: слой API обязан это проверять.
+
+## Единая подписка (billing)
+
+Принцип: **тариф один на пользователя и действует во всех ботах**. Лимиты хранятся в данных, а не в коде ботов; новый бот
+добавляет свои ключи фич миграцией. **Лимиты проверяет API, не БД**: ограничения БД защищают только целостность.
+
+* `plans` (`free`, `pro`) — `rank` уникален, больше значит выше; `period_days = NULL` — бессрочный.
+* `features` — ключ вида `<бот>.<фича>` (`diary.max_entries`); `kind`: `flag` или `limit`.
+* `plan_features` — значение фичи в тарифе: `enabled`, `int_limit` (`NULL` при `enabled` = безлимит).
+* `user_feature_overrides` — персональное исключение (ручная выдача, компенсация); **полностью заменяет** значение тарифа,
+  действует до `expires_at`.
+* `subscriptions` — у пользователя может быть несколько (платная и подарочная одновременно).
+* `usage_counters` — суточные и месячные счётчики; `period_start` — первый день периода.
+
+**Эффективный тариф** (`billing.v_user_plan`): активная подписка (`status = 'active'`, уже началась, не закончилась) с
+наивысшим `rank`; при равных побеждает та, что заканчивается позже (бессрочная выше всех), затем более новая. Нет активных —
+`free`. **Значения фич** (`billing.v_user_features`): значения тарифа пользователя, поверх них действующие (не истёкшие)
+исключения. Строка есть для **каждой** фичи: если тариф её не описывает и исключения нет, `enabled = false`.
+
+### Правило: view только с фильтром по `user_id`
+
+> Оба view (`v_user_plan`, `v_user_features`) всегда читаем с `WHERE user_id = $1`. Без фильтра они перебирают всех
+> пользователей (и все фичи на каждого).
+
+С фильтром Postgres проталкивает его вниз (проверено `EXPLAIN` на 20 000 пользователей и автоматическим тестом
+`views_push_user_id_filter_down`):
+
+```text
+-- select * from billing.v_user_plan where user_id = 12340
+Nested Loop Left Join
+  ->  Index Only Scan using users_pkey on users u
+        Index Cond: (id = 12340)
+  ->  Limit
+        ->  Sort  (Sort Key: p.rank DESC, s.ends_at DESC, s.id DESC)
+              ->  Index Scan using subscriptions_user_status_idx on subscriptions s
+                    Index Cond: ((user_id = u.id) AND (status = 'active'::text))
+```
+
+Без фильтра то же view начинается с `Seq Scan on users u` — полный перебор. Для `v_user_features` фильтр доходит до
+`users_pkey`, `subscriptions_user_status_idx` и `user_feature_overrides_pkey`; перебор по `features` и `plan_features`
+допустим, это маленькие справочники (десятки строк).
+
+## Каталог и поиск
+
+`catalog.titles` уникален по `(media_type, shikimori_id)`. `is_adult` исключается из поиска и каталога, `is_hidden` — ручное
+скрытие админом; сами тайтлы физически не удаляются, пока на них ссылаются записи пользователей.
+
+Нечёткий поиск по названиям идёт по `catalog.title_names` (основное, оригинальное, синонимы) через GIN-индекс
+`title_names_name_trgm_idx` по `lower(name)`. Запрос обязан быть в форме `lower(name) % lower($1)`, иначе индекс не работает:
+
+```sql
+select t.id, similarity(lower(n.name), lower($1)) as sim
+from catalog.title_names n
+join catalog.titles t on t.id = n.title_id
+where lower(n.name) % lower($1) and not t.is_adult and not t.is_hidden
+order by sim desc
+limit 10;
+```
+
+Порог схожести — `pg_trgm.similarity_threshold` (по умолчанию 0,3). Тест `trigram_search_finds_typos_and_uses_index`
+проверяет и поиск с опечаткой («Атака титонов» → «Атака титанов»), и использование индекса на 60 000 названий.
+
+## Как добавить бота
+
+1. Новая схема `<bot>` и новая миграция (`api/migrations/<версия>_<bot>.sql`, следующий номер по порядку).
+2. Все пользовательские таблицы: `user_id bigint not null references hub.users(id) on delete cascade`.
+3. Ссылки на каталог: `on delete restrict`. Внешних ключей между схемами ботов нет; обмен данными через `hub.outbox` или API.
+4. Строка в `hub.bots`, ключи в `billing.features` (`'<bot>.<фича>'`, `bot_code` = код бота), значения в `billing.plan_features`:
+   всё в той же миграции (пример — `0006_seed.sql`).
+5. Новый способ входа: расширить CHECK у `hub.identities.provider` (`drop constraint identities_provider_check`, затем
+   `add constraint` с новым списком).
+6. События, нужные другим сервисам, пишутся в `hub.outbox` в той же транзакции, что и изменение данных.
+
+Дополнительно по соглашениям: индексы на колонки внешних ключей (иначе каскадное удаление и RESTRICT-проверки перебирают
+таблицу), `updated_at` и триггер `hub.touch_updated_at()` у изменяемых таблиц, миграция идемпотентна
+(`if not exists`, `on conflict do nothing`).
+
+## Соглашения
+
+* Первичные ключи — `bigint generated always as identity`. Исключение: `diary.import_jobs.id` — `uuid`, потому что отдаётся наружу.
+* Статусы и типы — `text` с именованным `CHECK`, **не** `enum`: проще менять миграциями (`drop constraint` + `add constraint`).
+* Все времена — `timestamptz`. Исключение: `hub.user_settings.digest_time`, `quiet_from`, `quiet_to` — это время суток в часовом
+  поясе пользователя (`users.timezone`), поэтому `time`.
+* У изменяемых таблиц есть `updated_at` и общий триггер `hub.touch_updated_at()` (`users`, `identities`, `user_settings`,
+  `billing.subscriptions`, `catalog.titles`, `diary.entries`, `diary.settings`, `diary.import_jobs`).
+* Миграции идемпотентны на пустой базе и при повторном прогоне; откатов нет.
+* Секретов и токенов в базе нет.
+
+### `hub.ensure_user`
+
+Атомарно находит или создаёт пользователя по identity, создаёт `user_settings` для нового. Параллельные первые заходы одного
+человека сериализуются advisory-блокировкой на `(provider, external_id)`: остаётся один `users` и одна `identity`, «осиротевших»
+`users` без `identity` не бывает. `username`: `NULL` означает «не менять», непустое значение обновляет; `display_name` — только
+при создании. Блокировка держится до конца транзакции вызывающего. Тесты гонки проверены мутацией: без блокировки они падают.
+
+## Решить до запуска
+
+В seed (`0006_seed.sql`) помечены комментариями как **временные заглушки**:
+
+| Что | Сейчас | Где |
+|---|---|---|
+| Лимит `diary.max_entries` на Free | 300 записей | `plan_features` |
+| Лимит `diary.max_entries` на Pro | безлимит | `plan_features` |
+| Цена Pro | 299 Stars | `plans.price_stars` |
+| Период Pro | 30 дней | `plans.period_days` |
+| Импорт `diary.import` на Free | выключен (в ТЗ не задан) | `plan_features` |
+
+Прочие открытые вопросы:
+
+* Период ожидания перед физическим удалением аккаунта и фоновая задача удаления.
+* Пересчёт `subscriptions.status` в `expired` фоновой задачей: view и так считает по датам, но сам статус нужен для отчётов.
+* Партиционирование или очистка `hub.audit_log`, `diary.events`, `hub.outbox` (опубликованные строки) при росте.
