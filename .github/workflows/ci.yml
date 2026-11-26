@@ -25,8 +25,45 @@ jobs:
         with:
           workspaces: api
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --features db-tests -- -D warnings
       - run: cargo test
+
+  db:
+    name: DB (sqlx migrate run, тесты схемы)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - name: "Тесты схемы (как make test-db, но с DATABASE_URL сервиса)"
+        working-directory: api
+        run: cargo test --features db-tests --test db
+      - uses: actions/cache@v4
+        id: sqlx-cli
+        with:
+          path: ~/.cargo/bin/sqlx
+          key: sqlx-cli-0.9.1-${{ runner.os }}
+      - name: Установить sqlx-cli
+        if: steps.sqlx-cli.outputs.cache-hit != 'true'
+        run: cargo install sqlx-cli --version 0.9.1 --locked --no-default-features --features rustls,postgres
+      - name: sqlx migrate run на пустой базе и повторно
+        run: |
+          PGPASSWORD=test psql -h localhost -U postgres -c "create database accept_empty"
+          export DATABASE_URL=postgres://postgres:test@localhost:5432/accept_empty
+          sqlx migrate run --source api/migrations
+          sqlx migrate run --source api/migrations
 
   go:
     name: Go (gofmt, vet, test)
