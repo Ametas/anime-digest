@@ -24,6 +24,11 @@ volumes:
   cargo_target:
 
 services:
+  # Postgres в dev доступен только с этой машины (127.0.0.1): для psql, sqlx-cli и `make db-*`.
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
   api:
     build: { target: dev }
     user: root

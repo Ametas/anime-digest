@@ -72,9 +72,26 @@ backup-now: ## Сделать дамп Postgres прямо сейчас
 test-db: ## Тесты схемы БД (временный Postgres в Docker или свой DATABASE_URL)
 	@deploy/scripts/test-db.sh
 
-.PHONY: migrate
-migrate: ## Применить миграции: sqlx migrate run (нужны sqlx-cli и DATABASE_URL)
-	sqlx migrate run --source api/migrations
+# Адрес Postgres с хоста (dev: порт проброшен на 127.0.0.1). Если DATABASE_URL_HOST нет в .env, собираем из POSTGRES_*.
+DB_ENV = set -a; . ./.env; set +a; DB_URL="$${DATABASE_URL_HOST:-postgres://$$POSTGRES_USER:$$POSTGRES_PASSWORD@127.0.0.1:5432/$$POSTGRES_DB}";
+
+.PHONY: db-up
+db-up: .env ## Поднять только Postgres (dev: доступен на 127.0.0.1:5432)
+	$(DC_DEV) up -d --wait postgres
+
+.PHONY: db-migrate
+db-migrate: .env ## Применить миграции: sqlx migrate run (нужны sqlx-cli и db-up)
+	@command -v sqlx >/dev/null || { echo "нужен sqlx-cli: cargo install sqlx-cli --locked --no-default-features --features rustls,postgres"; exit 1; }
+	@$(DB_ENV) sqlx migrate run --source api/migrations --database-url "$$DB_URL"
+
+.PHONY: db-reset
+db-reset: db-up ## Пересоздать БД с нуля и применить миграции (ВСЕ ДАННЫЕ БД УДАЛЯЮТСЯ)
+	$(DC_DEV) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists \"$$POSTGRES_DB\" with (force)" -c "create database \"$$POSTGRES_DB\""'
+	@$(MAKE) --no-print-directory db-migrate
+
+.PHONY: db-psql
+db-psql: ## psql в контейнере postgres
+	$(DC) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 .PHONY: fmt
 fmt: ## Форматирование Rust и Go

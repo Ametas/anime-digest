@@ -34,8 +34,10 @@
 
 ## Дальше — БД
 
+- [ ] Решения по ревью схемы (`db/REVIEW.md`): запрет удаления тарифа `free`, роли `migrator`/`app`/`backup` вместо суперпользователя, CHECK на код бота, индексы и хранение `audit_log`, `when (old.* is distinct from new.*)` у триггеров `updated_at`
 - [ ] Решить до запуска заглушки из seed: лимит Free (300), цена Pro (299 Stars), период Pro (30 дней), импорт на Free (выключен) — список в `db/README.md`
-- [ ] API: маппинг SQLSTATE `23001` (RESTRICT), `23503`, `23505`, `23514` в понятные ответы
+- [ ] API: маппинг SQLSTATE `23503` и `23001` (RESTRICT, код зависит от версии Postgres), `23505`, `23514` в понятные ответы
+- [ ] Воркер outbox: читать `where published_at is null ... for update skip locked`, не курсором по id (`db/README.md`)
 - [ ] API: после `hub.ensure_user` проверять `users.status` (`deleted`/`blocked`)
 - [ ] Фоновая задача удаления аккаунта (`status='deleted'` → `DELETE` после периода ожидания) и выбор периода
 - [ ] Воркер: публикация `hub.outbox` в Redis Streams и очистка опубликованного
