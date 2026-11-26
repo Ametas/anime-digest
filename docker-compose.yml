@@ -82,6 +82,20 @@ services:
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
       SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
       RUST_LOG: ${RUST_LOG:-info}
+      # Подпись payload счетов Stars (HMAC): только API; ботам не отдаётся.
+      PAYMENT_PAYLOAD_SECRET: ${PAYMENT_PAYLOAD_SECRET:?set PAYMENT_PAYLOAD_SECRET in .env}
+      BILLING_MODE: ${BILLING_MODE:-subscription}
+      INVOICE_TTL_SECONDS: ${INVOICE_TTL_SECONDS:-3600}
+      # Награда за приглашение: по умолчанию выключена до решения владельца.
+      REFERRAL_REWARD_ENABLED: ${REFERRAL_REWARD_ENABLED:-false}
+      REFERRAL_REWARD_PLAN: ${REFERRAL_REWARD_PLAN:-pro}
+      REFERRAL_REWARD_DAYS: ${REFERRAL_REWARD_DAYS:-7}
+      RATE_LIMIT_TOKEN_PER_MIN: ${RATE_LIMIT_TOKEN_PER_MIN:-6000}
+      RATE_LIMIT_USER_PER_MIN: ${RATE_LIMIT_USER_PER_MIN:-120}
+      EVENTS_STREAM_PREFIX: ${EVENTS_STREAM_PREFIX:-events}
+      SUPPORTED_LANGUAGES: ${SUPPORTED_LANGUAGES:-ru,en}
+      # Админский токен (scope admin) для ручной выдачи и отзыва подписок. Пусто — админ-эндпоинты закрыты.
+      ADMIN_TOKEN_OPS: ${ADMIN_TOKEN_OPS:-}
       # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
       # >>> service-tokens
       SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
@@ -90,6 +104,7 @@ services:
       SERVICE_TOKEN_DIARY: ${SERVICE_TOKEN_DIARY:?set SERVICE_TOKEN_DIARY in .env}
       SERVICE_TOKEN_WHATANIME: ${SERVICE_TOKEN_WHATANIME:?set SERVICE_TOKEN_WHATANIME in .env}
       SERVICE_TOKEN_MODERATION: ${SERVICE_TOKEN_MODERATION:?set SERVICE_TOKEN_MODERATION in .env}
+      SERVICE_TOKEN_HUB: ${SERVICE_TOKEN_HUB:?set SERVICE_TOKEN_HUB in .env}
       # <<< service-tokens
     read_only: true
     tmpfs: [/tmp]
@@ -114,6 +129,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
       RUST_LOG: ${RUST_LOG:-info}
+      EVENTS_STREAM_PREFIX: ${EVENTS_STREAM_PREFIX:-events}
+      OUTBOX_RETENTION_DAYS: ${OUTBOX_RETENTION_DAYS:-7}
+      # Заготовка удаления аккаунтов: выключена и ничего не удаляет (см. docs/hub-design.md).
+      ACCOUNT_DELETION_ENABLED: ${ACCOUNT_DELETION_ENABLED:-false}
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -226,5 +245,20 @@ services:
       BOT_NAME: moderation
       BOT_TOKEN: ${BOT_MODERATION_TOKEN:?set BOT_MODERATION_TOKEN in .env}
       SERVICE_TOKEN: ${SERVICE_TOKEN_MODERATION:?set SERVICE_TOKEN_MODERATION in .env}
+
+  bot-hub:
+    <<: *bot
+    build: { context: ., dockerfile: bots/Dockerfile, args: { BOT: hub } }
+    environment:
+      <<: *bot-env
+      BOT_NAME: hub
+      BOT_TOKEN: ${BOT_HUB_TOKEN:?set BOT_HUB_TOKEN in .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_HUB:?set SERVICE_TOKEN_HUB in .env}
+      # Только у хаба: администраторы (/refund), контакт по оплате и условия оплаты.
+      HUB_ADMIN_IDS: ${HUB_ADMIN_IDS:-}
+      HUB_SUPPORT_CONTACT: ${HUB_SUPPORT_CONTACT:-}
+      HUB_TERMS_URL: ${HUB_TERMS_URL:-}
+      # true — тестовая среда Telegram (ручная проверка оплаты, см. docs/hub-telegram-test-checklist.md).
+      TELEGRAM_TEST_ENV: ${TELEGRAM_TEST_ENV:-false}
 
   # <<< bots
