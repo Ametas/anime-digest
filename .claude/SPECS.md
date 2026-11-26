@@ -43,11 +43,15 @@ proxy (Caddy, профиль edge) ──▶ api
   `SERVICE_TOKEN_<NAME>` (все, что есть в окружении api; имя сервиса = `<name>` в нижнем регистре).
   Проверка — middleware `auth::service_auth`, сравнение за постоянное время. Имя вызывающего сервиса
   попадает в extensions (`Caller`) и в поле `service` лога запроса.
-* Пользователь передаётся как `telegram_id` в заголовке `X-Telegram-Id` (экстрактор `TelegramUser`).
+* Пользователь передаётся как Telegram id в заголовке `X-On-Behalf-Of`; из него собирается `AuthContext` (пользователь, бот, права). Первый такой
+  вызов создаёт пользователя. Права токена: `bot`, `payments` (по умолчанию только у `hub`), `admin` (`ADMIN_TOKEN_<NAME>`);
+  переопределяются `SERVICE_SCOPES_<NAME>`. Подробности — `docs/hub-design.md` и раздел «Хаб» в README.
 * Вход пользователя с сайта (Telegram Login / initData) — только заглушка `auth/web.rs`.
 
 ### API → боты
-* Redis Streams, один stream `events` (`EVENTS_STREAM`), `MAXLEN ~ 10000`.
+* Доменные события хаба: outbox → воркер → стримы `events.hub` и `events.billing` (минимум один раз, дедупликация по `event_id`);
+  каталог тем — в README, «Каталог событий».
+* Тестовые адресные события: Redis Streams, один stream `events` (`EVENTS_STREAM`), `MAXLEN ~ 10000`.
 * Поля записи: `target` (имя бота или `*`), `type`, `payload` (JSON-строка).
 * Отдельная consumer group на бота: `bot-<name>`. Бот создаёт группу сам (`XGROUP CREATE … $ MKSTREAM`),
   читает `XREADGROUP`, события не для него подтверждает без обработки. При старте один раз
@@ -57,12 +61,18 @@ proxy (Caddy, профиль edge) ──▶ api
 ### Эндпоинты API
 | Метод | Путь | Доступ | Назначение |
 |---|---|---|---|
-| GET | `/health` | открыт | liveness + readiness (Postgres, Redis), 503 при деградации |
+| GET | `/health` | открыт | liveness: процесс жив |
+| GET | `/ready` | открыт | готовность: Postgres и Redis, 503 при деградации (по нему healthcheck api) |
 | GET | `/openapi.json` | открыт | спецификация |
-| GET | `/v1/ping` | service token + `X-Telegram-Id` | сквозная проверка бот → API → БД; создаёт пользователя, если нет |
+| GET | `/v1/ping` | service token | сквозная проверка бот → API; пользователь не нужен |
 | POST | `/v1/events/test` | service token | тестовое событие в Redis Stream |
+| * | `/v1/me…`, `/v1/bots…`, `/v1/plans` | bot (+ `X-On-Behalf-Of`) | профиль, настройки, лимиты, рефералы, реестр ботов, тарифы |
+| * | `/v1/payments…` | payments | счета, pre-checkout, платёж, возврат, автопродление |
+| * | `/v1/admin…` | admin | выдача и отзыв подписок, карточка пользователя |
 
-`/v1/ping` с записью пользователя и `/v1/events/test` — временные эндпоинты для проверки цепочки.
+Полный список — `contracts/openapi.yaml`.
+
+`/v1/events/test` — временный эндпоинт для проверки цепочки.
 
 ## 4. Данные
 
@@ -118,6 +128,11 @@ proxy (Caddy, профиль edge) ──▶ api
 | `billing.features.bot_code` → `hub.bots` RESTRICT, а не CASCADE | иначе удаление бота молча снесло бы лимиты, исключения и счётчики |
 | Проверка локали БД в миграции `catalog` | в локали `C` триграммы кириллицы пустые, поиск молча ломается |
 | `ensure_user` на advisory-блокировке | один пользователь при параллельных первых заходах, без осиротевших `users` |
+| Хаб: один payload счёта с HMAC, платёж идемпотентен по `(provider, charge_id)`, платёж с аномалией сохраняется без доступа | деньги списаны — их нельзя потерять из виду; повторная доставка апдейта ничего не дублирует |
+| Хаб: события — по доменным стримам, at-least-once | консьюмеру биллинга не нужен поток регистраций; новый бот добавляет свой домен без правок воркера |
+| Хаб: бот — единственный, кому доступны платежи (`payments`) | обычный бот не может ни создать счёт, ни записать платёж |
+| Награда за приглашение выключена по умолчанию | условия утверждает владелец |
+| `make test` = все тесты на настоящих Postgres и Redis | интеграционные тесты API и worker — часть приёмки; быстрый вариант без Docker — `make test-unit` |
 
 ## Решение: версия Postgres
 
@@ -147,6 +162,8 @@ proxy (Caddy, профиль edge) ──▶ api
 | 5 | Postgres и Redis недоступны снаружи | выполнено (`make e2e`: нет опубликованных портов, недоступны с хоста) |
 | 6 | `make new-bot name=test` создаёт рабочего бота | выполнено: бот собран, healthy, получил событие; затем удалён |
 | 7 | README: запуск, добавление бота, схема | выполнено |
+| 8 | Хаб: `make up` с хабом, `make test` зелёный, e2e (права токенов, пользователь, outbox → Redis) | выполнено, см. журнал проверки |
+| 9 | Хаб: полный платёжный цикл в тестовой среде Telegram | **вручную**: `docs/hub-telegram-test-checklist.md`; не проверялось |
 
 ## 9. Журнал проверки
 
@@ -161,6 +178,11 @@ proxy (Caddy, профиль edge) ──▶ api
 * `make new-bot name=test`: бот собран и запущен, e2e зелёный; тестовый бот затем удалён.
 * `make lint test`: fmt, clippy `-D warnings`, `go vet`, тесты Rust и Go (включая интеграционный тест консьюмера с Redis).
 * Graceful shutdown: api, worker и бот завершаются с кодом 0 и логом остановки меньше чем за секунду.
+
+Прогон хаба 2026-11-26: `make lint`; `make test` (Rust: 12 unit + 1 contract + 30 схема + 21 API + 16 платежи + 10 worker на настоящих Postgres 18
+и Redis; Go: все модули с `-race`, включая `redisconsumer` с настоящим Redis); `make gen` не меняет файлы; `make up` + `make e2e` зелёные (в том числе права
+токенов на `/v1/payments` и `/v1/admin`, создание пользователя, выдача подписки и появление `subscription.activated` в `events.billing`); `make reset`.
+В логах контейнеров секреты (`PAYMENT_PAYLOAD_SECRET`, токены, пароли) не встречаются.
 
 Не проверено: `make dev` (hot reload) — dev-стадии не собирались и не запускались, проверен только `compose config`; GitHub Actions не запускались;
 `/start` с настоящим Telegram.
