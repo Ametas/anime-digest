@@ -54,21 +54,27 @@ async fn new_entry(pool: &PgPool, user_id: i64, title_id: i64) -> Result<(), sql
         .map(|_| ())
 }
 
-/// SQLSTATE ошибки БД.
+/// SQLSTATE ошибки БД. Нарушение ссылочной целостности для разных версий Postgres приходит разным кодом:
+/// 23503 (foreign_key_violation) на 16, а на новых версиях ON DELETE RESTRICT даёт 23001 (restrict_violation).
+/// Для тестов это одно и то же, поэтому сводим к 23503; API при маппинге ошибок обязан принимать оба кода.
 fn code<T: std::fmt::Debug>(res: Result<T, sqlx::Error>) -> String {
     let err = res.expect_err("ожидалась ошибка БД");
-    err.as_database_error()
+    let code = err
+        .as_database_error()
         .unwrap_or_else(|| panic!("не ошибка БД: {err}"))
         .code()
         .expect("нет SQLSTATE")
-        .to_string()
+        .to_string();
+    if code == "23001" {
+        RESTRICT_VIOLATION.to_string()
+    } else {
+        code
+    }
 }
 
 const CHECK_VIOLATION: &str = "23514";
 const UNIQUE_VIOLATION: &str = "23505";
-/// Внешний ключ с ON DELETE RESTRICT даёт restrict_violation (23001), а не foreign_key_violation (23503):
-/// API при маппинге ошибок должен учитывать оба кода.
-const RESTRICT_VIOLATION: &str = "23001";
+const RESTRICT_VIOLATION: &str = "23503";
 
 async fn plan_of(pool: &PgPool, user_id: i64) -> (String, Option<bool>) {
     // второе значение: бессрочный ли план (plan_ends_at IS NULL)
@@ -782,6 +788,175 @@ async fn trigram_search_finds_typos_and_uses_index(pool: PgPool) {
     assert!(
         !plan.contains("Seq Scan on title_names"),
         "полный перебор:\n{plan}"
+    );
+
+    // То же, когда запрос идёт prepared statement'ом с generic-планом (так делает sqlx после нескольких вызовов).
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::raw_sql("set plan_cache_mode = force_generic_plan; prepare trgm_search (text) as select title_id from catalog.title_names where lower(name) % lower($1)")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let plan: Vec<String> = sqlx::query_scalar("explain execute trgm_search ('Атака титонов')")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    let plan = plan.join("\n");
+    assert!(
+        plan.contains("title_names_name_trgm_idx"),
+        "generic-план не использует индекс:\n{plan}"
+    );
+}
+
+// ---------- индексы под внешние ключи ----------
+
+/// Каскадное удаление пользователя и RESTRICT-проверки ходят по колонкам внешних ключей.
+/// Без индекса с этими колонками первыми каждая такая проверка — полный перебор таблицы.
+/// Тест ловит и будущие миграции, где индекс забыли.
+#[sqlx::test]
+async fn every_foreign_key_has_a_supporting_index(pool: PgPool) {
+    let missing: Vec<(String, String)> = sqlx::query_as(
+        "select c.conrelid::regclass::text, c.conname
+         from pg_constraint c
+         where c.contype = 'f'
+           and c.connamespace in (select oid from pg_namespace where nspname in ('hub', 'billing', 'catalog', 'diary'))
+           and not exists (
+               select 1
+               from pg_index i
+               where i.indrelid = c.conrelid
+                 and i.indisvalid
+                 -- ведущие колонки индекса совпадают с колонками ключа
+                 and (select array_agg(k order by ord)
+                      from unnest(i.indkey::int2[]) with ordinality as t(k, ord)
+                      where ord <= cardinality(c.conkey)) = c.conkey
+                 -- частичный индекс годится, только если он отсекает NULL (запрос ключа `col = $1` его подразумевает)
+                 and (i.indpred is null or pg_get_expr(i.indpred, i.indrelid) like '%IS NOT NULL%')
+           )
+         order by 1, 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(missing.is_empty(), "внешние ключи без индекса: {missing:?}");
+}
+
+// ---------- миграции и роли ----------
+
+async fn create_empty_db(admin: &PgPool, name: &str, owner: Option<&str>) {
+    exec(
+        admin,
+        &format!("drop database if exists {name} with (force)"),
+    )
+    .await;
+    let owner = owner.map_or(String::new(), |o| format!("owner {o}"));
+    exec(
+        admin,
+        &format!("create database {name} template template0 encoding 'UTF8' {owner}"),
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn migrations_apply_twice_on_an_empty_database(_: PgPoolOptions, opts: PgConnectOptions) {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    create_empty_db(&admin, "empty_twice", None).await;
+
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(opts.database("empty_twice"))
+        .await
+        .unwrap();
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("первый прогон на пустой базе");
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("повторный прогон на мигрированной базе");
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from _sqlx_migrations where success").await,
+        MIGRATOR.iter().count() as i64
+    );
+
+    pool.close().await;
+    exec(&admin, "drop database empty_twice").await;
+}
+
+/// Миграции не должны требовать суперпользователя: pg_trgm — trusted-расширение (PG13+), его может создать владелец БД.
+/// Так приложению можно выдать отдельную роль-мигратор вместо суперпользователя.
+#[sqlx::test]
+async fn migrations_apply_as_non_superuser_database_owner(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    exec(&admin, "drop database if exists owner_run with (force)").await;
+    exec(&admin, "drop role if exists migrator_role").await;
+    exec(
+        &admin,
+        "create role migrator_role login password 'migrator' nosuperuser nocreatedb nocreaterole",
+    )
+    .await;
+    create_empty_db(&admin, "owner_run", Some("migrator_role")).await;
+
+    let owner_opts = opts
+        .clone()
+        .username("migrator_role")
+        .password("migrator")
+        .database("owner_run");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(owner_opts)
+        .await
+        .unwrap();
+    let is_super: bool =
+        sqlx::query_scalar("select rolsuper from pg_roles where rolname = current_user")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!is_super, "роль должна быть без прав суперпользователя");
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("миграции от имени владельца БД без суперпользователя");
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from billing.plans").await,
+        2
+    );
+
+    pool.close().await;
+    exec(&admin, "drop database owner_run").await;
+    exec(&admin, "drop role migrator_role").await;
+}
+
+// ---------- referral_code ----------
+
+#[sqlx::test]
+async fn referral_codes_are_short_and_unique(pool: PgPool) {
+    exec(
+        &pool,
+        "insert into hub.users (display_name) select 'u' || i from generate_series(1, 5000) i",
+    )
+    .await;
+    assert_eq!(
+        scalar_i64(&pool, "select count(distinct referral_code) from hub.users").await,
+        5000
+    );
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.users where referral_code !~ '^[0-9a-f]{10}$'"
+        )
+        .await,
+        0
     );
 }
 
