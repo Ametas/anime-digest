@@ -38,7 +38,7 @@ x-bot-env: &bot-env
 
 services:
   postgres:
-    image: postgres:19-alpine
+    image: postgres:16-alpine
     restart: unless-stopped
     networks: [core]
     environment:
@@ -46,8 +46,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     volumes:
-      # PGDATA лежит в /var/lib/postgresql/<major>/docker — том на уровень выше, как рекомендует образ.
-      - pgdata:/var/lib/postgresql
+      # В образе 16 PGDATA = /var/lib/postgresql/data. Порт наружу не публикуется (в dev — только на localhost, см. dev-файл).
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -148,7 +148,7 @@ services:
       start_period: 10s
 
   backup:
-    image: postgres:19-alpine
+    image: postgres:16-alpine
     restart: unless-stopped
     networks: [core]
     entrypoint: ["sh", "/opt/backup/entrypoint.sh"]
