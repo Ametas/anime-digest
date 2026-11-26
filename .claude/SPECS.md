@@ -23,13 +23,13 @@ proxy (Caddy, профиль edge) ──▶ api
 
 | Сервис | Технология | Сети | Примечание |
 |---|---|---|---|
-| `postgres` | `postgres:19-alpine` | core | volume `pgdata`, healthcheck, порт не публикуется |
+| `postgres` | `postgres:16-alpine` | core | volume `pgdata`, healthcheck, порт не публикуется (в dev только `127.0.0.1:5432`) |
 | `redis` | `redis:8-alpine` | core | пароль, AOF, volume `redisdata`, порт не публикуется |
 | `api` | Rust (axum, tokio, sqlx, serde, utoipa, tracing JSON) | core, edge | миграции при старте, graceful shutdown |
 | `worker` | тот же crate, бинарник `worker` | core | пока пустой цикл с логом; heartbeat-файл для healthcheck |
 | `bot-<name>` | Go, `go-telegram/bot` | core | свой токен, не root, read-only FS, long polling |
 | `proxy` | Caddy | edge | профиль `edge`; пока только `/health` → api |
-| `backup` | `postgres:19-alpine` + crond | core | `pg_dump -Fc` по крону в volume `backups` |
+| `backup` | `postgres:16-alpine` + crond | core | `pg_dump -Fc` по крону в volume `backups` |
 
 Сети: `core` (внутренняя связность) и `edge` (proxy ↔ api). Наружу публикуются только порты proxy;
 в dev-режиме дополнительно `127.0.0.1:8080 → api`. `core` не `internal`, потому что ботам нужен выход к Telegram.
@@ -104,7 +104,6 @@ proxy (Caddy, профиль edge) ──▶ api
 
 | Решение | Почему |
 |---|---|
-| Postgres 19 (`postgres:19-alpine`) | «актуальная стабильная версия»; том смонтирован в `/var/lib/postgresql`, как рекомендует образ |
 | Telegram-библиотека `go-telegram/bot` v1.31 | современный API, чистый long polling, `WithServerURL` позволяет тестировать с фейковым Telegram |
 | oapi-codegen v2.9.0 как `tool` в отдельном модуле `deploy/codegen` | закреплённая версия с checksum, не засоряет модули ботов; понимает OpenAPI 3.1 от utoipa |
 | Go 1.26 везде | требование oapi-codegen v2.9; один toolchain на репозиторий |
@@ -114,7 +113,7 @@ proxy (Caddy, профиль edge) ──▶ api
 | Группа создаётся с `$` | новый бот не получает историю чужих событий |
 | Токены сервисов читаются из env api при старте | новый бот → перезапуск api (`docker compose up -d api bot-x`) |
 | Redis URL с паролем у ботов | нужен консьюмеру Streams; к БД доступа у ботов нет |
-| Остаёмся на Postgres 19 (ТЗ схемы просило 16) | решение владельца; SQL совместим с 16 и проверен на 16.15 и 19.0 |
+| Postgres 16 (`postgres:16-alpine`), а не 19 | требование ТЗ схемы БД; SQL проверен и на 19.0 (`PG_IMAGE=postgres:19-alpine make test-db`) |
 | `public.users` из `0001` удалена миграцией `0002`, `/v1/ping` идёт через `hub.ensure_user` | не держать две таблицы пользователей |
 | `billing.features.bot_code` → `hub.bots` RESTRICT, а не CASCADE | иначе удаление бота молча снесло бы лимиты, исключения и счётчики |
 | Проверка локали БД в миграции `catalog` | в локали `C` триграммы кириллицы пустые, поиск молча ломается |

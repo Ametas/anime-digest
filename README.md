@@ -50,7 +50,7 @@ make e2e
 | `make test-event bot=xxx` | тестовое событие в Redis Stream для бота |
 | `make e2e` | сквозная проверка поднятого стека |
 | `make test-db` | тесты схемы БД (временный Postgres в Docker) |
-| `make migrate` | `sqlx migrate run` (нужны sqlx-cli и `DATABASE_URL`) |
+| `make db-up` / `db-migrate` / `db-reset` / `db-psql` | только Postgres (dev, на `127.0.0.1`) / миграции через sqlx-cli / пересоздать БД / psql |
 | `make backup-now` | дамп Postgres прямо сейчас |
 | `make lint` / `make test` | fmt/clippy/go vet · тесты Rust и Go |
 
