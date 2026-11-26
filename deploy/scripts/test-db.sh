@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Тесты схемы БД (api/tests/db.rs). `make test-db`.
-# Если задан DATABASE_URL — используем его (так в CI). Иначе поднимаем временный Postgres в Docker
-# на случайном локальном порту и убираем его по выходу. Образ: PG_IMAGE (по умолчанию как в compose).
+# Интеграционные тесты с настоящими Postgres и Redis.
+#   `make test-db` — схема БД (api/tests/db.rs);
+#   `make test`    — TEST_MODE=all: все тесты Rust (в том числе API и worker) и Go (redisconsumer с настоящим Redis).
+# Если заданы DATABASE_URL / TEST_REDIS_URL — используем их (так в CI). Иначе поднимаем временные контейнеры
+# на случайных локальных портах и убираем их по выходу. Образы: PG_IMAGE (как в compose), REDIS_IMAGE.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
+cleanup=()
+trap 'for c in "${cleanup[@]:-}"; do [[ -n "$c" ]] && docker rm -f "$c" >/dev/null 2>&1; done; true' EXIT
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
   image="${PG_IMAGE:-postgres:18-alpine}"
   name="anime-test-db-$$"
   docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 "$image" >/dev/null
-  trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+  cleanup+=("$name")
 
   # Первичная инициализация перезапускает сервер: ждём её конца, а не первого pg_isready.
   for _ in $(seq 1 60); do
@@ -25,5 +30,27 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   echo "Postgres: $image на 127.0.0.1:${port}"
 fi
 
-cd api
-cargo test --features db-tests --test db "$@"
+# Redis нужен тестам API/worker (outbox → Streams, rate limit) и Go-тесту redisconsumer; схемным тестам — нет.
+mode="${TEST_MODE:-db}"
+if [[ "$mode" == "all" && -z "${TEST_REDIS_URL:-}" ]]; then
+  rimage="${REDIS_IMAGE:-redis:8-alpine}"
+  rname="anime-test-redis-$$"
+  docker run -d --rm --name "$rname" -p 127.0.0.1::6379 "$rimage" >/dev/null
+  cleanup+=("$rname")
+  for _ in $(seq 1 30); do docker exec "$rname" redis-cli ping 2>/dev/null | grep -q PONG && break; sleep 1; done
+  docker exec "$rname" redis-cli ping | grep -q PONG || { echo "Redis не поднялся"; exit 1; }
+  rport="$(docker port "$rname" 6379/tcp | head -n1 | sed 's/.*://')"
+  export TEST_REDIS_URL="redis://127.0.0.1:${rport}"
+  echo "Redis: $rimage на 127.0.0.1:${rport}"
+fi
+
+if [[ "$mode" == "db" ]]; then
+  (cd api && cargo test --features db-tests --test db "$@")
+else
+  (cd api && cargo test --features db-tests "$@")
+  for m in libs/go bots/*/; do
+    [[ -f "$m/go.mod" ]] || continue
+    echo "go test $m"
+    (cd "$m" && go test -race ./...) || exit 1
+  done
+fi
