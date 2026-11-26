@@ -1,5 +1,6 @@
 .git
 .claude
+.skills
 .env
 **/target
 **/node_modules

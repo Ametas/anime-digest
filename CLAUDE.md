@@ -11,3 +11,4 @@
 - Go: один модуль на бота + `libs/go`, связаны через `go.work`. Telegram-библиотека одна: `go-telegram/bot`.
 - Перед коммитом: `make lint test`. Rust: `cargo fmt`, `clippy -D warnings`.
 - Не добавляем бизнес-логику, пока это не заведено задачей в BACKLOG.
+- `.skills/` — внешние скиллы (индекс и оговорки в `.skills/README.md`). Агент их сам не подхватывает: нужный скилл копируем в `.claude/skills/`. `npx modern-web-guidance@latest` без закрепления версии не запускаем.
