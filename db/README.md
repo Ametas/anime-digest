@@ -1,6 +1,6 @@
 # База данных
 
-PostgreSQL (в compose сейчас `postgres:19-alpine`; SQL совместим с 16 и проверен на 16.15 и 19.0).
+PostgreSQL 16 (в compose `postgres:16-alpine`; SQL проверен и на 19.0). Ревью схемы с замерами и находками — [`REVIEW.md`](REVIEW.md).
 Расширение одно, `pg_trgm` (поиск названий). Миграции — формат sqlx, лежат в [`api/migrations`](../api/migrations)
 и вшиваются в бинарник api (`sqlx::migrate!`), применяются при его старте.
 
@@ -12,15 +12,23 @@ PostgreSQL (в compose сейчас `postgres:19-alpine`; SQL совместим
 | `0004_catalog` | схема `catalog`: жанры, тайтлы, названия с триграм-индексом. Проверяет локаль БД |
 | `0005_diary` | схема `diary`: записи, события, настройки, задачи импорта |
 | `0006_seed` | бот `diary`, тарифы `free`/`pro`, фичи `diary.*` (**значения-заглушки**, см. ниже) |
+| `0007_review_fixes` | правки по ревью: генератор `referral_code` избегает коллизий |
 
 ## Запуск и проверка
 
 ```bash
-make migrate    # sqlx migrate run --source api/migrations (нужны sqlx-cli и DATABASE_URL)
-make test-db    # 20 интеграционных тестов схемы; сам поднимает временный Postgres в Docker
+make db-up        # поднять только Postgres (dev: доступен на 127.0.0.1:5432)
+make db-migrate   # sqlx migrate run (нужен sqlx-cli; адрес из .env)
+make db-reset     # пересоздать БД с нуля и применить миграции (данные удаляются)
+make db-psql      # psql в контейнере
+make test-db      # 24 интеграционных теста схемы; сам поднимает временный Postgres в Docker
 ```
 
-`make test-db` берёт образ из `PG_IMAGE` (по умолчанию `postgres:19-alpine`). Если задан `DATABASE_URL`, использует его
+sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rustls,postgres`. Адрес для `db-migrate` и `db-reset`:
+`DATABASE_URL_HOST` из `.env` (или собирается из `POSTGRES_*`). В обычном режиме compose Postgres порт наружу **не публикует**; `make db-up`
+использует dev-файл, где он проброшен только на `127.0.0.1`.
+
+`make test-db` берёт образ из `PG_IMAGE` (по умолчанию `postgres:16-alpine`, например `PG_IMAGE=postgres:19-alpine make test-db`). Если задан `DATABASE_URL`, использует его
 (в CI это сервис `postgres`). Каждый тест получает свежую базу с применёнными миграциями (`#[sqlx::test]`), обычный
 `cargo test` БД не требует: тесты спрятаны за feature `db-tests`.
 
@@ -102,8 +110,8 @@ erDiagram
 
 Две важные детали:
 
-* **`RESTRICT` отдаёт SQLSTATE `23001` (`restrict_violation`), а не `23503`** (`foreign_key_violation`). API при маппинге
-  ошибок должен обрабатывать оба кода. Остальные: `23505` — уникальность, `23514` — CHECK.
+* **Код ошибки `RESTRICT` зависит от версии Postgres:** на 16 это `23503` (`foreign_key_violation`), на 19 — `23001`
+  (`restrict_violation`). API при маппинге ошибок должен обрабатывать оба кода. Остальные: `23505` — уникальность, `23514` — CHECK.
 * `hub.outbox` и `hub.audit_log` не удаляются вместе с пользователем: у них нет ключей на `hub.users`.
 
 ### Удаление аккаунта (для будущей реализации)
@@ -205,7 +213,15 @@ limit 10;
 Атомарно находит или создаёт пользователя по identity, создаёт `user_settings` для нового. Параллельные первые заходы одного
 человека сериализуются advisory-блокировкой на `(provider, external_id)`: остаётся один `users` и одна `identity`, «осиротевших»
 `users` без `identity` не бывает. `username`: `NULL` означает «не менять», непустое значение обновляет; `display_name` — только
-при создании. Блокировка держится до конца транзакции вызывающего. Тесты гонки проверены мутацией: без блокировки они падают.
+при создании. Блокировка держится до конца транзакции вызывающего, поэтому **вызывать `ensure_user` надо в отдельной короткой транзакции**
+(autocommit), а не внутри длинной: иначе параллельные запросы того же человека будут ждать. Тесты гонки проверены мутацией: без блокировки
+они падают. Нагрузка (`pgbench`, 32 клиента): около 30 тыс. вызовов/с для существующих пользователей, около 7 тыс. для новых.
+
+### `hub.outbox`: как читать
+
+Идентификатор выдаётся при вставке, а транзакции коммитятся в другом порядке, поэтому воркер **не должен** читать «id больше последнего
+виденного»: он пропустит событие, закоммиченное позже. Правильно: `select ... from hub.outbox where published_at is null order by id
+for update skip locked limit N`, затем `update ... set published_at = now()`.
 
 ## Решить до запуска
 
