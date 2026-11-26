@@ -55,7 +55,7 @@ async fn new_entry(pool: &PgPool, user_id: i64, title_id: i64) -> Result<(), sql
 }
 
 /// SQLSTATE ошибки БД. Нарушение ссылочной целостности для разных версий Postgres приходит разным кодом:
-/// 23503 (foreign_key_violation) на 16, а на новых версиях ON DELETE RESTRICT даёт 23001 (restrict_violation).
+/// 23503 (foreign_key_violation) на 16, а на 18 и новее ON DELETE RESTRICT даёт 23001 (restrict_violation).
 /// Для тестов это одно и то же, поэтому сводим к 23503; API при маппинге ошибок обязан принимать оба кода.
 fn code<T: std::fmt::Debug>(res: Result<T, sqlx::Error>) -> String {
     let err = res.expect_err("ожидалась ошибка БД");
