@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use chrono::Datelike;
+
 use anime_api::MIGRATOR;
 use sqlx::{
     PgPool,
@@ -714,7 +716,11 @@ async fn deleting_user_cascades_all_personal_data(pool: PgPool) {
     );
     assert_eq!(catalog_before, catalog_after);
     assert_eq!(
-        scalar_i64(&pool, "select count(*) from hub.outbox").await,
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.outbox where topic = 'user.deleted'"
+        )
+        .await,
         1
     );
     assert_eq!(
@@ -1040,27 +1046,52 @@ fn migration_files() -> Vec<PathBuf> {
 }
 
 #[sqlx::test]
-async fn migrations_are_idempotent(pool: PgPool) {
-    // 1) sqlx: повторный прогон — no-op
-    MIGRATOR.run(&pool).await.unwrap();
+async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
+    // Сырой повтор каждого файла сразу после его применения не ломается и не меняет данные.
+    // (Повторять старый файл после более поздних нельзя: например, 0008 расширил представление из 0003,
+    // и старый DDL его «усёк» бы. Для уже мигрированной базы повтор — это sqlx: он ничего не делает.)
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    create_empty_db(&admin, "idem_raw", None).await;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(opts.database("idem_raw"))
+        .await
+        .unwrap();
 
-    // 2) сырой повторный прогон каждого файла по порядку не ломается и не меняет данные
-    let before = scalar_i64(&pool, "select count(*) from billing.plan_features").await;
     for file in migration_files() {
         let sql = std::fs::read_to_string(&file).unwrap();
-        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-            .execute(&pool)
-            .await
-            .unwrap_or_else(|e| panic!("повторный прогон {}: {e}", file.display()));
+        // 0001 — стартовая таблица первого этапа (CREATE TABLE без IF NOT EXISTS), её повтор не поддерживается.
+        let passes = if file
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("0001_"))
+        {
+            1
+        } else {
+            2
+        };
+        for pass in 1..=passes {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone()))
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("{} (прогон {pass}): {e}", file.display()));
+        }
     }
     assert_eq!(
-        scalar_i64(&pool, "select count(*) from billing.plan_features").await,
-        before
+        scalar_i64(&pool, "select count(*) from hub.bots").await,
+        2,
+        "diary и hub"
     );
-    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 1);
     assert_eq!(
         scalar_i64(&pool, "select count(*) from billing.plans").await,
         2
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from billing.plan_features").await,
+        4
     );
 
     // стартовая таблица из 0001 заменена hub.users
@@ -1069,6 +1100,15 @@ async fn migrations_are_idempotent(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(legacy, None);
+
+    pool.close().await;
+    exec(&admin, "drop database idem_raw").await;
+}
+
+#[sqlx::test]
+async fn sqlx_rerun_on_migrated_database_is_a_noop(pool: PgPool) {
+    MIGRATOR.run(&pool).await.unwrap();
+    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 2);
 }
 
 #[sqlx::test]
@@ -1091,5 +1131,234 @@ async fn schemas_and_seed_are_in_place(pool: PgPool) {
             ("free".to_string(), 0, 0, None),
             ("pro".to_string(), 10, 299, Some(30))
         ]
+    );
+}
+
+// ---------- 0008: hub-домен ----------
+
+#[sqlx::test]
+async fn referral_is_attributed_only_when_the_user_is_created(pool: PgPool) {
+    let referrer = ensure_user(&pool, "1").await;
+    let code: String = sqlx::query_scalar("select referral_code from hub.users where id = $1")
+        .bind(referrer)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    // новый пользователь с кодом: привязан
+    let (invitee, created): (i64, bool) = sqlx::query_as(
+        "select uid, was_created from hub.ensure_user_ex('telegram', '2', null, null, $1)",
+    )
+    .bind(&code)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(created);
+    let by: Option<i64> = sqlx::query_scalar("select referred_by from hub.users where id = $1")
+        .bind(invitee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(by, Some(referrer));
+
+    // тот же пользователь заходит снова с чужим кодом: не создан, не перепривязан
+    let other = ensure_user(&pool, "3").await;
+    let other_code: String =
+        sqlx::query_scalar("select referral_code from hub.users where id = $1")
+            .bind(other)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let (again, created): (i64, bool) = sqlx::query_as(
+        "select uid, was_created from hub.ensure_user_ex('telegram', '2', null, null, $1)",
+    )
+    .bind(&other_code)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((again, created), (invitee, false));
+    let by: Option<i64> = sqlx::query_scalar("select referred_by from hub.users where id = $1")
+        .bind(invitee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        by,
+        Some(referrer),
+        "повторный вход не перезаписывает приглашающего"
+    );
+
+    // существующий пользователь без реферала не получает его задним числом
+    sqlx::query("select * from hub.ensure_user_ex('telegram', '3', null, null, $1)")
+        .bind(&code)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let by: Option<i64> = sqlx::query_scalar("select referred_by from hub.users where id = $1")
+        .bind(other)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(by, None);
+
+    // неизвестный код и неактивный приглашающий игнорируются
+    let (stranger, _): (i64, bool) =
+        sqlx::query_as("select uid, was_created from hub.ensure_user_ex('telegram', '4', null, null, 'ffffffffff')").fetch_one(&pool).await.unwrap();
+    exec(
+        &pool,
+        &format!("update hub.users set status = 'blocked' where id = {referrer}"),
+    )
+    .await;
+    let (blocked_ref, _): (i64, bool) = sqlx::query_as(
+        "select uid, was_created from hub.ensure_user_ex('telegram', '5', null, null, $1)",
+    )
+    .bind(&code)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for u in [stranger, blocked_ref] {
+        let by: Option<i64> = sqlx::query_scalar("select referred_by from hub.users where id = $1")
+            .bind(u)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(by, None);
+    }
+
+    // события: user.created на каждого, referral.attributed ровно один
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.outbox where topic = 'user.created'"
+        )
+        .await,
+        5
+    );
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.outbox where topic = 'referral.attributed'"
+        )
+        .await,
+        1
+    );
+}
+
+#[sqlx::test]
+async fn emit_event_writes_a_versioned_envelope(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    let id: uuid::Uuid =
+        sqlx::query_scalar("select hub.emit_event('demo.happened', $1, '{\"a\": 1}')")
+            .bind(u)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let (topic, payload): (String, serde_json::Value) =
+        sqlx::query_as("select topic, payload from hub.outbox where payload->>'id' = $1")
+            .bind(id.to_string())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(topic, "demo.happened");
+    assert_eq!(payload["v"], 1);
+    assert_eq!(payload["topic"], "demo.happened");
+    assert_eq!(payload["user_id"], u);
+    assert_eq!(payload["data"]["a"], 1);
+    assert!(payload["ts"].as_str().unwrap().ends_with('Z'));
+}
+
+#[sqlx::test]
+async fn auto_renewing_subscription_keeps_access_during_renewal_grace(pool: PgPool) {
+    let renewing = ensure_user(&pool, "1").await;
+    let insert = |user: i64, ends: &'static str, auto: bool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "insert into billing.subscriptions (user_id, plan_code, status, source, starts_at, ends_at, auto_renew)
+                 values ($1, 'pro', 'active', 'payment', now() - interval '40 days', now() - interval '{ends}', $2)"
+            )))
+            .bind(user)
+            .bind(auto)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    insert(renewing, "30 minutes", true).await;
+    assert_eq!(
+        plan_of(&pool, renewing).await.0,
+        "pro",
+        "в пределах запаса автопродляемая ещё действует"
+    );
+
+    let late = ensure_user(&pool, "2").await;
+    insert(late, "2 hours", true).await;
+    assert_eq!(
+        plan_of(&pool, late).await.0,
+        "free",
+        "за пределами запаса — free"
+    );
+
+    let manual = ensure_user(&pool, "3").await;
+    insert(manual, "1 minute", false).await;
+    assert_eq!(
+        plan_of(&pool, manual).await.0,
+        "free",
+        "без автопродления запаса нет"
+    );
+}
+
+#[sqlx::test]
+async fn period_start_follows_the_users_timezone(pool: PgPool) {
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("select (now() at time zone 'Europe/Moscow')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let day: chrono::NaiveDate =
+        sqlx::query_scalar("select billing.current_period_start('day', 'Europe/Moscow')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(day, today);
+    let month: chrono::NaiveDate =
+        sqlx::query_scalar("select billing.current_period_start('month', 'Europe/Moscow')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        month,
+        chrono::NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap()
+    );
+    let none: chrono::NaiveDate =
+        sqlx::query_scalar("select billing.current_period_start('none', 'UTC')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(none, chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap());
+}
+
+#[sqlx::test]
+async fn integrity_indexes_prevent_double_auto_renew_and_double_referral_reward(pool: PgPool) {
+    let u = ensure_user(&pool, "1").await;
+    let auto = "insert into billing.subscriptions (user_id, plan_code, status, source, auto_renew) values ($1, 'pro', 'active', 'payment', true)";
+    sqlx::query(auto).bind(u).execute(&pool).await.unwrap();
+    assert_eq!(
+        code(sqlx::query(auto).bind(u).execute(&pool).await),
+        UNIQUE_VIOLATION,
+        "вторая автопродляемая на тот же тариф"
+    );
+
+    let referral = "insert into billing.subscriptions (user_id, plan_code, status, source, provider_subscription_id) values ($1, 'pro', 'active', 'referral', 'referral:42')";
+    let other = ensure_user(&pool, "2").await;
+    sqlx::query(referral)
+        .bind(other)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        code(sqlx::query(referral).bind(other).execute(&pool).await),
+        UNIQUE_VIOLATION,
+        "награда за одного приглашённого только раз"
     );
 }
