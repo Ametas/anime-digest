@@ -136,7 +136,7 @@ proxy (Caddy, профиль edge) ──▶ api
 * `make lint test`: fmt, clippy `-D warnings`, `go vet`, тесты Rust и Go (включая интеграционный тест консьюмера с Redis).
 * Graceful shutdown: api, worker и бот завершаются с кодом 0 и логом остановки меньше чем за секунду.
 
-Не проверено: `make dev` (hot reload) — собирается и проходит `compose config`, но не запускался; GitHub Actions не запускались;
+Не проверено: `make dev` (hot reload) — dev-стадии не собирались и не запускались, проверен только `compose config`; GitHub Actions не запускались;
 `/start` с настоящим Telegram.
 
 Особенность песочницы: сборка шла с `network: host` и базовыми образами с CA прокси (файлы вне репозитория). В репозитории
