@@ -1,0 +1,12 @@
+go 1.26.0
+
+use (
+	./bots/_template
+	./bots/announcer
+	./bots/subs
+	./bots/calendar
+	./bots/diary
+	./bots/whatanime
+	./bots/moderation
+	./libs/go
+)

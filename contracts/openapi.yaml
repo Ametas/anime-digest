@@ -1,0 +1,154 @@
+openapi: 3.1.0
+info:
+  title: Anime Hub API
+  description: Внутренний API для Telegram-ботов.
+  license:
+    name: ''
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      tags:
+      - system
+      summary: 'Liveness + readiness: приложение живо, база и Redis отвечают.'
+      operationId: health
+      responses:
+        '200':
+          description: Всё в порядке
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: Зависимость недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /v1/events/test:
+    post:
+      tags:
+      - system
+      summary: Кладёт тестовое событие в Redis Stream для указанного бота.
+      operationId: test_event
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestEventRequest'
+        required: true
+      responses:
+        '200':
+          description: Событие опубликовано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestEventAccepted'
+        '401':
+          description: Нет или неверный X-Service-Token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - service_token: []
+  /v1/ping:
+    get:
+      tags:
+      - system
+      summary: Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+      operationId: ping
+      parameters:
+      - name: X-Telegram-Id
+        in: header
+        description: telegram_id пользователя
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: pong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pong'
+        '400':
+          description: Нет X-Telegram-Id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          description: Нет или неверный X-Service-Token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - service_token: []
+components:
+  schemas:
+    ErrorBody:
+      type: object
+      description: Тело ответа с ошибкой.
+      required:
+      - error
+      properties:
+        error:
+          type: string
+    HealthStatus:
+      type: object
+      required:
+      - status
+      - database
+      - redis
+      properties:
+        database:
+          type: boolean
+        redis:
+          type: boolean
+        status:
+          type: string
+          description: '`ok` или `degraded`.'
+    Pong:
+      type: object
+      required:
+      - pong
+      - service
+      - user_id
+      properties:
+        pong:
+          type: boolean
+        service:
+          type: string
+          description: Имя сервиса, определённое по `X-Service-Token`.
+        user_id:
+          type: integer
+          format: int64
+          description: id пользователя в БД (заглушка для проверки цепочки api → postgres).
+    TestEventAccepted:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          description: id записи в Redis Stream.
+    TestEventRequest:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          type: string
+          description: Имя бота-получателя (`announcer`, `subs`, ...) или `*` для всех.
+  securitySchemes:
+    service_token:
+      type: apiKey
+      in: header
+      name: x-service-token
+      description: Токен сервиса (у каждого бота свой)
+tags:
+- name: system
+  description: Служебные эндпоинты
