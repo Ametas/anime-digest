@@ -54,8 +54,13 @@ for b in $bots; do
 done
 
 echo "== 5. Изоляция"
-check "postgres: порт не опубликован" test -z "$(dc port postgres 5432 2>/dev/null)"
-check "redis: порт не опубликован" test -z "$(dc port redis 6379 2>/dev/null)"
+# Опубликованные порты — только у proxy (в этом прогоне его может не быть).
+for svc in $(dc ps --format '{{.Service}}'); do
+  [[ "$svc" == "proxy" ]] && continue
+  cid=$(dc ps -q "$svc")
+  bindings=$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$cid")
+  if [[ "$bindings" == "{}" || "$bindings" == "null" ]]; then ok "$svc: порты не опубликованы"; else bad "$svc: опубликованы порты $bindings"; fi
+done
 check_not "postgres недоступен с хоста (127.0.0.1:5432)" bash -c 'exec 3<>/dev/tcp/127.0.0.1/5432'
 check_not "redis недоступен с хоста (127.0.0.1:6379)" bash -c 'exec 3<>/dev/tcp/127.0.0.1/6379'
 for b in $bots; do

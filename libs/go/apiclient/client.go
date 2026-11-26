@@ -2,7 +2,7 @@
 // из contracts/openapi.yaml, руками его не правим; здесь только тонкая обвязка.
 package apiclient
 
-//go:generate sh -c "cd ../../../deploy/codegen && go tool oapi-codegen -config ../../libs/go/apiclient/oapi-codegen.yaml -o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml"
+//go:generate sh -c "cd ../../../deploy/codegen && GOWORK=off go tool oapi-codegen -config ../../libs/go/apiclient/oapi-codegen.yaml -o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml"
 
 import (
 	"context"

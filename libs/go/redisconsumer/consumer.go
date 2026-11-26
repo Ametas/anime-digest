@@ -54,7 +54,7 @@ func (c *Consumer) Ensure(ctx context.Context) error {
 // Run читает события до отмены ctx. Сначала доедает свои pending-события, затем ждёт новые.
 func (c *Consumer) Run(ctx context.Context) error {
 	if c.Block == 0 {
-		c.Block = 5 * time.Second
+		c.Block = time.Second // go-redis не прерывает BLOCK по ctx: так остановка бота занимает не больше секунды
 	}
 	if c.BatchLen == 0 {
 		c.BatchLen = 10

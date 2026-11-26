@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 DC      := docker compose
 DC_DEV  := docker compose -f docker-compose.yml -f docker-compose.dev.yml
-GO_MODS := libs/go $(wildcard bots/*)
+GO_MODS := libs/go $(patsubst %/go.mod,%,$(wildcard bots/*/go.mod))
 
 .PHONY: help
 help: ## Список команд
@@ -46,7 +46,7 @@ logs: ## Логи (make logs s=api — один сервис)
 .PHONY: gen
 gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 	cd api && cargo run -q --bin openapi > ../contracts/openapi.yaml
-	cd deploy/codegen && go tool oapi-codegen \
+	cd deploy/codegen && GOWORK=off go tool oapi-codegen \
 		-config ../../libs/go/apiclient/oapi-codegen.yaml \
 		-o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml
 
