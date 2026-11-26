@@ -1,0 +1,208 @@
+package botmw
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+)
+
+type fakeAPI struct {
+	calls   []apiclient.BotStateRequest
+	users   []int64
+	reqIDs  []string
+	refs    []string
+	err     error
+	bots    []apiclient.BotInfo
+	botsErr error
+	botsN   int
+}
+
+func (f *fakeAPI) BotState(ctx context.Context, req apiclient.BotStateRequest) (*apiclient.BotState, error) {
+	f.calls = append(f.calls, req)
+	id, _ := apiclient.UserFrom(ctx)
+	f.users = append(f.users, id)
+	f.reqIDs = append(f.reqIDs, apiclient.RequestIDFrom(ctx))
+	f.refs = append(f.refs, apiclient.ReferralFrom(ctx))
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
+}
+
+func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) {
+	f.botsN++
+	return f.bots, f.botsErr
+}
+
+func newMW(api *fakeAPI) *Middleware {
+	return New(Config{API: api, BotCode: "diary", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+}
+
+func private(id int64) models.Chat { return models.Chat{ID: id, Type: models.ChatTypePrivate} }
+
+func message(userID int64, text string) *models.Update {
+	return &models.Update{ID: 100, Message: &models.Message{
+		Text: text, From: &models.User{ID: userID, Username: "anna", LanguageCode: "en-US"}, Chat: private(userID),
+	}}
+}
+
+// run прогоняет апдейт через middleware и возвращает сессию, которую увидел следующий обработчик (nil, если не вызван).
+func run(mw *Middleware, u *models.Update) (sess *Session, called bool) {
+	h := mw.Wrap(func(ctx context.Context, _ *bot.Bot, _ *models.Update) {
+		called = true
+		sess = SessionFrom(ctx)
+	})
+	h(context.Background(), nil, u)
+	return sess, called
+}
+
+func TestEveryMessageTouchesTheUserAndPassesRequestIDAndUser(t *testing.T) {
+	api := &fakeAPI{}
+	sess, called := run(newMW(api), message(777, "привет"))
+	if !called || sess == nil {
+		t.Fatal("обработчик не вызван или нет сессии")
+	}
+	if len(api.calls) != 1 || api.calls[0].Event != apiclient.Seen {
+		t.Fatalf("ожидался один seen: %+v", api.calls)
+	}
+	if api.users[0] != 777 || !strings.HasPrefix(api.reqIDs[0], "u100-") {
+		t.Errorf("user=%d request_id=%q", api.users[0], api.reqIDs[0])
+	}
+	if api.calls[0].ChatId == nil || *api.calls[0].ChatId != 777 || *api.calls[0].Username != "anna" {
+		t.Errorf("chat/username: %+v", api.calls[0])
+	}
+	if sess.Lang != "ru" && sess.Lang != "en" || sess.IsStart || sess.State == nil || sess.RequestID != api.reqIDs[0] {
+		t.Errorf("сессия: %+v", sess)
+	}
+}
+
+func TestStartParsesDeepLinkAndPassesReferralOnTheFirstCall(t *testing.T) {
+	api := &fakeAPI{}
+	sess, _ := run(newMW(api), message(5, "/start ref_0123456789-from_subs-plan_pro"))
+	if api.calls[0].Event != apiclient.Start {
+		t.Fatalf("event = %s", api.calls[0].Event)
+	}
+	if api.refs[0] != "0123456789" {
+		t.Errorf("реферальный код должен уйти в самом первом вызове: %q", api.refs[0])
+	}
+	if !sess.IsStart || sess.Start.Ref != "0123456789" || sess.Start.From != "subs" || sess.Start.Plan != "pro" {
+		t.Errorf("start = %+v", sess.Start)
+	}
+
+	// /start без payload и с мусором: реферала нет
+	api = &fakeAPI{}
+	run(newMW(api), message(5, "/start"))
+	run(newMW(api), message(5, "/start ref_nothex"))
+	if api.refs[0] != "" || api.refs[1] != "" {
+		t.Errorf("refs = %v", api.refs)
+	}
+}
+
+func chatMember(userID int64, chat models.Chat, status models.ChatMemberType) *models.Update {
+	cm := models.ChatMember{Type: status}
+	switch status {
+	case models.ChatMemberTypeBanned:
+		cm.Banned = &models.ChatMemberBanned{}
+	case models.ChatMemberTypeLeft:
+		cm.Left = &models.ChatMemberLeft{}
+	case models.ChatMemberTypeMember:
+		cm.Member = &models.ChatMemberMember{}
+	}
+	return &models.Update{ID: 9, MyChatMember: &models.ChatMemberUpdated{From: models.User{ID: userID}, Chat: chat, NewChatMember: cm}}
+}
+
+func TestMyChatMemberMapsToBlockAndUnblockAndStopsThere(t *testing.T) {
+	for status, want := range map[models.ChatMemberType]apiclient.BotEvent{
+		models.ChatMemberTypeBanned: apiclient.Blocked,
+		models.ChatMemberTypeMember: apiclient.Unblocked,
+		models.ChatMemberTypeLeft:   apiclient.Left,
+	} {
+		api := &fakeAPI{}
+		_, called := run(newMW(api), chatMember(8, private(8), status))
+		if called {
+			t.Errorf("%s: обработчики не должны вызываться для my_chat_member", status)
+		}
+		if len(api.calls) != 1 || api.calls[0].Event != want {
+			t.Errorf("%s: calls = %+v, want %s", status, api.calls, want)
+		}
+	}
+	// группы хаб не отслеживает: API не вызывается, апдейт идёт дальше
+	api := &fakeAPI{}
+	_, called := run(newMW(api), chatMember(8, models.Chat{ID: -100, Type: models.ChatTypeGroup}, models.ChatMemberTypeMember))
+	if len(api.calls) != 0 || !called {
+		t.Errorf("группа: calls=%v called=%v", api.calls, called)
+	}
+}
+
+func TestCallbackQueryAndSubscriptionUpdatesAreAttributedToTheUser(t *testing.T) {
+	api := &fakeAPI{}
+	cb := &models.Update{ID: 1, CallbackQuery: &models.CallbackQuery{From: models.User{ID: 31}, Data: "m:menu"}}
+	sess, called := run(newMW(api), cb)
+	if !called || sess.TelegramID != 31 || api.users[0] != 31 {
+		t.Errorf("callback: %+v %v", sess, api.users)
+	}
+	sub := &models.Update{ID: 2, Subscription: &models.BotSubscriptionUpdated{User: models.User{ID: 32}, State: models.BotSubscriptionStateCanceled}}
+	sess, _ = run(newMW(api), sub)
+	if sess.TelegramID != 32 {
+		t.Errorf("subscription: %+v", sess)
+	}
+}
+
+func TestBotsAndUpdatesWithoutUsersAreNotTracked(t *testing.T) {
+	api := &fakeAPI{}
+	bot := &models.Update{Message: &models.Message{Text: "x", From: &models.User{ID: 1, IsBot: true}, Chat: private(1)}}
+	channel := &models.Update{ChannelPost: &models.Message{Text: "post", Chat: models.Chat{ID: -1, Type: models.ChatTypeChannel}}}
+	for _, u := range []*models.Update{bot, channel} {
+		if _, called := run(newMW(api), u); !called {
+			t.Error("апдейт должен дойти до обработчика")
+		}
+	}
+	if len(api.calls) != 0 {
+		t.Errorf("API не должен вызываться: %v", api.calls)
+	}
+}
+
+func TestAPIFailureDoesNotDropTheUpdate(t *testing.T) {
+	api := &fakeAPI{err: errors.New("api is down")}
+	sess, called := run(newMW(api), message(5, "/start"))
+	if !called || sess == nil || sess.State != nil {
+		t.Fatalf("called=%v sess=%+v", called, sess)
+	}
+}
+
+func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
+	url := "https://t.me/anime_hub_bot"
+	api := &fakeAPI{bots: []apiclient.BotInfo{{Code: "diary"}, {Code: "hub", Url: &url}}}
+	mw := newMW(api)
+	ctx := context.Background()
+
+	if got := mw.HubLink(ctx, StartParams{From: "diary", Plan: "pro"}); got != url+"?start=from_diary-plan_pro" {
+		t.Errorf("link = %q", got)
+	}
+	if got := mw.HubLink(ctx, StartParams{}); got != url {
+		t.Errorf("link without context = %q", got)
+	}
+	mw.HubURL(ctx)
+	if api.botsN != 1 {
+		t.Errorf("реестр должен запрашиваться один раз, запросов: %d", api.botsN)
+	}
+
+	// хаб ещё не зарегистрировался: ссылки нет, кнопка не строится, пустой ответ недолго помнится
+	empty := &fakeAPI{bots: []apiclient.BotInfo{{Code: "hub"}}}
+	mw = newMW(empty)
+	if mw.HubURL(ctx) != "" || mw.BuyProKeyboard(ctx, "ru") != nil {
+		t.Error("без username хаба ссылки быть не должно")
+	}
+	mw.HubURL(ctx)
+	if empty.botsN != 1 {
+		t.Errorf("пустой результат не должен дёргать реестр на каждый вызов: %d", empty.botsN)
+	}
+}

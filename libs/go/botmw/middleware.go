@@ -1,0 +1,192 @@
+// Package botmw — общий middleware и помощники для всех ботов экосистемы (go-telegram/bot).
+//
+// На каждый апдейт middleware: создаёт пользователя через API (первый же вызов с `X-On-Behalf-Of`), обновляет
+// last_seen_at и статус пары «пользователь × бот», разбирает deep-link `/start`, передаёт в API сквозной `X-Request-Id`
+// и обрабатывает `my_chat_member` (блокировка и разблокировка бота). Результат кладётся в контекст ([Session]).
+package botmw
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/i18n"
+)
+
+// API — то, что нужно middleware от клиента хаба (его реализует *apiclient.Hub).
+type API interface {
+	BotState(ctx context.Context, req apiclient.BotStateRequest) (*apiclient.BotState, error)
+	Bots(ctx context.Context) ([]apiclient.BotInfo, error)
+}
+
+// AllowedUpdates — апдейты, которые нужны middleware (передаются в bot.WithAllowedUpdates обычным ботом).
+var AllowedUpdates = []string{"message", "callback_query", "my_chat_member"}
+
+type Config struct {
+	API     API
+	BotCode string // код этого бота в реестре, например "diary"
+	Log     *slog.Logger
+	// StateTimeout — потолок на вызов API из middleware (по умолчанию 3 с): медленный API не должен
+	// задерживать ответ пользователю, а для платежей — упираться в 10 секунд Telegram.
+	StateTimeout time.Duration
+	// LinksTTL — как долго помнить ссылку на бота-хаба (по умолчанию 10 минут).
+	LinksTTL time.Duration
+}
+
+// Middleware создаётся один раз на бота.
+type Middleware struct {
+	cfg   Config
+	links *links
+}
+
+func New(cfg Config) *Middleware {
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
+	}
+	if cfg.StateTimeout == 0 {
+		cfg.StateTimeout = 3 * time.Second
+	}
+	if cfg.LinksTTL == 0 {
+		cfg.LinksTTL = 10 * time.Minute
+	}
+	return &Middleware{cfg: cfg, links: &links{api: cfg.API, ttl: cfg.LinksTTL}}
+}
+
+// Session — что middleware узнал про апдейт.
+type Session struct {
+	TelegramID int64
+	ChatID     int64
+	Username   string
+	Lang       string // язык интерфейса по языковому коду Telegram
+	// Start заполнен, если апдейт — команда /start; IsStart показывает саму команду.
+	Start   StartParams
+	IsStart bool
+	// State — состояние пары «пользователь × бот» из API; nil, если API не ответил.
+	State     *apiclient.BotState
+	RequestID string
+}
+
+type sessionKey struct{}
+
+// SessionFrom достаёт сессию; nil, если у апдейта нет пользователя (например, пост канала).
+func SessionFrom(ctx context.Context) *Session {
+	s, _ := ctx.Value(sessionKey{}).(*Session)
+	return s
+}
+
+type actor struct {
+	user *models.User
+	chat int64
+	typ  string // тип чата
+}
+
+func actorOf(u *models.Update) (actor, bool) {
+	switch {
+	case u.Message != nil && u.Message.From != nil:
+		return actor{u.Message.From, u.Message.Chat.ID, string(u.Message.Chat.Type)}, true
+	case u.EditedMessage != nil && u.EditedMessage.From != nil:
+		return actor{u.EditedMessage.From, u.EditedMessage.Chat.ID, string(u.EditedMessage.Chat.Type)}, true
+	case u.CallbackQuery != nil:
+		a := actor{user: &u.CallbackQuery.From, chat: u.CallbackQuery.From.ID, typ: "private"}
+		if m := u.CallbackQuery.Message.Message; m != nil {
+			a.chat, a.typ = m.Chat.ID, string(m.Chat.Type)
+		}
+		return a, true
+	case u.MyChatMember != nil:
+		return actor{&u.MyChatMember.From, u.MyChatMember.Chat.ID, string(u.MyChatMember.Chat.Type)}, true
+	case u.PreCheckoutQuery != nil && u.PreCheckoutQuery.From != nil:
+		return actor{u.PreCheckoutQuery.From, u.PreCheckoutQuery.From.ID, "private"}, true
+	case u.Subscription != nil:
+		return actor{&u.Subscription.User, u.Subscription.User.ID, "private"}, true
+	}
+	return actor{}, false
+}
+
+// blockEvent переводит смену статуса бота в чате в событие API.
+// Для личных чатов Telegram присылает my_chat_member только при блокировке и разблокировке бота пользователем.
+func blockEvent(m *models.ChatMemberUpdated) apiclient.BotEvent {
+	switch m.NewChatMember.Type {
+	case models.ChatMemberTypeBanned:
+		return apiclient.Blocked
+	case models.ChatMemberTypeLeft:
+		return apiclient.Left
+	default: // member, restricted, administrator, creator
+		return apiclient.Unblocked
+	}
+}
+
+func newRequestID(updateID int64) string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("u%d-%s", updateID, hex.EncodeToString(b[:]))
+}
+
+// Wrap — middleware для bot.WithMiddlewares.
+func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
+	return func(ctx context.Context, b *bot.Bot, update *models.Update) {
+		a, ok := actorOf(update)
+		if !ok || a.user == nil || a.user.IsBot {
+			next(ctx, b, update)
+			return
+		}
+		s := &Session{
+			TelegramID: a.user.ID,
+			ChatID:     a.chat,
+			Username:   a.user.Username,
+			Lang:       i18n.Lang(a.user.LanguageCode),
+			RequestID:  newRequestID(update.ID),
+		}
+		ctx = apiclient.WithRequestID(apiclient.WithUser(ctx, s.TelegramID), s.RequestID)
+
+		req := apiclient.BotStateRequest{Event: apiclient.Seen}
+		if a.typ == "private" || a.typ == "" {
+			req.ChatId = &s.ChatID
+		}
+		if s.Username != "" {
+			req.Username = &s.Username
+		}
+		switch {
+		case update.MyChatMember != nil:
+			if a.typ != "private" {
+				next(ctx, b, update) // группы и каналы хаб не отслеживает
+				return
+			}
+			req.Event = blockEvent(update.MyChatMember)
+		case update.Message != nil:
+			if sp, isStart := ParseStartText(update.Message.Text); isStart {
+				s.IsStart, s.Start = true, sp
+				req.Event = apiclient.Start
+				if sp.Ref != "" {
+					// Код приглашения идёт в самом первом вызове: API учтёт его, только если этот вызов создаст пользователя.
+					ctx = apiclient.WithReferralCode(ctx, sp.Ref)
+				}
+			}
+		}
+
+		callCtx, cancel := context.WithTimeout(ctx, m.cfg.StateTimeout)
+		state, err := m.cfg.API.BotState(callCtx, req)
+		cancel()
+		if err != nil {
+			// Не роняем апдейт: бот продолжает работать, а API-вызовы в обработчиках сами вернут ошибку.
+			m.cfg.Log.Warn("bot-state failed", "request_id", s.RequestID, "bot", m.cfg.BotCode, "event", string(req.Event), "err", err)
+		}
+		s.State = state
+
+		if update.MyChatMember != nil {
+			return // обновление статуса — вся обработка
+		}
+		next(context.WithValue(ctx, sessionKey{}, s), b, update)
+	}
+}
+
+// ContextWithSession кладёт сессию в контекст вручную: для тестов обработчиков, которые читают SessionFrom.
+func ContextWithSession(ctx context.Context, s *Session) context.Context {
+	return context.WithValue(ctx, sessionKey{}, s)
+}
