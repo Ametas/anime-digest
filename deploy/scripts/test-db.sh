@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
-  image="${PG_IMAGE:-postgres:16-alpine}"
+  image="${PG_IMAGE:-postgres:18-alpine}"
   name="anime-test-db-$$"
   docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 "$image" >/dev/null
   trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
