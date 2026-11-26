@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/config"
 	"github.com/ametas/anime-digest/libs/go/health"
 	"github.com/ametas/anime-digest/libs/go/logger"
@@ -50,23 +51,21 @@ func main() {
 }
 
 func run(ctx context.Context, cfg Config, log *slog.Logger) error {
-	api, err := apiclient.New(cfg.APIURL, cfg.ServiceToken)
+	hub, err := apiclient.NewHub(cfg.APIURL, cfg.ServiceToken)
 	if err != nil {
 		return fmt.Errorf("api client: %w", err)
 	}
-	b := &Bot{api: api, log: log}
+	b := &Bot{
+		api: hub,
+		mw:  botmw.New(botmw.Config{API: hub, BotCode: cfg.Name, Log: log}),
+		log: log,
+	}
 
-	opts := []bot.Option{
-		// Не ходим в getMe при создании: контейнер остаётся живым и с токеном-заглушкой,
-		// а ошибки Telegram видны в логах long polling.
-		bot.WithSkipGetMe(),
-		bot.WithErrorsHandler(func(err error) { log.Error("telegram", "err", err) }),
-		bot.WithMessageTextHandler("start", bot.MatchTypeCommandStartOnly, b.handleStart),
-	}
+	var extra []bot.Option
 	if cfg.TelegramURL != "" {
-		opts = append(opts, bot.WithServerURL(cfg.TelegramURL))
+		extra = append(extra, bot.WithServerURL(cfg.TelegramURL))
 	}
-	tg, err := bot.New(cfg.Token, opts...)
+	tg, err := bot.New(cfg.Token, b.options(extra...)...)
 	if err != nil {
 		return fmt.Errorf("telegram bot: %w", err)
 	}
@@ -96,6 +95,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	g.Go(func() error { return hs.Run(ctx) })
 	g.Go(func() error { tg.Start(ctx); return nil })
 	g.Go(func() error { return consumer.Run(ctx) })
+	g.Go(func() error { b.registerSelf(ctx, tg); return nil })
 	hs.SetReady(true)
 	log.Info("bot started", "bot", cfg.Name, "stream", cfg.EventsStream, "group", redisconsumer.Group(cfg.Name))
 	return g.Wait()

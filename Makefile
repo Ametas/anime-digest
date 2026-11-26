@@ -54,6 +54,10 @@ gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 new-bot: ## Новый бот из шаблона: make new-bot name=xxx
 	@deploy/scripts/new-bot.sh "$(name)"
 
+.PHONY: sync-bots
+sync-bots: ## Обновить боты-заглушки из шаблона (кроме перечисленных в bots/.custom)
+	@deploy/scripts/sync-bots.sh
+
 .PHONY: test-event
 test-event: ## Тестовое событие в Redis Stream: make test-event bot=announcer
 	@test -n "$(bot)" || { echo "usage: make test-event bot=<name>"; exit 1; }
