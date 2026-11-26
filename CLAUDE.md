@@ -11,6 +11,7 @@
 - Go: один модуль на бота + `libs/go`, связаны через `go.work`. Telegram-библиотека одна: `go-telegram/bot`.
 - Перед коммитом: `make lint test`. Rust: `cargo fmt`, `clippy -D warnings`.
 - Не добавляем бизнес-логику, пока это не заведено задачей в BACKLOG.
+- Версия Postgres — **18** (`postgres:18-alpine`), решение владельца (`.claude/SPECS.md`, «Решение: версия Postgres»). Если ТЗ или промпт требуют другую, не меняем: сообщаем о расхождении. `deploy/scripts/check-pg-version.sh` следит, чтобы тег был один во всех файлах.
 - БД: схема и соглашения — `db/README.md`. Применённые миграции не правим: любое изменение схемы — новая миграция со следующим номером. Лимиты и бизнес-правила живут в API, не в триггерах и функциях БД. Статусы — `text` + `CHECK`, не `enum`. View `billing.v_user_plan` и `v_user_features` читаем только с `WHERE user_id`.
 - `.skills/` — внешние скиллы (индекс и оговорки в `.skills/README.md`). Агент их сам не подхватывает: нужный скилл копируем в `.claude/skills/`. `npx modern-web-guidance@latest` без закрепления версии не запускаем.
 

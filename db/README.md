@@ -1,6 +1,6 @@
 # База данных
 
-PostgreSQL 16 (в compose `postgres:16-alpine`; SQL проверен и на 19.0). Ревью схемы с замерами и находками — [`REVIEW.md`](REVIEW.md).
+PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована владельцем: `.claude/SPECS.md`, «Решение: версия Postgres»). SQL проверен также на 16 и 19. Ревью схемы с замерами и находками — [`REVIEW.md`](REVIEW.md).
 Расширение одно, `pg_trgm` (поиск названий). Миграции — формат sqlx, лежат в [`api/migrations`](../api/migrations)
 и вшиваются в бинарник api (`sqlx::migrate!`), применяются при его старте.
 
@@ -28,7 +28,7 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
 `DATABASE_URL_HOST` из `.env` (или собирается из `POSTGRES_*`). В обычном режиме compose Postgres порт наружу **не публикует**; `make db-up`
 использует dev-файл, где он проброшен только на `127.0.0.1`.
 
-`make test-db` берёт образ из `PG_IMAGE` (по умолчанию `postgres:16-alpine`, например `PG_IMAGE=postgres:19-alpine make test-db`). Если задан `DATABASE_URL`, использует его
+`make test-db` берёт образ из `PG_IMAGE` (по умолчанию `postgres:18-alpine`; разово проверить другую версию: `PG_IMAGE=postgres:16-alpine make test-db`). Если задан `DATABASE_URL`, использует его
 (в CI это сервис `postgres`). Каждый тест получает свежую базу с применёнными миграциями (`#[sqlx::test]`), обычный
 `cargo test` БД не требует: тесты спрятаны за feature `db-tests`.
 
@@ -110,7 +110,7 @@ erDiagram
 
 Две важные детали:
 
-* **Код ошибки `RESTRICT` зависит от версии Postgres:** на 16 это `23503` (`foreign_key_violation`), на 19 — `23001`
+* **Код ошибки `RESTRICT` зависит от версии Postgres:** на 16 это `23503` (`foreign_key_violation`), на 18 и 19 — `23001`
   (`restrict_violation`). API при маппинге ошибок должен обрабатывать оба кода. Остальные: `23505` — уникальность, `23514` — CHECK.
 * `hub.outbox` и `hub.audit_log` не удаляются вместе с пользователем: у них нет ключей на `hub.users`.
 
