@@ -153,7 +153,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/events/test (the `TestEvent` operationId).
 	TestEvent(ctx context.Context, body TestEventJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Ping Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+	// Ping Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
 	//
 	// Corresponds with GET /v1/ping (the `Ping` operationId).
 	Ping(ctx context.Context, params *PingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -208,7 +208,7 @@ func (c *Client) TestEvent(ctx context.Context, body TestEventJSONRequestBody, r
 	return c.Client.Do(req)
 }
 
-// Ping Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+// Ping Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
 //
 // Corresponds with GET /v1/ping (the `Ping` operationId).
 func (c *Client) Ping(ctx context.Context, params *PingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -395,7 +395,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/events/test (the `TestEvent` operationId).
 	TestEventWithResponse(ctx context.Context, body TestEventJSONRequestBody, reqEditors ...RequestEditorFn) (*TestEventResponse, error)
 
-	// PingWithResponse Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+	// PingWithResponse Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -593,7 +593,7 @@ func (c *ClientWithResponses) TestEventWithResponse(ctx context.Context, body Te
 	return ParseTestEventResponse(rsp)
 }
 
-// PingWithResponse Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+// PingWithResponse Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
 //
 // Returns a wrapper object for the known response body format(s).
 //

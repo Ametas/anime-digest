@@ -101,7 +101,7 @@ pub struct Pong {
     pub user_id: i64,
 }
 
-/// Сквозная проверка бот → API → БД. Создаёт пользователя по `X-Telegram-Id`, если его ещё нет.
+/// Сквозная проверка бот → API → БД. Находит или создаёт пользователя по `X-Telegram-Id` (`hub.ensure_user`).
 #[utoipa::path(
     get,
     path = "/v1/ping",
@@ -121,15 +121,11 @@ pub async fn ping(
     Caller(service): Caller,
     TelegramUser(telegram_id): TelegramUser,
 ) -> Result<Json<Pong>, ApiError> {
-    let user_id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (telegram_id) VALUES ($1)
-         ON CONFLICT (telegram_id) DO UPDATE SET telegram_id = EXCLUDED.telegram_id
-         RETURNING id",
-    )
-    .bind(telegram_id)
-    .fetch_one(&state.db)
-    .await
-    .map_err(ApiError::internal)?;
+    let user_id: i64 = sqlx::query_scalar("SELECT hub.ensure_user('telegram', $1, NULL, NULL)")
+        .bind(telegram_id.to_string())
+        .fetch_one(&state.db)
+        .await
+        .map_err(ApiError::internal)?;
     tracing::info!(%service, telegram_id, user_id, "ping");
     Ok(Json(Pong {
         pong: true,
