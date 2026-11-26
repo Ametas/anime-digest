@@ -62,3 +62,8 @@ required-features = ["db-tests"]
 name = "hub_payments"
 path = "tests/hub_payments.rs"
 required-features = ["db-tests"]
+
+[[test]]
+name = "hub_worker"
+path = "tests/hub_worker.rs"
+required-features = ["db-tests"]
