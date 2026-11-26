@@ -99,7 +99,8 @@ fmt: ## Форматирование Rust и Go
 	gofmt -w libs bots
 
 .PHONY: lint
-lint: ## fmt --check, clippy, go vet
+lint: ## fmt --check, clippy, go vet, версия Postgres
+	@deploy/scripts/check-pg-version.sh
 	cd api && cargo fmt --check && cargo clippy --all-targets --features db-tests -- -D warnings
 	@test -z "$$(gofmt -l libs bots)" || { gofmt -l libs bots; echo "gofmt: есть неотформатированные файлы"; exit 1; }
 	@for m in $(GO_MODS); do (cd $$m && echo "go vet $$m" && go vet ./...) || exit 1; done
