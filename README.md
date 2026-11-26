@@ -12,6 +12,7 @@ anime-hub/
 │   ├── _template/           # шаблон Go-бота
 │   └── announcer/ subs/ calendar/ diary/ whatanime/ moderation/
 ├── libs/go/                 # config, logger, health, redisconsumer, apiclient (кодоген)
+├── db/README.md             # схема БД: описание, диаграмма, каскады, правила для новых ботов
 ├── deploy/                  # Caddyfile, скрипты, бэкапы, кодоген
 ├── docker-compose.yml  docker-compose.dev.yml  .env.example  Makefile
 └── .claude/                 # SPECS.md, BACKLOG.md (рабочие заметки разработки)
@@ -48,6 +49,8 @@ make e2e
 | `make new-bot name=xxx` | новый бот из шаблона |
 | `make test-event bot=xxx` | тестовое событие в Redis Stream для бота |
 | `make e2e` | сквозная проверка поднятого стека |
+| `make test-db` | тесты схемы БД (временный Postgres в Docker) |
+| `make migrate` | `sqlx migrate run` (нужны sqlx-cli и `DATABASE_URL`) |
 | `make backup-now` | дамп Postgres прямо сейчас |
 | `make lint` / `make test` | fmt/clippy/go vet · тесты Rust и Go |
 
@@ -75,7 +78,8 @@ flowchart LR
   `bot-<name>`. Событие адресуется полем `target` (имя бота или `*`); остальные боты подтверждают
   его, не обрабатывая. Консьюмер — `libs/go/redisconsumer`, публикация — `api/src/events.rs`.
 * **База.** `DATABASE_URL` есть только у `api` и `worker`. Боты к БД не ходят — только через API.
-  Миграции sqlx лежат в `api/migrations` и применяются при старте api.
+  Миграции sqlx лежат в `api/migrations` и применяются при старте api. Схемы `hub`, `billing`, `catalog`, `diary`,
+  каскады, единая подписка и правила для новых ботов описаны в [`db/README.md`](db/README.md).
 * **Контракт.** Эндпоинты описаны аннотациями utoipa. `make gen` пишет `contracts/openapi.yaml`
   и перегенерирует `libs/go/apiclient/client.gen.go` (oapi-codegen, версия закреплена в
   `deploy/codegen/go.mod`). Руками клиент не правим; CI проверяет, что результат закоммичен.
