@@ -237,15 +237,22 @@ async fn search_uses_the_trigram_index_on_a_realistic_catalog(pool: PgPool) {
         .await
         .unwrap();
 
-    // план
+    // план: тот же запрос и те же настройки транзакции, что у поиска
     let plan: String = {
+        let mut tx = pool.begin().await.unwrap();
+        anime_api::services::catalog::apply_search_settings(
+            &mut tx,
+            "атака титонов".chars().count(),
+        )
+        .await
+        .unwrap();
         let sql = format!("explain (format text) {SEARCH_SQL}");
         let rows: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind("атака титонов")
             .bind(1_i64)
             .bind(9_i64)
             .bind(0_i64)
-            .fetch_all(&pool)
+            .fetch_all(&mut *tx)
             .await
             .unwrap();
         rows.into_iter().map(|r| r.0).collect::<Vec<_>>().join("\n")

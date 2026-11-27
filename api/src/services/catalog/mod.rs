@@ -81,6 +81,35 @@ pub const SEARCH_SQL: &str = concat!(
          limit $3 offset $4"
     );
 
+/// Порог сходства `%` зависит от длины запроса. У длинного запроса при низком пороге достаточно совпасть общим триграммам
+/// («тайтл », «the », «no »), и индекс отдаёт десятки тысяч кандидатов ради нескольких настоящих; у короткого триграмм мало,
+/// и порог должен быть мягче. Опечатка в одну букву длинного запроса остаётся выше порога с запасом.
+fn similarity_threshold(chars: usize) -> f64 {
+    match chars {
+        0..=6 => 0.3,
+        7..=10 => 0.4,
+        _ => 0.5,
+    }
+}
+
+/// Настройки транзакции поиска (действуют только в ней): пороги триграмм, запрет seq scan (планировщик не знает порога и
+/// при общих триграммах ошибочно выбирает полный перебор, который в разы медленнее индекса) и потолок времени.
+pub async fn apply_search_settings(
+    conn: &mut sqlx::PgConnection,
+    chars: usize,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "select set_config('pg_trgm.similarity_threshold', $1, true),
+                set_config('pg_trgm.word_similarity_threshold', '0.5', true),
+                set_config('enable_seqscan', 'off', true),
+                set_config('statement_timeout', '5000', true)",
+    )
+    .bind(similarity_threshold(chars).to_string())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Поиск: триграммное сходство по названиям (основное, оригинальное, синонимы), регистр и `ё/е` не важны.
 /// Ранг — наибольшая похожесть среди названий тайтла плюс небольшой бонус за популярность. Страница читается как `limit + 1`
 /// строк (без `count(*)`): лишняя строка говорит, что есть следующая.
@@ -92,13 +121,7 @@ async fn local_search(
     offset: i64,
 ) -> Result<Vec<SearchItem>, ApiError> {
     let mut tx = db.begin().await?;
-    // Пороги действуют только внутри этой транзакции.
-    sqlx::query(
-        "select set_config('pg_trgm.similarity_threshold', '0.3', true),
-                set_config('pg_trgm.word_similarity_threshold', '0.5', true)",
-    )
-    .execute(&mut *tx)
-    .await?;
+    apply_search_settings(&mut tx, norm.chars().count()).await?;
     let items = sqlx::query_as::<_, SearchItem>(SEARCH_SQL)
         .bind(norm)
         .bind(user_id)

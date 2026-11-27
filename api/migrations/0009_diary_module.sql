@@ -21,6 +21,11 @@ create table if not exists catalog.sync_state (
     updated_at  timestamptz not null default now()
 );
 
+-- ---------- diary: журнал ----------
+
+-- Статистика «за год» проверяет, было ли по записи действие в журнале за период: (пользователь, тайтл, время).
+create index if not exists events_user_title_created_idx on diary.events (user_id, title_id, created_at);
+
 -- ---------- diary: импорт ----------
 
 alter table diary.import_jobs add column if not exists skipped_adult integer not null default 0
