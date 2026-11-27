@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Optional — поле PATCH с тремя состояниями: не задано (в тело не попадает), значение, «очистить» (null).
@@ -149,4 +151,40 @@ func (h *Hub) DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisode
 		return nil, err
 	}
 	return decode[DiarySettings](r.Body, r.StatusCode())
+}
+
+// ImportStart запускает импорт публичного списка Shikimori (работу делает воркер, ответ приходит сразу).
+// Нет флага тарифа: IsCode(err, "feature_disabled"); уже идёт другой импорт: IsCode(err, "conflict").
+func (h *Hub) ImportStart(ctx context.Context, username string) (*ImportJob, error) {
+	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: "shikimori", Username: username})
+	if err != nil {
+		return nil, err
+	}
+	return decode[ImportJob](r.Body, r.StatusCode())
+}
+
+// ImportGet — задача импорта и её счётчики; id — строка UUID.
+func (h *Hub) ImportGet(ctx context.Context, id string) (*ImportJob, error) {
+	var u openapi_types.UUID
+	if err := u.UnmarshalText([]byte(id)); err != nil {
+		return nil, fmt.Errorf("bad import id: %w", err)
+	}
+	r, err := h.c.GetDiaryImportWithResponse(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return decode[ImportJob](r.Body, r.StatusCode())
+}
+
+// ImportActive — активная задача пользователя; nil, если её нет.
+func (h *Hub) ImportActive(ctx context.Context) (*ImportJob, error) {
+	r, err := h.c.ActiveDiaryImportWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, err := decode[ActiveImport](r.Body, r.StatusCode())
+	if err != nil {
+		return nil, err
+	}
+	return a.Job, nil
 }

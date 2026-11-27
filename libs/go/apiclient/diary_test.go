@@ -142,3 +142,50 @@ func TestDiaryErrorsBecomeTypedAndDeleteReportsThem(t *testing.T) {
 		t.Errorf("пустой patch: %s", b)
 	}
 }
+
+func TestImportCallsParseJobsAndTheActiveSlot(t *testing.T) {
+	const job = `{"id":"6e068cea-75fe-45e6-839d-ad5a05c20925","source":"shikimori","username":"morr","status":"running","total":340,"processed":120,"added":100,"skipped":5,"skipped_adult":3,"not_found":2,"over_limit":10,"error":null,"created_at":"2026-03-01T12:00:00Z","finished_at":null}`
+	var method, path, body string
+	h := newTestHub(t, func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = io.WriteString(w, job)
+		case r.URL.Path == "/v1/me/diary/imports/active":
+			if r.Header.Get(OnBehalfOfHeader) == "2" {
+				_, _ = io.WriteString(w, `{"job":null}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"job":`+job+`}`)
+		default:
+			_, _ = io.WriteString(w, job)
+		}
+	})
+	ctx := WithUser(context.Background(), 1)
+
+	j, err := h.ImportStart(ctx, "morr")
+	if err != nil || method != "POST" || body != `{"source":"shikimori","username":"morr"}` {
+		t.Fatalf("старт: %v %s %s", err, method, body)
+	}
+	if j.Total != 340 || j.Processed != 120 || j.OverLimit != 10 || j.Status != "running" {
+		t.Errorf("разбор задачи: %+v", j)
+	}
+	if _, err := h.ImportGet(ctx, j.Id.String()); err != nil || path != "/v1/me/diary/imports/"+j.Id.String() {
+		t.Errorf("чтение: %v %s", err, path)
+	}
+	if _, err := h.ImportGet(ctx, "not-a-uuid"); err == nil {
+		t.Error("испорченный id отвергается до запроса")
+	}
+	a, err := h.ImportActive(ctx)
+	if err != nil || a == nil || a.Username != "morr" {
+		t.Errorf("активная: %+v %v", a, err)
+	}
+	none, err := h.ImportActive(WithUser(context.Background(), 2))
+	if err != nil || none != nil {
+		t.Errorf("нет активной: %+v %v", none, err)
+	}
+}
