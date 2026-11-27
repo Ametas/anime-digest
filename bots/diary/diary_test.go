@@ -432,7 +432,7 @@ func TestDeleteAsksFirstThenRemovesAndReturnsToTheList(t *testing.T) {
 	b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(12)))
 	b.api.list = &apiclient.EntryPage{}
 	b.press("dl:7:l.w.r.1", 50, true)
-	if len(b.api.deleted) != 0 || !strings.Contains(b.tg.shownText(), "Убрать «Врата Штейна»") {
+	if len(b.api.deleted) != 0 || !strings.Contains(b.tg.shownText(), "Удалить «Врата Штейна»") {
 		t.Fatalf("сначала вопрос: deleted=%v text=%q", b.api.deleted, b.tg.shownText())
 	}
 	b.press("dy:7:l.w.r.1", 51, true)
@@ -804,7 +804,7 @@ func TestRichCardIsATelegramTableWithPosterAndKeyboard(t *testing.T) {
 
 func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *testing.T) {
 	c := cardFromTitle(cardFix(7, nil))
-	html := cardRich("ru", c, "")
+	html := cardRich("ru", c, "", nil)
 	for _, want := range []string{
 		`<td align="center">ТВ</td><td align="center">2011</td><td align="center">24 эп.</td><td align="center">вышел</td>`,
 		`<td colspan="3" align="center">Источник: Shikimori</td><td align="center">★ 9.1</td>`,
@@ -814,11 +814,104 @@ func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *
 			t.Errorf("нет %q:\n%s", want, html)
 		}
 	}
+	if strings.Count(html, "<table") != 1 {
+		t.Errorf("тайтл не из дневника — одна таблица: %s", html)
+	}
 	// без числа серий и оценки — прочерки, таблица остаётся прямоугольной
 	c.EpisodesTotal, c.EpisodesAired, c.Score = nil, 0, nil
-	html = cardRich("ru", c, "")
+	html = cardRich("ru", c, "", nil)
 	if !strings.Contains(html, `<td align="center">—</td><td align="center">вышел</td>`) || !strings.Contains(html, `<td align="center">—</td></tr></table>`) {
 		t.Errorf("прочерки: %s", html)
+	}
+}
+
+func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 14, p(int32(24)))
+	e.Rating = p(int32(8))
+	e.Note = p("первая строка\nвторая <b>")
+	v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+	html := v.Rich
+	if strings.Count(html, "<table") != 3 {
+		t.Fatalf("три таблицы: тайтл, мои данные, заметка:\n%s", html)
+	}
+	for _, want := range []string{
+		`<td align="center"><b>Статус</b></td><td align="center">Смотрю</td>`,
+		`<td align="center"><b>Прогресс</b></td><td align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
+		`<td align="center"><b>Моя оценка</b></td><td align="center">8 / 10</td>`,
+		`<tg-button-row align="center"><tg-button type="callback_data" data="p:7:13:m">−1 серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1 серия</tg-button></tg-button-row>`,
+		`<table bordered><tr><th>Заметка</th></tr><tr><td align="left">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("нет %q:\n%s", want, html)
+		}
+	}
+	// порядок: таблица тайтла, мои данные, кнопки, заметка
+	order := []string{"Врата Штейна", "<b>Статус</b>", "<tg-button-row", "<th>Заметка</th>"}
+	last := -1
+	for _, m := range order {
+		i := strings.Index(html, m)
+		if i <= last {
+			t.Errorf("порядок блоков нарушен на %q:\n%s", m, html)
+		}
+		last = i
+	}
+	// в rich кнопки серий лежат в тексте, в клавиатуре их нет; без rich они первым рядом
+	for _, r := range v.Rows {
+		for _, b := range r {
+			if strings.HasPrefix(b.Data, "p:") {
+				t.Errorf("кнопка серии продублирована в клавиатуре: %v", b)
+			}
+		}
+	}
+	if len(v.Inline) != 1 || len(v.Inline[0]) != 2 {
+		t.Errorf("запасной ряд кнопок серий: %+v", v.Inline)
+	}
+	// у записи без прогресса нет «−1», а у последней серии нет «+1»
+	e0 := entryFix(7, apiclient.Planned, 0, p(int32(24)))
+	if h := cardView("ru", cardFromEntry(e0), "m", cardOpts{}).Rich; strings.Contains(h, "−1") || !strings.Contains(h, "+1 серия") {
+		t.Errorf("прогресс 0: %s", h)
+	}
+	eEnd := entryFix(7, apiclient.Completed, 24, p(int32(24)))
+	if h := cardView("ru", cardFromEntry(eEnd), "m", cardOpts{}).Rich; strings.Contains(h, "+1") || !strings.Contains(h, "−1 серия") {
+		t.Errorf("последняя серия: %s", h)
+	}
+	// без заметки таблицы заметки нет
+	e.Note = nil
+	if h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich; strings.Count(h, "<table") != 2 {
+		t.Errorf("без заметки две таблицы: %s", h)
+	}
+}
+
+func TestDeleteButtonIsRedAndNamedDelete(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+	var found bool
+	for _, b := range allButtons(v) {
+		if strings.HasPrefix(b.Data, "dl:") {
+			found = true
+			if b.Text != "Удалить" || b.Style != "danger" {
+				t.Errorf("кнопка удаления: %+v", b)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("нет кнопки удаления")
+	}
+	mk := v.RichMarkup()
+	var styled bool
+	for _, r := range mk.InlineKeyboard {
+		for _, b := range r {
+			if b.Text == "Удалить" && b.Style == "danger" {
+				styled = true
+			}
+		}
+	}
+	if !styled {
+		t.Error("стиль danger доходит до клавиатуры")
+	}
+	cv := confirmView("ru", "diary.confirm_delete", cardFromEntry(e), "diary.btn_yes_delete", actDelYes, "m")
+	if cv.Rows[0][0].Text != "Да, удалить" || cv.Rows[0][0].Style != "danger" {
+		t.Errorf("подтверждение: %+v", cv.Rows[0][0])
 	}
 }
 
@@ -835,7 +928,7 @@ func TestButtonsOnARichCardEditItInPlace(t *testing.T) {
 		t.Fatalf("карточка записи правит то же сообщение, а не шлёт новое: rich=%d sent=%d", len(b.tg.riches), len(b.tg.sent))
 	}
 	last := b.tg.edits[len(b.tg.edits)-1]
-	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "Статус: Запланировано") {
+	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "<td align=\"center\">Запланировано</td>") {
 		t.Errorf("правка rich: %+v", last)
 	}
 }
@@ -879,19 +972,19 @@ func TestRichCardEscapesHostileTitles(t *testing.T) {
 	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
 	e.Title.Name = `A <script> & "B"`
 	e.Note = p("1 < 2 && 3 > 2")
-	html := cardRich("ru", cardFromEntry(e), "заголовок <b>")
+	html := cardRich("ru", cardFromEntry(e), "заголовок <b>", nil)
 	for _, bad := range []string{"<script>", "1 < 2", "&& 3 >"} {
 		if strings.Contains(html, bad) {
 			t.Errorf("не экранировано %q:\n%s", bad, html)
 		}
 	}
-	for _, want := range []string{"A &lt;script&gt; &amp; &quot;B&quot;", "<p><b>заголовок &lt;b&gt;</b></p>", "Заметка: 1 &lt; 2 &amp;&amp; 3 &gt; 2"} {
+	for _, want := range []string{"A &lt;script&gt; &amp; &quot;B&quot;", "<p><b>заголовок &lt;b&gt;</b></p>", `<td align="left">1 &lt; 2 &amp;&amp; 3 &gt; 2</td>`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("нет %q:\n%s", want, html)
 		}
 	}
-	if strings.Count(html, "<table") != 1 || strings.Count(html, "</table>") != 1 {
-		t.Error("таблица одна и закрыта")
+	if n := strings.Count(html, "<table"); n != strings.Count(html, "</table>") || n < 2 {
+		t.Errorf("таблицы закрыты: %d открыто, %d закрыто", n, strings.Count(html, "</table>"))
 	}
 }
 

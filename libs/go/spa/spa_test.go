@@ -568,3 +568,47 @@ func TestRichRefSurvivesRedisEncodingKinds(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestRichTableHeaderLeftAlignAndLineBreaks(t *testing.T) {
+	got := RichTable([]RichCell{{Text: "Заметка", Header: true, Colspan: 2, Align: "right"}}, []RichCell{{Text: "строка 1\nстрока <2>", Align: "left"}})
+	want := `<table bordered><tr><th>Заметка</th></tr><tr><td align="left">строка 1<br>строка &lt;2&gt;</td></tr></table>`
+	if got != want {
+		t.Errorf("\n%s\n%s", got, want)
+	}
+}
+
+func TestRichButtonsAndStyles(t *testing.T) {
+	got := RichButtons("center", Button{Text: "−1", Data: "p:7:0"}, Button{Text: `A "b"`, Data: "x", Style: "danger"}, Button{Text: "Сайт", URL: "https://x.test/?a=1&b=2"})
+	want := `<tg-button-row align="center"><tg-button type="callback_data" data="p:7:0">−1</tg-button>` +
+		`<tg-button type="callback_data" data="x" style="danger">A &quot;b&quot;</tg-button>` +
+		`<tg-button type="url" url="https://x.test/?a=1&amp;b=2">Сайт</tg-button></tg-button-row>`
+	if got != want {
+		t.Errorf("\n%s\n%s", got, want)
+	}
+	if RichButtons("left") != "" {
+		t.Error("пустой ряд не рисуется")
+	}
+	m := View{Rows: [][]Button{{{Text: "Удалить", Data: "d", Style: "danger"}}}}.Markup()
+	if m.InlineKeyboard[0][0].Style != "danger" {
+		t.Errorf("стиль кнопки клавиатуры: %+v", m.InlineKeyboard[0][0])
+	}
+}
+
+func TestInlineButtonsAreInTheBodyWithRichAndOnTheKeyboardWithoutIt(t *testing.T) {
+	v := View{Text: "t", Rich: "<p>t</p>" + RichButtons("center", Button{Text: "+1", Data: "p"}),
+		Inline: [][]Button{{{Text: "+1", Data: "p"}}}, Rows: [][]Button{{{Text: "Меню", Data: "m"}}}}
+	// rich: клавиатура — только Rows, +1 лежит в тексте
+	s, tg, _ := newRichScreen()
+	s.ShowLive(context.Background(), chat, v)
+	mk, _ := tg.richSent[0].ReplyMarkup.(*models.InlineKeyboardMarkup)
+	if mk == nil || len(mk.InlineKeyboard) != 1 || mk.InlineKeyboard[0][0].CallbackData != "m" {
+		t.Fatalf("клавиатура rich: %+v", mk)
+	}
+	// без rich: +1 первым рядом клавиатуры
+	s2, tg2, _ := newScreen()
+	s2.ShowLive(context.Background(), chat, v)
+	mk2, _ := tg2.sent[0].ReplyMarkup.(*models.InlineKeyboardMarkup)
+	if mk2 == nil || len(mk2.InlineKeyboard) != 2 || mk2.InlineKeyboard[0][0].CallbackData != "p" {
+		t.Fatalf("клавиатура без rich: %+v", mk2)
+	}
+}

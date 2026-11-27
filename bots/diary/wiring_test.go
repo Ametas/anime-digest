@@ -195,7 +195,7 @@ func TestWiredRichCardIsEditedInPlaceAsRichMessage(t *testing.T) {
 		}
 	}
 	erm, _ := edit["rich_message"].(map[string]any)
-	if erm == nil || !strings.Contains(erm["html"].(string), "Статус: Запланировано") {
+	if erm == nil || !strings.Contains(erm["html"].(string), "Запланировано") {
 		t.Errorf("editMessageText с rich_message: %v", edit)
 	}
 	t.Logf("editMessageText body: text=%q has_rich=%v", edit["text"], erm != nil)

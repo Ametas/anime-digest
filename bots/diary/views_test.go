@@ -13,7 +13,7 @@ import (
 // allButtons — все кнопки экрана.
 func allButtons(v View) []Button {
 	var out []Button
-	for _, r := range v.Rows {
+	for _, r := range append(append([][]Button{}, v.Inline...), v.Rows...) {
 		out = append(out, r...)
 	}
 	return out
@@ -176,10 +176,11 @@ func TestProgressUnknownTotalShowsQuestionMarkAndNoCap(t *testing.T) {
 
 func TestLastEpisodeHasNoPlusOneButton(t *testing.T) {
 	v := cardView("ru", cardFromEntry(entryFix(7, apiclient.Completed, 24, p(int32(24)))), "m", cardOpts{})
-	for _, b := range allButtons(v) {
-		if strings.HasPrefix(b.Data, "p:") {
-			t.Errorf("после последней серии «+1» не нужен: %v", b)
-		}
+	if hasData(v, "p:7:25:m") {
+		t.Errorf("после последней серии «+1» не нужен: %v", allButtons(v))
+	}
+	if !hasData(v, "p:7:23:m") {
+		t.Error("«−1 серия» остаётся: можно вернуться на серию назад")
 	}
 }
 
