@@ -38,6 +38,9 @@ type View struct {
 	// экран показывается обычным текстом: сначала Plain, а если он пуст — Text без разметки ([StripMarkdown]).
 	Markdown bool
 	Plain    string
+	// Rich — тело экрана в Rich HTML (без постера: его Screen ставит первым блоком сам). Если задано и Telegram принимает Rich Messages,
+	// экран показывается ими, иначе — по Text/Markdown/Plain как раньше.
+	Rich string
 }
 
 // Markup собирает клавиатуру.
@@ -57,10 +60,11 @@ func (v View) Markup() *models.InlineKeyboardMarkup {
 	return m
 }
 
-// Ref — сообщение, которое правим: id и является ли оно фото (фото и текст друг в друга не правятся).
+// Ref — сообщение, которое правим: id и его вид. Текст, фото и Rich Message друг в друга не правятся.
 type Ref struct {
 	ID    int
 	Photo bool
+	Rich  bool
 }
 
 // RefOf — ссылка на сообщение из апдейта (нулевая, если сообщения нет).
@@ -68,7 +72,7 @@ func RefOf(m *models.Message) Ref {
 	if m == nil {
 		return Ref{}
 	}
-	return Ref{ID: m.ID, Photo: len(m.Photo) > 0}
+	return Ref{ID: m.ID, Photo: len(m.Photo) > 0, Rich: m.RichMessage != nil}
 }
 
 // Telegram — методы Bot API, которые нужны экрану (их реализует *bot.Bot).
@@ -85,6 +89,9 @@ type Screen struct {
 	TG    Telegram
 	Store Store
 	Log   *slog.Logger
+	// Gate — память об отказах Rich Messages, общая на бота (см. [RichGate]); NoRich выключает их совсем.
+	Gate   *RichGate
+	NoRich bool
 }
 
 func (s *Screen) log() *slog.Logger {
@@ -204,9 +211,14 @@ func (s *Screen) sendText(ctx context.Context, chat int64, v View) Ref {
 }
 
 func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
+	if v.Rich != "" && !s.NoRich {
+		if ref, ok := s.renderRich(ctx, chat, cur, v); ok {
+			return ref
+		}
+	}
 	src, cached := s.photoSource(ctx, v)
 	if src == "" {
-		if cur.ID != 0 && !cur.Photo {
+		if cur.ID != 0 && !cur.Photo && !cur.Rich {
 			p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
 			if len(v.Rows) > 0 {
 				p.ReplyMarkup = v.Markup()

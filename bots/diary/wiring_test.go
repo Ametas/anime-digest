@@ -14,6 +14,7 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 )
 
@@ -93,4 +94,97 @@ func TestOptionsAskTelegramOnlyForTheUpdatesTheBotUses(t *testing.T) {
 			t.Errorf("лишний тип апдейта %q", u)
 		}
 	}
+}
+
+// rawServer записывает тела JSON-запросов к Telegram: проверяем то, что реально уходит по сети от настоящей библиотеки.
+type rawServer struct {
+	mu     sync.Mutex
+	calls  []string
+	bodies []map[string]any
+}
+
+func newRawServer(t *testing.T) (*rawServer, *httptest.Server) {
+	s := &rawServer{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		m := map[string]any{}
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			// библиотека шлёт формой; структурные поля (rich_message, reply_markup) в ней — JSON-строки
+			if r.ParseMultipartForm(1<<20) == nil {
+				for k, v := range r.MultipartForm.Value {
+					var parsed any
+					if json.Unmarshal([]byte(v[0]), &parsed) == nil {
+						m[k] = parsed
+					} else {
+						m[k] = v[0]
+					}
+				}
+			}
+		} else {
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &m)
+		}
+		s.mu.Lock()
+		s.calls = append(s.calls, method)
+		s.bodies = append(s.bodies, m)
+		s.mu.Unlock()
+		var result any = true
+		if method == "sendRichMessage" || method == "editMessageText" {
+			result = map[string]any{"message_id": 77, "date": 0, "chat": map[string]any{"id": 1, "type": "private"}, "rich_message": map[string]any{"blocks": []any{}}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
+	}))
+	t.Cleanup(srv.Close)
+	return s, srv
+}
+
+func TestWiredRichCardTravelsAsSendRichMessageAndIsEditedAsRichMessage(t *testing.T) {
+	raw, srv := newRawServer(t)
+	tb := newTestBot()
+	tb.noRich = false
+	tb.api.card = cardFix(7, nil)
+	e := entryFix(7, apiclient.Planned, 0, p(int32(24)))
+	tb.api.addRes = &apiclient.CreateResult{Entry: *e, Created: true}
+	tg, err := bot.New("123:TEST", tb.options(bot.WithServerURL(srv.URL), bot.WithNotAsyncHandlers())...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb.Bot.tg = tg
+
+	press := func(data string, msgID int, richMsg bool) {
+		u := cbUpdate(data, msgID, false)
+		if richMsg {
+			u.CallbackQuery.Message.Message.RichMessage = &models.RichMessage{}
+		}
+		tg.ProcessUpdate(context.Background(), u)
+	}
+	press("t:7:s.1", 50, false)
+	press("a:7:p:s.1", 77, true)
+
+	raw.mu.Lock()
+	defer raw.mu.Unlock()
+	idx := func(method string) int {
+		for i, c := range raw.calls {
+			if c == method {
+				return i
+			}
+		}
+		t.Fatalf("нет вызова %s: %v", method, raw.calls)
+		return -1
+	}
+	send := raw.bodies[idx("sendRichMessage")]
+	rm, _ := send["rich_message"].(map[string]any)
+	html, _ := rm["html"].(string)
+	if !strings.Contains(html, "<table bordered>") || !strings.HasPrefix(html, "<img src=") {
+		t.Errorf("sendRichMessage: %v", send)
+	}
+	if send["reply_markup"] == nil || send["chat_id"] == nil {
+		t.Errorf("клавиатура и чат в запросе: %v", send)
+	}
+	edit := raw.bodies[idx("editMessageText")]
+	erm, _ := edit["rich_message"].(map[string]any)
+	if erm == nil || !strings.Contains(erm["html"].(string), "Статус: Запланировано") {
+		t.Errorf("editMessageText с rich_message: %v", edit)
+	}
+	t.Logf("editMessageText body: text=%q has_rich=%v", edit["text"], erm != nil)
 }

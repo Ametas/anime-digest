@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-telegram/bot"
@@ -24,6 +25,10 @@ type fakeTG struct {
 	deleted  []int
 
 	editErr, captionErr, photoErr, sendErr error
+	richSent                               []*bot.SendRichMessageParams
+	richErr                                error
+	// ошибка правки именно rich-сообщений (в EditMessageText приходит p.RichMessage)
+	richEditErr error
 	// первая отправка/правка с MarkdownV2 отклоняется (разметка Telegram не разобрана)
 	rejectMarkdown bool
 }
@@ -43,6 +48,15 @@ func (t *fakeTG) SendMessage(_ context.Context, p *bot.SendMessageParams) (*mode
 	}
 	t.sent = append(t.sent, p)
 	return &models.Message{ID: t.id()}, nil
+}
+func (t *fakeTG) SendRichMessage(_ context.Context, p *bot.SendRichMessageParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.richErr != nil {
+		return nil, t.richErr
+	}
+	t.richSent = append(t.richSent, p)
+	return &models.Message{ID: t.id(), RichMessage: &models.RichMessage{}}, nil
 }
 func (t *fakeTG) SendPhoto(_ context.Context, p *bot.SendPhotoParams) (*models.Message, error) {
 	t.mu.Lock()
@@ -64,6 +78,9 @@ func (t *fakeTG) EditMessageText(_ context.Context, p *bot.EditMessageTextParams
 	}
 	if t.editErr != nil {
 		return nil, t.editErr
+	}
+	if p.RichMessage != nil && t.richEditErr != nil {
+		return nil, t.richEditErr
 	}
 	t.edits = append(t.edits, p)
 	return &models.Message{ID: p.MessageID}, nil
@@ -320,4 +337,167 @@ func TestRedisStoreRoundTrips(t *testing.T) {
 		t.Error("помечен плохим")
 	}
 	c.Del(ctx, st.Prefix+"spa:live:1", st.Prefix+"fid:5", st.Prefix+"badposter:5")
+}
+
+func rich(body string) View {
+	return View{Text: "запасной " + body, Rich: body, Poster: "https://img/p.jpg", TitleID: 7, Rows: [][]Button{{{Text: "ok", Data: "m"}}}}
+}
+
+func TestRichScreenIsSentWithPosterAndKeyboardThenEditedInPlace(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	r1 := s.ShowLive(ctx, chat, rich("<table bordered></table>"))
+	if len(tg.richSent) != 1 || len(tg.sent) != 0 || len(tg.photos) != 0 || !r1.Rich {
+		t.Fatalf("rich вместо фото и текста: rich=%d sent=%d photos=%d ref=%+v", len(tg.richSent), len(tg.sent), len(tg.photos), r1)
+	}
+	got := tg.richSent[0]
+	if got.RichMessage.HTML != `<img src="https://img/p.jpg"/><table bordered></table>` || got.ReplyMarkup == nil {
+		t.Errorf("постер первым блоком, клавиатура приложена: %+v", got)
+	}
+	if live, _ := st.Live(ctx, chat); live != r1 {
+		t.Errorf("живое сообщение запомнено вместе с видом: %+v", live)
+	}
+	r2 := s.ShowLive(ctx, chat, rich("<p>2</p>"))
+	if len(tg.richSent) != 1 || len(tg.edits) != 1 || tg.edits[0].RichMessage == nil || tg.edits[0].MessageID != r1.ID || r2 != r1 {
+		t.Errorf("rich правится на месте: %+v", tg.edits)
+	}
+	if len(tg.deleted) != 0 {
+		t.Errorf("ничего не удаляется: %v", tg.deleted)
+	}
+}
+
+func TestSwitchingBetweenRichAndTextReplacesTheMessage(t *testing.T) {
+	s, tg, _ := newScreen()
+	ctx := context.Background()
+	r1 := s.ShowLive(ctx, chat, rich("<p>1</p>"))
+	r2 := s.ShowLive(ctx, chat, text("список"))
+	if len(tg.sent) != 1 || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID || r2.Rich {
+		t.Fatalf("rich → текст: sent=%d deleted=%v", len(tg.sent), tg.deleted)
+	}
+	r3 := s.ShowLive(ctx, chat, rich("<p>3</p>"))
+	if len(tg.richSent) != 2 || len(tg.deleted) != 2 || tg.deleted[1] != r2.ID || !r3.Rich {
+		t.Errorf("текст → rich: rich=%d deleted=%v", len(tg.richSent), tg.deleted)
+	}
+}
+
+func TestRichFailureFallsBackToTheClassicScreenAndNeverLeavesNone(t *testing.T) {
+	s, tg, st := newScreen()
+	tg.richErr = errors.New("Not Found: method not found")
+	ctx := context.Background()
+	ref := s.ShowLive(ctx, chat, rich("<p>1</p>"))
+	// запасной экран — фото с подписью (постер есть)
+	if len(tg.photos) != 1 || ref.Rich || ref.ID == 0 {
+		t.Fatalf("запасной экран показан: photos=%d sent=%d ref=%+v", len(tg.photos), len(tg.sent), ref)
+	}
+	if live, _ := st.Live(ctx, chat); live != ref {
+		t.Errorf("%+v", live)
+	}
+}
+
+func TestRichPosterFailureRetriesWithoutThePoster(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	// первая отправка (с постером) отклоняется, вторая (без постера) проходит
+	orig := &flakyRich{fakeTG: tg, failFirst: true}
+	s.TG = orig
+	s.ShowLive(ctx, chat, rich("<p>x</p>"))
+	if len(orig.bodies) != 2 || !strings.HasPrefix(orig.bodies[0], "<img") || strings.HasPrefix(orig.bodies[1], "<img") {
+		t.Fatalf("повтор без постера: %q", orig.bodies)
+	}
+	if bad, _ := st.PosterBad(ctx, 7); !bad {
+		t.Error("постер помечен плохим")
+	}
+	s.ShowLive(ctx, chat, text("x"))
+	s.ShowLive(ctx, chat, rich("<p>y</p>"))
+	if last := orig.bodies[len(orig.bodies)-1]; strings.HasPrefix(last, "<img") {
+		t.Errorf("плохой постер больше не ставится: %q", last)
+	}
+}
+
+type flakyRich struct {
+	*fakeTG
+	failFirst bool
+	bodies    []string
+}
+
+func (f *flakyRich) SendRichMessage(ctx context.Context, p *bot.SendRichMessageParams) (*models.Message, error) {
+	f.bodies = append(f.bodies, p.RichMessage.HTML)
+	if f.failFirst {
+		f.failFirst = false
+		return nil, errors.New("Bad Request: failed to get HTTP URL content")
+	}
+	return f.fakeTG.SendRichMessage(ctx, p)
+}
+
+func TestRichEditFailureSendsANewMessageThenRemovesTheOldOne(t *testing.T) {
+	s, tg, _ := newScreen()
+	s.Gate = &RichGate{}
+	ctx := context.Background()
+	r1 := s.ShowLive(ctx, chat, rich("<p>1</p>"))
+	tg.richEditErr = errors.New("Bad Request: text is empty")
+	r2 := s.ShowLive(ctx, chat, rich("<p>2</p>"))
+	if len(tg.richSent) != 2 || r2.ID == r1.ID || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID {
+		t.Fatalf("правка не вышла: новое сообщение, старое убрано: sent=%d deleted=%v", len(tg.richSent), tg.deleted)
+	}
+	// после сбоя правки следующий экран сразу идёт новым сообщением, без лишней неудачной попытки
+	tg.richEditErr = errors.New("must not be called")
+	before := len(tg.edits)
+	s.ShowLive(ctx, chat, rich("<p>3</p>"))
+	if len(tg.richSent) != 3 || len(tg.edits) != before {
+		t.Errorf("правка не пробуется: sent=%d edits=%d", len(tg.richSent), len(tg.edits))
+	}
+}
+
+func TestRichIsPausedAfterRepeatedFailuresAndResumes(t *testing.T) {
+	now := time.Now()
+	gate := &RichGate{now: func() time.Time { return now }}
+	s, tg, _ := newScreen()
+	s.Gate = gate
+	tg.richErr = errors.New("boom")
+	ctx := context.Background()
+	for i := 0; i < richFailuresToPause; i++ {
+		s.ShowLive(ctx, chat, rich("<p>x</p>"))
+	}
+	tg.richErr = nil
+	s.ShowLive(ctx, chat, rich("<p>x</p>"))
+	if len(tg.richSent) != 0 {
+		t.Fatalf("пока пауза, rich не пробуется: %d", len(tg.richSent))
+	}
+	now = now.Add(richPause + time.Second)
+	s.ShowLive(ctx, chat, rich("<p>x</p>"))
+	if len(tg.richSent) != 1 {
+		t.Errorf("после паузы rich снова работает: %d", len(tg.richSent))
+	}
+}
+
+func TestNoRichSwitchUsesTheClassicScreen(t *testing.T) {
+	s, tg, _ := newScreen()
+	s.NoRich = true
+	s.ShowLive(context.Background(), chat, rich("<p>x</p>"))
+	if len(tg.richSent) != 0 || len(tg.photos) != 1 {
+		t.Errorf("rich=%d photos=%d", len(tg.richSent), len(tg.photos))
+	}
+}
+
+func TestRichTableAndEscaping(t *testing.T) {
+	got := RichTable([]RichCell{{Text: `Re:Zero <b> & "x"`, Colspan: 3, Bold: true}}, []RichCell{{Text: "ТВ"}, {Text: "2020"}, {Text: "24 эп."}})
+	want := `<table bordered><tr><td colspan="3" align="center"><b>Re:Zero &lt;b&gt; &amp; &quot;x&quot;</b></td></tr>` +
+		`<tr><td align="center">ТВ</td><td align="center">2020</td><td align="center">24 эп.</td></tr></table>`
+	if got != want {
+		t.Errorf("\n%s\n%s", got, want)
+	}
+	if RichParagraph("a < b") != "<p>a &lt; b</p>" {
+		t.Error(RichParagraph("a < b"))
+	}
+}
+
+func TestRichRefSurvivesRedisEncodingKinds(t *testing.T) {
+	m := NewMemStore()
+	_ = m.SetLive(context.Background(), 1, Ref{ID: 5, Rich: true})
+	if got, _ := m.Live(context.Background(), 1); got != (Ref{ID: 5, Rich: true}) {
+		t.Errorf("%+v", got)
+	}
+	if got := RefOf(&models.Message{ID: 9, RichMessage: &models.RichMessage{}}); got != (Ref{ID: 9, Rich: true}) {
+		t.Errorf("%+v", got)
+	}
 }

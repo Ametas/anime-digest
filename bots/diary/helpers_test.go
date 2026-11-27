@@ -222,12 +222,14 @@ type fakeTG struct {
 	nextID   int
 	sent     []*bot.SendMessageParams
 	photos   []*bot.SendPhotoParams
+	riches   []*bot.SendRichMessageParams
 	edits    []*bot.EditMessageTextParams
 	captions []*bot.EditMessageCaptionParams
 	deleted  []int
 	answers  []string
 
 	photoErr   error
+	richErr    error
 	editErr    error
 	captionErr error
 }
@@ -244,6 +246,15 @@ func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*mod
 	defer t.mu.Unlock()
 	t.sent = append(t.sent, pr)
 	return &models.Message{ID: t.id()}, nil
+}
+func (t *fakeTG) SendRichMessage(_ context.Context, pr *bot.SendRichMessageParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.richErr != nil {
+		return nil, t.richErr
+	}
+	t.riches = append(t.riches, pr)
+	return &models.Message{ID: t.id(), RichMessage: &models.RichMessage{}}, nil
 }
 func (t *fakeTG) SendPhoto(_ context.Context, pr *bot.SendPhotoParams) (*models.Message, error) {
 	t.mu.Lock()
@@ -304,7 +315,7 @@ func newTestBot() *testBot {
 	tg := newFakeTG()
 	st := newMemStore()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	b := &Bot{api: api, tg: tg, store: st, log: log, mw: botmw.New(botmw.Config{API: api, BotCode: "diary", Log: log})}
+	b := &Bot{api: api, tg: tg, store: st, log: log, noRich: true, mw: botmw.New(botmw.Config{API: api, BotCode: "diary", Log: log})}
 	return &testBot{Bot: b, api: api, tg: tg, store: st}
 }
 

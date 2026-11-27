@@ -48,17 +48,20 @@ func (r RedisStore) Live(ctx context.Context, chat int64) (Ref, error) {
 	if !ok {
 		return Ref{}, err
 	}
-	idStr, photo, _ := strings.Cut(v, "|")
+	idStr, kind, _ := strings.Cut(v, "|")
 	id, _ := strconv.Atoi(idStr)
-	return Ref{ID: id, Photo: photo == "1"}, nil
+	return Ref{ID: id, Photo: kind == "1", Rich: kind == "2"}, nil
 }
 
 func (r RedisStore) SetLive(ctx context.Context, chat int64, ref Ref) error {
-	photo := "0"
-	if ref.Photo {
-		photo = "1"
+	kind := "0" // текст
+	switch {
+	case ref.Photo:
+		kind = "1"
+	case ref.Rich:
+		kind = "2"
 	}
-	return r.C.Set(ctx, fmt.Sprintf("%sspa:live:%d", r.Prefix, chat), fmt.Sprintf("%d|%s", ref.ID, photo), liveTTL).Err()
+	return r.C.Set(ctx, fmt.Sprintf("%sspa:live:%d", r.Prefix, chat), fmt.Sprintf("%d|%s", ref.ID, kind), liveTTL).Err()
 }
 
 func (r RedisStore) FileID(ctx context.Context, id int64) (string, error) {
