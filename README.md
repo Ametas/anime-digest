@@ -2,8 +2,10 @@
 
 Монорепозиторий Telegram-ботов вокруг аниме: Rust API + воркер, Go-боты, Postgres, Redis.
 Окружение поднимается одной командой. Готов **хаб** — общая основа экосистемы: единые пользователи, тарифы и лимиты,
-оплата Telegram Stars, приглашения, события для ботов и бот-хаб (меню, тариф, настройки). Бизнес-логики отдельных
-ботов (дневник, календарь и т. д.) пока нет — боты-заглушки отвечают `pong`. Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md).
+оплата Telegram Stars, приглашения, события для ботов и бот-хаб (меню, тариф, настройки). Готов первый модуль —
+**«Дневник просмотра»**: каталог аниме с синхронизацией из Shikimori и поиском, записи со статусами и прогрессом,
+статистика, импорт списка и бот. Остальные боты (календарь, сейю и т. д.) пока заглушки, отвечают `pong`.
+Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md), дневника — [`docs/diary-design.md`](docs/diary-design.md).
 
 ```
 anime-hub/
@@ -12,11 +14,12 @@ anime-hub/
 ├── bots/
 │   ├── _template/           # шаблон Go-бота (с общим middleware хаба)
 │   ├── hub/                 # бот-хаб: меню, тариф, Pro, друзья, настройки, платежи
-│   └── announcer/ subs/ calendar/ diary/ whatanime/ moderation/
+│   ├── diary/               # бот «Дневник просмотра»: поиск, списки, карточка, статистика, импорт
+│   └── announcer/ subs/ calendar/ whatanime/ moderation/
 ├── libs/go/                 # config, logger, health, redisconsumer, apiclient (кодоген + обёртка Hub),
 │                            # botmw (общий middleware), events (конверт и дедупликация), i18n
 ├── db/README.md             # схема БД: описание, диаграмма, каскады, правила для новых ботов
-├── docs/                    # hub-design.md (устройство хаба), hub-telegram-test-checklist.md (ручная проверка оплаты)
+├── docs/                    # hub-design.md, diary-design.md (устройство), *-checklist.md (ручная проверка в живом Telegram)
 ├── deploy/                  # Caddyfile, скрипты, бэкапы, кодоген
 ├── docker-compose.yml  docker-compose.dev.yml  .env.example  Makefile
 └── .claude/                 # SPECS.md, BACKLOG.md (рабочие заметки разработки)
@@ -166,7 +169,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 
 ### Каталог событий
 
-Воркер переносит записи `hub.outbox` в Redis Streams **минимум один раз**: после сбоя событие может прийти повторно
+Воркер переносит записи `hub.outbox` в Redis Streams **минимум один раз** (стрим домена — первый сегмент темы: `diary.*` → `events.diary`): после сбоя событие может прийти повторно
 с тем же `event_id`, поэтому консьюмеры обязаны дедуплицировать (`events.Deduper` в `libs/go/events`). Поля записи стрима:
 `event_id`, `v` (версия конверта, сейчас 1), `topic`, `ts` (UTC, RFC 3339), `user_id` (внутренний id или пусто), `data` (JSON темы).
 Подписка в боте: `redisconsumer.Consumer{Stream: "events.billing", Broadcast: true, ...}`; префикс стримов — `EVENTS_STREAM_PREFIX`.
@@ -185,8 +188,52 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.billing` | `subscription.expired` | срок вышел (после льготного часа для автопродляемых) | `subscription_id`, `plan` |
 | `events.billing` | `payment.recorded` | платёж записан | `payment_id`, `amount`, `currency`, `plan`, `subscription_id`, `renewal`, `anomaly` |
 | `events.billing` | `payment.refunded` | платёж возвращён | `payment_id`, `amount`, `subscription_id`, `reason` |
+| `events.diary` | `diary.entry_added` | запись добавлена (вручную или импортом) | `entry_id`, `title_id`, `status`, `progress`, `rating`, `source` (`api` или `import`) |
+| `events.diary` | `diary.entry_updated` | изменилось хотя бы одно поле записи; повтор той же операции события не даёт | те же поля (итоговые значения) и `changes`: у изменённых полей `{from, to}`, у заметки `true` (текст заметки не передаётся) |
+| `events.diary` | `diary.entry_completed` | запись перешла в «Просмотрено» (ровно одно событие на переход; импорт его не шлёт) | поля записи и `finished_at` |
+| `events.diary` | `diary.entry_removed` | запись убрана из дневника | `entry_id`, `title_id`, `status`, `progress` |
 
 Уважайте тихие часы пользователя и `notifications_enabled` из `GET /v1/me`, когда по событию пишете человеку.
+
+## Дневник просмотра
+
+Первый модуль на хабе. Правила живут в сервисном слое API (`api/src/services/{catalog,diary,shikimori}`), бот ходит только в API
+и в Redis (своё состояние диалога и кеш), в базу не ходит. Пользователи, тариф и лимиты — через хаб. Подробности и диаграммы —
+[`docs/diary-design.md`](docs/diary-design.md); ручная проверка в живом Telegram — [`docs/diary-telegram-checklist.md`](docs/diary-telegram-checklist.md).
+
+**Что умеет**
+
+| Область | Как устроено |
+|---|---|
+| Каталог | воркер обновляет онгоинги и анонсы (число вышедших серий, время следующей), страницами подтягивает популярное; запись идемпотентна. Поиск локальный, триграммный: терпит опечатки, регистр и `ё/е`, ранжирует по похожести и популярности; если результатов мало, один раз спрашивает Shikimori (жёсткий потолок по времени, недоступность не ломает поиск) |
+| 18+ | `is_adult` по рейтингу `rx` и жанрам (Hentai, Erotica, Yaoi, Yuri, Doujinshi); такие, а также скрытые и непроверенные тайтлы исключены **во всех SQL-запросах** одним предикатом (`visible!` в `services/mod.rs`): их нет в поиске, карточках, списках, статистике, дневнике и импорте. `r_plus` по умолчанию виден (`CATALOG_HIDE_R_PLUS=true` скрывает) |
+| Записи | статусы, прогресс «на какую серию дошёл», оценка 1–10, заметка до 1000 символов. Изменения — абсолютные значения (повтор безопасен), записи блокируются на время изменения. Правила: потолок прогресса, `planned → watching` при первом прогрессе, автозавершение на последней серии, ручное «Просмотрено» ставит максимум |
+| Лимит | `diary.max_entries` из данных тарифа; тратится и освобождается в той же транзакции, что и запись. Превышение — `limit_exceeded`, бот показывает «Купить Pro» |
+| Статистика | тайтлы по статусам, серии, примерное время (всегда помечено как оценка), средняя оценка, распределение оценок, любимые жанры; «за всё время» и «за год» (по журналу) |
+| Импорт | из публичного списка Shikimori по нику, по флагу тарифа `diary.import`; задача создаётся сразу, воркер доделывает; возобновляем после падения без дублей; не перезаписывает записи, пропускает 18+, останавливается на лимите тарифа |
+| Shikimori | один общий лимитер на API и воркер (Redis, 3 запроса/с и 60/мин при официальных 5 и 90), карантин после 429, User-Agent с названием приложения, адрес в `SHIKIMORI_BASE_URL` |
+
+**Эндпоинты** (`X-Service-Token` бота и `X-On-Behalf-Of`; полный список — `contracts/openapi.yaml`):
+
+| Эндпоинт | Назначение |
+|---|---|
+| `GET /v1/catalog/search?q=&limit=&offset=` | поиск тайтлов |
+| `GET /v1/catalog/titles/{id}` | карточка тайтла и запись пользователя одним запросом |
+| `GET /v1/me/diary/summary` | счётчики по статусам и остаток лимита |
+| `GET/POST /v1/me/diary/entries` | список (курсорная пагинация, фильтр, сортировка) и создание |
+| `GET/PATCH/DELETE /v1/me/diary/entries/{title_id}` | чтение, изменение абсолютными значениями, удаление |
+| `GET /v1/me/diary/stats?period=all\|year` | статистика |
+| `GET/PUT /v1/me/diary/settings` | флаги модуля (только хранятся) |
+| `POST /v1/me/diary/imports`, `GET …/imports/{id}`, `GET …/imports/active` | импорт и его прогресс |
+
+**Бот «Дневник»** (`bots/diary`): один «живой» экран, который правится, а не пересылается; меню, поиск, списки (8 на странице), карточка с постером
+и шкалой прогресса, смена статуса, оценка, заметка, статистика, настройки, импорт с живым прогрессом. `callback_data` до 64 байт без состояния, кнопки несут
+целевое значение («поставить 15 серию»), поэтому двойной тап и повторная доставка безопасны. Состояние диалога (ждём поиск, заметку, ник) — в Redis на 10 минут.
+Постер уходит по URL; если Telegram его не принял, показывается текстовая карточка, а `file_id` удачных постеров кешируется. Ссылок «где смотреть» в боте нет.
+
+**Тесты.** `make test` гоняет интеграционные тесты на настоящих Postgres и Redis (Shikimori замокан локальным HTTP-сервером; реальной сети в тестах нет):
+`api/tests/{catalog,diary,diary_stats,diary_import}.rs`, юнит-тесты правил и экранов, тесты бота на заглушках. Замер производительности на ~100 тыс. записей —
+`cargo test --features db-tests --test diary_perf -- --ignored --nocapture`.
 
 ## Добавить бота
 
@@ -220,7 +267,11 @@ docker compose up -d --build api bot-reminders
 | `POSTGRES_USER/PASSWORD/DB` | postgres, backup | доступ к базе |
 | `DATABASE_URL` | **api, worker** | строка подключения |
 | `REDIS_PASSWORD`, `REDIS_URL` | redis, api, worker, боты | Redis с паролем |
-| `SHIKIMORI_BASE_URL` | api | домены Shikimori меняются — адрес только здесь |
+| `SHIKIMORI_BASE_URL` | api, worker | домены Shikimori меняются (`shikimori.one` перенаправляет на `shikimori.io`) — адрес только здесь |
+| `SHIKIMORI_APP_NAME` | api, worker | название приложения в User-Agent (требование Shikimori) |
+| `SHIKIMORI_RPS`, `SHIKIMORI_RPM_WORKER`, `SHIKIMORI_RPM_API` | api, worker | лимиты запросов к Shikimori (по умолчанию 3/с; 45/мин у воркера, 60/мин у API; выше официальных 5/с и 90/мин не принимаются) |
+| `CATALOG_HIDE_R_PLUS` | api, worker | скрывать и тайтлы с рейтингом `r_plus` |
+| `CATALOG_SYNC_ENABLED` | worker | `false` — воркер не ходит в Shikimori (оффлайн-стенд, CI) |
 | `PAYMENT_PAYLOAD_SECRET` | **только api** | HMAC-секрет подписи счетов Stars (≥ 32 символов). Не публиковать, не менять без нужды |
 | `BILLING_MODE`, `INVOICE_TTL_SECONDS` | api | `subscription` (по умолчанию) или `one_time`; срок жизни счёта |
 | `REFERRAL_REWARD_ENABLED/PLAN/DAYS` | api | награда за приглашение: **выключена**, пока владелец не утвердит условия |
@@ -258,5 +309,6 @@ GitHub Actions (`.github/workflows/ci.yml`): `cargo fmt/clippy/test`, интег
 
 ## Что не входит
 
-Бизнес-логика отдельных ботов, парсинг Shikimori, сайт, вход с сайта, фактическое удаление аккаунтов.
-Остальные боты (сейю, манга, VTuber, японский) добавляются позже через `make new-bot`.
+Бизнес-логика остальных ботов, сайт и вход с сайта, публичные списки дневника и уведомления о новых сериях (флаги только хранятся),
+импорт из MyAnimeList, пересмотры, фактическое удаление аккаунтов. Остальные боты (сейю, манга, VTuber, японский) добавляются позже
+через `make new-bot`.
