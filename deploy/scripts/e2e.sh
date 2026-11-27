@@ -107,6 +107,41 @@ else
   if printf '%s' "$ent" | grep -q '"code":"pro"'; then ok "после выдачи пользователь на тарифе pro"; else bad "тариф не изменился: $ent"; fi
 fi
 
+echo "== 4c. Дневник: каталог, запись, события"
+# Тайтл кладём в каталог напрямую (в e2e нет сети до Shikimori); дальше всё идёт через API бота.
+dc exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' >/dev/null <<'SQL'
+insert into catalog.titles (shikimori_id, name_orig, name_ru, release_status, episodes_total, episodes_aired, synced_at)
+values (999000001, 'E2E Show', 'Тестовое шоу', 'released', 3, 3, now()) on conflict do nothing;
+insert into catalog.title_names (title_id, name, kind)
+select id, 'Тестовое шоу', 'main' from catalog.titles where shikimori_id = 999000001 on conflict do nothing;
+SQL
+diary_uid=999000002
+search=$(api_body diary /v1/catalog/search?q=%D1%82%D0%B5%D1%81%D1%82%D0%BE%D0%B2%D0%BE%D0%B5 "--header 'X-On-Behalf-Of: $diary_uid'")
+title_id=$(printf '%s' "$search" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' | head -n1)
+if [[ -n "$title_id" ]]; then ok "поиск находит тестовый тайтл (id $title_id)"; else bad "поиск: $search"; title_id=0; fi
+add=$(dc exec -T bot-diary sh -c "wget -q -O - --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"title_id\":$title_id}' http://api:8080/v1/me/diary/entries" 2>&1)
+if printf '%s' "$add" | grep -q '"created":true'; then ok "запись добавлена в дневник"; else bad "добавление: $add"; fi
+summary=$(api_body diary /v1/me/diary/summary "--header 'X-On-Behalf-Of: $diary_uid'")
+if printf '%s' "$summary" | grep -q '"total":1'; then ok "сводка: одна запись"; else bad "сводка: $summary"; fi
+# события дневника доходят до Redis (отдельный стрим домена diary)
+got=""
+for _ in $(seq 1 20); do
+  if dc exec -T redis redis-cli XREVRANGE events.diary + - COUNT 20 | grep -q "diary.entry_added"; then got=1; break; fi
+  sleep 1
+done
+[[ -n "$got" ]] && ok "diary.entry_added появился в events.diary" || bad "в events.diary нет diary.entry_added"
+# 18+ не находится и не добавляется
+dc exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' >/dev/null <<'SQL'
+insert into catalog.titles (shikimori_id, name_orig, name_ru, release_status, is_adult, synced_at)
+values (999000002, 'E2E Adult', 'Тестовое шоу взрослое', 'released', true, now()) on conflict do nothing;
+SQL
+adult_id=$(dc exec -T postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<< "select id from catalog.titles where shikimori_id = 999000002")
+st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"title_id\":$adult_id}' http://api:8080/v1/me/diary/entries 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
+expect_status "18+ в дневник не добавляется" 404 "$st"
+# импорт закрыт флагом тарифа Free
+st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"source\":\"shikimori\",\"username\":\"x\"}' http://api:8080/v1/me/diary/imports 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
+expect_status "импорт на Free закрыт (feature_disabled)" 403 "$st"
+
 echo "== 5. Изоляция"
 # Опубликованные порты — только у proxy (в этом прогоне его может не быть).
 for svc in $(dc ps --format '{{.Service}}'); do
