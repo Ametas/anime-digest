@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod cleanup;
 pub mod deletion;
 pub mod expire;
+pub mod import;
 pub mod outbox;
 
 use std::{
@@ -57,6 +58,8 @@ pub struct WorkerConfig {
     pub catalog_ongoing_interval: Duration,
     pub catalog_popular_interval: Duration,
     pub catalog_details_interval: Duration,
+    pub import: import::ImportConfig,
+    pub import_interval: Duration,
 }
 
 impl WorkerConfig {
@@ -113,6 +116,11 @@ impl WorkerConfig {
                 "CATALOG_DETAILS_INTERVAL_SECS",
                 60,
             )?),
+            import: import::ImportConfig {
+                batch: num("IMPORT_BATCH", 50)? as usize,
+                ..import::ImportConfig::default()
+            },
+            import_interval: Duration::from_secs(num("IMPORT_INTERVAL_SECS", 3)?),
         })
     }
 }
@@ -357,6 +365,26 @@ pub async fn run(
             .await
         }
     };
+    let importer = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "diary_import",
+                cfg.import_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async {
+                    if cfg.catalog_sync_enabled {
+                        import::run_pending(&db, shiki, &cfg.import).await
+                    } else {
+                        Ok(0)
+                    }
+                },
+            )
+            .await
+        }
+    };
     let reporter = {
         let mut shutdown = shutdown.clone();
         async move {
@@ -385,6 +413,7 @@ pub async fn run(
         catalog_ongoing,
         catalog_popular,
         catalog_details,
+        importer,
         reporter
     );
     Ok(())

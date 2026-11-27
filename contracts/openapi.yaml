@@ -626,6 +626,89 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/imports:
+    post:
+      tags:
+      - diary
+      summary: |-
+        Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+        Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+      operationId: start_diary_import
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartImport'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Импорт недоступен на тарифе (feature_disabled)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Уже есть активная задача
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/imports/active:
+    get:
+      tags:
+      - diary
+      summary: 'Активная задача импорта пользователя (если есть): бот восстанавливает по ней экран прогресса.'
+      operationId: active_diary_import
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveImport'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/imports/{id}:
+    get:
+      tags:
+      - diary
+      summary: Задача импорта и её счётчики.
+      operationId: get_diary_import
+      parameters:
+      - name: id
+        in: path
+        description: id задачи
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/settings:
     get:
       tags:
@@ -1195,6 +1278,14 @@ paths:
       - service_token: []
 components:
   schemas:
+    ActiveImport:
+      type: object
+      properties:
+        job:
+          oneOf:
+          - $ref: '#/components/schemas/ImportJob'
+            description: Активная (`queued` или `running`) задача пользователя; `null`, если её нет.
+          - type: 'null'
     AdminUserView:
       type: object
       required:
@@ -1561,6 +1652,72 @@ components:
         status:
           type: string
           description: 'Всегда `ok`: процесс жив.'
+    ImportJob:
+      type: object
+      required:
+      - id
+      - source
+      - username
+      - status
+      - total
+      - processed
+      - added
+      - skipped
+      - skipped_adult
+      - not_found
+      - over_limit
+      - created_at
+      properties:
+        added:
+          type: integer
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `shikimori_unavailable`.'
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        not_found:
+          type: integer
+          format: int32
+          description: Нет в каталоге и на Shikimori.
+        over_limit:
+          type: integer
+          format: int32
+          description: 'Не поместились в лимит записей тарифа: импорт остановился на лимите.'
+        processed:
+          type: integer
+          format: int32
+          description: Обработано тайтлов (добавлено, пропущено, 18+, не найдено, не поместилось).
+        skipped:
+          type: integer
+          format: int32
+          description: 'Уже были в дневнике: не перезаписываются.'
+        skipped_adult:
+          type: integer
+          format: int32
+          description: 18+ пропущены.
+        source:
+          type: string
+        status:
+          type: string
+          description: '`queued`, `running`, `done`, `failed`.'
+        total:
+          type: integer
+          format: int32
+          description: Тайтлов в списке пользователя (известно, когда список загружен).
+        username:
+          type: string
     Invoice:
       type: object
       required:
@@ -2198,6 +2355,19 @@ components:
       enum:
       - recent
       - name
+    StartImport:
+      type: object
+      required:
+      - source
+      - username
+      properties:
+        source:
+          type: string
+          description: 'Источник: сейчас только `shikimori` (`mal` в схеме есть, реализация отложена).'
+        username:
+          type: string
+          description: Ник пользователя на внешнем сервисе (публичный список).
+      additionalProperties: false
     Stats:
       type: object
       required:

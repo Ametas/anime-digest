@@ -1,6 +1,7 @@
 //! «Дневник просмотра»: правила записей, CRUD, статистика, настройки, импорт. Все бизнес-правила здесь, а не в хендлерах и БД.
 
 pub mod entries;
+pub mod imports;
 pub mod rules;
 pub mod settings;
 pub mod stats;

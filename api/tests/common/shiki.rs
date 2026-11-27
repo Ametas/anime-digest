@@ -150,6 +150,11 @@ impl RateFixture {
             text: None,
         }
     }
+
+    pub fn note(mut self, text: &str) -> Self {
+        self.text = Some(text.into());
+        self
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -368,15 +373,23 @@ async fn rates(
         .rates
         .iter()
         .filter_map(|r| {
-            let a = st.animes.get(&r.anime_id)?;
-            if censored && a.adult() {
-                return None;
-            }
+            // Тайтл есть в списке пользователя, но нет на Shikimori (удалён): список его показывает, детали дают 404.
+            let anime = match st.animes.get(&r.anime_id) {
+                Some(a) => {
+                    if censored && a.adult() {
+                        return None;
+                    }
+                    a.list_json()
+                }
+                None => json!({"id": r.anime_id, "name": "Ghost", "russian": null, "image": null, "kind": "tv",
+                               "score": "0.0", "status": "released", "episodes": 12, "episodes_aired": 12,
+                               "aired_on": null, "released_on": null}),
+            };
             Some(json!({
                 "id": r.anime_id * 10, "score": r.score, "status": r.status, "text": r.text,
                 "episodes": r.episodes, "chapters": 0, "volumes": 0, "rewatches": 0,
                 "user": {"id": u.id, "nickname": "x"},
-                "anime": a.list_json(), "manga": null
+                "anime": anime, "manga": null
             }))
         })
         .skip((page - 1) * limit)

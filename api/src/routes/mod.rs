@@ -59,6 +59,9 @@ pub fn router(state: AppState) -> Router {
         .route("/plans", get(catalog::list_plans))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
+        .route("/me/diary/imports", post(diary::start_import))
+        .route("/me/diary/imports/active", get(diary::active_import))
+        .route("/me/diary/imports/{id}", get(diary::get_import))
         .route(
             "/me/diary/settings",
             get(diary::get_settings).put(diary::put_settings),
