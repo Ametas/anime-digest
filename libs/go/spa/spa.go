@@ -1,0 +1,264 @@
+// Package spa — «одностраничный» интерфейс бота: у пользователя в чате всегда ровно один живой экран.
+//
+// Экран — одно сообщение, которое бот правит на месте (текст ↔ текст, фото ↔ фото). Когда тип сообщения меняется (текст ↔ фото) или
+// правка невозможна, старое сообщение удаляется и отправляется новое, так что в чате остаётся один экран. Идентификатор живого
+// сообщения хранится в [Store] (Redis), поэтому команды и текст пользователя правят то же сообщение, а не плодят новые; сообщения самого
+// пользователя (команды, введённый запрос) бот убирает ([Screen.Forget]).
+//
+// Слой не знает про бизнес-логику: боты собирают [View] (чистая функция «данные → экран») и отдают его в [Screen.Show].
+package spa
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+)
+
+// Лимиты Telegram: подпись к фото — 1024, текст сообщения — 4096 (в UTF-16 кодовых единицах, после разбора разметки).
+const (
+	MaxCaption = 1024
+	MaxText    = 4096
+)
+
+// Button — кнопка: либо Data (callback), либо URL.
+type Button struct{ Text, Data, URL string }
+
+// View — один экран: текст, ряды кнопок и необязательный постер.
+type View struct {
+	Text string
+	Rows [][]Button
+	// Poster — URL постера; пусто — текстовый экран. Решение «фото или текст» принимает Screen (постер может не загрузиться).
+	Poster string
+	// TitleID — ключ кеша `file_id` постера.
+	TitleID int64
+	// Markdown — Text записан в MarkdownV2 и уже экранирован ([EscapeMarkdown], [CodeBlock]). Если Telegram отклонит разметку,
+	// экран показывается обычным текстом: сначала Plain, а если он пуст — Text без разметки ([StripMarkdown]).
+	Markdown bool
+	Plain    string
+}
+
+// Markup собирает клавиатуру.
+func (v View) Markup() *models.InlineKeyboardMarkup {
+	m := &models.InlineKeyboardMarkup{}
+	for _, row := range v.Rows {
+		var out []models.InlineKeyboardButton
+		for _, b := range row {
+			if b.URL != "" {
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL})
+			} else {
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data})
+			}
+		}
+		m.InlineKeyboard = append(m.InlineKeyboard, out)
+	}
+	return m
+}
+
+// Ref — сообщение, которое правим: id и является ли оно фото (фото и текст друг в друга не правятся).
+type Ref struct {
+	ID    int
+	Photo bool
+}
+
+// RefOf — ссылка на сообщение из апдейта (нулевая, если сообщения нет).
+func RefOf(m *models.Message) Ref {
+	if m == nil {
+		return Ref{}
+	}
+	return Ref{ID: m.ID, Photo: len(m.Photo) > 0}
+}
+
+// Telegram — методы Bot API, которые нужны экрану (их реализует *bot.Bot).
+type Telegram interface {
+	SendMessage(ctx context.Context, p *bot.SendMessageParams) (*models.Message, error)
+	SendPhoto(ctx context.Context, p *bot.SendPhotoParams) (*models.Message, error)
+	EditMessageText(ctx context.Context, p *bot.EditMessageTextParams) (*models.Message, error)
+	EditMessageCaption(ctx context.Context, p *bot.EditMessageCaptionParams) (*models.Message, error)
+	DeleteMessage(ctx context.Context, p *bot.DeleteMessageParams) (bool, error)
+}
+
+// Screen показывает экраны и помнит живое сообщение каждого чата.
+type Screen struct {
+	TG    Telegram
+	Store Store
+	Log   *slog.Logger
+}
+
+func (s *Screen) log() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.Default()
+}
+
+func isNotModified(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "message is not modified")
+}
+
+func isParseError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "can't parse entities")
+}
+
+// Live — живое сообщение чата (нулевое, если его нет).
+func (s *Screen) Live(ctx context.Context, chat int64) Ref {
+	ref, err := s.Store.Live(ctx, chat)
+	if err != nil {
+		s.log().Warn("cannot read the live message", "err", err)
+	}
+	return ref
+}
+
+// Forget удаляет сообщение пользователя (команду, введённый текст): чат остаётся чистым. Ошибки (сообщение старше 48 часов и т. п.) не важны.
+func (s *Screen) Forget(ctx context.Context, chat int64, id int) {
+	if id == 0 {
+		return
+	}
+	if _, err := s.TG.DeleteMessage(ctx, &bot.DeleteMessageParams{ChatID: chat, MessageID: id}); err != nil {
+		s.log().Debug("delete message", "err", err)
+	}
+}
+
+// Show показывает экран. cur — сообщение, которое нужно править: у кнопки это сообщение с кнопкой, у команды и текста — живое
+// сообщение чата ([Screen.Live]); нулевое значение означает «живого сообщения нет, отправь новое». Возвращает итоговое сообщение
+// и запоминает его как живое. Если кнопку нажали на сообщении, отличном от запомненного живого, устаревший экран удаляется:
+// в чате остаётся один.
+func (s *Screen) Show(ctx context.Context, chat int64, cur Ref, v View) Ref {
+	if cur.ID != 0 {
+		if live := s.Live(ctx, chat); live.ID != 0 && live.ID != cur.ID {
+			s.Forget(ctx, chat, live.ID)
+		}
+	}
+	ref := s.render(ctx, chat, cur, v)
+	if ref.ID != 0 {
+		if err := s.Store.SetLive(ctx, chat, ref); err != nil {
+			s.log().Warn("cannot remember the live message", "err", err)
+		}
+	}
+	return ref
+}
+
+// ShowLive — Show для команды или текста пользователя: правит живое сообщение чата.
+func (s *Screen) ShowLive(ctx context.Context, chat int64, v View) Ref {
+	return s.Show(ctx, chat, s.Live(ctx, chat), v)
+}
+
+// Push показывает экран новым сообщением: для уведомлений (оплата прошла, подписка не продлилась), которые должны дойти до человека
+// пушем — правка старого сообщения его не вызывает. Прежний живой экран удаляется, новое сообщение становится живым.
+func (s *Screen) Push(ctx context.Context, chat int64, v View) Ref {
+	if live := s.Live(ctx, chat); live.ID != 0 {
+		s.Forget(ctx, chat, live.ID)
+	}
+	return s.Show(ctx, chat, Ref{}, v)
+}
+
+func (s *Screen) photoSource(ctx context.Context, v View) (src string, cached bool) {
+	if v.Poster == "" {
+		return "", false
+	}
+	if bad, _ := s.Store.PosterBad(ctx, v.TitleID); bad {
+		return "", false
+	}
+	if id, _ := s.Store.FileID(ctx, v.TitleID); id != "" {
+		return id, true
+	}
+	return v.Poster, false
+}
+
+func (s *Screen) plain(v View) View {
+	if !v.Markdown {
+		return v
+	}
+	text := v.Plain
+	if text == "" {
+		text = StripMarkdown(v.Text)
+	}
+	v.Text, v.Markdown, v.Plain = text, false, ""
+	return v
+}
+
+func parseMode(v View) models.ParseMode {
+	if v.Markdown {
+		return models.ParseModeMarkdown
+	}
+	return ""
+}
+
+func (s *Screen) sendText(ctx context.Context, chat int64, v View) Ref {
+	p := &bot.SendMessageParams{ChatID: chat, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
+	if len(v.Rows) > 0 {
+		p.ReplyMarkup = v.Markup()
+	}
+	m, err := s.TG.SendMessage(ctx, p)
+	if isParseError(err) {
+		s.log().Warn("markdown rejected, falling back to plain text", "err", err)
+		return s.sendText(ctx, chat, s.plain(v))
+	}
+	if err != nil {
+		s.log().Error("send message", "err", err)
+		return Ref{}
+	}
+	return RefOf(m)
+}
+
+func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
+	src, cached := s.photoSource(ctx, v)
+	if src == "" {
+		if cur.ID != 0 && !cur.Photo {
+			p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
+			if len(v.Rows) > 0 {
+				p.ReplyMarkup = v.Markup()
+			}
+			m, err := s.TG.EditMessageText(ctx, p)
+			switch {
+			case err == nil:
+				return RefOf(m)
+			case isNotModified(err):
+				return cur
+			case isParseError(err):
+				s.log().Warn("markdown rejected, falling back to plain text", "err", err)
+				return s.render(ctx, chat, cur, s.plain(v))
+			}
+			s.log().Warn("edit message failed, sending a new one", "err", err)
+		}
+		s.Forget(ctx, chat, cur.ID)
+		return s.sendText(ctx, chat, v)
+	}
+
+	caption := FitText(v.Text, MaxCaption)
+	if cur.ID != 0 && cur.Photo {
+		m, err := s.TG.EditMessageCaption(ctx, &bot.EditMessageCaptionParams{
+			ChatID: chat, MessageID: cur.ID, Caption: caption, ParseMode: parseMode(v), ReplyMarkup: v.Markup(),
+		})
+		switch {
+		case err == nil:
+			return RefOf(m)
+		case isNotModified(err):
+			return cur
+		case isParseError(err):
+			s.log().Warn("markdown rejected, falling back to plain text", "err", err)
+			return s.render(ctx, chat, cur, s.plain(v))
+		}
+		s.log().Warn("edit caption failed, sending a new one", "err", err)
+	}
+	s.Forget(ctx, chat, cur.ID)
+	m, err := s.TG.SendPhoto(ctx, &bot.SendPhotoParams{
+		ChatID: chat, Photo: &models.InputFileString{Data: src}, Caption: caption, ParseMode: parseMode(v), ReplyMarkup: v.Markup(),
+	})
+	if isParseError(err) {
+		s.log().Warn("markdown rejected, falling back to plain text", "err", err)
+		return s.render(ctx, chat, Ref{}, s.plain(v))
+	}
+	if err != nil {
+		// Telegram не смог получить картинку по ссылке (или file_id устарел): показываем текстовый экран.
+		s.log().Warn("send photo failed, falling back to text", "title_id", v.TitleID, "err", err)
+		_ = s.Store.MarkPosterBad(ctx, v.TitleID)
+		return s.sendText(ctx, chat, v)
+	}
+	if !cached && len(m.Photo) > 0 {
+		_ = s.Store.SetFileID(ctx, v.TitleID, m.Photo[len(m.Photo)-1].FileID)
+	}
+	return RefOf(m)
+}

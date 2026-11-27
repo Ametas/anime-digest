@@ -1,0 +1,323 @@
+package spa
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+	"github.com/redis/go-redis/v9"
+)
+
+type fakeTG struct {
+	mu       sync.Mutex
+	next     int
+	sent     []*bot.SendMessageParams
+	photos   []*bot.SendPhotoParams
+	edits    []*bot.EditMessageTextParams
+	captions []*bot.EditMessageCaptionParams
+	deleted  []int
+
+	editErr, captionErr, photoErr, sendErr error
+	// первая отправка/правка с MarkdownV2 отклоняется (разметка Telegram не разобрана)
+	rejectMarkdown bool
+}
+
+func (t *fakeTG) id() int { t.next++; return 100 + t.next }
+
+var errParse = errors.New("Bad Request: can't parse entities: Character '.' is reserved")
+
+func (t *fakeTG) SendMessage(_ context.Context, p *bot.SendMessageParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rejectMarkdown && p.ParseMode != "" {
+		return nil, errParse
+	}
+	if t.sendErr != nil {
+		return nil, t.sendErr
+	}
+	t.sent = append(t.sent, p)
+	return &models.Message{ID: t.id()}, nil
+}
+func (t *fakeTG) SendPhoto(_ context.Context, p *bot.SendPhotoParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rejectMarkdown && p.ParseMode != "" {
+		return nil, errParse
+	}
+	if t.photoErr != nil {
+		return nil, t.photoErr
+	}
+	t.photos = append(t.photos, p)
+	return &models.Message{ID: t.id(), Photo: []models.PhotoSize{{FileID: "small"}, {FileID: "big"}}}, nil
+}
+func (t *fakeTG) EditMessageText(_ context.Context, p *bot.EditMessageTextParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rejectMarkdown && p.ParseMode != "" {
+		return nil, errParse
+	}
+	if t.editErr != nil {
+		return nil, t.editErr
+	}
+	t.edits = append(t.edits, p)
+	return &models.Message{ID: p.MessageID}, nil
+}
+func (t *fakeTG) EditMessageCaption(_ context.Context, p *bot.EditMessageCaptionParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rejectMarkdown && p.ParseMode != "" {
+		return nil, errParse
+	}
+	if t.captionErr != nil {
+		return nil, t.captionErr
+	}
+	t.captions = append(t.captions, p)
+	return &models.Message{ID: p.MessageID, Photo: []models.PhotoSize{{FileID: "x"}}}, nil
+}
+func (t *fakeTG) DeleteMessage(_ context.Context, p *bot.DeleteMessageParams) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.deleted = append(t.deleted, p.MessageID)
+	return true, nil
+}
+
+const chat = int64(42)
+
+func newScreen() (*Screen, *fakeTG, *MemStore) {
+	tg, st := &fakeTG{}, NewMemStore()
+	return &Screen{TG: tg, Store: st}, tg, st
+}
+
+func text(t string) View { return View{Text: t, Rows: [][]Button{{{Text: "ok", Data: "m"}}}} }
+func photo(t string) View {
+	return View{Text: t, Poster: "https://img/p.jpg", TitleID: 7, Rows: [][]Button{{{Text: "ok", Data: "m"}}}}
+}
+
+func TestFirstScreenIsSentThenEditedInPlaceAndRemembered(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	ref := s.ShowLive(ctx, chat, text("меню"))
+	if len(tg.sent) != 1 || ref.ID == 0 {
+		t.Fatalf("первый экран отправляется: %+v", tg.sent)
+	}
+	if live, _ := st.Live(ctx, chat); live != ref {
+		t.Errorf("живое сообщение запомнено: %+v", live)
+	}
+	// команда или текст пользователя правят то же сообщение
+	ref2 := s.ShowLive(ctx, chat, text("список"))
+	if len(tg.sent) != 1 || len(tg.edits) != 1 || tg.edits[0].MessageID != ref.ID || ref2.ID != ref.ID {
+		t.Errorf("правка того же сообщения: sent=%d edits=%+v", len(tg.sent), tg.edits)
+	}
+	if len(tg.deleted) != 0 {
+		t.Errorf("ничего не удаляется: %v", tg.deleted)
+	}
+}
+
+func TestButtonOnAStaleMessageRemovesTheOldLiveScreen(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	_ = st.SetLive(ctx, chat, Ref{ID: 500})
+	ref := s.Show(ctx, chat, Ref{ID: 300}, text("экран")) // нажали кнопку на старом сообщении 300
+	if len(tg.deleted) != 1 || tg.deleted[0] != 500 {
+		t.Errorf("устаревший живой экран удаляется: %v", tg.deleted)
+	}
+	if live, _ := st.Live(ctx, chat); live != ref || ref.ID != 300 {
+		t.Errorf("живым становится то сообщение, на котором нажали: %+v", live)
+	}
+}
+
+func TestSwitchingBetweenTextAndPhotoReplacesTheMessageNotDuplicatesIt(t *testing.T) {
+	s, tg, _ := newScreen()
+	ctx := context.Background()
+	r1 := s.ShowLive(ctx, chat, text("список"))
+	r2 := s.ShowLive(ctx, chat, photo("карточка"))
+	if len(tg.photos) != 1 || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID || !r2.Photo {
+		t.Fatalf("текст → фото: удалено старое, отправлено фото: photos=%d deleted=%v", len(tg.photos), tg.deleted)
+	}
+	r3 := s.ShowLive(ctx, chat, photo("карточка 2"))
+	if len(tg.captions) != 1 || r3.ID != r2.ID {
+		t.Errorf("фото → фото правит подпись: %+v", tg.captions)
+	}
+	r4 := s.ShowLive(ctx, chat, text("назад"))
+	if len(tg.sent) != 2 || tg.deleted[len(tg.deleted)-1] != r3.ID || r4.Photo {
+		t.Errorf("фото → текст: удалено фото, отправлен текст: sent=%d deleted=%v", len(tg.sent), tg.deleted)
+	}
+}
+
+func TestPosterFileIDIsCachedAndABadPosterFallsBackToText(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	s.ShowLive(ctx, chat, photo("a"))
+	if id, _ := st.FileID(ctx, 7); id != "big" {
+		t.Fatalf("file_id самого большого размера кешируется: %q", id)
+	}
+	s.ShowLive(ctx, chat, text("б"))
+	s.ShowLive(ctx, chat, photo("в"))
+	if got := tg.photos[1].Photo.(*models.InputFileString).Data; got != "big" {
+		t.Errorf("повторно фото идёт по file_id: %q", got)
+	}
+
+	s2, tg2, st2 := newScreen()
+	tg2.photoErr = errors.New("Bad Request: wrong file identifier/HTTP URL specified")
+	s2.ShowLive(ctx, chat, photo("г"))
+	if len(tg2.sent) != 1 || !strings.Contains(tg2.sent[0].Text, "г") {
+		t.Errorf("запасная текстовая карточка: %+v", tg2.sent)
+	}
+	if bad, _ := st2.PosterBad(ctx, 7); !bad {
+		t.Error("плохой постер запоминается")
+	}
+	tg2.photoErr = nil // если бы бот снова попробовал фото, оно бы отправилось
+	s2.ShowLive(ctx, chat, text("д"))
+	s2.ShowLive(ctx, chat, photo("е"))
+	if len(tg2.photos) != 0 {
+		t.Errorf("повторно фото не пробуем: %d", len(tg2.photos))
+	}
+}
+
+func TestEditFailuresFallBackToANewMessageAndKeepOneScreen(t *testing.T) {
+	s, tg, _ := newScreen()
+	ctx := context.Background()
+	r1 := s.ShowLive(ctx, chat, text("a"))
+	tg.editErr = errors.New("Bad Request: message to edit not found")
+	r2 := s.ShowLive(ctx, chat, text("б"))
+	if r2.ID == r1.ID || len(tg.sent) != 2 || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID {
+		t.Errorf("правка не удалась: новое сообщение, старое убрано: r1=%v r2=%v deleted=%v", r1, r2, tg.deleted)
+	}
+	// «сообщение не изменено» — не ошибка
+	tg.editErr = errors.New("Bad Request: message is not modified")
+	r3 := s.Show(ctx, chat, r2, text("б"))
+	if r3 != r2 || len(tg.sent) != 2 {
+		t.Errorf("not modified: %+v", r3)
+	}
+}
+
+func TestMarkdownRejectedByTelegramFallsBackToPlainText(t *testing.T) {
+	s, tg, _ := newScreen()
+	tg.rejectMarkdown = true
+	ctx := context.Background()
+	v := View{Text: CodeBlock("│ Название │") + "\n" + EscapeMarkdown("оценка 8.1"), Markdown: true, Plain: "│ Название │\nоценка 8.1"}
+	s.ShowLive(ctx, chat, v)
+	if len(tg.sent) != 1 || tg.sent[0].ParseMode != "" || tg.sent[0].Text != "│ Название │\nоценка 8.1" {
+		t.Fatalf("запасной вариант без разметки: %+v", tg.sent)
+	}
+	// без явного Plain текст очищается от разметки сам
+	s2, tg2, _ := newScreen()
+	tg2.rejectMarkdown = true
+	s2.ShowLive(ctx, chat, View{Text: "```\nтаблица\n```\nоценка 8\\.1", Markdown: true})
+	if got := tg2.sent[0].Text; got != "таблица\nоценка 8.1" {
+		t.Errorf("%q", got)
+	}
+	// правка подписи и текста тоже
+	r := s.ShowLive(ctx, chat, v)
+	s.Show(ctx, chat, r, v)
+	if len(tg.edits) != 2 || tg.edits[0].ParseMode != "" || tg.edits[1].ParseMode != "" {
+		t.Errorf("правка текста: %+v", tg.edits)
+	}
+}
+
+func TestMarkdownIsSentWithParseModeWhenAccepted(t *testing.T) {
+	s, tg, _ := newScreen()
+	s.ShowLive(context.Background(), chat, View{Text: CodeBlock("a"), Markdown: true})
+	if tg.sent[0].ParseMode != models.ParseModeMarkdown {
+		t.Errorf("%q", tg.sent[0].ParseMode)
+	}
+}
+
+func TestPushSendsANewMessageAndReplacesTheLiveOne(t *testing.T) {
+	s, tg, st := newScreen()
+	ctx := context.Background()
+	old := s.ShowLive(ctx, chat, text("экран"))
+	ref := s.Push(ctx, chat, text("оплата прошла"))
+	if len(tg.sent) != 2 || len(tg.edits) != 0 || len(tg.deleted) != 1 || tg.deleted[0] != old.ID {
+		t.Fatalf("новое сообщение вместо правки: sent=%d edits=%d deleted=%v", len(tg.sent), len(tg.edits), tg.deleted)
+	}
+	if live, _ := st.Live(ctx, chat); live != ref || ref.ID == old.ID {
+		t.Errorf("живым стало новое: %+v", live)
+	}
+}
+
+func TestForgetDeletesUserMessagesAndIgnoresZero(t *testing.T) {
+	s, tg, _ := newScreen()
+	s.Forget(context.Background(), chat, 0)
+	s.Forget(context.Background(), chat, 55)
+	if len(tg.deleted) != 1 || tg.deleted[0] != 55 {
+		t.Errorf("%v", tg.deleted)
+	}
+}
+
+func TestMarkdownEscapingCoversEveryReservedCharacter(t *testing.T) {
+	in := "_*[]()~`>#+-=|{}.!\\ обычный текст"
+	out := EscapeMarkdown(in)
+	for _, c := range "_*[]()~`>#+-=|{}.!\\" {
+		if !strings.Contains(out, "\\"+string(c)) {
+			t.Errorf("не экранирован %q: %s", c, out)
+		}
+	}
+	if !strings.HasSuffix(out, " обычный текст") {
+		t.Errorf("обычный текст не меняется: %s", out)
+	}
+	if got := StripMarkdown(out); got != in {
+		t.Errorf("Strip(Escape(x)) = %q, want %q", got, in)
+	}
+	block := CodeBlock("a`b\\c")
+	if block != "```\na\\`b\\\\c\n```" {
+		t.Errorf("%q", block)
+	}
+}
+
+func TestFitTextAndTruncateAreRuneAndUTF16Safe(t *testing.T) {
+	if got := Truncate("абвгде", 4); got != "абв…" {
+		t.Errorf("%q", got)
+	}
+	long := strings.Repeat("😀", 700)
+	got := FitText(long, 1024)
+	if UTF16Len(got) > 1024 || !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
+		t.Errorf("%d", UTF16Len(got))
+	}
+	if FitText("коротко", 1024) != "коротко" {
+		t.Error("короткий текст не меняется")
+	}
+}
+
+func TestRedisStoreRoundTrips(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("TEST_REDIS_URL не задан")
+	}
+	opts, err := redis.ParseURL(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := redis.NewClient(opts)
+	defer c.Close()
+	st := RedisStore{C: c, Prefix: "spatest:" + strings.ReplaceAll(t.Name(), "/", "_") + ":"}
+	ctx := context.Background()
+	if ref, err := st.Live(ctx, 1); err != nil || ref != (Ref{}) {
+		t.Fatalf("пусто: %+v %v", ref, err)
+	}
+	want := Ref{ID: 77, Photo: true}
+	if err := st.SetLive(ctx, 1, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Live(ctx, 1); got != want {
+		t.Errorf("%+v", got)
+	}
+	_ = st.SetFileID(ctx, 5, "fid")
+	if id, _ := st.FileID(ctx, 5); id != "fid" {
+		t.Errorf("%q", id)
+	}
+	if bad, _ := st.PosterBad(ctx, 5); bad {
+		t.Error("постер не помечен плохим")
+	}
+	_ = st.MarkPosterBad(ctx, 5)
+	if bad, _ := st.PosterBad(ctx, 5); !bad {
+		t.Error("помечен плохим")
+	}
+	c.Del(ctx, st.Prefix+"spa:live:1", st.Prefix+"fid:5", st.Prefix+"badposter:5")
+}
