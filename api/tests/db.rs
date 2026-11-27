@@ -475,7 +475,8 @@ async fn diary_constraints(pool: PgPool) {
         ),
         CHECK_VIOLATION
     );
-    assert_eq!(code(sqlx::query("insert into diary.import_jobs (user_id, source, external_username) values ($1, 'kitsu', 'x')").bind(u).execute(&pool).await), CHECK_VIOLATION);
+    // источник импорта — внешний ключ на реестр провайдеров (миграция 0010), а не фиксированный CHECK
+    assert_eq!(code(sqlx::query("insert into diary.import_jobs (user_id, source, external_username) values ($1, 'kitsu', 'x')").bind(u).execute(&pool).await), RESTRICT_VIOLATION);
 
     // удаление тайтла с записями пользователей падает; без записей — проходит
     assert_eq!(

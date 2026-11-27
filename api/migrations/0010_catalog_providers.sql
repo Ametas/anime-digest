@@ -126,6 +126,7 @@ create table if not exists catalog.schedule_events (
 );
 create index if not exists schedule_events_kind_at_idx on catalog.schedule_events (kind, at);
 create index if not exists schedule_events_title_kind_at_idx on catalog.schedule_events (title_id, kind, at);
+create index if not exists schedule_events_provider_idx on catalog.schedule_events (provider);
 
 -- ---------- карантин и ручное управление соответствиями ----------
 
@@ -148,6 +149,7 @@ create table if not exists catalog.quarantine (
 );
 create unique index if not exists quarantine_open_key on catalog.quarantine (provider, media_type, external_id, kind) where status = 'open';
 create index if not exists quarantine_status_idx on catalog.quarantine (status, created_at);
+create index if not exists quarantine_provider_idx on catalog.quarantine (provider);
 
 create table if not exists catalog.match_overrides (
     id          bigint generated always as identity primary key,
@@ -165,6 +167,8 @@ create table if not exists catalog.match_overrides (
 );
 -- Закрепление однозначно: внешний тайтл закреплён не больше чем за одним каноническим.
 create unique index if not exists match_overrides_pin_key on catalog.match_overrides (provider, media_type, external_id) where kind = 'pin';
+create index if not exists match_overrides_title_idx on catalog.match_overrides (title_id);
+create index if not exists match_overrides_provider_idx on catalog.match_overrides (provider);
 
 -- Блоки ниже меняют небольшие таблицы и идут после долгих переносов, чтобы блокировки держались недолго.
 
@@ -190,6 +194,7 @@ create table if not exists catalog.genre_aliases (
     genre_id bigint not null references catalog.genres (id) on delete cascade,
     primary key (provider, key)
 );
+create index if not exists genre_aliases_genre_idx on catalog.genre_aliases (genre_id);
 insert into catalog.genre_aliases (provider, key, genre_id)
 select 'shikimori', g.shikimori_id::text,
        coalesce((select c.id from catalog.genres c
@@ -224,6 +229,7 @@ begin
 end;
 $$;
 alter table diary.import_jobs validate constraint import_jobs_source_fk;
+create index if not exists import_jobs_source_idx on diary.import_jobs (source);
 
 -- ---------- изменения существующих больших таблиц: в самом конце ----------
 -- ALTER берёт блокировку до конца транзакции, поэтому все долгие переносы выше, а здесь только мгновенные операции над метаданными.
