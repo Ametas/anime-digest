@@ -1,6 +1,6 @@
-//! Общий лимитер запросов к Shikimori для API и воркера. Состояние в Redis, поэтому лимит один на все экземпляры.
+//! Общий лимитер запросов к источникам для API и воркера. Состояние в Redis, поэтому лимит один на все экземпляры; у каждого провайдера свои ключи.
 //!
-//! Документация Shikimori: 5 запросов в секунду и 90 в минуту. Мы держимся ниже (по умолчанию 3 и 60) и делим запас:
+//! Пример: у Shikimori по документации 5 запросов в секунду и 90 в минуту; мы держимся ниже (по умолчанию 3 и 60) и делим запас:
 //! воркер упирается в свой порог за минуту ([`Class::Worker`], 45), интерактивный поиск API — в общий ([`Class::Api`], 60),
 //! поэтому фоновая синхронизация не может съесть всю минуту у пользователя, ждущего поиска.
 //!
@@ -58,29 +58,31 @@ return 0
 "#;
 
 #[derive(Clone)]
-pub struct ShikiLimiter {
+pub struct ProviderLimiter {
     redis: ConnectionManager,
     prefix: String,
+    code: String,
     rates: Rates,
     script: std::sync::Arc<Script>,
 }
 
-impl ShikiLimiter {
-    pub fn new(redis: ConnectionManager, prefix: String, rates: Rates) -> Self {
+impl ProviderLimiter {
+    pub fn new(code: &str, redis: ConnectionManager, prefix: String, rates: Rates) -> Self {
         Self {
             redis,
             prefix,
+            code: code.to_string(),
             rates,
             script: std::sync::Arc::new(Script::new(SCRIPT)),
         }
     }
 
     fn log_key(&self) -> String {
-        format!("{}shiki:log", self.prefix)
+        format!("{}prov:{}:log", self.prefix, self.code)
     }
 
     fn block_key(&self) -> String {
-        format!("{}shiki:block", self.prefix)
+        format!("{}prov:{}:block", self.prefix, self.code)
     }
 
     /// Одна попытка: 0 — слот получен, иначе сколько миллисекунд ждать.
@@ -100,7 +102,7 @@ impl ShikiLimiter {
             .await
     }
 
-    /// Ждёт слот не дольше `max_wait`. Redis недоступен — считаем, что слота нет (лучше не ходить в Shikimori без лимитера).
+    /// Ждёт слот не дольше `max_wait`. Redis недоступен — считаем, что слота нет (лучше не ходить к источнику без лимитера).
     pub async fn acquire(&self, class: Class, max_wait: Duration) -> Result<(), Busy> {
         let started = std::time::Instant::now();
         loop {
@@ -108,7 +110,7 @@ impl ShikiLimiter {
                 Ok(0) => return Ok(()),
                 Ok(ms) => Duration::from_millis(ms),
                 Err(err) => {
-                    tracing::warn!(error = %err, "shikimori limiter unavailable");
+                    tracing::warn!(provider = %self.code, error = %err, "provider limiter unavailable");
                     return Err(Busy {
                         retry_after: Duration::from_secs(5),
                     });
@@ -132,7 +134,20 @@ impl ShikiLimiter {
             .query_async(&mut conn)
             .await;
         if let Err(err) = result {
-            tracing::warn!(error = %err, "cannot set shikimori quarantine");
+            tracing::warn!(provider = %self.code, error = %err, "cannot set provider quarantine");
+        }
+    }
+
+    /// Сколько ещё источник «молчит» после 429 (для здоровья); `None` — карантина нет.
+    pub async fn quarantine_left(&self) -> Option<Duration> {
+        let mut conn = self.redis.clone();
+        let ms: redis::RedisResult<i64> = redis::cmd("PTTL")
+            .arg(self.block_key())
+            .query_async(&mut conn)
+            .await;
+        match ms {
+            Ok(ms) if ms > 0 => Some(Duration::from_millis(ms as u64)),
+            _ => None,
         }
     }
 }

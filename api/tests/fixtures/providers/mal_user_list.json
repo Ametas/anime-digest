@@ -1,0 +1,12 @@
+{
+  "data": [
+    {"node": {"id": 52299, "title": "Ore dake Level Up na Ken", "nsfw": "white"}, "list_status": {"status": "completed", "score": 9, "num_episodes_watched": 12, "is_rewatching": false, "updated_at": "2024-04-01T10:00:00+00:00"}},
+    {"node": {"id": 21, "title": "One Piece", "nsfw": "white"}, "list_status": {"status": "watching", "score": 0, "num_episodes_watched": 1100, "is_rewatching": false}},
+    {"node": {"id": 269, "title": "Bleach", "nsfw": "white"}, "list_status": {"status": "plan_to_watch", "score": 0, "num_episodes_watched": 0}},
+    {"node": {"id": 1, "title": "Cowboy Bebop", "nsfw": "white"}, "list_status": {"status": "on_hold", "score": 7, "num_episodes_watched": 5}},
+    {"node": {"id": 5, "title": "Cowboy Bebop: Tengoku no Tobira", "nsfw": "white"}, "list_status": {"status": "dropped", "score": 4, "num_episodes_watched": 0}},
+    {"node": {"id": 7, "title": "Hentai Show", "nsfw": "black"}, "list_status": {"status": "completed", "score": 6, "num_episodes_watched": 2}},
+    {"list_status": {"status": "completed"}}
+  ],
+  "paging": {}
+}

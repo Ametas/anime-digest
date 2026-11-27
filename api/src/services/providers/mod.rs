@@ -1,0 +1,298 @@
+//! Слой источников метаданных каталога (docs/catalog-providers-design.md).
+//!
+//! Каждый источник — реализация [`Provider`]: объявляет [`Capabilities`] и отдаёт только заявленное, возвращая единый вид
+//! ([`SourceTitle`], [`ScheduleEvent`], [`ListEntry`]). Все запросы идут через [`Gate`] (лимитер, выключатель, повторы, здоровье),
+//! общий для API и воркера. [`Registry`] строится из конфигурации: выключенный источник не создаётся, система работает при любом поднаборе.
+//!
+//! Провайдеры:
+//! * [`shikimori`] — GraphQL (списки пользователей через REST);
+//! * [`anilist`] — GraphQL;
+//! * [`mal`] — официальный REST API v2 (нужен `MAL_CLIENT_ID`);
+//! * [`anilibria`] — AniLiberty REST v1 (метаданные и расписание; потоковые ссылки и торренты не читаются и не хранятся).
+
+pub mod anilibria;
+pub mod anilist;
+pub mod config;
+pub mod gate;
+pub mod limiter;
+pub mod mal;
+pub mod shikimori;
+pub mod text;
+pub mod types;
+
+use std::{sync::Arc, time::Duration};
+
+use anyhow::Result;
+use async_trait::async_trait;
+use redis::aio::ConnectionManager;
+
+pub use config::{Priorities, ProviderSettings, ProvidersConfig};
+pub use gate::{BreakerConfig, BreakerState, Gate, GateConfig, Health};
+pub use limiter::{Busy, Class, ProviderLimiter, Rates};
+pub use types::{
+    BadRecord, Capabilities, CrossId, GenreEntry, ListEntry, ListStatus, NameEntry, NameKind, Page,
+    ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    /// Провайдер не заявил эту возможность.
+    #[error("provider does not support {0}")]
+    Unsupported(&'static str),
+    /// Не дождались слота лимитера.
+    #[error("provider limiter is busy")]
+    Busy(Busy),
+    /// Источник ответил 429; все процессы молчат указанное время.
+    #[error("provider rate limited us")]
+    RateLimited(Duration),
+    /// Выключатель разомкнут: источник недавно часто отказывал.
+    #[error("provider circuit breaker is open")]
+    BreakerOpen(Duration),
+    #[error("not found at provider")]
+    NotFound,
+    /// Список закрыт или доступ запрещён.
+    #[error("forbidden or private at provider")]
+    Forbidden,
+    /// Сеть, 5xx, заглушка защиты вместо ответа.
+    #[error("provider unavailable: {0}")]
+    Unavailable(String),
+    /// Ответ получен, но разобрать его целиком нельзя (отдельные битые записи сюда не относятся: они уходят в `Page::bad`).
+    #[error("bad response: {0}")]
+    BadResponse(String),
+}
+
+impl ProviderError {
+    /// Временная ошибка: стоит повторить позже, а не считать запрос неправильным.
+    pub fn is_transient(&self) -> bool {
+        matches!(
+            self,
+            Self::Busy(_) | Self::RateLimited(_) | Self::BreakerOpen(_) | Self::Unavailable(_)
+        )
+    }
+}
+
+/// Как ждать слот лимитера: фоновый запрос ждёт долго, интерактивный — недолго.
+#[derive(Debug, Clone, Copy)]
+pub struct Call {
+    pub class: Class,
+    pub wait: Duration,
+}
+
+impl Call {
+    pub fn worker() -> Self {
+        Self {
+            class: Class::Worker,
+            wait: Duration::from_secs(120),
+        }
+    }
+
+    pub fn api() -> Self {
+        Self {
+            class: Class::Api,
+            wait: Duration::from_millis(1500),
+        }
+    }
+}
+
+#[async_trait]
+pub trait Provider: Send + Sync {
+    fn code(&self) -> &'static str;
+    fn capabilities(&self) -> Capabilities;
+    fn gate(&self) -> &Gate;
+
+    /// Поиск по названию.
+    async fn search(
+        &self,
+        _call: Call,
+        _query: &str,
+        _limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        Err(ProviderError::Unsupported("search"))
+    }
+
+    /// Пакет по идентификаторам провайдера.
+    async fn get_many(
+        &self,
+        _call: Call,
+        _ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        Err(ProviderError::Unsupported("batch_get"))
+    }
+
+    /// Онгоинги и анонсы, страница за страницей (с 1).
+    async fn list_ongoing(
+        &self,
+        _call: Call,
+        _page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        Err(ProviderError::Unsupported("list_ongoing"))
+    }
+
+    /// Постраничный обход каталога по популярности (только если разрешён условиями: `Capabilities::bulk_crawl`).
+    async fn list_popular(
+        &self,
+        _call: Call,
+        _page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        Err(ProviderError::Unsupported("bulk_crawl"))
+    }
+
+    /// События выхода серий (недельное расписание, ближайшие эфиры).
+    async fn schedule(&self, _call: Call) -> Result<Vec<ScheduleEvent>, ProviderError> {
+        Err(ProviderError::Unsupported("schedule"))
+    }
+
+    /// Публичный список пользователя целиком.
+    async fn user_list(&self, _call: Call, _user: &str) -> Result<Page<ListEntry>, ProviderError> {
+        Err(ProviderError::Unsupported("user_lists"))
+    }
+}
+
+/// Включённые провайдеры. Дёшево клонируется.
+#[derive(Clone)]
+pub struct Registry {
+    providers: Vec<Arc<dyn Provider>>,
+    cfg: Arc<ProvidersConfig>,
+}
+
+impl Registry {
+    /// Строит реестр из конфигурации: создаются только включённые провайдеры.
+    pub fn build(cfg: ProvidersConfig, redis: ConnectionManager, prefix: &str) -> Result<Self> {
+        let mut providers: Vec<Arc<dyn Provider>> = Vec::new();
+        for settings in cfg.providers.iter().filter(|s| s.enabled) {
+            let gate = Gate::new(
+                settings.code,
+                redis.clone(),
+                prefix.to_string(),
+                settings.gate,
+            );
+            let provider: Arc<dyn Provider> = match settings.code {
+                "shikimori" => Arc::new(shikimori::ShikimoriProvider::new(settings.clone(), gate)?),
+                "anilist" => Arc::new(anilist::AniListProvider::new(settings.clone(), gate)?),
+                "mal" => Arc::new(mal::MalProvider::new(
+                    settings.clone(),
+                    gate,
+                    cfg.hide_r_plus,
+                )?),
+                "anilibria" => {
+                    Arc::new(anilibria::AniLibertyProvider::new(settings.clone(), gate)?)
+                }
+                other => anyhow::bail!("unknown provider {other}"),
+            };
+            providers.push(provider);
+        }
+        Ok(Self {
+            providers,
+            cfg: Arc::new(cfg),
+        })
+    }
+
+    /// Реестр без провайдеров (оффлайн-стенд): всё работает по локальному каталогу.
+    pub fn empty(cfg: ProvidersConfig) -> Self {
+        Self {
+            providers: Vec::new(),
+            cfg: Arc::new(cfg),
+        }
+    }
+
+    /// Для тестов и сборки вручную.
+    pub fn with_providers(cfg: ProvidersConfig, providers: Vec<Arc<dyn Provider>>) -> Self {
+        Self {
+            providers,
+            cfg: Arc::new(cfg),
+        }
+    }
+
+    pub fn config(&self) -> &ProvidersConfig {
+        &self.cfg
+    }
+
+    pub fn all(&self) -> &[Arc<dyn Provider>] {
+        &self.providers
+    }
+
+    pub fn get(&self, code: &str) -> Option<Arc<dyn Provider>> {
+        self.providers.iter().find(|p| p.code() == code).cloned()
+    }
+
+    pub fn is_enabled(&self, code: &str) -> bool {
+        self.get(code).is_some()
+    }
+
+    /// Включённые провайдеры с нужной возможностью в порядке приоритета.
+    pub fn with(&self, has: impl Fn(&Capabilities) -> bool) -> Vec<Arc<dyn Provider>> {
+        let order = self.cfg.priorities.default_order();
+        let mut list: Vec<Arc<dyn Provider>> = self
+            .providers
+            .iter()
+            .filter(|p| has(&p.capabilities()))
+            .cloned()
+            .collect();
+        list.sort_by_key(|p| {
+            order
+                .iter()
+                .position(|c| c == p.code())
+                .unwrap_or(usize::MAX)
+        });
+        list
+    }
+
+    /// Здоровье всех известных провайдеров (включённые — со счётчиками, выключенные — признак `enabled = false`).
+    pub async fn health(&self) -> Vec<ProviderStatus> {
+        let mut out = Vec::new();
+        for settings in &self.cfg.providers {
+            match self.get(settings.code) {
+                Some(p) => out.push(ProviderStatus {
+                    provider: settings.code.to_string(),
+                    enabled: true,
+                    capabilities: Some(p.capabilities()),
+                    health: Some(p.gate().health().await),
+                }),
+                None => out.push(ProviderStatus {
+                    provider: settings.code.to_string(),
+                    enabled: false,
+                    capabilities: None,
+                    health: None,
+                }),
+            }
+        }
+        out
+    }
+}
+
+/// Строка эндпоинта здоровья: действующая конфигурация и состояние источника.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ProviderStatus {
+    pub provider: String,
+    pub enabled: bool,
+    pub capabilities: Option<Capabilities>,
+    pub health: Option<Health>,
+}
+
+/// Общий разбор ответа: JSON-тело или ошибка «источник вернул не то» (заглушка защиты вместо ответа считается отказом).
+pub(crate) async fn read_json(
+    gate: &Gate,
+    response: reqwest::Response,
+) -> Result<serde_json::Value, ProviderError> {
+    let status = response.status();
+    let body = response
+        .bytes()
+        .await
+        .map_err(|e| ProviderError::Unavailable(format!("read body: {}", e.without_url())))?;
+    match serde_json::from_slice::<serde_json::Value>(&body) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            let msg = format!("status {status}, not json: {e}");
+            gate.report_failure(&msg).await;
+            Err(ProviderError::Unavailable(msg))
+        }
+    }
+}
+
+/// HTTP-клиент провайдера: свой `User-Agent`, ограниченные редиректы; таймаут задаёт шлюз на каждый запрос.
+pub(crate) fn http_client(settings: &ProviderSettings) -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .user_agent(settings.user_agent.clone())
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()?)
+}

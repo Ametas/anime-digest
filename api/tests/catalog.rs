@@ -8,7 +8,7 @@ use anime_api::{
     jobs::catalog::{self as sync_jobs, CatalogConfig},
     services::{
         catalog::SEARCH_SQL,
-        shikimori::{Busy, Class, Rates, ShikiLimiter},
+        shikimori::{Busy, Class, ProviderLimiter, Rates},
     },
 };
 use axum::http::StatusCode;
@@ -674,11 +674,11 @@ async fn shikimori_outage_does_not_break_local_search(pool: PgPool) {
 
 // ---------- лимитер ----------
 
-async fn limiter(rates: Rates, prefix: &str) -> ShikiLimiter {
+async fn limiter(rates: Rates, prefix: &str) -> ProviderLimiter {
     let url = std::env::var("TEST_REDIS_URL").unwrap();
     let client = redis::Client::open(url).unwrap();
     let conn = redis::aio::ConnectionManager::new(client).await.unwrap();
-    ShikiLimiter::new(conn, prefix.to_string(), rates)
+    ProviderLimiter::new("shikimori", conn, prefix.to_string(), rates)
 }
 
 #[tokio::test]

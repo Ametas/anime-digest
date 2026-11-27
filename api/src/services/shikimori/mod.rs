@@ -5,15 +5,13 @@
 //! DTO описывают только то, что нам нужно; остальные поля игнорируются, отсутствующие — `None`/пусто.
 
 pub mod graphql;
-pub mod limiter;
-
-use std::time::Duration;
+pub use std::time::Duration;
 
 use anyhow::{Result, bail};
 use redis::aio::ConnectionManager;
 use serde::Deserialize;
 
-pub use limiter::{Busy, Class, Rates, ShikiLimiter};
+pub use crate::services::providers::limiter::{Busy, Class, ProviderLimiter, Rates};
 
 const DEFAULT_BASE_URL: &str = "https://shikimori.io";
 /// Пауза после 429, если сервер не прислал `Retry-After`.
@@ -161,7 +159,7 @@ pub struct Rate {
 pub struct Shikimori {
     http: reqwest::Client,
     cfg: ShikiConfig,
-    limiter: ShikiLimiter,
+    limiter: ProviderLimiter,
 }
 
 impl Shikimori {
@@ -171,7 +169,7 @@ impl Shikimori {
             .timeout(cfg.request_timeout)
             .redirect(reqwest::redirect::Policy::limited(3))
             .build()?;
-        let limiter = ShikiLimiter::new(redis, prefix, cfg.rates);
+        let limiter = ProviderLimiter::new("shikimori", redis, prefix, cfg.rates);
         Ok(Self { http, cfg, limiter })
     }
 
@@ -179,7 +177,7 @@ impl Shikimori {
         &self.cfg
     }
 
-    pub fn limiter(&self) -> &ShikiLimiter {
+    pub fn limiter(&self) -> &ProviderLimiter {
         &self.limiter
     }
 

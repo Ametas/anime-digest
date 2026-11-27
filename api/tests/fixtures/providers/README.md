@@ -1,0 +1,12 @@
+# Фикстуры провайдеров
+
+Образцы ответов для контрактных тестов (`tests/providers.rs`). В CI реальной сети нет, тесты читают только эти файлы.
+
+| Файл | Происхождение |
+|---|---|
+| `shikimori_*.json` | живые ответы Shikimori GraphQL/REST от 27.11.2026 (поиск «Solo Leveling», пакет по id, `userRates`, ник) |
+| `anilist_*.json` | живые ответы AniList GraphQL от 27.11.2026 (поиск, `airingSchedules`) |
+| `anilibria_*.json` | живые ответы AniLiberty API v1 от 27.11.2026; **поля `hls_*`, `rutube_id`, `youtube_id`, `external_player`, `preview` и всё про торренты вычищены** (проверяется тестом) |
+| `mal_*.json` | **составлены по публичной схеме MAL API v2, живой проверки не было** (нужен Client ID): набор полей и значения (`nsfw`, `media_type`, статусы) проверить `make providers-smoke` до включения источника |
+
+Файлы можно перезаписать живыми ответами (`make providers-smoke` с `RECORD=1`), если источник изменил формат.

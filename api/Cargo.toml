@@ -22,6 +22,7 @@ path = "src/bin/openapi.rs"
 
 [dependencies]
 anyhow = "1.0.105"
+async-trait = "0.1.92"
 axum = "0.8.9"
 base64 = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
@@ -67,6 +68,11 @@ required-features = ["db-tests"]
 [[test]]
 name = "hub_worker"
 path = "tests/hub_worker.rs"
+required-features = ["db-tests"]
+
+[[test]]
+name = "providers"
+path = "tests/providers.rs"
 required-features = ["db-tests"]
 
 [[test]]

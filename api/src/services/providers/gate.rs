@@ -1,0 +1,348 @@
+//! Шлюз запросов к одному источнику: лимитер, выключатель, повторы и здоровье. Один на провайдера, общий для API и воркера:
+//! всё состояние (скользящий журнал, карантин 429, выключатель, счётчики) лежит в Redis, поэтому процессы видят одно и то же.
+//!
+//! Порядок запроса: выключатель разрешает → лимитер выдаёт слот → запрос. Ответ 429 ставит общий карантин на `Retry-After`;
+//! 5xx и сетевые сбои считаются отказами выключателя и повторяются (только фоновыми запросами, интерактивный запрос ждёт пользователь);
+//! после `failures` отказов за окно выключатель размыкается на `open_for`, затем пропускает пробные запросы, и первый же отказ размыкает его снова.
+
+use std::time::Duration;
+
+use chrono::{DateTime, TimeZone, Utc};
+use redis::{Script, aio::ConnectionManager};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::{
+    ProviderError,
+    limiter::{Class, ProviderLimiter, Rates},
+};
+
+#[derive(Debug, Clone, Copy)]
+pub struct BreakerConfig {
+    /// Сколько отказов за `window` размыкают выключатель.
+    pub failures: u32,
+    pub window: Duration,
+    /// Сколько выключатель остаётся разомкнутым.
+    pub open_for: Duration,
+}
+
+impl Default for BreakerConfig {
+    fn default() -> Self {
+        Self {
+            failures: 5,
+            window: Duration::from_secs(60),
+            open_for: Duration::from_secs(60),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GateConfig {
+    pub rates: Rates,
+    pub breaker: BreakerConfig,
+    /// Повторы фоновых запросов при 5xx и сетевых сбоях (не считая первой попытки).
+    pub retries: u32,
+    pub timeout: Duration,
+    /// Пауза после 429 без `Retry-After`.
+    pub default_quarantine: Duration,
+}
+
+impl GateConfig {
+    pub fn new(rates: Rates) -> Self {
+        Self {
+            rates,
+            breaker: BreakerConfig::default(),
+            retries: 2,
+            timeout: Duration::from_secs(10),
+            default_quarantine: Duration::from_secs(30),
+        }
+    }
+}
+
+const FAILURE_SCRIPT: &str = r#"
+local probing = redis.call('EXISTS', KEYS[3]) == 1
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+if probing or n >= tonumber(ARGV[1]) then
+  redis.call('SET', KEYS[2], 1, 'PX', ARGV[3])
+  redis.call('SET', KEYS[3], 1, 'PX', tonumber(ARGV[3]) + tonumber(ARGV[2]))
+  redis.call('DEL', KEYS[1])
+  return 1
+end
+return 0
+"#;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BreakerState {
+    Closed,
+    Open,
+    HalfOpen,
+}
+
+/// Видимое состояние источника: для эндпоинта админки и строк лога.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Health {
+    pub provider: String,
+    pub breaker: BreakerState,
+    /// Через сколько секунд выключатель перейдёт в пробный режим.
+    pub breaker_open_secs: Option<u64>,
+    /// Сколько секунд источник ещё «молчит» после ответа 429.
+    pub quarantine_secs: Option<u64>,
+    pub last_ok_at: Option<DateTime<Utc>>,
+    pub last_error_at: Option<DateTime<Utc>>,
+    /// Последняя ошибка (коротко, без адресов и секретов).
+    pub last_error: Option<String>,
+    pub ok_count: u64,
+    pub error_count: u64,
+    pub opened_count: u64,
+}
+
+#[derive(Clone)]
+pub struct Gate {
+    code: String,
+    redis: ConnectionManager,
+    prefix: String,
+    limiter: ProviderLimiter,
+    cfg: GateConfig,
+    script: std::sync::Arc<Script>,
+}
+
+fn clip(s: &str) -> String {
+    let s: String = s.chars().filter(|c| !c.is_control()).collect();
+    s.chars().take(160).collect()
+}
+
+impl Gate {
+    pub fn new(code: &str, redis: ConnectionManager, prefix: String, cfg: GateConfig) -> Self {
+        Self {
+            code: code.to_string(),
+            limiter: ProviderLimiter::new(code, redis.clone(), prefix.clone(), cfg.rates),
+            redis,
+            prefix,
+            cfg,
+            script: std::sync::Arc::new(Script::new(FAILURE_SCRIPT)),
+        }
+    }
+
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+
+    pub fn config(&self) -> &GateConfig {
+        &self.cfg
+    }
+
+    pub fn limiter(&self) -> &ProviderLimiter {
+        &self.limiter
+    }
+
+    fn key(&self, name: &str) -> String {
+        format!("{}prov:{}:{name}", self.prefix, self.code)
+    }
+
+    /// Выключатель: `Ok`, если запрос разрешён; иначе сколько ждать.
+    async fn breaker_allows(&self) -> Result<(), Duration> {
+        let mut conn = self.redis.clone();
+        let ttl: redis::RedisResult<i64> = redis::cmd("PTTL")
+            .arg(self.key("open"))
+            .query_async(&mut conn)
+            .await;
+        match ttl {
+            Ok(ms) if ms > 0 => Err(Duration::from_millis(ms as u64)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Успешный ответ источника: выключатель сбрасывается, счётчик растёт.
+    pub async fn report_success(&self) {
+        let mut conn = self.redis.clone();
+        let now = Utc::now().timestamp_millis();
+        let result: redis::RedisResult<()> = redis::pipe()
+            .del(self.key("fail"))
+            .del(self.key("probe"))
+            .hset(self.key("health"), "last_ok_ms", now)
+            .hincr(self.key("health"), "ok_count", 1)
+            .query_async(&mut conn)
+            .await;
+        if let Err(err) = result {
+            tracing::warn!(provider = %self.code, error = %err, "cannot record provider success");
+        }
+    }
+
+    /// Отказ источника (5xx, сеть, неразборчивый ответ): может разомкнуть выключатель.
+    pub async fn report_failure(&self, error: &str) {
+        let mut conn = self.redis.clone();
+        let opened: redis::RedisResult<i64> = self
+            .script
+            .key(self.key("fail"))
+            .key(self.key("open"))
+            .key(self.key("probe"))
+            .arg(self.cfg.breaker.failures)
+            .arg(self.cfg.breaker.window.as_millis() as u64)
+            .arg(self.cfg.breaker.open_for.as_millis() as u64)
+            .invoke_async(&mut conn)
+            .await;
+        let opened = opened.unwrap_or(0) == 1;
+        let now = Utc::now().timestamp_millis();
+        let mut pipe = redis::pipe();
+        pipe.hset(self.key("health"), "last_err_ms", now)
+            .hset(self.key("health"), "last_error", clip(error))
+            .hincr(self.key("health"), "error_count", 1);
+        if opened {
+            pipe.hincr(self.key("health"), "opened_count", 1);
+        }
+        let _: redis::RedisResult<()> = pipe.query_async(&mut conn).await;
+        if opened {
+            tracing::warn!(provider = %self.code, error = %clip(error), open_secs = self.cfg.breaker.open_for.as_secs(), "provider circuit breaker opened");
+        }
+    }
+
+    /// Отправляет запрос через выключатель и лимитер. `build` вызывается на каждую попытку (запрос нельзя отправить дважды).
+    /// Возвращает ответ с любым статусом кроме 429 и 5xx: 2xx/3xx/4xx разбирает адаптер (у каждого источника свои коды).
+    pub async fn execute(
+        &self,
+        class: Class,
+        wait: Duration,
+        build: impl Fn() -> reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, ProviderError> {
+        let attempts = if class == Class::Worker {
+            1 + self.cfg.retries
+        } else {
+            1
+        };
+        let mut last = String::new();
+        for attempt in 0..attempts {
+            if let Err(left) = self.breaker_allows().await {
+                return Err(ProviderError::BreakerOpen(left));
+            }
+            self.limiter
+                .acquire(class, wait)
+                .await
+                .map_err(ProviderError::Busy)?;
+            match build().timeout(self.cfg.timeout).send().await {
+                Err(e) => {
+                    last = e.without_url().to_string();
+                    self.report_failure(&last).await;
+                }
+                Ok(response) => {
+                    let status = response.status();
+                    if status.as_u16() == 429 {
+                        let delay = response
+                            .headers()
+                            .get(reqwest::header::RETRY_AFTER)
+                            .and_then(|v| v.to_str().ok())
+                            .and_then(|v| v.trim().parse::<u64>().ok())
+                            .map(Duration::from_secs)
+                            .unwrap_or(self.cfg.default_quarantine)
+                            .clamp(Duration::from_secs(1), Duration::from_secs(600));
+                        self.limiter.penalize(delay).await;
+                        let mut conn = self.redis.clone();
+                        let _: redis::RedisResult<()> = redis::pipe()
+                            .hset(
+                                self.key("health"),
+                                "last_err_ms",
+                                Utc::now().timestamp_millis(),
+                            )
+                            .hset(self.key("health"), "last_error", "429 too many requests")
+                            .hincr(self.key("health"), "error_count", 1)
+                            .query_async(&mut conn)
+                            .await;
+                        return Err(ProviderError::RateLimited(delay));
+                    }
+                    if status.is_server_error() {
+                        last = format!("status {status}");
+                        self.report_failure(&last).await;
+                    } else {
+                        self.report_success().await;
+                        return Ok(response);
+                    }
+                }
+            }
+            if attempt + 1 < attempts {
+                tokio::time::sleep(retry_backoff(attempt)).await;
+            }
+        }
+        Err(ProviderError::Unavailable(last))
+    }
+
+    pub async fn health(&self) -> Health {
+        let mut conn = self.redis.clone();
+        let (open_ms, probe_ms): (i64, i64) = redis::pipe()
+            .cmd("PTTL")
+            .arg(self.key("open"))
+            .cmd("PTTL")
+            .arg(self.key("probe"))
+            .query_async(&mut conn)
+            .await
+            .unwrap_or((-2, -2));
+        let h: std::collections::HashMap<String, String> = redis::cmd("HGETALL")
+            .arg(self.key("health"))
+            .query_async(&mut conn)
+            .await
+            .unwrap_or_default();
+        let ts = |k: &str| {
+            h.get(k)
+                .and_then(|v| v.parse::<i64>().ok())
+                .and_then(|ms| Utc.timestamp_millis_opt(ms).single())
+        };
+        let num = |k: &str| h.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        let breaker = if open_ms > 0 {
+            BreakerState::Open
+        } else if probe_ms > 0 {
+            BreakerState::HalfOpen
+        } else {
+            BreakerState::Closed
+        };
+        Health {
+            provider: self.code.clone(),
+            breaker,
+            breaker_open_secs: (open_ms > 0).then(|| (open_ms as u64).div_ceil(1000)),
+            quarantine_secs: self
+                .limiter
+                .quarantine_left()
+                .await
+                .map(|d| d.as_secs().max(1)),
+            last_ok_at: ts("last_ok_ms"),
+            last_error_at: ts("last_err_ms"),
+            last_error: h.get("last_error").cloned(),
+            ok_count: num("ok_count"),
+            error_count: num("error_count"),
+            opened_count: num("opened_count"),
+        }
+    }
+}
+
+/// Пауза между повторами: 0,5 с, 1 с, 2 с … плюс до 25% случайной добавки (джиттер), чтобы воркеры не бились синхронно.
+pub fn retry_backoff(attempt: u32) -> Duration {
+    let base = 500u64 << attempt.min(6);
+    let jitter = uuid::Uuid::new_v4().as_u128() as u64 % (base / 4 + 1);
+    Duration::from_millis(base + jitter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_grows_and_has_bounded_jitter() {
+        for attempt in 0..5 {
+            let d = retry_backoff(attempt);
+            let base = Duration::from_millis(500 << attempt);
+            assert!(
+                d >= base && d <= base + base / 4 + Duration::from_millis(1),
+                "{attempt}: {d:?}"
+            );
+        }
+        assert!(
+            retry_backoff(30) <= Duration::from_secs(41),
+            "рост ограничен"
+        );
+    }
+
+    #[test]
+    fn health_errors_are_clipped_and_stripped_of_control_characters() {
+        let s = clip(&format!("bad\n{}\u{7}", "x".repeat(400)));
+        assert!(s.chars().count() <= 160 && !s.contains('\n') && !s.contains('\u{7}'));
+    }
+}

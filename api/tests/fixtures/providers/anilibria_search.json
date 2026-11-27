@@ -1,0 +1,168 @@
+[
+ {
+  "id": 9600,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2024,
+  "name": {
+   "main": "Поднятие уровня в одиночку",
+   "english": "Ore dake Level Up na Ken",
+   "alternative": "Solo Leveling"
+  },
+  "alias": "ore-dake-level-up-na-ken",
+  "season": {
+   "value": "winter",
+   "description": "Зима"
+  },
+  "shikimori": {
+   "id": 52299,
+   "url": "https://shikimori.io/animes/52299",
+   "votes": 59927,
+   "rating": 8.04
+  },
+  "mal": {
+   "id": 52299,
+   "url": "https://myanimelist.net/anime/52299",
+   "votes": 755623,
+   "rating": 8.12
+  },
+  "rating": {
+   "average": 9.49,
+   "votes": 49,
+   "distribution": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 1,
+    "6": 1,
+    "7": 1,
+    "8": 1,
+    "9": 11,
+    "10": 34
+   }
+  },
+  "poster": {
+   "src": "/storage/releases/posters/9600/1RwzksvrU3kCWOcWELGVuMYINrwtM6pA.jpg",
+   "thumbnail": "/storage/releases/posters/9600/VHmTOCbMZl6NnVauhvbrMu5VYtkwIrAH.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/9600/05RqjXuiUbRh54AQFRTwUuHoHYDaORCk.webp",
+    "thumbnail": "/storage/releases/posters/9600/eeJ5YfVX9F8zB9MdtBrCIAyFvnLEDVLr.webp"
+   }
+  },
+  "fresh_at": "2024-03-30T21:56:25+00:00",
+  "created_at": "2023-11-18T19:34:03+00:00",
+  "updated_at": "2025-06-03T23:45:01+00:00",
+  "is_ongoing": false,
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "publish_day": {
+   "value": 7,
+   "description": "Воскресенье"
+  },
+  "description": "С момента внезапного появления \"врат\" — путей в другие миры — прошло уже больше десяти лет. За это время очень важной стала профессия \"охотников\" — людей, получивших сверхъестественные способности и зарабатывающих зачисткой подземелий внутри врат.\r\nСон Джин Ву приобрёл печальную известность как \"слабейший охотник человечества\". Так что совсем не удивительно, что в одном из заказов он получает смертельное ранение. Вот только вместо проносящейся перед глазами жизни он видит таинственное окно, в котором говорится о каком-то задании. Джин Ву решает его выполнить и с удивлением обнаруживает, что его уровень повысился, хотя подобное считалось невозможным.\r\nИ так, вооружившись своей новой способностью, Джин Ву отправляется покорять вершины, оставляя позади тех, кто смотрел на него свысока.",
+  "notification": null,
+  "episodes_total": 12,
+  "is_in_production": false,
+  "is_blocked_by_geo": false,
+  "is_blocked_by_copyrights": false,
+  "is_comments_closed": false,
+  "comments_count": 2150,
+  "added_in_users_favorites": 37679,
+  "average_duration_of_episode": 24,
+  "added_in_planned_collection": 425,
+  "added_in_watched_collection": 11110,
+  "added_in_watching_collection": 339,
+  "added_in_postponed_collection": 28,
+  "added_in_abandoned_collection": 39
+ },
+ {
+  "id": 9839,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2025,
+  "name": {
+   "main": "Поднятие уровня в одиночку 2: Восстаньте из тени",
+   "english": "Ore dake Level Up na Ken Season 2: Arise from the Shadow",
+   "alternative": "Поднятия, Solo Leveling"
+  },
+  "alias": "ore-dake-level-up-na-ken-season-2-arise-from-the-shadow",
+  "season": {
+   "value": "winter",
+   "description": "Зима"
+  },
+  "shikimori": {
+   "id": 58567,
+   "url": "https://shikimori.io/animes/58567",
+   "votes": 45459,
+   "rating": 8.38
+  },
+  "mal": {
+   "id": 58567,
+   "url": "https://myanimelist.net/anime/58567",
+   "votes": 545703,
+   "rating": 8.48
+  },
+  "rating": {
+   "average": 9.62,
+   "votes": 42,
+   "distribution": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 1,
+    "8": 3,
+    "9": 7,
+    "10": 31
+   }
+  },
+  "poster": {
+   "src": "/storage/releases/posters/9839/4VmVJm2h5vrKm81rsyErGVZsEgNDvjuQ.jpg",
+   "thumbnail": "/storage/releases/posters/9839/9NeekruBDMYVq0Q1uDIdohDtmB23afe2.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/9839/uUYGP7HtCRAiXJfugzDwU8VYkgZmdBbm.webp",
+    "thumbnail": "/storage/releases/posters/9839/2lmnDt90sGFBVkGrSoat6AM6sNqaSDap.webp"
+   }
+  },
+  "fresh_at": "2025-03-29T23:11:05+00:00",
+  "created_at": "2024-11-20T15:23:41+00:00",
+  "updated_at": "2026-04-07T10:40:55+00:00",
+  "is_ongoing": false,
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "publish_day": {
+   "value": 7,
+   "description": "Воскресенье"
+  },
+  "description": "По всему миру без конца появляются врата, из которых на улицы городов лезут страшные чудовища. Защищают же человечество так называемые охотники — люди, наделённые особыми сверхъестественными силами. И наш герой Сон Джин Ву — слабейший из всех охотников в мире. Вернее, так было раньше.\r\nБлагодаря уникальной способности прокачивать свои характеристики, он очень быстро из зелёного новичка превратился в грозного воина, способного в соло зачищать подземелья практически любой сложности. Более того, недавно он получил новый полезный навык — воскрешать убитых монстров и подчинять их себе. Так что теперь в распоряжении Сон Джин Ву целая армия, а значит и уровень можно будет поднимать уже совсем не в одиночку.",
+  "notification": null,
+  "episodes_total": 13,
+  "is_in_production": false,
+  "is_blocked_by_geo": false,
+  "is_blocked_by_copyrights": false,
+  "is_comments_closed": false,
+  "comments_count": 3042,
+  "added_in_users_favorites": 39150,
+  "average_duration_of_episode": 24,
+  "added_in_planned_collection": 673,
+  "added_in_watched_collection": 13140,
+  "added_in_watching_collection": 2479,
+  "added_in_postponed_collection": 45,
+  "added_in_abandoned_collection": 30
+ }
+]

@@ -1,0 +1,681 @@
+//! Shikimori: GraphQL для каталога (рекомендован документацией, одна выдача содержит и список, и детали), REST 1.0 для публичных списков
+//! пользователей (ник → id, `anime_rates`). Условия использования не опубликованы; репозиторий проекта архивирован (docs/providers-research.md).
+
+use async_trait::async_trait;
+use chrono::{DateTime, NaiveDate, Utc};
+use serde_json::{Value, json};
+
+use super::{
+    BadRecord, Call, Capabilities, CrossId, Gate, GenreEntry, ListEntry, ListStatus, NameEntry,
+    NameKind, Page, Provider, ProviderError, ProviderSettings, ReleaseStatus, SourceTitle,
+    read_json, text::clean_description, types::canonical_kind,
+};
+
+const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
+    airedOn { date } nextEpisodeAt isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
+    statusesStats { status count } franchise";
+const PAGE: u32 = 50;
+const RATES_PAGE: u32 = 5000;
+const MAX_RATES_PAGES: u32 = 20;
+
+pub struct ShikimoriProvider {
+    settings: ProviderSettings,
+    gate: Gate,
+    http: reqwest::Client,
+}
+
+impl ShikimoriProvider {
+    pub fn new(settings: ProviderSettings, gate: Gate) -> anyhow::Result<Self> {
+        let http = super::http_client(&settings)?;
+        Ok(Self {
+            settings,
+            gate,
+            http,
+        })
+    }
+
+    async fn graphql(&self, call: Call, args: &str) -> Result<Page<SourceTitle>, ProviderError> {
+        let url = format!("{}/api/graphql", self.settings.base_url);
+        let body = json!({ "query": format!("{{ animes({args}) {{ {FIELDS} }} }}") });
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || self.http.post(&url).json(&body))
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let msg = format!("status {status}");
+            self.gate.report_failure(&msg).await;
+            return Err(ProviderError::Unavailable(msg));
+        }
+        let json = read_json(&self.gate, response).await?;
+        match parse_page(&json, &self.settings.base_url) {
+            Ok(page) => Ok(page),
+            Err(e) => {
+                self.gate.report_failure(&e.to_string()).await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn get_json(
+        &self,
+        call: Call,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Value, ProviderError> {
+        let url = format!("{}{path}", self.settings.base_url);
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || self.http.get(&url).query(query))
+            .await?;
+        match response.status().as_u16() {
+            404 => return Err(ProviderError::NotFound),
+            // 401/403 с JSON-ответом самого Shikimori — закрытый список; заглушка защиты от ботов приходит HTML.
+            401 | 403 => {
+                let is_json = response
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .is_some_and(|v| v.contains("json"));
+                return if is_json {
+                    Err(ProviderError::Forbidden)
+                } else {
+                    self.gate.report_failure("403 without json").await;
+                    Err(ProviderError::Unavailable("status 403".into()))
+                };
+            }
+            s if !(200..300).contains(&s) => {
+                let msg = format!("status {s}");
+                self.gate.report_failure(&msg).await;
+                return Err(ProviderError::Unavailable(msg));
+            }
+            _ => {}
+        }
+        read_json(&self.gate, response).await
+    }
+}
+
+fn gql_string(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
+}
+
+/// Идентификаторы Shikimori: цифры, у части записей без аналога в MAL — с буквенным префиксом. Остальное отбрасывается.
+fn clean_ids(ids: &[String]) -> Vec<String> {
+    ids.iter()
+        .filter(|i| !i.is_empty() && i.len() <= 16 && i.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .cloned()
+        .collect()
+}
+
+#[async_trait]
+impl Provider for ShikimoriProvider {
+    fn code(&self) -> &'static str {
+        "shikimori"
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            search: true,
+            batch_get: true,
+            list_ongoing: true,
+            bulk_crawl: self.settings.bulk_crawl,
+            schedule_jp: true,
+            schedule_ru_dub: false,
+            user_lists: true,
+            russian_titles: true,
+            images: true,
+            adult_flag: true,
+            cross_ids: true,
+        }
+    }
+
+    fn gate(&self) -> &Gate {
+        &self.gate
+    }
+
+    async fn search(
+        &self,
+        call: Call,
+        query: &str,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let args = format!(
+            "search: {}, page: 1, limit: {}, censored: true",
+            gql_string(query),
+            limit.clamp(1, PAGE)
+        );
+        self.graphql(call, &args).await
+    }
+
+    async fn get_many(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let ids = clean_ids(ids);
+        if ids.is_empty() {
+            return Ok(Page::default());
+        }
+        let ids: Vec<String> = ids.into_iter().take(PAGE as usize).collect();
+        // censored: false — взрослые тайтлы нужны, чтобы пометить их 18+ (иначе они выглядели бы «ненайденными»).
+        let args = format!(
+            "ids: {}, page: 1, limit: {PAGE}, censored: false",
+            gql_string(&ids.join(","))
+        );
+        self.graphql(call, &args).await
+    }
+
+    async fn list_ongoing(
+        &self,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let args = format!(
+            "status: \"ongoing,anons\", order: popularity, page: {}, limit: {PAGE}, censored: true",
+            page.max(1)
+        );
+        let mut p = self.graphql(call, &args).await?;
+        p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
+        Ok(p)
+    }
+
+    async fn list_popular(
+        &self,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        if !self.settings.bulk_crawl {
+            return Err(ProviderError::Unsupported("bulk_crawl"));
+        }
+        let args = format!(
+            "order: popularity, page: {}, limit: {PAGE}, censored: true",
+            page.max(1)
+        );
+        let mut p = self.graphql(call, &args).await?;
+        p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
+        Ok(p)
+    }
+
+    async fn user_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
+        // Ник кодируется как сегмент пути; `is_nickname=1` — искать по нику, а не по числовому id.
+        let profile = self
+            .get_json(
+                call,
+                &format!("/api/users/{}", encode_segment(user)),
+                &[("is_nickname", "1".into())],
+            )
+            .await?;
+        let user_id = profile
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| ProviderError::BadResponse("user without id".into()))?;
+        let all = self.rates(call, user_id, None).await?;
+        // Shikimori сам не отдаёт взрослое при censored=true: чего нет во втором списке, то 18+.
+        let safe = self.rates(call, user_id, Some(true)).await?;
+        let safe_ids: std::collections::HashSet<String> =
+            safe.items.iter().map(|e| e.external_id.clone()).collect();
+        let mut page = all;
+        for e in &mut page.items {
+            e.adult = Some(!safe_ids.contains(&e.external_id));
+        }
+        Ok(page)
+    }
+}
+
+impl ShikimoriProvider {
+    async fn rates(
+        &self,
+        call: Call,
+        user_id: i64,
+        censored: Option<bool>,
+    ) -> Result<Page<ListEntry>, ProviderError> {
+        let mut out = Page::default();
+        for page in 1..=MAX_RATES_PAGES {
+            let mut query = vec![
+                ("page", page.to_string()),
+                ("limit", RATES_PAGE.to_string()),
+            ];
+            if let Some(c) = censored {
+                query.push(("censored", c.to_string()));
+            }
+            let json = self
+                .get_json(call, &format!("/api/users/{user_id}/anime_rates"), &query)
+                .await?;
+            let rows = json
+                .as_array()
+                .ok_or_else(|| ProviderError::BadResponse("anime_rates is not an array".into()))?;
+            for row in rows {
+                match parse_rate(row) {
+                    Ok(e) => out.items.push(e),
+                    Err(error) => out.bad.push(BadRecord {
+                        external_id: row.pointer("/anime/id").map(|v| v.to_string()),
+                        error,
+                        payload: row.clone(),
+                    }),
+                }
+            }
+            if rows.len() < RATES_PAGE as usize {
+                return Ok(out);
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Процентное кодирование сегмента пути (ник может содержать пробелы, кириллицу и т. п.).
+fn encode_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Разбор страницы GraphQL: ошибки GraphQL (HTTP 200 с полем `errors`) — сбой источника; битые записи — в `bad`, остальные принимаются.
+pub fn parse_page(json: &Value, base: &str) -> Result<Page<SourceTitle>, ProviderError> {
+    if let Some(errors) = json
+        .get("errors")
+        .and_then(Value::as_array)
+        .filter(|e| !e.is_empty())
+    {
+        let msg = errors
+            .iter()
+            .filter_map(|e| e.get("message").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(ProviderError::Unavailable(format!("graphql: {msg}")));
+    }
+    let list = json
+        .pointer("/data/animes")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProviderError::Unavailable("graphql: empty data".into()))?;
+    let mut page = Page::default();
+    for el in list {
+        match parse_title(el, base) {
+            Ok(t) => page.items.push(t),
+            Err(error) => page.bad.push(BadRecord {
+                external_id: el.get("id").and_then(Value::as_str).map(str::to_string),
+                error,
+                payload: el.clone(),
+            }),
+        }
+    }
+    Ok(page)
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+}
+
+fn int(v: &Value, key: &str) -> Option<i64> {
+    v.get(key).and_then(Value::as_i64)
+}
+
+fn absolute(base: &str, path: &str) -> String {
+    if path.starts_with("http://") || path.starts_with("https://") {
+        path.to_string()
+    } else if path.starts_with('/') {
+        format!("{base}{path}")
+    } else {
+        format!("{base}/{path}")
+    }
+}
+
+/// Одна запись GraphQL → нормализованная. Обязательны только `id` и `name`; всё остальное — по возможности.
+pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
+    let id = s(el, "id").ok_or("anime without id")?;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(format!("bad anime id {id:?}"));
+    }
+    let name = s(el, "name").ok_or_else(|| format!("anime {id} without name"))?;
+    let mut names = Vec::new();
+    if let Some(ru) = s(el, "russian") {
+        names.push(NameEntry {
+            name: ru.into(),
+            kind: NameKind::Main,
+            lang: Some("ru".into()),
+        });
+    }
+    names.push(NameEntry {
+        name: name.into(),
+        kind: NameKind::Orig,
+        lang: None,
+    });
+    for (key, lang) in [("english", "en"), ("japanese", "ja")] {
+        if let Some(n) = s(el, key).filter(|n| *n != name) {
+            names.push(NameEntry {
+                name: n.into(),
+                kind: NameKind::Synonym,
+                lang: Some(lang.into()),
+            });
+        }
+    }
+    if let Some(list) = el.get("synonyms").and_then(Value::as_array) {
+        for syn in list
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+        {
+            names.push(NameEntry {
+                name: syn.into(),
+                kind: NameKind::Synonym,
+                lang: None,
+            });
+        }
+    }
+
+    let release_status = match s(el, "status") {
+        Some("anons") => Some(ReleaseStatus::Anons),
+        Some("ongoing") => Some(ReleaseStatus::Ongoing),
+        Some("released") => Some(ReleaseStatus::Released),
+        _ => None,
+    };
+    let rating = s(el, "rating").filter(|r| *r != "none");
+    let censored = el.get("isCensored").and_then(Value::as_bool);
+    let genres: Vec<GenreEntry> = el
+        .get("genres")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|g| {
+                    Some(GenreEntry {
+                        key: s(g, "id")?.to_string(),
+                        name_ru: s(g, "russian").map(str::to_string),
+                        name_en: s(g, "name").map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let adult_genre = genres.iter().any(|g| {
+        g.key
+            .parse::<i64>()
+            .is_ok_and(crate::services::catalog::visibility::is_adult_genre)
+    });
+    // Голос Shikimori: цензурируемый тайтл, рейтинг rx или жанр из списка 18+. `r_plus` здесь не голос: его учитывает слияние по настройке.
+    let adult = Some(censored == Some(true) || rating == Some("rx") || adult_genre);
+
+    Ok(SourceTitle {
+        provider: "shikimori".into(),
+        external_id: id.to_string(),
+        names,
+        kind: s(el, "kind").and_then(canonical_kind),
+        release_status,
+        episodes_total: int(el, "episodes")
+            .filter(|n| *n > 0)
+            .and_then(|n| i32::try_from(n).ok()),
+        episodes_aired: int(el, "episodesAired")
+            .and_then(|n| i32::try_from(n).ok())
+            .map(|n| n.max(0)),
+        duration_min: int(el, "duration")
+            .filter(|n| *n > 0)
+            .and_then(|n| i32::try_from(n).ok()),
+        aired_on: el
+            .pointer("/airedOn/date")
+            .and_then(Value::as_str)
+            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()),
+        next_episode_at: s(el, "nextEpisodeAt")
+            .and_then(|d| DateTime::parse_from_rfc3339(d).ok())
+            .map(|d| d.with_timezone(&Utc)),
+        next_episode: None,
+        score: el
+            .get("score")
+            .and_then(Value::as_f64)
+            .filter(|x| *x > 0.0 && *x <= 10.0),
+        description: s(el, "description")
+            .map(clean_description)
+            .filter(|d| !d.is_empty()),
+        poster_url: el
+            .get("poster")
+            .and_then(|p| s(p, "originalUrl").or_else(|| s(p, "mainUrl")))
+            .filter(|p| !p.contains("missing_original"))
+            .map(|p| absolute(base, p)),
+        age_rating: rating.map(str::to_string),
+        adult,
+        genres,
+        popularity: el
+            .get("statusesStats")
+            .and_then(Value::as_array)
+            .map(|st| {
+                st.iter()
+                    .filter_map(|x| x.get("count").and_then(Value::as_i64))
+                    .sum::<i64>()
+            })
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|n| *n > 0),
+        cross_ids: s(el, "malId")
+            .map(|m| {
+                vec![CrossId {
+                    provider: "mal".into(),
+                    id: m.into(),
+                }]
+            })
+            .unwrap_or_default(),
+        franchise: s(el, "franchise").map(str::to_string),
+        url: Some(format!("{base}/animes/{id}")),
+    })
+}
+
+/// Запись списка пользователя (REST `anime_rates`).
+pub fn parse_rate(row: &Value) -> Result<ListEntry, String> {
+    let id = row
+        .pointer("/anime/id")
+        .and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(str::to_string))
+        })
+        .ok_or("rate without anime id")?;
+    let status = match row.get("status").and_then(Value::as_str) {
+        Some("planned") => ListStatus::Planned,
+        Some("watching" | "rewatching") => ListStatus::Watching,
+        Some("completed") => ListStatus::Completed,
+        Some("on_hold") => ListStatus::OnHold,
+        Some("dropped") => ListStatus::Dropped,
+        other => return Err(format!("unknown rate status {other:?}")),
+    };
+    let score = row.get("score").and_then(Value::as_i64).unwrap_or(0);
+    Ok(ListEntry {
+        external_id: id,
+        status,
+        progress: row
+            .get("episodes")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .clamp(0, i32::MAX as i64) as i32,
+        rating: (1..=10).contains(&score).then_some(score as i16),
+        note: row
+            .get("text")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_string),
+        adult: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SEARCH: &str = include_str!("../../../tests/fixtures/providers/shikimori_search.json");
+    const IDS: &str = include_str!("../../../tests/fixtures/providers/shikimori_ids.json");
+    const BASE: &str = "https://shikimori.io";
+
+    fn search() -> Page<SourceTitle> {
+        parse_page(&serde_json::from_str(SEARCH).unwrap(), BASE).unwrap()
+    }
+
+    #[test]
+    fn live_search_fixture_is_mapped_to_the_canonical_form() {
+        let page = search();
+        assert_eq!(page.items.len(), 3);
+        assert!(page.bad.is_empty());
+        let t = page
+            .items
+            .iter()
+            .find(|t| t.external_id == "52299")
+            .unwrap();
+        assert_eq!(t.provider, "shikimori");
+        assert_eq!(t.kind.as_deref(), Some("tv"));
+        assert_eq!(t.release_status, Some(ReleaseStatus::Released));
+        assert_eq!(t.episodes_total, Some(12));
+        assert_eq!(t.franchise.as_deref(), Some("solo_leveling"));
+        assert_eq!(t.cross_id("mal"), Some("52299"));
+        assert_eq!(t.adult, Some(false));
+        assert!(
+            t.names
+                .iter()
+                .any(|n| n.kind == NameKind::Main && n.name == "Поднятие уровня в одиночку")
+        );
+        assert!(
+            t.poster_url
+                .as_deref()
+                .is_some_and(|p| p.starts_with("https://"))
+        );
+        assert!(t.score.is_some() && t.description.is_some() && !t.genres.is_empty());
+        assert_eq!(t.url.as_deref(), Some("https://shikimori.io/animes/52299"));
+        assert!(t.is_displayable());
+    }
+
+    #[test]
+    fn ids_fixture_parses_and_every_record_has_a_mal_cross_id() {
+        let page = parse_page(&serde_json::from_str(IDS).unwrap(), BASE).unwrap();
+        assert_eq!(page.items.len(), 2);
+        assert!(
+            page.items
+                .iter()
+                .all(|t| t.cross_id("mal") == Some(t.external_id.as_str()))
+        );
+    }
+
+    #[test]
+    fn graphql_errors_are_a_failure_and_empty_data_too() {
+        let err = parse_page(
+            &json!({"errors": [{"message": "Field 'x' doesn't exist"}]}),
+            BASE,
+        )
+        .unwrap_err();
+        assert!(matches!(err, ProviderError::Unavailable(m) if m.contains("doesn't exist")));
+        assert!(parse_page(&json!({"data": {}}), BASE).is_err());
+        assert!(parse_page(&json!({}), BASE).is_err());
+    }
+
+    #[test]
+    fn broken_records_go_to_bad_and_the_rest_survive() {
+        let json = json!({"data": {"animes": [
+            {"id": "1", "name": "Ok", "status": "released", "brand_new": [1, 2]},
+            {"id": "2"},
+            {"name": "No id"},
+            {"id": "bad id!", "name": "X"},
+            {"id": "z3", "name": "Prefixed", "status": "teapot", "episodes": "many", "score": "x"}
+        ]}});
+        let page = parse_page(&json, BASE).unwrap();
+        assert_eq!(
+            page.items
+                .iter()
+                .map(|t| t.external_id.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "z3"]
+        );
+        assert_eq!(page.bad.len(), 3);
+        let z = &page.items[1];
+        assert_eq!(
+            z.release_status, None,
+            "неизвестный статус не придумывается"
+        );
+        assert_eq!(z.episodes_total, None);
+        assert!(!z.is_displayable());
+    }
+
+    #[test]
+    fn adult_votes_come_from_censorship_rating_and_genres() {
+        let base = json!({"id": "9", "name": "T", "status": "released"});
+        let mut censored = base.clone();
+        censored["isCensored"] = json!(true);
+        assert_eq!(parse_title(&censored, BASE).unwrap().adult, Some(true));
+        let mut rx = base.clone();
+        rx["rating"] = json!("rx");
+        assert_eq!(parse_title(&rx, BASE).unwrap().adult, Some(true));
+        let mut genre = base.clone();
+        genre["genres"] = json!([{"id": "12", "name": "Hentai", "russian": "Хентай"}]);
+        assert_eq!(parse_title(&genre, BASE).unwrap().adult, Some(true));
+        let mut r_plus = base.clone();
+        r_plus["rating"] = json!("r_plus");
+        assert_eq!(
+            parse_title(&r_plus, BASE).unwrap().adult,
+            Some(false),
+            "r_plus учитывает слияние по настройке"
+        );
+        assert_eq!(
+            parse_title(&r_plus, BASE).unwrap().age_rating.as_deref(),
+            Some("r_plus")
+        );
+    }
+
+    #[test]
+    fn episodes_zero_means_unknown_and_missing_poster_is_dropped() {
+        let t = parse_title(
+            &json!({"id": "21", "name": "One Piece", "status": "ongoing", "episodes": 0, "episodesAired": 1100,
+                    "poster": {"originalUrl": "/assets/globals/missing_original.jpg"}}),
+            BASE,
+        )
+        .unwrap();
+        assert_eq!(t.episodes_total, None);
+        assert_eq!(t.episodes_aired, Some(1100));
+        assert_eq!(t.poster_url, None);
+    }
+
+    #[test]
+    fn user_rates_are_mapped_and_unknown_statuses_are_bad() {
+        let rate = |v: Value| parse_rate(&v);
+        let e = rate(json!({"anime": {"id": 202}, "status": "rewatching", "score": 9, "episodes": 4, "text": " hi "})).unwrap();
+        assert_eq!(
+            (
+                e.external_id.as_str(),
+                e.status,
+                e.progress,
+                e.rating,
+                e.note.as_deref()
+            ),
+            ("202", ListStatus::Watching, 4, Some(9), Some("hi"))
+        );
+        assert_eq!(
+            rate(json!({"anime": {"id": 1}, "status": "planned", "score": 0, "episodes": 0}))
+                .unwrap()
+                .rating,
+            None
+        );
+        assert!(rate(json!({"anime": {"id": 1}, "status": "weird"})).is_err());
+        assert!(rate(json!({"status": "planned"})).is_err());
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/providers/shikimori_user_rates.json"
+        ))
+        .unwrap();
+        assert!(fixture["data"]["userRates"].as_array().is_some());
+    }
+
+    #[test]
+    fn nicknames_are_percent_encoded_and_ids_are_sanitized() {
+        assert_eq!(encode_segment("a b/c?"), "a%20b%2Fc%3F");
+        assert_eq!(encode_segment("ё"), "%D1%91");
+        assert_eq!(
+            clean_ids(&[
+                "21".into(),
+                "z5".into(),
+                "1,2".into(),
+                "".into(),
+                "a b".into()
+            ]),
+            ["21", "z5"]
+        );
+    }
+}

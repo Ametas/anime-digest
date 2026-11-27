@@ -1,0 +1,348 @@
+//! Провайдер-нейтральные типы: то, что любой источник превращает в единый вид, а каталог принимает, не зная об источнике.
+//!
+//! Нормализация (канонический словарь типов, статусов выхода и статусов списка) — ответственность адаптера. Запись
+//! [`SourceTitle`] хранится в `catalog.source_records.payload` как есть: это **нормализованная** запись, а не сырой ответ, поэтому
+//! потоковые ссылки и торренты в базу попасть не могут (у типа просто нет такого поля).
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+/// Канонические коды видов (словарь Shikimori, которым уже пользуются метки бота).
+pub const KINDS: [&str; 9] = [
+    "tv",
+    "movie",
+    "ova",
+    "ona",
+    "special",
+    "tv_special",
+    "music",
+    "pv",
+    "cm",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseStatus {
+    Anons,
+    Ongoing,
+    Released,
+}
+
+impl ReleaseStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anons => "anons",
+            Self::Ongoing => "ongoing",
+            Self::Released => "released",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameKind {
+    /// Основное название на своём языке (русское у Shikimori и AniLiberty).
+    Main,
+    /// Оригинальное (романдзи или английское, как у источника).
+    Orig,
+    Synonym,
+}
+
+impl NameKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Main => "main",
+            Self::Orig => "orig",
+            Self::Synonym => "synonym",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NameEntry {
+    pub name: String,
+    pub kind: NameKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenreEntry {
+    /// Ключ жанра у провайдера (id Shikimori, название у AniList и т. п.).
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ru: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_en: Option<String>,
+}
+
+/// Перекрёстная ссылка на тот же тайтл в другом источнике.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrossId {
+    pub provider: String,
+    pub id: String,
+}
+
+/// Нормализованная запись тайтла у одного провайдера.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SourceTitle {
+    pub provider: String,
+    pub external_id: String,
+    pub names: Vec<NameEntry>,
+    /// Канонический вид из [`KINDS`]; неизвестное — `None`.
+    pub kind: Option<String>,
+    pub release_status: Option<ReleaseStatus>,
+    pub episodes_total: Option<i32>,
+    pub episodes_aired: Option<i32>,
+    pub duration_min: Option<i32>,
+    pub aired_on: Option<NaiveDate>,
+    /// Следующая серия в Японии.
+    pub next_episode_at: Option<DateTime<Utc>>,
+    /// Номер этой серии, если источник его знает (иначе — число вышедших + 1).
+    pub next_episode: Option<i32>,
+    pub score: Option<f64>,
+    pub description: Option<String>,
+    pub poster_url: Option<String>,
+    /// Возрастной рейтинг как у источника (`pg_13`, `R16_PLUS`, ...); для показа и справки, правило 18+ использует `adult`.
+    pub age_rating: Option<String>,
+    /// Голос источника о 18+: `Some(true)` — источник считает тайтл взрослым; `None` — нет сведений (это не голос «за»).
+    pub adult: Option<bool>,
+    pub genres: Vec<GenreEntry>,
+    pub popularity: Option<i32>,
+    pub cross_ids: Vec<CrossId>,
+    /// Слаг франшизы у источника (для будущей группировки).
+    pub franchise: Option<String>,
+    /// Страница тайтла у источника.
+    pub url: Option<String>,
+}
+
+impl SourceTitle {
+    pub fn cross_id(&self, provider: &str) -> Option<&str> {
+        self.cross_ids
+            .iter()
+            .find(|c| c.provider == provider)
+            .map(|c| c.id.as_str())
+    }
+
+    /// Есть ли у записи данные, достаточные, чтобы показывать тайтл (вид и статус выхода известны, название есть).
+    pub fn is_displayable(&self) -> bool {
+        self.release_status.is_some() && self.names.iter().any(|n| !n.name.trim().is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleKind {
+    /// Эфир в Японии.
+    AirJp,
+    /// Выход русской озвучки.
+    DubRu,
+    /// Русские субтитры (задел).
+    SubRu,
+}
+
+impl ScheduleKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AirJp => "air_jp",
+            Self::DubRu => "dub_ru",
+            Self::SubRu => "sub_ru",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimePrecision {
+    Exact,
+    Day,
+}
+
+impl TimePrecision {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Exact => "exact",
+            Self::Day => "day",
+        }
+    }
+}
+
+/// Событие выхода серии у провайдера.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleEvent {
+    pub provider: String,
+    /// Идентификатор тайтла у провайдера.
+    pub external_id: String,
+    pub kind: ScheduleKind,
+    pub episode: f64,
+    pub at: DateTime<Utc>,
+    pub precision: TimePrecision,
+}
+
+/// Статус записи в списке пользователя (канонический, совпадает со статусами дневника).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListStatus {
+    Planned,
+    Watching,
+    Completed,
+    OnHold,
+    Dropped,
+}
+
+impl ListStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Planned => "planned",
+            Self::Watching => "watching",
+            Self::Completed => "completed",
+            Self::OnHold => "on_hold",
+            Self::Dropped => "dropped",
+        }
+    }
+}
+
+/// Запись публичного списка пользователя у провайдера.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListEntry {
+    /// Идентификатор тайтла у провайдера (строка).
+    pub external_id: String,
+    pub status: ListStatus,
+    pub progress: i32,
+    /// Оценка 1–10; `None` — без оценки.
+    pub rating: Option<i16>,
+    pub note: Option<String>,
+    /// Голос провайдера о 18+, если он известен уже из списка.
+    pub adult: Option<bool>,
+}
+
+/// Запись, которую не удалось разобрать: уходит в журнал и карантин, синхронизацию не роняет.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BadRecord {
+    pub external_id: Option<String>,
+    pub error: String,
+    /// Фрагмент ответа для разбора (без потоковых ссылок: адаптер не запрашивает их и не копирует).
+    pub payload: serde_json::Value,
+}
+
+/// Страница результатов.
+#[derive(Debug, Clone)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub bad: Vec<BadRecord>,
+    pub has_more: bool,
+}
+
+impl<T> Default for Page<T> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            bad: Vec::new(),
+            has_more: false,
+        }
+    }
+}
+
+/// Что умеет провайдер. Система использует только заявленное.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Capabilities {
+    pub search: bool,
+    pub batch_get: bool,
+    pub list_ongoing: bool,
+    /// Постраничный обход каталога (разрешён условиями использования не у всех источников).
+    pub bulk_crawl: bool,
+    pub schedule_jp: bool,
+    pub schedule_ru_dub: bool,
+    pub user_lists: bool,
+    pub russian_titles: bool,
+    pub images: bool,
+    pub adult_flag: bool,
+    pub cross_ids: bool,
+}
+
+/// Канонический вид из строки источника (после приведения к нижнему регистру); неизвестное — `None`.
+pub fn canonical_kind(raw: &str) -> Option<String> {
+    let k = raw.trim().to_lowercase().replace([' ', '-'], "_");
+    let mapped = match k.as_str() {
+        "tv" | "tv_short" => "tv",
+        "movie" => "movie",
+        "ova" | "oad" => "ova",
+        "ona" | "web" => "ona",
+        "special" => "special",
+        "tv_special" => "tv_special",
+        "music" => "music",
+        "pv" => "pv",
+        "cm" => "cm",
+        _ => return None,
+    };
+    Some(mapped.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_title_survives_json_roundtrip_and_tolerates_unknown_fields() {
+        let t = SourceTitle {
+            provider: "anilist".into(),
+            external_id: "151807".into(),
+            names: vec![NameEntry {
+                name: "Solo Leveling".into(),
+                kind: NameKind::Orig,
+                lang: Some("en".into()),
+            }],
+            kind: Some("tv".into()),
+            release_status: Some(ReleaseStatus::Released),
+            adult: Some(false),
+            cross_ids: vec![CrossId {
+                provider: "mal".into(),
+                id: "52299".into(),
+            }],
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&t).unwrap();
+        assert_eq!(
+            serde_json::from_value::<SourceTitle>(json.clone()).unwrap(),
+            t
+        );
+        // новое поле источника в сохранённой записи не ломает чтение
+        let mut with_extra = json;
+        with_extra["brand_new_field"] = serde_json::json!({"x": 1});
+        assert_eq!(
+            serde_json::from_value::<SourceTitle>(with_extra).unwrap(),
+            t
+        );
+        assert_eq!(t.cross_id("mal"), Some("52299"));
+        assert!(t.is_displayable());
+        assert!(!SourceTitle::default().is_displayable());
+    }
+
+    #[test]
+    fn kinds_are_mapped_to_the_canonical_vocabulary() {
+        for (raw, want) in [
+            ("TV", Some("tv")),
+            ("TV_SHORT", Some("tv")),
+            ("WEB", Some("ona")),
+            ("OAD", Some("ova")),
+            ("tv special", Some("tv_special")),
+            ("Movie", Some("movie")),
+            ("DORAMA", None),
+            ("", None),
+        ] {
+            assert_eq!(canonical_kind(raw).as_deref(), want, "{raw}");
+        }
+        for k in KINDS {
+            assert_eq!(canonical_kind(k).as_deref(), Some(k));
+        }
+    }
+
+    #[test]
+    fn stored_records_have_no_place_for_stream_links_or_torrents() {
+        let json = serde_json::to_string(&SourceTitle::default()).unwrap();
+        for forbidden in ["hls", "magnet", "torrent", "stream", "player"] {
+            assert!(!json.contains(forbidden), "{forbidden}");
+        }
+    }
+}

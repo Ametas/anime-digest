@@ -1,0 +1,287 @@
+[
+ {
+  "id": 10290,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 1999,
+  "name": {
+   "main": "Ван-Пис",
+   "english": "One Piece",
+   "alternative": null
+  },
+  "alias": "one-piece",
+  "season": {
+   "value": "autumn",
+   "description": "Осень"
+  },
+  "shikimori": {
+   "id": 21,
+   "url": "https://shikimori.io/animes/21",
+   "votes": 48944,
+   "rating": 8.84
+  },
+  "mal": {
+   "id": 21,
+   "url": "https://myanimelist.net/anime/21",
+   "votes": 1569828,
+   "rating": 8.72
+  },
+  "rating": {
+   "average": 8.63,
+   "votes": 35,
+   "distribution": {
+    "1": 2,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "5": 2,
+    "6": 0,
+    "7": 2,
+    "8": 1,
+    "9": 4,
+    "10": 23
+   }
+  },
+  "poster": {
+   "src": "/storage/releases/posters/10290/9hzZgHAJRHkGWLE8zXC0vORihiaOkZe9.jpg",
+   "thumbnail": "/storage/releases/posters/10290/KAV4anNI7Kv5TeduQVNrlJb1Mr2vxsdl.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/10290/tc8bOapcxYF5xJ3M2UNjiklndO8iYioQ.webp",
+    "thumbnail": "/storage/releases/posters/10290/W8xspqdhWtRjs865p9xA8fgs9bOmHQXE.webp"
+   }
+  },
+  "fresh_at": "2026-11-27T21:17:26+00:00",
+  "created_at": "2026-07-09T17:04:57+00:00",
+  "updated_at": "2026-11-27T19:59:52+00:00",
+  "is_ongoing": true,
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "publish_day": {
+   "value": 5,
+   "description": "Пятница"
+  },
+  "description": "Гол Д. Роджер — король пиратов, добившийся за свою жизнь богатства, славы и власти - спрятал где-то на просторах этого мира загадочное сокровище, которое все называют «Ван-Пис». После смерти Роджера множество смельчаков кинулись на поиски этого сокровища. Так наступила великая эпоха пиратов! \r\nПаренёк по имени Луффи из маленькой прибрежной деревушки тоже мечтает стать королём пиратом. Ещё в детстве он ненароком съел дьявольский плод «Резина-Резина» и приобрёл невероятные способности. Повзрослев, он покинул родные места в погоне за величайшим сокровищем!",
+  "notification": null,
+  "episodes_total": null,
+  "is_in_production": true,
+  "is_blocked_by_geo": false,
+  "is_blocked_by_copyrights": false,
+  "is_comments_closed": false,
+  "comments_count": 101,
+  "added_in_users_favorites": 2653,
+  "average_duration_of_episode": 25,
+  "added_in_planned_collection": 151,
+  "added_in_watched_collection": 68,
+  "added_in_watching_collection": 283,
+  "added_in_postponed_collection": 16,
+  "added_in_abandoned_collection": 18,
+  "genres": [
+   {
+    "id": 4,
+    "name": "Сёнен",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/4/UD4NKYAngvBtHS2hkcPUNQ9iKBFcotVi.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/4/SVJm7UTSTS3flVrQttsOD1d3iUoRp00B.webp"
+     }
+    },
+    "total_releases": 336
+   },
+   {
+    "id": 27,
+    "name": "Приключения",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/27/dkzAZJGJI45REJTjVMNAJXNi4wHo0AOS.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/27/lEZNqdhonXq9BAejItNKgPTv1XLFbwdD.webp"
+     }
+    },
+    "total_releases": 470
+   },
+   {
+    "id": 14,
+    "name": "Экшен",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/14/7JeDltmth6vVUs1bG4OHq6ywRYVjbYoY.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/14/gfzjNkJYPgeaIyQxXveaP5UblbQWadEF.webp"
+     }
+    },
+    "total_releases": 719
+   },
+   {
+    "id": 29,
+    "name": "Фэнтези",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/29/bkKObn59vWFAd8wcAPINJnI8EZLZB8gH.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/29/yVUCPUfGguBeZ280YyS5UhawlR3F1fS0.webp"
+     }
+    },
+    "total_releases": 645
+   }
+  ],
+  "latest_episode": {
+   "id": "a353ade4-c992-42be-82bd-3fa5b1ce5d4d",
+   "name": "Взрыв! Рыбочеловек Арлонг наносит удар из-под воды!",
+   "ordinal": 42,
+   "opening": {
+    "stop": 125,
+    "start": 45
+   },
+   "ending": {
+    "stop": 1460,
+    "start": 1390
+   },
+   "duration": 1500,
+   "updated_at": "2026-11-27T21:26:23+00:00",
+   "published_at": "2026-11-27T21:17:16+00:00",
+   "sort_order": 42,
+   "release_id": 10290,
+   "name_english": null
+  }
+ },
+ {
+  "id": 10359,
+  "type": {
+   "value": "ONA",
+   "description": "ОNA"
+  },
+  "year": 2026,
+  "name": {
+   "main": "Ночь дурака",
+   "english": "Fool Night",
+   "alternative": null
+  },
+  "alias": "fool-night",
+  "season": {
+   "value": "autumn",
+   "description": "Осень"
+  },
+  "shikimori": {
+   "id": 64459,
+   "url": "https://shikimori.io/animes/64459",
+   "votes": 0,
+   "rating": null
+  },
+  "mal": {
+   "id": 64459,
+   "url": "https://myanimelist.net/anime/64459",
+   "votes": 13,
+   "rating": null
+  },
+  "rating": {
+   "average": 9.36,
+   "votes": 14,
+   "distribution": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 1,
+    "8": 2,
+    "9": 2,
+    "10": 9
+   }
+  },
+  "poster": {
+   "src": "/storage/releases/posters/10359/08mQev33s4SX705mMea1CXuyoY89rR8K.jpg",
+   "thumbnail": "/storage/releases/posters/10359/E84AEFfxCGSWr5JxILSps5Q0ckZYQfP6.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/10359/xEnTki7uGGVPOdtlTl1MNg1CptoJzzFY.webp",
+    "thumbnail": "/storage/releases/posters/10359/9Fq6BvX8WVgeYl5xcf8wTPomvtV0XjkD.webp"
+   }
+  },
+  "fresh_at": "2026-11-27T20:58:56+00:00",
+  "created_at": "2026-08-27T16:33:41+00:00",
+  "updated_at": "2026-11-27T21:21:30+00:00",
+  "is_ongoing": false,
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "publish_day": {
+   "value": 1,
+   "description": "Понедельник"
+  },
+  "description": "В будущем Земля погружена в вечную тьму: плотные облака скрыли солнце, растения погибли, а кислород стал роскошью. Чтобы выжить, человечество создало технологию флороморфоза — процедуру, превращающую людей в способные производить кислород растения всего за два года. Тем, кто проходит её, государство выплачивает десять миллионов иен.\r\nДля одних это спасение, для других — отказ от человеческой жизни. Тосиро Камия— бедный юноша, бросивший школу и работающий на заводе за гроши. Отчаянно пытаясь помочь больной матери, он решается пройти трансфлорацию ради денег, но неожиданно обретает способность слышать голоса тех, кто уже стал растением.\r\nТеперь ему предстоит сделать выбор: бороться за человеческую жизнь в умирающем мире или принять новую судьбу.",
+  "notification": null,
+  "episodes_total": 12,
+  "is_in_production": true,
+  "is_blocked_by_geo": false,
+  "is_blocked_by_copyrights": false,
+  "is_comments_closed": false,
+  "comments_count": 0,
+  "added_in_users_favorites": 772,
+  "average_duration_of_episode": null,
+  "added_in_planned_collection": 99,
+  "added_in_watched_collection": 0,
+  "added_in_watching_collection": 35,
+  "added_in_postponed_collection": 4,
+  "added_in_abandoned_collection": 0,
+  "genres": [
+   {
+    "id": 22,
+    "name": "Фантастика",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/22/ITIPuxUQTOmgnVdrWsKsvpHILkKC8XKf.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/22/BsPOUSqL5Fmd8opLAAnnv8g9B86U3iyb.webp"
+     }
+    },
+    "total_releases": 274
+   },
+   {
+    "id": 5,
+    "name": "Сейнен",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/5/CfIxntJmgBabUiBQChxB0WZHdSF5L87K.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/5/RsbTRZ6lb0zhLCP033o9PEmsFRwVqLp5.webp"
+     }
+    },
+    "total_releases": 201
+   },
+   {
+    "id": 8,
+    "name": "Драма",
+    "image": {
+     "thumbnail": "/storage/anime/genres/images/8/rQWlDbZpCDJroKwGrKMmCTAxjJ4gAsdQ.jpg",
+     "optimized": {
+      "thumbnail": "/storage/anime/genres/images/8/xL6iOX6aTj5swKxJdCPeucQnUc8Ka4ho.webp"
+     }
+    },
+    "total_releases": 374
+   }
+  ],
+  "latest_episode": {
+   "id": "a353eda5-3ec5-4db1-a563-9db40569bb97",
+   "name": null,
+   "ordinal": 1,
+   "opening": {
+    "stop": null,
+    "start": null
+   },
+   "ending": {
+    "stop": 1577,
+    "start": 1410
+   },
+   "duration": 1579,
+   "updated_at": "2026-11-27T21:05:37+00:00",
+   "published_at": "2026-11-27T19:44:06+00:00",
+   "sort_order": 1,
+   "release_id": 10359,
+   "name_english": null
+  }
+ }
+]
