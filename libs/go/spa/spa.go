@@ -33,6 +33,9 @@ type View struct {
 	// Inline — кнопки, которые в Rich Message вставлены прямо в текст (см. [RichButtons] в View.Rich), а без rich показываются обычной
 	// клавиатурой над Rows. Так одни и те же действия есть в обоих видах экрана.
 	Inline [][]Button
+	// ClassicOnly — ряды, которые есть только в обычной клавиатуре (без rich): в Rich Message те же действия вставлены в таблицы своими
+	// кнопками (например, карандаш в ячейке), поэтому внизу они не нужны. Идут после Inline и перед Rows.
+	ClassicOnly [][]Button
 	// Poster — URL постера; пусто — текстовый экран. Решение «фото или текст» принимает Screen (постер может не загрузиться).
 	Poster string
 	// TitleID — ключ кеша `file_id` постера.
@@ -62,9 +65,11 @@ func markupOf(rows [][]Button) *models.InlineKeyboardMarkup {
 	return m
 }
 
-// classicRows — клавиатура экрана без rich: встроенные кнопки идут первыми, затем остальные.
+// classicRows — клавиатура экрана без rich: встроенные кнопки, затем ряды только для обычного вида, затем остальные.
 func (v View) classicRows() [][]Button {
-	return append(append([][]Button{}, v.Inline...), v.Rows...)
+	rows := append([][]Button{}, v.Inline...)
+	rows = append(rows, v.ClassicOnly...)
+	return append(rows, v.Rows...)
 }
 
 // Markup собирает клавиатуру для обычного сообщения: встроенные кнопки ([View.Inline]) и [View.Rows].

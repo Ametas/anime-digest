@@ -104,7 +104,9 @@ func HTMLEscape(s string) string {
 // RichCell — ячейка таблицы Rich HTML. Text — обычный текст (экранируется здесь, перевод строки — `<br>`); Bold выделяет его;
 // Header делает ячейку заголовочной (`<th>`, без атрибутов: Colspan и Align для неё игнорируются); Align — "left", "center" (по умолчанию) или "right".
 type RichCell struct {
-	Text    string
+	Text string
+	// HTML — готовая разметка внутри ячейки (например, [RichInlineButton]); если задана, Text выводится перед ней обычным текстом.
+	HTML    string
 	Colspan int
 	Bold    bool
 	Header  bool
@@ -140,14 +142,37 @@ func RichTable(rows ...[]RichCell) string {
 			}
 			b.WriteString(">")
 			text := HTMLText(c.Text)
-			if c.Bold {
+			if c.Bold && text != "" {
 				text = "<b>" + text + "</b>"
 			}
-			b.WriteString(text + "</" + tag + ">")
+			if c.HTML != "" && text != "" {
+				text += " "
+			}
+			b.WriteString(text + c.HTML + "</" + tag + ">")
 		}
 		b.WriteString("</tr>")
 	}
 	b.WriteString("</table>")
+	return b.String()
+}
+
+// RichInlineButton — одна кнопка внутри строки текста или ячейки таблицы (`<tg-button>`), без отдельного ряда.
+func RichInlineButton(bt Button) string {
+	return richButton(bt)
+}
+
+func richButton(bt Button) string {
+	var b strings.Builder
+	b.WriteString("<tg-button")
+	if bt.URL != "" {
+		b.WriteString(` type="url" url="` + HTMLEscape(bt.URL) + `"`)
+	} else {
+		b.WriteString(` type="callback_data" data="` + HTMLEscape(bt.Data) + `"`)
+	}
+	if bt.Style != "" {
+		b.WriteString(` style="` + HTMLEscape(bt.Style) + `"`)
+	}
+	b.WriteString(">" + HTMLEscape(bt.Text) + "</tg-button>")
 	return b.String()
 }
 
@@ -160,16 +185,7 @@ func RichButtons(align string, buttons ...Button) string {
 	var b strings.Builder
 	b.WriteString(`<tg-button-row align="` + align + `">`)
 	for _, bt := range buttons {
-		b.WriteString("<tg-button")
-		if bt.URL != "" {
-			b.WriteString(` type="url" url="` + HTMLEscape(bt.URL) + `"`)
-		} else {
-			b.WriteString(` type="callback_data" data="` + HTMLEscape(bt.Data) + `"`)
-		}
-		if bt.Style != "" {
-			b.WriteString(` style="` + HTMLEscape(bt.Style) + `"`)
-		}
-		b.WriteString(">" + HTMLEscape(bt.Text) + "</tg-button>")
+		b.WriteString(richButton(bt))
 	}
 	b.WriteString("</tg-button-row>")
 	return b.String()

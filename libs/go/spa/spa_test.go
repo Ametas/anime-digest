@@ -612,3 +612,20 @@ func TestInlineButtonsAreInTheBodyWithRichAndOnTheKeyboardWithoutIt(t *testing.T
 		t.Fatalf("клавиатура без rich: %+v", mk2)
 	}
 }
+
+func TestRichCellWithAButtonAndClassicOnlyRows(t *testing.T) {
+	got := RichTable([]RichCell{{Text: "Статус", Bold: true}, {Text: "Смотрю"}, {HTML: RichInlineButton(Button{Text: "✏️", Data: "sm:7"})}},
+		[]RichCell{{Text: "Заметка", Header: true, HTML: RichInlineButton(Button{Text: "✏️", Data: "nt:7"})}})
+	want := `<table bordered><tr><td align="center"><b>Статус</b></td><td align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7">✏️</tg-button></td></tr>` +
+		`<tr><th>Заметка <tg-button type="callback_data" data="nt:7">✏️</tg-button></th></tr></table>`
+	if got != want {
+		t.Errorf("\n%s\n%s", got, want)
+	}
+	v := View{Inline: [][]Button{{{Text: "a", Data: "a"}}}, ClassicOnly: [][]Button{{{Text: "b", Data: "b"}}}, Rows: [][]Button{{{Text: "c", Data: "c"}}}}
+	if m := v.Markup(); len(m.InlineKeyboard) != 3 || m.InlineKeyboard[1][0].CallbackData != "b" {
+		t.Errorf("обычная клавиатура: %+v", m)
+	}
+	if m := v.RichMarkup(); len(m.InlineKeyboard) != 1 || m.InlineKeyboard[0][0].CallbackData != "c" {
+		t.Errorf("клавиатура rich — только Rows: %+v", m)
+	}
+}
