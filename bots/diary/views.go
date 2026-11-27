@@ -10,6 +10,9 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
+// Цвета кнопок Telegram: danger — красная (необратимое действие).
+const styleDanger = "danger"
+
 const (
 	maxCaption = spa.MaxCaption
 	maxText    = spa.MaxText
@@ -122,10 +125,18 @@ type cardOpts struct {
 func cardView(lang string, c cardData, back string, o cardOpts) View {
 	id := strconv.FormatInt(c.ID, 10)
 	head := ""
+	var inline []Button // «−1» и «+1 серия»: в rich встроены в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
 		head = i18n.T(lang, "diary.completed")
+	} else if c.InDiary {
+		if c.Progress > 0 {
+			inline = append(inline, btn(i18n.T(lang, "diary.btn_minus_one"), actProgress, id, strconv.Itoa(int(c.Progress-1)), back))
+		}
+		if next, ok := nextEpisode(c); ok {
+			inline = append(inline, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
+		}
 	}
-	v := cardScreen(lang, c, head)
+	v := cardScreen(lang, c, head, inline)
 	backRow := row(btn(i18n.T(lang, "diary.btn_back"), "x"))
 	backRow[0].Data = backCallback(back)
 	if o.JustCompleted && c.InDiary {
@@ -140,15 +151,12 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		}
 		return v
 	}
-	var first []Button
-	if next, ok := nextEpisode(c); ok {
-		first = append(first, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
-	}
-	first = append(first, btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back))
+	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
+	remove.Style = styleDanger
 	v.Rows = [][]Button{
-		first,
+		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
-		row(btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)),
+		row(remove),
 		backRow,
 	}
 	return v
@@ -181,7 +189,7 @@ func ratingRows(lang, id, back string, hasRating bool) [][]Button {
 
 func ratingView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"))
+	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"), nil)
 	v.Rows = append(ratingRows(lang, id, back, c.Rating != nil), row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
 	return v
 }
@@ -190,7 +198,7 @@ var statusOrder = []apiclient.Status{apiclient.Watching, apiclient.Planned, apic
 
 func statusView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"))
+	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"), nil)
 	for _, s := range statusOrder {
 		mark := ""
 		if s == c.Status {
@@ -208,8 +216,10 @@ func confirmView(lang, textKey string, c cardData, yesLabelKey, yesAction, back 
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}
+	yes := btn(i18n.T(lang, yesLabelKey), yesAction, id, back)
+	yes.Style = styleDanger
 	v.Rows = [][]Button{
-		row(btn(i18n.T(lang, yesLabelKey), yesAction, id, back)),
+		row(yes),
 		row(btn(i18n.T(lang, "diary.btn_cancel"), actTitle, id, back)),
 	}
 	return v

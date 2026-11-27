@@ -84,9 +84,14 @@ func cardTail(lang string, c cardData) []string {
 	return lines
 }
 
-// cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам), под ней абзацы дневника.
-// Четыре колонки: вид, год, серии, статус выхода; последняя строка — «Источник: Shikimori» и оценка справа. Ячейки выровнены по центру.
-func cardRich(lang string, c cardData, head string) string {
+// cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
+//  1. таблица тайтла: четыре колонки (вид, год, серии, статус выхода), последняя строка — «Источник: Shikimori» и оценка справа;
+//  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка»;
+//  3. кнопки inline (−1 и +1 серия), вставленные прямо в текст;
+//  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» сверху, текст снизу.
+//
+// Все ячейки таблицы тайтла выровнены по центру, текст заметки — влево.
+func cardRich(lang string, c cardData, head string, inline []Button) string {
 	const cols = 4
 	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: cols, Bold: true}}}
 	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
@@ -115,8 +120,23 @@ func cardRich(lang string, c cardData, head string) string {
 		b.WriteString("<p><b>" + spa.HTMLEscape(head) + "</b></p>")
 	}
 	b.WriteString(spa.RichTable(rows...))
-	for _, l := range cardTail(lang, c) {
-		b.WriteString(spa.RichParagraph(l))
+
+	if c.InDiary {
+		mine := [][]spa.RichCell{
+			{{Text: i18n.T(lang, "diary.row_status"), Bold: true}, {Text: statusLabel(lang, c.Status)}},
+			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true}, {Text: progressBar(c.Progress, c.EpisodesTotal)}},
+		}
+		if c.Rating != nil {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_rating"), Bold: true}, {Text: i18n.T(lang, "diary.row_rating_value", "rating", *c.Rating)}})
+		}
+		b.WriteString(spa.RichTable(mine...))
+	}
+	b.WriteString(spa.RichButtons("center", inline...))
+	if c.InDiary && c.Note != nil && *c.Note != "" {
+		b.WriteString(spa.RichTable(
+			[]spa.RichCell{{Text: i18n.T(lang, "diary.row_note"), Header: true}},
+			[]spa.RichCell{{Text: *c.Note, Align: "left"}},
+		))
 	}
 	return b.String()
 }
@@ -124,7 +144,7 @@ func cardRich(lang string, c cardData, head string) string {
 // cardScreen собирает экран карточки (Rich — для Telegram с Rich Messages, Text/Plain — запасной вариант): заголовок head (может быть пустым), таблица, хвост дневника. Text — MarkdownV2 для Telegram,
 // Plain — тот же экран без разметки на случай, если Telegram её отклонит. Вся длина укладывается в подпись к фото (1024):
 // названия ограничены по числу строк, заметка — 200 символов, поэтому текст не режется посреди разметки.
-func cardScreen(lang string, c cardData, head string) View {
+func cardScreen(lang string, c cardData, head string, inline []Button) View {
 	table := cardTable(lang, c)
 	tail := cardTail(lang, c)
 
@@ -138,7 +158,10 @@ func cardScreen(lang string, c cardData, head string) View {
 		md = spa.EscapeMarkdown(head) + "\n\n" + md
 		plain = head + "\n\n" + plain
 	}
-	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head)}
+	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head, inline)}
+	if len(inline) > 0 {
+		v.Inline = [][]Button{inline}
+	}
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}
