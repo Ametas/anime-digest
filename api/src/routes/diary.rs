@@ -1,0 +1,166 @@
+//! Дневник просмотра: записи, сводка. Хендлеры тонкие, правила — в `services::diary`.
+
+use axum::{Json, extract::State, http::StatusCode};
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use crate::{
+    auth::AuthContext,
+    error::{ApiError, Problem},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::diary::{
+        Status,
+        entries::{self, CreateEntry, CreateResult, Entry, EntryPage, PatchEntry, Sort, Summary},
+    },
+    state::AppState,
+};
+
+/// Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/summary",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = Summary), (status = 401, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn summary(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<Summary>, ApiError> {
+    Ok(Json(entries::summary(&state.db, ctx.user_id).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListParams {
+    /// Фильтр по статусу.
+    pub status: Option<Status>,
+    /// `recent` (по умолчанию) или `name`.
+    pub sort: Option<Sort>,
+    /// Курсор из `next_cursor` предыдущей страницы.
+    pub cursor: Option<String>,
+    /// Размер страницы, 1..50 (по умолчанию 8).
+    pub limit: Option<i64>,
+}
+
+/// Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/entries",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(ListParams),
+    responses(
+        (status = 200, body = EntryPage),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<ListParams>,
+) -> Result<Json<EntryPage>, ApiError> {
+    Ok(Json(
+        entries::list(
+            &state.db,
+            ctx.user_id,
+            p.status,
+            p.sort.unwrap_or(Sort::Recent),
+            p.cursor.as_deref(),
+            p.limit,
+        )
+        .await?,
+    ))
+}
+
+/// Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+/// здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/entries",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = CreateEntry,
+    responses(
+        (status = 201, description = "Запись создана", body = CreateResult),
+        (status = 200, description = "Запись уже была", body = CreateResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Тайтла нет, он скрыт или 18+", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Лимит записей тарифа (limit_exceeded)", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<CreateEntry>,
+) -> Result<(StatusCode, Json<CreateResult>), ApiError> {
+    let result = entries::create(&state.db, ctx.user_id, body).await?;
+    let code = if result.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((code, Json(result)))
+}
+
+/// Запись по тайтлу.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/entries/{title_id}",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    responses((status = 200, body = Entry), (status = 404, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn get(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(entries::get(&state.db, ctx.user_id, title_id).await?))
+}
+
+/// Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+/// В ответе `completed_now = true`, если запись только что завершена.
+#[utoipa::path(
+    patch,
+    path = "/v1/me/diary/entries/{title_id}",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    request_body = PatchEntry,
+    responses(
+        (status = 200, body = Entry),
+        (status = 400, description = "Нарушено правило записи (потолок прогресса, оценка, заметка)", body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn patch(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+    ApiJson(body): ApiJson<PatchEntry>,
+) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(
+        entries::patch(&state.db, ctx.user_id, title_id, body).await?,
+    ))
+}
+
+/// Убрать тайтл из дневника (место на тарифе освобождается).
+#[utoipa::path(
+    delete,
+    path = "/v1/me/diary/entries/{title_id}",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    responses((status = 204, description = "Удалено"), (status = 404, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    entries::delete(&state.db, ctx.user_id, title_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -19,6 +19,10 @@ pub mod topic {
     pub const SUBSCRIPTION_EXPIRED: &str = "subscription.expired";
     pub const PAYMENT_RECORDED: &str = "payment.recorded";
     pub const PAYMENT_REFUNDED: &str = "payment.refunded";
+    pub const DIARY_ENTRY_ADDED: &str = "diary.entry_added";
+    pub const DIARY_ENTRY_UPDATED: &str = "diary.entry_updated";
+    pub const DIARY_ENTRY_COMPLETED: &str = "diary.entry_completed";
+    pub const DIARY_ENTRY_REMOVED: &str = "diary.entry_removed";
 }
 
 pub async fn emit(

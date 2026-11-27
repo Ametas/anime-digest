@@ -76,6 +76,18 @@ pub fn base_vars(unique: &str) -> Vec<(String, String)> {
 }
 
 impl TestApp {
+    /// Копия для параллельных задач: роутер и пул клонируются дёшево, состояние общее.
+    pub fn clone_for_tasks(&self) -> Self {
+        Self {
+            router: self.router.clone(),
+            pool: self.pool.clone(),
+            redis: self.redis.clone(),
+            config: self.config.clone(),
+            shiki: self.shiki.clone(),
+            stream_prefix: self.stream_prefix.clone(),
+        }
+    }
+
     pub async fn new(pool: PgPool) -> Self {
         Self::with_vars(pool, &[]).await
     }

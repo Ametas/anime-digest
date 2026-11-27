@@ -1,7 +1,10 @@
 //! «Дневник просмотра»: правила записей, CRUD, статистика, настройки, импорт. Все бизнес-правила здесь, а не в хендлерах и БД.
 
+pub mod entries;
+pub mod rules;
+
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{
     Decode, Encode, Postgres, Type,
     encode::IsNull,
@@ -80,4 +83,16 @@ pub struct EntryData {
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Ключ лимита записей в тарифе (`billing.features`).
+pub const MAX_ENTRIES_FEATURE: &str = "diary.max_entries";
+
+/// Для PATCH: поле отсутствует → `None` (не менять), `null` → `Some(None)` (очистить), значение → `Some(Some(v))`.
+pub(crate) fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
