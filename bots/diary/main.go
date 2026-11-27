@@ -64,7 +64,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 
 	b := &Bot{
 		api:   hub,
-		store: redisStore{c: rdb},
+		store: newRedisStore(rdb),
 		mw:    botmw.New(botmw.Config{API: hub, BotCode: cfg.Name, Log: log}),
 		log:   log,
 		bg:    ctx,

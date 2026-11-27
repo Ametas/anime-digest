@@ -4,6 +4,7 @@
 //! Домен меняется (`shikimori.one` перенаправляет на `shikimori.io`): адрес только в конфиге (`SHIKIMORI_BASE_URL`).
 //! DTO описывают только то, что нам нужно; остальные поля игнорируются, отсутствующие — `None`/пусто.
 
+pub mod graphql;
 pub mod limiter;
 
 use std::time::Duration;
@@ -133,6 +134,8 @@ pub struct Anime {
     pub myanimelist_id: Option<i64>,
     pub genres: Vec<Genre>,
     pub rates_statuses_stats: Vec<StatusStat>,
+    /// `isCensored` из GraphQL: Shikimori считает тайтл цензурируемым (hentai, yaoi, yuri и т. п.). У REST поля нет.
+    pub censored: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -152,17 +155,6 @@ pub struct Rate {
     pub text: Option<String>,
     pub episodes: i64,
     pub anime: Option<Anime>,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct ListQuery {
-    pub status: Option<&'static str>,
-    pub order: Option<&'static str>,
-    pub search: Option<String>,
-    pub page: u32,
-    pub limit: u32,
-    /// `Some(true)` — Shikimori сам отбрасывает hentai/yaoi/yuri (это значение по умолчанию на их стороне).
-    pub censored: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -196,22 +188,18 @@ impl Shikimori {
         absolute_url(&self.cfg.base_url, path)
     }
 
-    async fn get<T: for<'de> Deserialize<'de>>(
+    /// Отправляет запрос через лимитер и разбирает общие случаи: 429 (карантин), 404, 401/403 с JSON, прочие сбои.
+    async fn send(
         &self,
         class: Class,
         wait: Duration,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<T, ShikiError> {
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, ShikiError> {
         self.limiter
             .acquire(class, wait)
             .await
             .map_err(ShikiError::Busy)?;
-        let url = format!("{}{path}", self.cfg.base_url);
-        let response = self
-            .http
-            .get(&url)
-            .query(query)
+        let response = request
             .send()
             .await
             .map_err(|e| ShikiError::Unavailable(e.without_url().to_string()))?;
@@ -242,40 +230,44 @@ impl Shikimori {
             // 5xx, заглушка защиты от ботов (HTML) и прочее: не наш формат, пробуем позже.
             return Err(ShikiError::Unavailable(format!("status {status}")));
         }
+        Ok(response)
+    }
+
+    async fn get<T: for<'de> Deserialize<'de>>(
+        &self,
+        class: Class,
+        wait: Duration,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<T, ShikiError> {
+        let url = format!("{}{path}", self.cfg.base_url);
+        let response = self
+            .send(class, wait, self.http.get(&url).query(query))
+            .await?;
         response
             .json::<T>()
             .await
             .map_err(|e| ShikiError::Unavailable(format!("bad json: {}", e.without_url())))
     }
 
-    pub async fn list_animes(
+    /// Запрос к GraphQL: тайтлы сразу с деталями (рейтинг, жанры, постер, следующая серия, `isCensored`). Один запрос заменяет
+    /// список и по запросу деталей на каждый тайтл, поэтому укладывается в лимитер и в потолок времени поиска.
+    pub async fn animes(
         &self,
         class: Class,
         wait: Duration,
-        q: &ListQuery,
+        q: &graphql::AnimeQuery,
     ) -> Result<Vec<Anime>, ShikiError> {
-        let mut query = vec![
-            ("page", q.page.max(1).to_string()),
-            ("limit", q.limit.clamp(1, 50).to_string()),
-        ];
-        if let Some(status) = q.status {
-            query.push(("status", status.to_string()));
-        }
-        if let Some(order) = q.order {
-            query.push(("order", order.to_string()));
-        }
-        if let Some(search) = &q.search {
-            query.push(("search", search.clone()));
-        }
-        if let Some(censored) = q.censored {
-            query.push(("censored", censored.to_string()));
-        }
-        self.get(class, wait, "/api/animes", &query).await
-    }
-
-    pub async fn anime(&self, class: Class, wait: Duration, id: i64) -> Result<Anime, ShikiError> {
-        self.get(class, wait, &format!("/api/animes/{id}"), &[])
+        let url = format!("{}/api/graphql", self.cfg.base_url);
+        let body = serde_json::json!({ "query": graphql::build_query(q) });
+        let response = self
+            .send(class, wait, self.http.post(&url).json(&body))
+            .await?;
+        let parsed: graphql::Response = response
+            .json()
             .await
+            .map_err(|e| ShikiError::Unavailable(format!("bad json: {}", e.without_url())))?;
+        parsed.into_animes(&self.cfg.base_url)
     }
 
     pub async fn user_by_nickname(

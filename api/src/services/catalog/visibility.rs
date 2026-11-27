@@ -4,7 +4,7 @@
 //! * SQL-предикат `visible!("t")` (см. `services/mod.rs`) исключает такие тайтлы из любых выборок;
 //! * [`require_visible`] защищает действия над конкретным тайтлом (добавление в дневник).
 //!
-//! Как определяем 18+: рейтинг `rx` или жанр из списка Shikimori (Hentai, Erotica, Yaoi, Yuri, Doujinshi; id взяты из исходников
+//! Как определяем 18+: цензура самого Shikimori (`isCensored`), рейтинг `rx` или жанр из списка Shikimori (Hentai, Erotica, Yaoi, Yuri, Doujinshi; id взяты из исходников
 //! Shikimori, `app/models/genre.rb`, для аниме и манги). `r_plus` («лёгкая нагота») по умолчанию не скрывается:
 //! под ним много обычных сериалов; `CATALOG_HIDE_R_PLUS=true` включает скрытие.
 

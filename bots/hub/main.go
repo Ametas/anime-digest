@@ -23,6 +23,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/health"
 	"github.com/ametas/anime-digest/libs/go/logger"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 func main() {
@@ -68,6 +69,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	h := &Hub{
 		api:     api,
 		state:   redisState{c: rdb},
+		live:    spa.RedisStore{C: rdb, Prefix: "hub:"},
 		pending: redisPending{c: rdb},
 		mw:      botmw.New(botmw.Config{API: api, BotCode: cfg.Name, Log: log}),
 		cfg:     cfg,

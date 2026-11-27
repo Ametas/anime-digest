@@ -28,7 +28,7 @@ use crate::services::{
     },
     entitlements, events,
     events::topic,
-    shikimori::{Class, ShikiError, Shikimori},
+    shikimori::{Class, ShikiError, Shikimori, graphql::AnimeQuery},
 };
 
 /// Воркер готов ждать слот лимитера долго.
@@ -357,8 +357,9 @@ fn classify(row: &CatalogRow) -> Resolution {
     }
 }
 
-/// Сопоставляет пачку с каталогом; недостающие и непроверенные тайтлы подгружает через лимитер.
-/// Ошибка сети — `Err(Outcome::Transient)`: ничего не применяется, строки остаются `pending`.
+/// Сопоставляет пачку с каталогом; недостающие и непроверенные тайтлы подгружает ОДНИМ запросом GraphQL по `ids` (до 50),
+/// через лимитер. Тайтл, которого Shikimori не вернул, — `not_found`. Ошибка сети — `Err(Outcome::Transient)`: ничего
+/// не применяется, строки остаются `pending`.
 async fn resolve(
     db: &PgPool,
     shiki: &Shikimori,
@@ -367,44 +368,55 @@ async fn resolve(
     items: &[Item],
 ) -> Result<Result<HashMap<i64, Resolution>, Outcome>> {
     let ids: Vec<i64> = items.iter().map(|i| i.shikimori_id).collect();
-    let known = catalog_rows(db, &ids).await?;
-    let mut out = HashMap::new();
-    let (base, hide) = (shiki.config().base_url.clone(), shiki.config().hide_r_plus);
-    for item in items {
-        if let Some(row) = known.get(&item.shikimori_id)
-            && row.verified
+    let mut known = catalog_rows(db, &ids).await?;
+    let unknown: Vec<i64> = ids
+        .iter()
+        .copied()
+        .filter(|id| !known.get(id).is_some_and(|r| r.verified))
+        .collect();
+    if !unknown.is_empty() {
+        touch_lease(db, job.id, cfg).await?;
+        let list = match shiki
+            .animes(
+                Class::Worker,
+                WAIT,
+                &AnimeQuery {
+                    ids: unknown,
+                    page: 1,
+                    limit: 50,
+                    // 18+ нужен тоже: тайтл сохраняется с is_adult и считается в отчёте как 18+
+                    censored: Some(false),
+                    ..AnimeQuery::default()
+                },
+            )
+            .await
         {
-            out.insert(item.shikimori_id, classify(row));
-            continue;
-        }
-        match shiki.anime(Class::Worker, WAIT, item.shikimori_id).await {
-            Ok(anime) => match sync::map_detail(&anime, &base, hide) {
+            Ok(list) => list,
+            Err(err) => return Ok(Err(Outcome::Transient(err.to_string()))),
+        };
+        let (base, hide) = (shiki.config().base_url.clone(), shiki.config().hide_r_plus);
+        for anime in &list {
+            match sync::map_detail(anime, &base, hide) {
                 Ok(row) => {
                     sync::save_detail(db, &row).await?;
                 }
                 Err(err) => {
-                    tracing::warn!(shikimori_id = item.shikimori_id, error = %err, "cannot map title, counting as not found");
-                    out.insert(item.shikimori_id, Resolution::NotFound);
-                    continue;
+                    tracing::warn!(shikimori_id = anime.id, error = %err, "cannot map title, counting as not found");
                 }
-            },
-            Err(ShikiError::NotFound) => {
-                out.insert(item.shikimori_id, Resolution::NotFound);
-                continue;
             }
-            Err(err) => return Ok(Err(Outcome::Transient(err.to_string()))),
         }
-        touch_lease(db, job.id, cfg).await?;
-        // Перечитываем только что сохранённый тайтл (отдельной переменной: общий словарь `known` трогать нельзя).
-        let fresh = catalog_rows(db, &[item.shikimori_id]).await?;
-        out.insert(
-            item.shikimori_id,
-            fresh
-                .get(&item.shikimori_id)
-                .map_or(Resolution::NotFound, classify),
-        );
+        known = catalog_rows(db, &ids).await?;
     }
-    Ok(Ok(out))
+    Ok(Ok(items
+        .iter()
+        .map(|item| {
+            let resolution = match known.get(&item.shikimori_id) {
+                Some(row) if row.verified => classify(row),
+                _ => Resolution::NotFound,
+            };
+            (item.shikimori_id, resolution)
+        })
+        .collect()))
 }
 
 /// Состояние новой записи из строки импорта: данные Shikimori приводятся к правилам записи (потолок прогресса,

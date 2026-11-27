@@ -153,7 +153,7 @@ func (h *Hub) onSuccessfulPayment(ctx context.Context, m *models.Message) {
 	case apiclient.IsCode(err, "payment_invalid"), apiclient.IsCode(err, "conflict"):
 		// Деньги списаны, но платёж не сопоставился: API сохранил его для ручного разбора.
 		h.log.Error("PAYMENT NEEDS MANUAL REVIEW", "request_id", s.RequestID, "charge_id", req.TelegramPaymentChargeId, "err", err)
-		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.paid_manual"), toMenu(s.Lang)))
+		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.paid_manual"), toMenu(s.Lang)))
 	default:
 		// API недоступен: платёж не должен пропасть. В очередь на повтор, пользователю сообщаем, что активация чуть позже.
 		h.log.Error("recording payment failed, queued for retry", "request_id", s.RequestID, "charge_id", req.TelegramPaymentChargeId, "err", err)
@@ -161,7 +161,7 @@ func (h *Hub) onSuccessfulPayment(ctx context.Context, m *models.Message) {
 		if pushErr := h.pending.Push(ctx, pend); pushErr != nil {
 			h.log.Error("PAYMENT NOT RECORDED AND NOT QUEUED", "charge_id", req.TelegramPaymentChargeId, "amount", req.TotalAmount, "push_err", pushErr)
 		}
-		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.paid_pending"), toMenu(s.Lang)))
+		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.paid_pending"), toMenu(s.Lang)))
 	}
 }
 
@@ -184,7 +184,7 @@ func (h *Hub) announcePayment(ctx context.Context, chatID int64, lang string, re
 			text = i18n.T(lang, "hub.paid_once", "date", date)
 		}
 	}
-	h.send(ctx, chatID, View{Text: text, Rows: [][]Button{row(btn(i18n.T(lang, "hub.btn_plan"), actPlan)), toMenu(lang)}})
+	h.notify(ctx, chatID, View{Text: text, Rows: [][]Button{row(btn(i18n.T(lang, "hub.btn_plan"), actPlan)), toMenu(lang)}})
 }
 
 // runPending повторяет платежи, которые не удалось записать сразу. Идемпотентность записи в API делает повторы безопасными.
@@ -216,7 +216,7 @@ func (h *Hub) retryPending(ctx context.Context) {
 			h.announcePayment(callCtx, p.ChatID, "ru", rec)
 		case apiclient.IsCode(err, "payment_invalid"), apiclient.IsCode(err, "conflict"):
 			h.log.Error("PAYMENT NEEDS MANUAL REVIEW", "charge_id", p.Req.TelegramPaymentChargeId, "err", err)
-			h.send(callCtx, p.ChatID, simpleView(i18n.T("ru", "hub.paid_manual"), nil))
+			h.notify(callCtx, p.ChatID, simpleView(i18n.T("ru", "hub.paid_manual"), nil))
 		default:
 			p.Attempts++
 			if p.Attempts >= maxPendingAttempts {
@@ -257,7 +257,7 @@ func (h *Hub) onSubscription(ctx context.Context, u *models.BotSubscriptionUpdat
 		return
 	}
 	if u.State == models.BotSubscriptionStateFailed {
-		h.send(ctx, u.User.ID, simpleView(i18n.T(lang, "hub.sub_failed"), toMenu(lang)))
+		h.notify(ctx, u.User.ID, simpleView(i18n.T(lang, "hub.sub_failed"), toMenu(lang)))
 	}
 }
 

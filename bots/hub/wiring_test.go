@@ -17,6 +17,7 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // tgServer — фейковый Bot API по HTTP: запоминает методы и тела запросов, на всё отвечает ok.
@@ -83,7 +84,7 @@ func wired(t *testing.T) (*bot.Bot, *Hub, *fakeAPI, *tgServer, *memPending) {
 	pend := &memPending{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := &Hub{
-		api: api, state: &memState{}, pending: pend, log: log,
+		api: api, state: &memState{}, pending: pend, live: spa.NewMemStore(), log: log,
 		mw:  botmw.New(botmw.Config{API: api, BotCode: "hub", Log: log}),
 		cfg: Config{Name: "hub"},
 	}

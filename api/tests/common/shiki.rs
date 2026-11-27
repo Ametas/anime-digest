@@ -103,6 +103,21 @@ impl Fixture {
         })
     }
 
+    /// Форма ответа GraphQL: id строкой, `english`/`japanese` строками, постер, статистика списков.
+    pub fn graphql_json(&self) -> Value {
+        json!({
+            "id": self.id.to_string(), "malId": self.id.to_string(), "name": self.name, "russian": self.russian,
+            "english": self.name, "japanese": null, "synonyms": self.synonyms, "kind": self.kind, "rating": self.rating,
+            "score": self.score.parse::<f64>().unwrap_or(0.0), "status": self.status, "episodes": self.episodes,
+            "episodesAired": self.episodes_aired, "duration": self.duration,
+            "airedOn": {"date": self.aired_on}, "nextEpisodeAt": self.next_episode_at, "isCensored": self.adult(),
+            "poster": {"originalUrl": format!("/uploads/poster/animes/{}/original.jpeg", self.id), "mainUrl": null},
+            "genres": self.genres.iter().map(|(id, n, r)| json!({"id": id.to_string(), "name": n, "russian": r, "kind": "genre"})).collect::<Vec<_>>(),
+            "description": "[b]Описание[/b] тайтла",
+            "statusesStats": [{"status": "planned", "count": self.members}]
+        })
+    }
+
     pub fn detail_json(&self) -> Value {
         let mut v = self.list_json();
         let o = v.as_object_mut().unwrap();
@@ -242,22 +257,104 @@ fn csv(q: &HashMap<String, String>, key: &str) -> Option<Vec<String>> {
         .map(|v| v.split(',').map(str::to_string).collect())
 }
 
-async fn list(
+/// Разбор аргументов `animes(...)` из текста GraphQL-запроса: `имя: значение` через запятую, строки — JSON-литералы.
+fn parse_graphql_args(query: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let Some(start) = query.find("animes(") else {
+        return out;
+    };
+    let rest = &query[start + "animes(".len()..];
+    let (mut depth_str, mut escaped, mut buf, mut end) = (false, false, String::new(), rest.len());
+    for (i, c) in rest.char_indices() {
+        if depth_str {
+            buf.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                depth_str = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                depth_str = true;
+                buf.push(c);
+            }
+            ')' => {
+                end = i;
+                break;
+            }
+            _ => buf.push(c),
+        }
+    }
+    let _ = end;
+    // разбиваем по запятым вне строк
+    let (mut parts, mut cur, mut in_str, mut esc) = (Vec::new(), String::new(), false, false);
+    for c in buf.chars() {
+        if in_str {
+            cur.push(c);
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                cur.push(c);
+            }
+            ',' => parts.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    parts.push(cur);
+    for part in parts {
+        if let Some((k, v)) = part.split_once(':') {
+            let v = v.trim();
+            let v = if v.starts_with('"') {
+                serde_json::from_str::<String>(v).unwrap_or_default()
+            } else {
+                v.to_string()
+            };
+            out.insert(k.trim().to_string(), v);
+        }
+    }
+    out
+}
+
+/// `POST /api/graphql`: тайтлы сразу с деталями. Поддержаны `ids`, `search`, `status`, `order: popularity`, `page`, `limit`, `censored`.
+async fn graphql(
     State(state): State<Shared>,
-    Query(q): Query<HashMap<String, String>>,
     headers: HeaderMap,
+    Json(body): Json<Value>,
 ) -> Response {
-    record(&state, "/api/animes", &q, &headers);
+    let query = body["query"].as_str().unwrap_or_default().to_string();
+    let args = parse_graphql_args(&query);
+    let mut rec = args.clone();
+    rec.insert("query".into(), query.clone());
+    record(&state, "/api/graphql", &rec, &headers);
     if let Some(r) = maybe_fail(&state).await {
         return r;
     }
     let st = state.lock().unwrap();
-    let statuses = csv(&q, "status");
-    let search = q.get("search").map(|s| s.to_lowercase());
-    let censored = q.get("censored").map(|v| v == "true").unwrap_or(true);
+    let ids: Option<Vec<i64>> = args
+        .get("ids")
+        .map(|v| v.split(',').filter_map(|i| i.trim().parse().ok()).collect());
+    let statuses = args
+        .get("status")
+        .map(|v| v.split(',').map(str::to_string).collect::<Vec<_>>());
+    let search = args.get("search").map(|s| s.to_lowercase());
+    let censored = args.get("censored").map(|v| v == "true").unwrap_or(false);
     let mut items: Vec<&Fixture> = st
         .animes
         .values()
+        .filter(|a| ids.as_ref().is_none_or(|ids| ids.contains(&a.id)))
         .filter(|a| statuses.as_ref().is_none_or(|s| s.contains(&a.status)))
         .filter(|a| {
             search.as_ref().is_none_or(|s| {
@@ -265,52 +362,25 @@ async fn list(
                     || a.russian
                         .as_deref()
                         .is_some_and(|r| r.to_lowercase().contains(s))
+                    || a.synonyms.iter().any(|x| x.to_lowercase().contains(s))
             })
         })
         .filter(|a| !(censored && !st.ignore_censored && a.adult()))
         .collect();
-    if q.get("order").map(String::as_str) == Some("popularity") {
+    if args.get("order").map(String::as_str) == Some("popularity") {
         items.sort_by_key(|a| (std::cmp::Reverse(a.members), a.id));
     } else {
         items.sort_by_key(|a| a.id);
     }
-    let page: usize = q.get("page").and_then(|p| p.parse().ok()).unwrap_or(1);
-    let limit: usize = q.get("limit").and_then(|p| p.parse().ok()).unwrap_or(50);
+    let page: usize = args.get("page").and_then(|p| p.parse().ok()).unwrap_or(1);
+    let limit: usize = args.get("limit").and_then(|p| p.parse().ok()).unwrap_or(50);
     let out: Vec<Value> = items
         .into_iter()
         .skip((page - 1) * limit)
         .take(limit)
-        .map(Fixture::list_json)
+        .map(Fixture::graphql_json)
         .collect();
-    Json(out).into_response()
-}
-
-async fn detail(
-    State(state): State<Shared>,
-    Path(id): Path<i64>,
-    Query(q): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-) -> Response {
-    record(&state, &format!("/api/animes/{id}"), &q, &headers);
-    if let Some(r) = maybe_fail(&state).await {
-        return r;
-    }
-    let mut st = state.lock().unwrap();
-    if let Some(left) = st.detail_fail.get_mut(&id)
-        && *left > 0
-    {
-        *left -= 1;
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            [("content-type", "application/json")],
-            "{}".to_string(),
-        )
-            .into_response();
-    }
-    match st.animes.get(&id) {
-        Some(a) => Json(a.detail_json()).into_response(),
-        None => not_found(),
-    }
+    Json(json!({"data": {"animes": out}})).into_response()
 }
 
 fn not_found() -> Response {
@@ -402,8 +472,7 @@ impl MockShiki {
     pub async fn start() -> Self {
         let state: Shared = Arc::default();
         let app = Router::new()
-            .route("/api/animes", get(list))
-            .route("/api/animes/{id}", get(detail))
+            .route("/api/graphql", axum::routing::post(graphql))
             .route("/api/users/{nick}", get(user))
             .route("/api/users/{id}/anime_rates", get(rates))
             .with_state(state.clone());

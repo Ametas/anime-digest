@@ -1,8 +1,8 @@
 //! Сохранение тайтлов Shikimori в каталог: маппинг ответа в строку и идемпотентный upsert.
 //!
-//! Два уровня данных. Элемент списка (`GET /api/animes`) даёт только основное; такая запись создаётся с `synced_at is null` и
-//! невидима, пока не придут детали (жанры, возрастной рейтинг, длительность, следующая серия): тогда считается `is_adult`
-//! и выставляется `synced_at`. `is_hidden` (ручное скрытие админом) синхронизация не трогает.
+//! Два уровня данных. Запись «из списка» (`save_list`) даёт только основное и создаётся с `synced_at is null`: она невидима,
+//! пока не придут детали (жанры, возрастной рейтинг, длительность, следующая серия). GraphQL отдаёт тайтлы сразу с деталями,
+//! поэтому основной путь — `save_detail`: считается `is_adult` и выставляется `synced_at`. `is_hidden` (ручное скрытие админом) синхронизация не трогает.
 
 use anyhow::{Result, bail};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -149,11 +149,13 @@ pub fn map_detail(a: &Anime, base: &str, hide_r_plus: bool) -> Result<TitleRow> 
             name_en: g.name.clone(),
         })
         .collect();
-    row.is_adult = visibility::is_adult(
-        a.rating.as_deref(),
-        a.genres.iter().map(|g| g.id),
-        hide_r_plus,
-    );
+    // К рейтингу и жанрам добавляем собственную цензуру Shikimori (`isCensored` из GraphQL): осторожнее, чем рискнуть 18+.
+    row.is_adult = a.censored
+        || visibility::is_adult(
+            a.rating.as_deref(),
+            a.genres.iter().map(|g| g.id),
+            hide_r_plus,
+        );
     // Дополнительные поисковые названия: синонимы, английское и японское.
     let mut seen: Vec<String> = row.names.iter().map(|(n, _, _)| n.clone()).collect();
     let extra = a
@@ -412,6 +414,16 @@ mod tests {
         let names: Vec<&str> = row.names.iter().map(|(n, _, _)| n.as_str()).collect();
         // «One Piece» из english совпадает с name и не дублируется; «ONE PIECE» отличается регистром и остаётся
         assert_eq!(names, ["Ван-Пис", "One Piece", "Большой куш", "ONE PIECE"]);
+    }
+
+    #[test]
+    fn shikimori_own_censorship_flag_hides_a_title_too() {
+        let mut a = base_anime();
+        a.rating = Some("pg_13".into());
+        a.censored = true;
+        assert!(map_detail(&a, "https://s", false).unwrap().is_adult);
+        a.censored = false;
+        assert!(!map_detail(&a, "https://s", false).unwrap().is_adult);
     }
 
     #[test]

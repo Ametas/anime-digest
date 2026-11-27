@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // Состояние диалога (FSM). Всё остальное в боте без состояния. Лежит в Redis с TTL ~10 минут и переживает рестарт бота.
@@ -20,8 +22,6 @@ const (
 	fsmTTL = 10 * time.Minute
 	// Недавний поиск, курсоры страниц и кеш постеров живут дольше FSM.
 	cacheTTL = time.Hour
-	// Постер, который Telegram не смог загрузить, больше не пробуем несколько часов.
-	badPosterTTL = 6 * time.Hour
 )
 
 // FSM — что бот ждёт от пользователя. MsgID — сообщение, которое нужно править (то самое «живое» сообщение).
@@ -46,7 +46,7 @@ func decodeFSM(s string) FSM {
 	return FSM{Kind: p[0], MsgID: msg, TitleID: id, Back: p[3]}
 }
 
-// Store — хранилище бота: FSM, последний поиск, курсоры списков, кеш постеров. Ключи принадлежат этому боту.
+// Store — хранилище бота: FSM, последний поиск, курсоры списков, живой экран и кеш постеров. Ключи принадлежат этому боту.
 type Store interface {
 	SetFSM(ctx context.Context, user int64, f FSM) error
 	FSM(ctx context.Context, user int64) (FSM, error)
@@ -59,14 +59,18 @@ type Store interface {
 	SetCursor(ctx context.Context, user int64, view string, page int, cursor string) error
 	Cursor(ctx context.Context, user int64, view string, page int) (string, bool, error)
 
-	// file_id постера в Telegram привязан к этому боту; «плохой» постер не пробуем снова.
-	FileID(ctx context.Context, titleID int64) (string, error)
-	SetFileID(ctx context.Context, titleID int64, fileID string) error
-	PosterBad(ctx context.Context, titleID int64) (bool, error)
-	MarkPosterBad(ctx context.Context, titleID int64) error
+	// Живое сообщение чата и кеш постеров (file_id, «плохие» постеры) — общий слой экранов.
+	spa.Store
 }
 
-type redisStore struct{ c redis.Cmdable }
+type redisStore struct {
+	c redis.Cmdable
+	spa.RedisStore
+}
+
+func newRedisStore(c redis.Cmdable) redisStore {
+	return redisStore{c: c, RedisStore: spa.RedisStore{C: c, Prefix: "diary:"}}
+}
 
 func (r redisStore) get(ctx context.Context, key string) (string, bool, error) {
 	v, err := r.c.Get(ctx, key).Result()
@@ -106,36 +110,17 @@ func (r redisStore) Cursor(ctx context.Context, u int64, view string, page int) 
 	return r.get(ctx, fmt.Sprintf("diary:cur:%d:%s:%d", u, view, page))
 }
 
-func (r redisStore) FileID(ctx context.Context, id int64) (string, error) {
-	v, _, err := r.get(ctx, fmt.Sprintf("diary:fid:%d", id))
-	return v, err
-}
-
-func (r redisStore) SetFileID(ctx context.Context, id int64, fileID string) error {
-	return r.c.Set(ctx, fmt.Sprintf("diary:fid:%d", id), fileID, 0).Err()
-}
-
-func (r redisStore) PosterBad(ctx context.Context, id int64) (bool, error) {
-	_, ok, err := r.get(ctx, fmt.Sprintf("diary:badposter:%d", id))
-	return ok, err
-}
-
-func (r redisStore) MarkPosterBad(ctx context.Context, id int64) error {
-	return r.c.Set(ctx, fmt.Sprintf("diary:badposter:%d", id), 1, badPosterTTL).Err()
-}
-
 // memStore — в памяти, для тестов.
 type memStore struct {
+	*spa.MemStore
 	mu  sync.Mutex
 	fsm map[int64]FSM
 	q   map[int64]string
 	cur map[string]string
-	fid map[int64]string
-	bad map[int64]bool
 }
 
 func newMemStore() *memStore {
-	return &memStore{fsm: map[int64]FSM{}, q: map[int64]string{}, cur: map[string]string{}, fid: map[int64]string{}, bad: map[int64]bool{}}
+	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]string{}, cur: map[string]string{}}
 }
 
 func (m *memStore) SetFSM(_ context.Context, u int64, f FSM) error {
@@ -177,26 +162,4 @@ func (m *memStore) Cursor(_ context.Context, u int64, view string, page int) (st
 	defer m.mu.Unlock()
 	c, ok := m.cur[fmt.Sprintf("%d:%s:%d", u, view, page)]
 	return c, ok, nil
-}
-func (m *memStore) FileID(_ context.Context, id int64) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.fid[id], nil
-}
-func (m *memStore) SetFileID(_ context.Context, id int64, f string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.fid[id] = f
-	return nil
-}
-func (m *memStore) PosterBad(_ context.Context, id int64) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.bad[id], nil
-}
-func (m *memStore) MarkPosterBad(_ context.Context, id int64) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.bad[id] = true
-	return nil
 }

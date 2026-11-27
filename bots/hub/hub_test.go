@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -34,11 +35,11 @@ func TestDeepLinkWithAPlanOpensTheShowcaseAndFromShowsTheSource(t *testing.T) {
 	s.Start = botmw.StartParams{From: "diary", Plan: "pro"}
 	h.dispatch(h.ctxFor(s), msgUpdate("/start from_diary-plan_pro", testUser))
 
-	if len(h.tg.sent) != 2 {
-		t.Fatalf("ожидалось приветствие и витрина, получили %d сообщений", len(h.tg.sent))
+	if len(h.tg.sent) != 1 {
+		t.Fatalf("приветствие и витрина — один экран, получили %d сообщений", len(h.tg.sent))
 	}
-	if !strings.Contains(h.tg.sent[0].Text, "«diary»") || !strings.Contains(h.tg.sent[1].Text, "Pro: 299 ⭐") {
-		t.Errorf("сообщения: %q / %q", h.tg.sent[0].Text, h.tg.sent[1].Text)
+	if !strings.Contains(h.tg.sent[0].Text, "«diary»") || !strings.Contains(h.tg.sent[0].Text, "Pro: 299 ⭐") {
+		t.Errorf("экран: %q", h.tg.sent[0].Text)
 	}
 	if !hasButton(h.tg.lastMarkup(), "buy:pro") {
 		t.Error("на витрине нет кнопки оформления")
@@ -244,4 +245,31 @@ func TestUpdatesWithoutASessionAreIgnoredSafely(t *testing.T) {
 		t.Errorf("sent: %d", len(h.tg.sent))
 	}
 	_ = time.Second
+}
+
+func TestCommandsEditTheLiveScreenAndRemoveTheUsersMessage(t *testing.T) {
+	h := newTestHub()
+	h.dispatch(h.ctx(), msgUpdate("/menu", testUser))
+	if len(h.tg.sent) != 1 || len(h.tg.deleted) != 1 {
+		t.Fatalf("первый экран: sent=%d deleted=%v", len(h.tg.sent), h.tg.deleted)
+	}
+	live, _ := h.live.Live(context.Background(), testUser)
+	if live.ID == 0 {
+		t.Fatal("живое сообщение запомнено")
+	}
+	h.dispatch(h.ctx(), msgUpdate("/help", testUser))
+	if len(h.tg.sent) != 1 || len(h.tg.edits) != 1 || h.tg.edits[0].MessageID != live.ID {
+		t.Errorf("вторая команда правит то же сообщение: sent=%d edits=%+v", len(h.tg.sent), h.tg.edits)
+	}
+}
+
+func TestButtonOnAnOldMessageRemovesTheStaleLiveScreen(t *testing.T) {
+	h := newTestHub()
+	h.dispatch(h.ctx(), msgUpdate("/menu", testUser))
+	live, _ := h.live.Live(context.Background(), testUser)
+	h.tg.deleted = nil
+	h.dispatch(h.ctx(), cbUpdate("help", 55))
+	if len(h.tg.deleted) != 1 || h.tg.deleted[0] != live.ID {
+		t.Errorf("старый живой экран удалён: %v", h.tg.deleted)
+	}
 }
