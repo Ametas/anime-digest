@@ -71,6 +71,11 @@ path = "tests/hub_worker.rs"
 required-features = ["db-tests"]
 
 [[test]]
+name = "ingest"
+path = "tests/ingest.rs"
+required-features = ["db-tests"]
+
+[[test]]
 name = "providers"
 path = "tests/providers.rs"
 required-features = ["db-tests"]
