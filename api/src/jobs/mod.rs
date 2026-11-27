@@ -25,7 +25,7 @@ use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use tokio::sync::watch;
 
-use crate::services::shikimori::{ShikiConfig, Shikimori};
+use crate::services::providers::{ProvidersConfig, Registry};
 
 /// Файл-heartbeat для `worker healthcheck`: обновляется публикатором при успешном обращении к БД и Redis.
 pub const HEARTBEAT: &str = "/tmp/worker.alive";
@@ -48,8 +48,8 @@ pub struct WorkerConfig {
     pub account_deletion_enabled: bool,
     pub account_deletion_grace_days: i32,
     pub account_deletion_interval: Duration,
-    /// Shikimori: адрес, User-Agent, лимиты (общие с API, состояние лимитера в Redis).
-    pub shiki: ShikiConfig,
+    /// Источники метаданных: включение, адреса, лимиты (общие с API, состояние лимитера и выключателей в Redis), приоритеты слияния.
+    pub providers: ProvidersConfig,
     /// Префикс ключей Redis лимитера: тот же `RATE_LIMIT_PREFIX`, что у API.
     pub rate_prefix: String,
     pub catalog: catalog::CatalogConfig,
@@ -58,6 +58,8 @@ pub struct WorkerConfig {
     pub catalog_ongoing_interval: Duration,
     pub catalog_popular_interval: Duration,
     pub catalog_details_interval: Duration,
+    pub catalog_schedule_interval: Duration,
+    pub catalog_quarantine_interval: Duration,
     pub import: import::ImportConfig,
     pub import_interval: Duration,
 }
@@ -91,14 +93,13 @@ impl WorkerConfig {
                 "ACCOUNT_DELETION_INTERVAL_SECS",
                 3600,
             )?),
-            shiki: ShikiConfig::from_lookup(&|k| std::env::var(k).ok())?,
+            providers: ProvidersConfig::from_lookup(&|k| std::env::var(k).ok())?,
             rate_prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
             catalog: catalog::CatalogConfig {
-                ongoing_max_pages: num("CATALOG_ONGOING_MAX_PAGES", 10)? as u32,
-                anons_max_pages: num("CATALOG_ANONS_MAX_PAGES", 5)? as u32,
+                ongoing_max_pages: num("CATALOG_ONGOING_MAX_PAGES", 15)? as u32,
                 popular_max_pages: num("CATALOG_POPULAR_MAX_PAGES", 200)? as u32,
-                details_per_run: num("CATALOG_DETAILS_PER_RUN", 30)? as usize,
-                stale_hours: num("CATALOG_STALE_HOURS", 24)? as i64,
+                details_per_run: num("CATALOG_DETAILS_PER_RUN", 50)? as usize,
+                quarantine_per_run: num("CATALOG_QUARANTINE_PER_RUN", 100)? as i64,
             },
             catalog_sync_enabled: !matches!(
                 get("CATALOG_SYNC_ENABLED").as_deref(),
@@ -115,6 +116,14 @@ impl WorkerConfig {
             catalog_details_interval: Duration::from_secs(num(
                 "CATALOG_DETAILS_INTERVAL_SECS",
                 60,
+            )?),
+            catalog_schedule_interval: Duration::from_secs(num(
+                "CATALOG_SCHEDULE_INTERVAL_SECS",
+                900,
+            )?),
+            catalog_quarantine_interval: Duration::from_secs(num(
+                "CATALOG_QUARANTINE_INTERVAL_SECS",
+                600,
             )?),
             import: import::ImportConfig {
                 batch: num("IMPORT_BATCH", 50)? as usize,
@@ -197,8 +206,9 @@ pub async fn run(
     redis: ConnectionManager,
     shutdown: watch::Receiver<bool>,
 ) -> Result<()> {
-    let shiki = Shikimori::new(cfg.shiki.clone(), redis.clone(), cfg.rate_prefix.clone())?;
-    let shiki = &shiki;
+    let registry = Registry::build(cfg.providers.clone(), redis.clone(), &cfg.rate_prefix)?;
+    let registry = &registry;
+    tracing::info!(enabled = ?cfg.providers.enabled_codes(), "catalog providers");
     let stats = Stats::default();
     let stats = &stats;
     let cfg = &cfg;
@@ -316,7 +326,7 @@ pub async fn run(
                 &stats.catalog,
                 || async {
                     if cfg.catalog_sync_enabled {
-                        catalog::sync_ongoing(&db, shiki, &cfg.catalog).await
+                        catalog::sync_ongoing(&db, registry, &cfg.catalog).await
                     } else {
                         Ok(0)
                     }
@@ -336,7 +346,7 @@ pub async fn run(
                 &stats.catalog,
                 || async {
                     if cfg.catalog_sync_enabled {
-                        catalog::sync_popular_page(&db, shiki, &cfg.catalog).await
+                        catalog::sync_popular_page(&db, registry, &cfg.catalog).await
                     } else {
                         Ok(0)
                     }
@@ -356,11 +366,45 @@ pub async fn run(
                 &stats.catalog,
                 || async {
                     if cfg.catalog_sync_enabled {
-                        catalog::sync_pending_details(&db, shiki, &cfg.catalog).await
+                        catalog::sync_pending_details(&db, registry, &cfg.catalog).await
                     } else {
                         Ok(0)
                     }
                 },
+            )
+            .await
+        }
+    };
+    let catalog_schedule = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "catalog_schedule",
+                cfg.catalog_schedule_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async {
+                    if cfg.catalog_sync_enabled {
+                        catalog::sync_schedule(&db, registry).await
+                    } else {
+                        Ok(0)
+                    }
+                },
+            )
+            .await
+        }
+    };
+    let catalog_quarantine = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "catalog_quarantine",
+                cfg.catalog_quarantine_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async { catalog::resolve_quarantine(&db, registry, &cfg.catalog).await },
             )
             .await
         }
@@ -376,7 +420,7 @@ pub async fn run(
                 &stats.catalog,
                 || async {
                     if cfg.catalog_sync_enabled {
-                        import::run_pending(&db, shiki, &cfg.import).await
+                        import::run_pending(&db, registry, &cfg.import).await
                     } else {
                         Ok(0)
                     }
@@ -413,6 +457,8 @@ pub async fn run(
         catalog_ongoing,
         catalog_popular,
         catalog_details,
+        catalog_schedule,
+        catalog_quarantine,
         importer,
         reporter
     );

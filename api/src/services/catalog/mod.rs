@@ -1,11 +1,12 @@
-//! Каталог тайтлов: поиск и карточка. Синхронизация с Shikimori — в [`sync`] (сохранение) и в `jobs::catalog` (воркер).
+//! Каталог тайтлов: поиск и карточка по локальной канонической модели. Приём данных источников — в [`ingest`], слияние — в [`merge`],
+//! синхронизация — в `jobs::catalog` (воркер).
 //!
 //! Какие тайтлы можно показывать, решает только [`visibility`] (SQL-предикат `visible!`): 18+, скрытые и непроверенные
 //! тайтлы не попадают ни в поиск, ни в карточку, ни в дневник.
 
+pub mod admin;
 pub mod ingest;
 pub mod merge;
-pub mod sync;
 pub mod visibility;
 
 use std::time::Duration;
@@ -17,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     diary::{EntryData, Status},
-    shikimori::{Class, graphql::AnimeQuery},
+    providers::{Call, ProvidersConfig, text::normalize},
 };
 use crate::{error::ApiError, state::AppState};
 
@@ -25,11 +26,11 @@ pub const MIN_QUERY_CHARS: usize = 2;
 pub const MAX_QUERY_CHARS: usize = 100;
 pub const MAX_PAGE_SIZE: i64 = 20;
 const MAX_OFFSET: i64 = 1000;
-/// Жёсткий потолок на весь запасной поиск (список + детали).
+/// Жёсткий потолок на весь запасной поиск (все источники параллельно).
 const REMOTE_BUDGET: Duration = Duration::from_secs(4);
 /// Сколько ждём слот лимитера в интерактивном запросе: дольше пользователь ждать не станет.
 const REMOTE_SLOT_WAIT: Duration = Duration::from_millis(1500);
-/// После удачного запроса к Shikimori тот же запрос не повторяем столько секунд (пагинация, повторный ввод).
+/// После удачного запроса к источникам тот же запрос не повторяем столько секунд (пагинация, повторный ввод).
 const REMOTE_QUERY_TTL_SECS: u64 = 1800;
 /// Пока запрос в полёте или завершился неудачей, повторяем не чаще, чем раз в столько секунд.
 const REMOTE_RETRY_SECS: u64 = 30;
@@ -59,7 +60,9 @@ pub struct SearchPage {
     pub has_more: bool,
     /// Смещение следующей страницы.
     pub next_offset: Option<i64>,
-    /// Результаты пополнены запросом к Shikimori.
+    /// Результаты пополнены запросом к внешним источникам.
+    pub from_remote: bool,
+    /// Устарело: то же значение, что `from_remote` (поле осталось для совместимости со старыми клиентами).
     pub from_shikimori: bool,
 }
 
@@ -135,14 +138,18 @@ async fn local_search(
     Ok(items)
 }
 
-/// Запасной поиск в Shikimori: один запрос GraphQL возвращает тайтлы сразу с деталями (рейтинг, жанры, постер), поэтому 18+
-/// определяется без дополнительных обращений, а весь запрос укладывается в потолок по времени. Любая ошибка (в том числе 429,
-/// таймаут, недоступность) молча проглатывается: локальный поиск от неё не страдает.
+/// Запасной поиск во внешних источниках: все включённые провайдеры с поиском опрашиваются параллельно в общем потолке по времени, найденное
+/// принимается тем же приёмом, что и синхронизация (сопоставление по перекрёстным id, слияние, 18+ по голосу любого источника). Любая ошибка
+/// (в том числе 429, таймаут, разомкнутый выключатель) молча проглатывается: локальный поиск от неё не страдает.
 ///
 /// Защита от повторов: на строку запроса не чаще раза в 30 секунд, а после **удачного** ответа — не чаще раза в 30 минут. Неудача
 /// не запирает запрос на долгий срок: пользователь, повторивший поиск через полминуты, получит новую попытку.
 async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
     use sha2::{Digest, Sha256};
+    let providers = state.providers.with(|c| c.search);
+    if providers.is_empty() {
+        return false;
+    }
     let digest = Sha256::digest(norm.as_bytes());
     let key = format!(
         "{}catalog:remote:{}",
@@ -164,26 +171,38 @@ async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
     if !matches!(first, Ok(Some(_))) {
         return false;
     }
-    let query = AnimeQuery {
-        search: Some(raw_query.trim().to_string()),
-        page: 1,
-        limit: 10,
-        // Shikimori сам не отдаёт hentai/yaoi/yuri; наша проверка по рейтингу, жанрам и isCensored идёт всё равно.
-        censored: Some(true),
-        ..AnimeQuery::default()
+    let call = Call {
+        class: super::providers::Class::Api,
+        wait: REMOTE_SLOT_WAIT,
     };
-    let work = state.shiki.animes(Class::Api, REMOTE_SLOT_WAIT, &query);
-    let list = match tokio::time::timeout(REMOTE_BUDGET, work).await {
-        Ok(Ok(list)) => list,
-        Ok(Err(err)) => {
-            tracing::warn!(error = %err, "shikimori fallback search failed, using local results only");
-            return false;
+    let mut set = tokio::task::JoinSet::new();
+    for p in providers {
+        let q = raw_query.trim().to_string();
+        set.spawn(async move {
+            let code = p.code();
+            (code, p.search(call, &q, 10).await)
+        });
+    }
+    let mut pages = Vec::new();
+    let deadline = tokio::time::Instant::now() + REMOTE_BUDGET;
+    loop {
+        match tokio::time::timeout_at(deadline, set.join_next()).await {
+            Ok(Some(Ok((code, Ok(page))))) => pages.push((code, page)),
+            Ok(Some(Ok((code, Err(err))))) => {
+                tracing::warn!(provider = code, error = %err, "fallback search failed, using the other sources and local results")
+            }
+            Ok(Some(Err(err))) => tracing::warn!(error = %err, "fallback search task failed"),
+            Ok(None) => break,
+            Err(_) => {
+                tracing::warn!("fallback search timed out, using what has arrived");
+                set.abort_all();
+                break;
+            }
         }
-        Err(_) => {
-            tracing::warn!("shikimori fallback search timed out, using local results only");
-            return false;
-        }
-    };
+    }
+    if pages.is_empty() {
+        return false;
+    }
     // Удача: тот же запрос в сеть не повторяем 30 минут.
     let _: redis::RedisResult<()> = redis::cmd("SET")
         .arg(&key)
@@ -192,17 +211,19 @@ async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
         .arg(REMOTE_QUERY_TTL_SECS)
         .query_async(&mut conn)
         .await;
-    let cfg = state.shiki.config();
+    let enabled = |p: &str| state.providers.is_enabled(p);
     let mut saved = 0;
-    for anime in &list {
-        let Ok(row) = sync::map_detail(anime, &cfg.base_url, cfg.hide_r_plus) else {
-            continue;
-        };
-        match sync::save_detail(&state.db, &row).await {
-            Ok(_) => saved += 1,
-            Err(err) => {
-                tracing::warn!(error = %err, "cannot save a title found by the fallback search")
+    for (code, page) in &pages {
+        for rec in &page.items {
+            match ingest::ingest_title(&state.db, state.providers.config(), &enabled, rec).await {
+                Ok(outcome) => saved += usize::from(outcome.title_id().is_some()),
+                Err(err) => {
+                    tracing::warn!(provider = code, error = %err, "cannot save a title found by the fallback search")
+                }
             }
+        }
+        for bad in &page.bad {
+            let _ = ingest::ingest_bad(&state.db, code, bad).await;
         }
     }
     saved > 0
@@ -215,7 +236,7 @@ pub async fn search(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<SearchPage, ApiError> {
-    let norm = sync::normalize(query);
+    let norm = normalize(query);
     let chars = norm.chars().count();
     if !(MIN_QUERY_CHARS..=MAX_QUERY_CHARS).contains(&chars) {
         return Err(ApiError::invalid(format!(
@@ -230,14 +251,14 @@ pub async fn search(
         )));
     }
     let mut items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
-    let mut from_shikimori = false;
-    // Первая страница не заполнена до конца (нет «следующей»): локальный каталог мог не знать часть тайтлов, спрашиваем Shikimori.
+    let mut from_remote = false;
+    // Первая страница не заполнена до конца (нет «следующей»): локальный каталог мог не знать часть тайтлов, спрашиваем источники.
     if offset == 0
         && items.len() as i64 <= limit
         && chars >= 3
         && remote_fill(state, query, &norm).await
     {
-        from_shikimori = true;
+        from_remote = true;
         items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
     }
     let has_more = items.len() as i64 > limit;
@@ -246,7 +267,8 @@ pub async fn search(
         next_offset: has_more.then_some(offset + limit),
         has_more,
         items,
-        from_shikimori,
+        from_remote,
+        from_shikimori: from_remote,
     })
 }
 
@@ -271,6 +293,17 @@ pub struct TitleDetails {
     /// Когда выйдет следующая серия (только у идущих).
     pub next_episode_at: Option<DateTime<Utc>>,
     pub genres: Vec<String>,
+    /// Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
+    pub links: Vec<TitleLink>,
+    /// Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены.
+    pub url: Option<String>,
+}
+
+/// Ссылка на тайтл у источника.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct TitleLink {
+    pub provider: String,
+    pub url: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -308,7 +341,12 @@ struct CardRow {
 }
 
 /// Карточка тайтла и запись пользователя одним запросом. Невидимый тайтл — `404`.
-pub async fn card(db: &PgPool, user_id: i64, title_id: i64) -> Result<TitleCard, ApiError> {
+pub async fn card(
+    db: &PgPool,
+    providers: &ProvidersConfig,
+    user_id: i64,
+    title_id: i64,
+) -> Result<TitleCard, ApiError> {
     let r = sqlx::query_as::<_, CardRow>(concat!(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
                 extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
@@ -341,6 +379,24 @@ pub async fn card(db: &PgPool, user_id: i64, title_id: i64) -> Result<TitleCard,
         }),
         _ => None,
     };
+    let mut links: Vec<TitleLink> = sqlx::query_as::<_, (String, String)>(
+        "select provider, url from catalog.title_external_ids where title_id = $1 and url is not null",
+    )
+    .bind(title_id)
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .filter(|(p, _)| !providers.link_exclude.contains(p))
+    .map(|(provider, url)| TitleLink { provider, url })
+    .collect();
+    links.sort_by_key(|l| {
+        providers
+            .link_priority
+            .iter()
+            .position(|p| *p == l.provider)
+            .unwrap_or(usize::MAX)
+    });
+    let url = links.first().map(|l| l.url.clone());
     Ok(TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -359,6 +415,8 @@ pub async fn card(db: &PgPool, user_id: i64, title_id: i64) -> Result<TitleCard,
             aired_on: r.aired_on,
             next_episode_at: r.next_episode_at,
             genres: r.genres,
+            links,
+            url,
         },
         entry,
     })

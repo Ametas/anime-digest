@@ -245,7 +245,7 @@ impl<T> Default for Page<T> {
 }
 
 /// Что умеет провайдер. Система использует только заявленное.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Capabilities {
     pub search: bool,
     pub batch_get: bool,

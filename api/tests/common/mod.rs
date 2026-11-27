@@ -10,7 +10,7 @@ use anime_api::{
     routes,
     services::{
         payload::{InvoicePayload, Kind},
-        shikimori::Shikimori,
+        providers::{Registry, shikimori as shikimori_provider},
     },
     state::AppState,
 };
@@ -38,7 +38,7 @@ pub struct TestApp {
     pub pool: PgPool,
     pub redis: ConnectionManager,
     pub config: Arc<Config>,
-    pub shiki: Arc<Shikimori>,
+    pub providers: Registry,
     /// Префикс доменных стримов этого теста.
     pub stream_prefix: String,
 }
@@ -83,7 +83,7 @@ impl TestApp {
             pool: self.pool.clone(),
             redis: self.redis.clone(),
             config: self.config.clone(),
-            shiki: self.shiki.clone(),
+            providers: self.providers.clone(),
             stream_prefix: self.stream_prefix.clone(),
         }
     }
@@ -106,17 +106,27 @@ impl TestApp {
         .await
     }
 
-    /// Кладёт тайтл в каталог тем же кодом, что и воркер (маппинг + сохранение деталей). Возвращает id тайтла.
+    /// Кладёт тайтл в каталог тем же кодом, что и воркер (разбор записи Shikimori, приём в каталог). Возвращает id тайтла.
     pub async fn seed(&self, f: &shiki::Fixture) -> i64 {
-        let anime: anime_api::services::shikimori::Anime =
-            serde_json::from_value(f.detail_json()).unwrap();
-        let cfg = self.shiki.config();
-        let row =
-            anime_api::services::catalog::sync::map_detail(&anime, &cfg.base_url, cfg.hide_r_plus)
-                .unwrap();
-        anime_api::services::catalog::sync::save_detail(&self.pool, &row)
-            .await
+        let base = self
+            .providers
+            .config()
+            .settings("shikimori")
             .unwrap()
+            .base_url
+            .clone();
+        let rec = shikimori_provider::parse_title(&f.graphql_json(), &base).unwrap();
+        let enabled = |p: &str| self.providers.is_enabled(p);
+        anime_api::services::catalog::ingest::ingest_title(
+            &self.pool,
+            self.providers.config(),
+            &enabled,
+            &rec,
+        )
+        .await
+        .unwrap()
+        .title_id()
+        .expect("seeded title must be linked")
     }
 
     /// `extra` перекрывает переменные окружения (например, `BILLING_MODE`, `REFERRAL_REWARD_ENABLED`).
@@ -131,27 +141,21 @@ impl TestApp {
         let client = redis::Client::open(config.redis_url.as_str()).unwrap();
         let redis = ConnectionManager::new(client).await.unwrap();
         let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
-        let shiki = Arc::new(
-            Shikimori::new(
-                config.shiki.clone(),
-                redis.clone(),
-                config.rate.prefix.clone(),
-            )
-            .unwrap(),
-        );
+        let providers =
+            Registry::build(config.providers.clone(), redis.clone(), &config.rate.prefix).unwrap();
         let state = AppState {
             db: pool.clone(),
             redis: redis.clone(),
             config: config.clone(),
             limiter,
-            shiki: shiki.clone(),
+            providers: providers.clone(),
         };
         Self {
             router: routes::router(state),
             pool,
             redis,
             stream_prefix: config.stream_prefix.clone(),
-            shiki,
+            providers,
             config,
         }
     }

@@ -27,7 +27,7 @@ use async_trait::async_trait;
 use redis::aio::ConnectionManager;
 
 pub use config::{Priorities, ProviderSettings, ProvidersConfig};
-pub use gate::{BreakerConfig, BreakerState, Gate, GateConfig, Health};
+pub use gate::{BreakerConfig, BreakerState, Gate, GateConfig, ProviderHealth};
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, GenreEntry, ListEntry, ListStatus, NameEntry, NameKind, Page,
@@ -261,12 +261,12 @@ impl Registry {
 }
 
 /// Строка эндпоинта здоровья: действующая конфигурация и состояние источника.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct ProviderStatus {
     pub provider: String,
     pub enabled: bool,
     pub capabilities: Option<Capabilities>,
-    pub health: Option<Health>,
+    pub health: Option<ProviderHealth>,
 }
 
 /// Общий разбор ответа: JSON-тело или ошибка «источник вернул не то» (заглушка защиты вместо ответа считается отказом).

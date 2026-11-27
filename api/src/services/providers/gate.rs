@@ -82,7 +82,7 @@ pub enum BreakerState {
 
 /// Видимое состояние источника: для эндпоинта админки и строк лога.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct Health {
+pub struct ProviderHealth {
     pub provider: String,
     pub breaker: BreakerState,
     /// Через сколько секунд выключатель перейдёт в пробный режим.
@@ -266,7 +266,7 @@ impl Gate {
         Err(ProviderError::Unavailable(last))
     }
 
-    pub async fn health(&self) -> Health {
+    pub async fn health(&self) -> ProviderHealth {
         let mut conn = self.redis.clone();
         let (open_ms, probe_ms): (i64, i64) = redis::pipe()
             .cmd("PTTL")
@@ -294,7 +294,7 @@ impl Gate {
         } else {
             BreakerState::Closed
         };
-        Health {
+        ProviderHealth {
             provider: self.code.clone(),
             breaker,
             breaker_open_secs: (open_ms > 0).then(|| (open_ms as u64).div_ceil(1000)),

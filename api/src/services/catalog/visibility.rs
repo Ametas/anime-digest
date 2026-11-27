@@ -1,12 +1,13 @@
 //! Правило 18+ и скрытых тайтлов. Единственное место, где решается, виден ли тайтл:
 //!
-//! * при загрузке деталей [`is_adult`] выставляет `catalog.titles.is_adult`;
+//! * при слиянии записей источников ([`super::merge`]) выставляется `catalog.titles.is_adult` — **осторожно: тайтл скрыт, если за 18+
+//!   проголосовал хотя бы один источник** (в том числе выключенный, пока его запись хранится);
 //! * SQL-предикат `visible!("t")` (см. `services/mod.rs`) исключает такие тайтлы из любых выборок;
 //! * [`require_visible`] защищает действия над конкретным тайтлом (добавление в дневник).
 //!
-//! Как определяем 18+: цензура самого Shikimori (`isCensored`), рейтинг `rx` или жанр из списка Shikimori (Hentai, Erotica, Yaoi, Yuri, Doujinshi; id взяты из исходников
-//! Shikimori, `app/models/genre.rb`, для аниме и манги). `r_plus` («лёгкая нагота») по умолчанию не скрывается:
-//! под ним много обычных сериалов; `CATALOG_HIDE_R_PLUS=true` включает скрытие.
+//! Голос источника: Shikimori — `isCensored`, рейтинг `rx` или жанр из списка 18+; AniList — `isAdult` или жанр Hentai; MyAnimeList — `nsfw=black`
+//! или рейтинг `rx`; AniLiberty — `age_rating.is_adult` или `R18_PLUS`. `r_plus` и `gray` («лёгкая нагота», ecchi) по умолчанию не скрываются:
+//! под ними много обычных сериалов; `CATALOG_HIDE_R_PLUS=true` включает скрытие.
 
 use sqlx::PgConnection;
 
@@ -17,20 +18,6 @@ pub const ADULT_GENRE_IDS: [i64; 9] = [12, 59, 61, 539, 540, 33, 65, 34, 75];
 
 pub fn is_adult_genre(shikimori_genre_id: i64) -> bool {
     ADULT_GENRE_IDS.contains(&shikimori_genre_id)
-}
-
-/// 18+ по рейтингу и жанрам Shikimori.
-pub fn is_adult(
-    rating: Option<&str>,
-    genre_ids: impl IntoIterator<Item = i64>,
-    hide_r_plus: bool,
-) -> bool {
-    match rating {
-        Some("rx") => return true,
-        Some("r_plus") if hide_r_plus => return true,
-        _ => {}
-    }
-    genre_ids.into_iter().any(is_adult_genre)
 }
 
 /// Что нужно знать о видимом тайтле перед действием над ним.
@@ -97,24 +84,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rx_rating_is_adult() {
-        assert!(is_adult(Some("rx"), [], false));
-        assert!(!is_adult(Some("pg_13"), [1, 2], false));
-        assert!(!is_adult(None, [], false));
-    }
-
-    #[test]
-    fn adult_genres_are_adult_for_anime_and_manga_ids() {
+    fn adult_genres_cover_anime_and_manga_ids() {
         for id in ADULT_GENRE_IDS {
-            assert!(is_adult(Some("pg_13"), [1, id], false), "genre {id}");
+            assert!(is_adult_genre(id), "genre {id}");
         }
         // Экшен, романтика, этти: не 18+ по нашему правилу
-        assert!(!is_adult(Some("r"), [1, 22, 9], false));
-    }
-
-    #[test]
-    fn r_plus_is_hidden_only_by_flag() {
-        assert!(!is_adult(Some("r_plus"), [], false));
-        assert!(is_adult(Some("r_plus"), [], true));
+        for id in [1, 22, 9] {
+            assert!(!is_adult_genre(id), "genre {id}");
+        }
     }
 }

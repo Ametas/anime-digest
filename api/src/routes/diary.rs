@@ -236,7 +236,7 @@ pub async fn put_settings(
     Ok(Json(settings::put(&state.db, ctx.user_id, body).await?))
 }
 
-/// Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+/// Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 /// Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 #[utoipa::path(
     post,
@@ -257,7 +257,7 @@ pub async fn start_import(
     ctx: AuthContext,
     ApiJson(body): ApiJson<StartImport>,
 ) -> Result<(StatusCode, Json<ImportJob>), ApiError> {
-    let job = imports::start(&state.db, ctx.user_id, body).await?;
+    let job = imports::start(&state.db, &state.providers, ctx.user_id, body).await?;
     Ok((StatusCode::ACCEPTED, Json(job)))
 }
 

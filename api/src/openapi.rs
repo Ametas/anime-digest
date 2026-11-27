@@ -34,6 +34,9 @@ use crate::{
         crate::routes::diary::start_import, crate::routes::diary::active_import, crate::routes::diary::get_import,
         crate::routes::titles::search, crate::routes::titles::title,
         crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke,
+        crate::routes::admin::catalog_providers, crate::routes::admin::catalog_quarantine,
+        crate::routes::admin::catalog_quarantine_ignore, crate::routes::admin::catalog_pin,
+        crate::routes::admin::catalog_unlink, crate::routes::admin::catalog_purge,
     ),
     components(schemas(
         Problem, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
@@ -51,6 +54,11 @@ use crate::{
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,
         diary::imports::StartImport, diary::imports::ImportJob, diary::imports::ActiveImport,
         admin_svc::GrantRequest, admin_svc::RevokeResult, admin_svc::AdminUserView, admin_svc::PaymentBrief,
+        catalog::admin::ProvidersHealth, catalog::admin::QuarantineItem, catalog::admin::QuarantineList,
+        catalog::admin::PinBody, catalog::admin::UnlinkBody, catalog::admin::UnlinkResult,
+        catalog::admin::PurgeBody, catalog::admin::PurgeResult,
+        crate::services::providers::ProviderStatus, crate::services::providers::Capabilities,
+        crate::services::providers::gate::ProviderHealth, crate::services::providers::gate::BreakerState,
     )),
     modifiers(&SecurityAddon),
     tags(
@@ -62,7 +70,7 @@ use crate::{
         (name = "payments", description = "Платежи Telegram Stars (scope payments, только бот-хаб)"),
         (name = "diary", description = "Дневник просмотра: записи, статистика, настройки, импорт"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
-        (name = "admin", description = "Заготовка админки (scope admin)"),
+        (name = "admin", description = "Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия"),
     )
 )]
 pub struct ApiDoc;

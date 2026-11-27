@@ -1,14 +1,18 @@
 //! Заготовка админки (scope `admin`): просмотр, выдача и отзыв подписок с записью в `hub.audit_log`.
 
-use axum::{Extension, Json, extract::State};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 
 use crate::{
     auth::Principal,
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiPath},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
     services::{
         admin::{self, AdminUserView, GrantRequest, RevokeResult},
         billing::SubscriptionInfo,
+        catalog::admin::{
+            self as catalog_admin, PinBody, ProvidersHealth, PurgeBody, PurgeResult,
+            QuarantineList, QuarantineQuery, UnlinkBody, UnlinkResult,
+        },
     },
     state::AppState,
 };
@@ -79,4 +83,133 @@ pub async fn revoke(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<RevokeResult>, ApiError> {
     Ok(Json(admin::revoke(&state.db, &principal.name, id).await?))
+}
+
+/// Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/catalog/providers",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses(
+        (status = 200, body = ProvidersHealth),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_providers(State(state): State<AppState>) -> Json<ProvidersHealth> {
+    Json(catalog_admin::health(&state.providers).await)
+}
+
+/// Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/catalog/quarantine",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(QuarantineQuery),
+    responses(
+        (status = 200, body = QuarantineList),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_quarantine(
+    State(state): State<AppState>,
+    ApiQuery(q): ApiQuery<QuarantineQuery>,
+) -> Result<Json<QuarantineList>, ApiError> {
+    Ok(Json(catalog_admin::quarantine(&state.db, &q).await?))
+}
+
+/// Закрыть запись карантина без привязки.
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/quarantine/{id}/ignore",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("id" = i64, Path, description = "id записи карантина")),
+    responses(
+        (status = 204, description = "Закрыта"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_quarantine_ignore(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    catalog_admin::ignore(&state.db, &principal.name, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/pins",
+    tag = "admin",
+    security(("service_token" = [])),
+    request_body = PinBody,
+    responses(
+        (status = 204, description = "Закреплено, тайтлы пересобраны"),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 409, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_pin(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiJson(body): ApiJson<PinBody>,
+) -> Result<StatusCode, ApiError> {
+    catalog_admin::pin(&state.db, &state.providers, &principal.name, &body).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/unlink",
+    tag = "admin",
+    security(("service_token" = [])),
+    request_body = UnlinkBody,
+    responses(
+        (status = 200, body = UnlinkResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_unlink(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiJson(body): ApiJson<UnlinkBody>,
+) -> Result<Json<UnlinkResult>, ApiError> {
+    Ok(Json(
+        catalog_admin::unlink(&state.db, &state.providers, &principal.name, &body).await?,
+    ))
+}
+
+/// Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/providers/{code}/purge",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("code" = String, Path, description = "код провайдера: shikimori, anilist, mal, anilibria")),
+    request_body = PurgeBody,
+    responses(
+        (status = 200, body = PurgeResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_purge(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath(code): ApiPath<String>,
+    ApiJson(body): ApiJson<PurgeBody>,
+) -> Result<Json<PurgeResult>, ApiError> {
+    Ok(Json(
+        catalog_admin::purge(&state.db, &state.providers, &principal.name, &code, &body).await?,
+    ))
 }

@@ -100,6 +100,18 @@ pub fn router(state: AppState) -> Router {
             post(admin::grant),
         )
         .route("/admin/subscriptions/{id}", delete(admin::revoke))
+        .route("/admin/catalog/providers", get(admin::catalog_providers))
+        .route("/admin/catalog/quarantine", get(admin::catalog_quarantine))
+        .route(
+            "/admin/catalog/quarantine/{id}/ignore",
+            post(admin::catalog_quarantine_ignore),
+        )
+        .route("/admin/catalog/pins", post(admin::catalog_pin))
+        .route("/admin/catalog/unlink", post(admin::catalog_unlink))
+        .route(
+            "/admin/catalog/providers/{code}/purge",
+            post(admin::catalog_purge),
+        )
         .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope));
 
     let v1 = Router::new()

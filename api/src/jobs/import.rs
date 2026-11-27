@@ -1,18 +1,18 @@
-//! Импорт списка пользователя из Shikimori (воркер).
+//! Импорт публичного списка пользователя из внешнего источника (воркер). Источник — любой включённый провайдер, который заявил `user_lists`
+//! (Shikimori, AniList, MyAnimeList); он записан в самой задаче (`import_jobs.source`).
 //!
 //! Поток: воркер «арендует» задачу (`locked_until`), скачивает публичный список целиком в снимок `diary.import_items`
-//! (статусы Shikimori отображаются в наши, 18+ отмечаются сразу), затем обрабатывает снимок пачками:
-//! недостающие тайтлы подгружает через лимитер, а записи, счётчики задачи и состояния строк меняет **одной транзакцией**.
-//! Поэтому падение воркера в любой точке не создаёт дублей и не теряет прогресс: необработанные строки остаются `pending`,
-//! после окончания аренды задачу подхватывает любой воркер.
+//! (статусы приводит к нашим сам провайдер, 18+ отмечается сразу, если источник это знает), затем обрабатывает снимок пачками:
+//! недостающие тайтлы подгружает пачкой через лимитер и принимает общим приёмом каталога, а записи, счётчики задачи и состояния строк
+//! меняет **одной транзакцией**. Поэтому падение воркера в любой точке не создаёт дублей и не теряет прогресс: необработанные строки остаются
+//! `pending`, после окончания аренды задачу подхватывает любой воркер.
 //!
-//! Правила: существующие записи не перезаписываются (`exists`); 18+ пропускаются (`adult`); тайтлы, которых нет в каталоге и
-//! на Shikimori, — `not_found`; упёрлись в лимит записей тарифа — импорт останавливается на лимите, остаток — `over_limit`.
-//! События: `diary.entry_added` на каждую запись (источник `import`); события завершения не шлются: импорт переносит
+//! Правила: существующие записи не перезаписываются (`exists`); 18+ пропускаются (`adult`: по голосу источника или по итоговому тайтлу каталога);
+//! тайтлы, которых нет в каталоге и у источника, — `not_found`; упёрлись в лимит записей тарифа — импорт останавливается на лимите,
+//! остаток — `over_limit`. События: `diary.entry_added` на каждую запись (источник `import`); события завершения не шлются: импорт переносит
 //! историю, а не отмечает просмотр.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::json;
@@ -20,21 +20,15 @@ use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::services::{
-    catalog::{sync, visibility::TitleFacts},
+    catalog::{ingest, visibility::TitleFacts},
     diary::{
         MAX_ENTRIES_FEATURE, Status,
-        imports::map_status,
         rules::{self, EntryState, Patch},
     },
     entitlements, events,
     events::topic,
-    shikimori::{Class, ShikiError, Shikimori, graphql::AnimeQuery},
+    providers::{Call, ListEntry, ListStatus, Provider, ProviderError, Registry},
 };
-
-/// Воркер готов ждать слот лимитера долго.
-const WAIT: Duration = Duration::from_secs(120);
-const RATES_PAGE: u32 = 5000;
-const MAX_RATES_PAGES: u32 = 20;
 
 #[derive(Debug, Clone)]
 pub struct ImportConfig {
@@ -44,7 +38,7 @@ pub struct ImportConfig {
     pub lease_secs: f64,
     /// Через сколько секунд повторить после сбоя сети.
     pub retry_delay_secs: f64,
-    /// После стольких сбоев подряд задача считается проваленной (`shikimori_unavailable`).
+    /// После стольких сбоев подряд задача считается проваленной (`<источник>_unavailable`).
     pub max_failures: i32,
 }
 
@@ -63,6 +57,7 @@ impl Default for ImportConfig {
 struct Claimed {
     id: Uuid,
     user_id: i64,
+    source: String,
     external_username: String,
     list_loaded: bool,
 }
@@ -72,13 +67,13 @@ enum Outcome {
     Finished,
     /// Задача провалена с кодом ошибки.
     Failed(&'static str),
-    /// Сеть недоступна: пробуем позже.
+    /// Источник недоступен: пробуем позже.
     Transient(String),
 }
 
 #[derive(FromRow, Clone)]
 struct Item {
-    shikimori_id: i64,
+    external_id: String,
     status: String,
     progress: i32,
     rating: Option<i16>,
@@ -93,13 +88,13 @@ enum Resolution {
 }
 
 /// Берёт одну задачу и ведёт её до конца (или до сбоя). Возвращает число обработанных тайтлов.
-pub async fn run_pending(db: &PgPool, shiki: &Shikimori, cfg: &ImportConfig) -> Result<usize> {
+pub async fn run_pending(db: &PgPool, reg: &Registry, cfg: &ImportConfig) -> Result<usize> {
     let claimed: Option<Claimed> = sqlx::query_as(
         "update diary.import_jobs set status = 'running', locked_until = now() + make_interval(secs => $1::float8)
          where id = (select id from diary.import_jobs
                      where status in ('queued', 'running') and (locked_until is null or locked_until < now())
                      order by created_at limit 1 for update skip locked)
-         returning id, user_id, external_username, list_loaded",
+         returning id, user_id, source, external_username, list_loaded",
     )
     .bind(cfg.lease_secs)
     .fetch_optional(db)
@@ -107,7 +102,7 @@ pub async fn run_pending(db: &PgPool, shiki: &Shikimori, cfg: &ImportConfig) -> 
     let Some(job) = claimed else {
         return Ok(0);
     };
-    let (outcome, done) = process(db, shiki, cfg, &job).await?;
+    let (outcome, done) = process(db, reg, cfg, &job).await?;
     match outcome {
         Outcome::Finished => {
             sqlx::query(
@@ -130,13 +125,23 @@ pub async fn run_pending(db: &PgPool, shiki: &Shikimori, cfg: &ImportConfig) -> 
             .fetch_optional(db)
             .await?
             .unwrap_or(0);
-            tracing::warn!(job = %job.id, attempts, reason, "import paused: shikimori unavailable");
+            tracing::warn!(job = %job.id, source = %job.source, attempts, reason, "import paused: source unavailable");
             if attempts >= cfg.max_failures {
-                fail(db, job.id, "shikimori_unavailable").await?;
+                fail(db, job.id, unavailable_code(&job.source)).await?;
             }
         }
     }
     Ok(done)
+}
+
+/// Код ошибки «источник недоступен» для задачи: у каждого источника свой (бот показывает понятный текст).
+fn unavailable_code(source: &str) -> &'static str {
+    match source {
+        "shikimori" => "shikimori_unavailable",
+        "anilist" => "anilist_unavailable",
+        "mal" => "mal_unavailable",
+        _ => "source_unavailable",
+    }
 }
 
 async fn fail(db: &PgPool, id: Uuid, code: &str) -> Result<()> {
@@ -166,22 +171,28 @@ async fn touch_lease(db: &PgPool, id: Uuid, cfg: &ImportConfig) -> Result<()> {
 
 async fn process(
     db: &PgPool,
-    shiki: &Shikimori,
+    reg: &Registry,
     cfg: &ImportConfig,
     job: &Claimed,
 ) -> Result<(Outcome, usize)> {
-    if !job.list_loaded {
-        match load_list(db, shiki, job).await? {
-            None => {}
-            Some(stop) => return Ok((stop, 0)),
-        }
+    // Источник выключили после создания задачи или он не умеет читать списки: ждём (его могут включить обратно), потом задача провалится.
+    let Some(provider) = reg.get(&job.source).filter(|p| p.capabilities().user_lists) else {
+        return Ok((
+            Outcome::Transient(format!("source {} is not enabled", job.source)),
+            0,
+        ));
+    };
+    if !job.list_loaded
+        && let Some(stop) = load_list(db, provider.as_ref(), job).await?
+    {
+        return Ok((stop, 0));
     }
     let mut done = 0;
     loop {
         touch_lease(db, job.id, cfg).await?;
         let items: Vec<Item> = sqlx::query_as(
-            "select shikimori_id, status, progress, rating, note from diary.import_items
-             where job_id = $1 and state = 'pending' order by shikimori_id limit $2",
+            "select external_id, status, progress, rating, note from diary.import_items
+             where job_id = $1 and state = 'pending' order by external_id limit $2",
         )
         .bind(job.id)
         .bind(cfg.batch as i64)
@@ -190,7 +201,7 @@ async fn process(
         if items.is_empty() {
             return Ok((Outcome::Finished, done));
         }
-        let resolved = match resolve(db, shiki, cfg, job, &items).await? {
+        let resolved = match resolve(db, reg, provider.as_ref(), cfg, job, &items).await? {
             Ok(r) => r,
             Err(stop) => return Ok((stop, done)),
         };
@@ -202,62 +213,68 @@ async fn process(
     }
 }
 
-fn stop_for(err: ShikiError) -> Outcome {
+fn stop_for(err: ProviderError) -> Outcome {
     match err {
-        ShikiError::NotFound => Outcome::Failed("profile_not_found"),
-        ShikiError::Forbidden => Outcome::Failed("profile_private"),
+        ProviderError::NotFound => Outcome::Failed("profile_not_found"),
+        ProviderError::Forbidden => Outcome::Failed("profile_private"),
+        ProviderError::Unsupported(_) => Outcome::Failed("source_unsupported"),
         other => Outcome::Transient(other.to_string()),
     }
 }
 
+fn status_of(s: ListStatus) -> Status {
+    match s {
+        ListStatus::Planned => Status::Planned,
+        ListStatus::Watching => Status::Watching,
+        ListStatus::Completed => Status::Completed,
+        ListStatus::OnHold => Status::OnHold,
+        ListStatus::Dropped => Status::Dropped,
+    }
+}
+
 /// Скачивает весь публичный список в снимок. `None` — готово, `Some` — задачу надо остановить.
-async fn load_list(db: &PgPool, shiki: &Shikimori, job: &Claimed) -> Result<Option<Outcome>> {
-    let user = match shiki
-        .user_by_nickname(Class::Worker, WAIT, &job.external_username)
+async fn load_list(db: &PgPool, provider: &dyn Provider, job: &Claimed) -> Result<Option<Outcome>> {
+    let page = match provider
+        .user_list(Call::worker(), &job.external_username)
         .await
     {
-        Ok(u) => u,
+        Ok(p) => p,
         Err(e) => return Ok(Some(stop_for(e))),
     };
-    let all = match fetch_rates(shiki, user.id, None).await {
-        Ok(v) => v,
-        Err(e) => return Ok(Some(stop_for(e))),
-    };
-    // Второй проход с censored=true: чего в нём нет, то Shikimori считает 18+ (так 18+ считается без запроса деталей).
-    let safe: HashSet<i64> = match fetch_rates(shiki, user.id, Some(true)).await {
-        Ok(v) => v
-            .iter()
-            .filter_map(|r| r.anime.as_ref().map(|a| a.id))
-            .collect(),
-        Err(e) => return Ok(Some(stop_for(e))),
-    };
-    if all.is_empty() {
+    for bad in &page.bad {
+        tracing::warn!(job = %job.id, external_id = ?bad.external_id, error = %bad.error, "list entry cannot be read, skipped");
+    }
+    if page.items.is_empty() {
         return Ok(Some(Outcome::Failed("empty_list")));
     }
 
-    let mut seen = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     let (mut ids, mut statuses, mut progress, mut ratings, mut notes, mut states) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
-    for rate in &all {
-        let Some(anime) = &rate.anime else { continue };
-        if !seen.insert(anime.id) {
+    for entry in &page.items {
+        let ListEntry {
+            external_id,
+            status,
+            progress: done,
+            rating,
+            note,
+            adult,
+        } = entry;
+        if !seen.insert(external_id.as_str()) {
             continue;
         }
-        let mapped = map_status(&rate.status);
-        ids.push(anime.id);
-        statuses.push(mapped.unwrap_or(Status::Planned).as_str().to_string());
-        progress.push(rate.episodes.clamp(0, i32::MAX as i64) as i32);
-        ratings.push((1..=10).contains(&rate.score).then_some(rate.score as i16));
+        ids.push(external_id.clone());
+        statuses.push(status_of(*status).as_str().to_string());
+        progress.push((*done).max(0));
+        ratings.push(*rating);
         notes.push(
-            rate.text
-                .as_deref()
+            note.as_deref()
                 .map(str::trim)
                 .filter(|t| !t.is_empty())
                 .map(|t| t.chars().take(rules::MAX_NOTE_CHARS).collect::<String>()),
         );
-        states.push(if mapped.is_none() {
-            "not_found"
-        } else if !safe.contains(&anime.id) {
+        // Источник сам знает, что это 18+ (или не знает: тогда решит итоговый тайтл каталога при разборе пачки).
+        states.push(if *adult == Some(true) {
             "adult"
         } else {
             "pending"
@@ -267,8 +284,9 @@ async fn load_list(db: &PgPool, shiki: &Shikimori, job: &Claimed) -> Result<Opti
     let mut tx = db.begin().await?;
     sqlx::query(
         "insert into diary.import_items (job_id, shikimori_id, external_id, status, progress, rating, note, state)
-         select $1, u.id, u.id::text, u.status, u.progress, u.rating, u.note, u.state
-         from unnest($2::bigint[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[])
+         select $1, case when u.id ~ '^[0-9]+$' and length(u.id) < 18 and $8 = 'shikimori' then u.id::bigint end, u.id,
+                u.status, u.progress, u.rating, u.note, u.state
+         from unnest($2::text[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[])
               as u(id, status, progress, rating, note, state)
          on conflict do nothing",
     )
@@ -279,6 +297,7 @@ async fn load_list(db: &PgPool, shiki: &Shikimori, job: &Claimed) -> Result<Opti
     .bind(&ratings)
     .bind(&notes)
     .bind(&states)
+    .bind(&job.source)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -298,29 +317,10 @@ async fn load_list(db: &PgPool, shiki: &Shikimori, job: &Claimed) -> Result<Opti
     Ok(None)
 }
 
-async fn fetch_rates(
-    shiki: &Shikimori,
-    user_id: i64,
-    censored: Option<bool>,
-) -> Result<Vec<crate::services::shikimori::Rate>, ShikiError> {
-    let mut all = Vec::new();
-    for page in 1..=MAX_RATES_PAGES {
-        let rows = shiki
-            .user_anime_rates(Class::Worker, WAIT, user_id, page, RATES_PAGE, censored)
-            .await?;
-        let n = rows.len();
-        all.extend(rows);
-        if n < RATES_PAGE as usize {
-            break;
-        }
-    }
-    Ok(all)
-}
-
 #[derive(FromRow)]
 struct CatalogRow {
+    external_id: String,
     id: i64,
-    shikimori_id: i64,
     episodes_total: Option<i32>,
     episodes_aired: i32,
     release_status: String,
@@ -329,16 +329,26 @@ struct CatalogRow {
     verified: bool,
 }
 
-async fn catalog_rows(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, CatalogRow>> {
+/// Тайтлы каталога по внешним id источника (через таблицу соответствий).
+async fn catalog_rows(
+    db: &PgPool,
+    source: &str,
+    ids: &[String],
+) -> Result<HashMap<String, CatalogRow>> {
     let rows: Vec<CatalogRow> = sqlx::query_as(
-        "select id, shikimori_id, episodes_total, episodes_aired, release_status, is_adult, is_hidden,
-                synced_at is not null as verified
-         from catalog.titles where media_type = 'anime' and shikimori_id = any($1)",
+        "select e.external_id, t.id, t.episodes_total, t.episodes_aired, t.release_status, t.is_adult, t.is_hidden,
+                t.synced_at is not null as verified
+         from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
+         where e.provider = $1 and e.media_type = 'anime' and e.external_id = any($2)",
     )
+    .bind(source)
     .bind(ids)
     .fetch_all(db)
     .await?;
-    Ok(rows.into_iter().map(|r| (r.shikimori_id, r)).collect())
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.external_id.clone(), r))
+        .collect())
 }
 
 fn classify(row: &CatalogRow) -> Resolution {
@@ -359,64 +369,49 @@ fn classify(row: &CatalogRow) -> Resolution {
     }
 }
 
-/// Сопоставляет пачку с каталогом; недостающие и непроверенные тайтлы подгружает ОДНИМ запросом GraphQL по `ids` (до 50),
-/// через лимитер. Тайтл, которого Shikimori не вернул, — `not_found`. Ошибка сети — `Err(Outcome::Transient)`: ничего
-/// не применяется, строки остаются `pending`.
+/// Сопоставляет пачку с каталогом; недостающие и непроверенные тайтлы подгружает ОДНИМ пакетным запросом к источнику (до 50) через
+/// лимитер и принимает общим приёмом (сопоставление по перекрёстным id, слияние, 18+). Тайтл, которого источник не вернул, — `not_found`.
+/// Ошибка сети — `Err(Outcome::Transient)`: ничего не применяется, строки остаются `pending`.
 async fn resolve(
     db: &PgPool,
-    shiki: &Shikimori,
+    reg: &Registry,
+    provider: &dyn Provider,
     cfg: &ImportConfig,
     job: &Claimed,
     items: &[Item],
-) -> Result<Result<HashMap<i64, Resolution>, Outcome>> {
-    let ids: Vec<i64> = items.iter().map(|i| i.shikimori_id).collect();
-    let mut known = catalog_rows(db, &ids).await?;
-    let unknown: Vec<i64> = ids
+) -> Result<Result<HashMap<String, Resolution>, Outcome>> {
+    let ids: Vec<String> = items.iter().map(|i| i.external_id.clone()).collect();
+    let mut known = catalog_rows(db, &job.source, &ids).await?;
+    let unknown: Vec<String> = ids
         .iter()
-        .copied()
-        .filter(|id| !known.get(id).is_some_and(|r| r.verified))
+        .filter(|id| !known.get(*id).is_some_and(|r| r.verified))
+        .cloned()
         .collect();
     if !unknown.is_empty() {
         touch_lease(db, job.id, cfg).await?;
-        let list = match shiki
-            .animes(
-                Class::Worker,
-                WAIT,
-                &AnimeQuery {
-                    ids: unknown,
-                    page: 1,
-                    limit: 50,
-                    // 18+ нужен тоже: тайтл сохраняется с is_adult и считается в отчёте как 18+
-                    censored: Some(false),
-                    ..AnimeQuery::default()
-                },
-            )
-            .await
-        {
-            Ok(list) => list,
+        let page = match provider.get_many(Call::worker(), &unknown).await {
+            Ok(page) => page,
             Err(err) => return Ok(Err(Outcome::Transient(err.to_string()))),
         };
-        let (base, hide) = (shiki.config().base_url.clone(), shiki.config().hide_r_plus);
-        for anime in &list {
-            match sync::map_detail(anime, &base, hide) {
-                Ok(row) => {
-                    sync::save_detail(db, &row).await?;
-                }
-                Err(err) => {
-                    tracing::warn!(shikimori_id = anime.id, error = %err, "cannot map title, counting as not found");
-                }
+        let enabled = |p: &str| reg.is_enabled(p);
+        for rec in &page.items {
+            if let Err(err) = ingest::ingest_title(db, reg.config(), &enabled, rec).await {
+                tracing::warn!(source = %job.source, external_id = %rec.external_id, error = %err, "cannot ingest a title, counting as not found");
             }
         }
-        known = catalog_rows(db, &ids).await?;
+        for bad in &page.bad {
+            let _ = ingest::ingest_bad(db, &job.source, bad).await;
+        }
+        known = catalog_rows(db, &job.source, &ids).await?;
     }
     Ok(Ok(items
         .iter()
         .map(|item| {
-            let resolution = match known.get(&item.shikimori_id) {
+            let resolution = match known.get(&item.external_id) {
                 Some(row) if row.verified => classify(row),
                 _ => Resolution::NotFound,
             };
-            (item.shikimori_id, resolution)
+            (item.external_id.clone(), resolution)
         })
         .collect()))
 }
@@ -451,7 +446,7 @@ async fn apply_batch(
     cfg: &ImportConfig,
     job: &Claimed,
     items: &[Item],
-    resolved: HashMap<i64, Resolution>,
+    resolved: HashMap<String, Resolution>,
 ) -> Result<bool> {
     let mut tx = db.begin().await?;
     let running: Option<String> =
@@ -463,10 +458,10 @@ async fn apply_batch(
         return Ok(false);
     }
     // Только строки, которые всё ещё ждут: другой воркер мог уже применить часть пачки.
-    let ids: Vec<i64> = items.iter().map(|i| i.shikimori_id).collect();
-    let pending: HashSet<i64> = sqlx::query_scalar(
-        "select shikimori_id from diary.import_items
-         where job_id = $1 and state = 'pending' and shikimori_id = any($2) for update",
+    let ids: Vec<String> = items.iter().map(|i| i.external_id.clone()).collect();
+    let pending: HashSet<String> = sqlx::query_scalar(
+        "select external_id from diary.import_items
+         where job_id = $1 and state = 'pending' and external_id = any($2) for update",
     )
     .bind(job.id)
     .bind(&ids)
@@ -476,12 +471,12 @@ async fn apply_batch(
     .collect();
     let items: Vec<&Item> = items
         .iter()
-        .filter(|i| pending.contains(&i.shikimori_id))
+        .filter(|i| pending.contains(&i.external_id))
         .collect();
 
     let title_ids: Vec<i64> = items
         .iter()
-        .filter_map(|i| match resolved.get(&i.shikimori_id) {
+        .filter_map(|i| match resolved.get(&i.external_id) {
             Some(Resolution::Title { title_id, .. }) => Some(*title_id),
             _ => None,
         })
@@ -496,18 +491,18 @@ async fn apply_batch(
     .into_iter()
     .collect();
 
-    let mut states: Vec<(i64, &'static str)> = Vec::with_capacity(items.len());
+    let mut states: Vec<(String, &'static str)> = Vec::with_capacity(items.len());
     let mut candidates: Vec<(&Item, i64, &TitleFacts)> = Vec::new();
     for item in &items {
-        match resolved.get(&item.shikimori_id) {
+        match resolved.get(&item.external_id) {
             Some(Resolution::Title { title_id, .. }) if existing.contains(title_id) => {
-                states.push((item.shikimori_id, "exists"))
+                states.push((item.external_id.clone(), "exists"))
             }
             Some(Resolution::Title { title_id, facts }) => {
                 candidates.push((item, *title_id, facts))
             }
-            Some(Resolution::Adult) => states.push((item.shikimori_id, "adult")),
-            _ => states.push((item.shikimori_id, "not_found")),
+            Some(Resolution::Adult) => states.push((item.external_id.clone(), "adult")),
+            _ => states.push((item.external_id.clone(), "not_found")),
         }
     }
 
@@ -528,7 +523,7 @@ async fn apply_batch(
     let mut conflicts = 0;
     for (i, (item, title_id, facts)) in candidates.iter().enumerate() {
         if i >= granted {
-            states.push((item.shikimori_id, "over_limit"));
+            states.push((item.external_id.clone(), "over_limit"));
             continue;
         }
         let s = entry_state(item, facts, now);
@@ -550,7 +545,7 @@ async fn apply_batch(
         let Some(entry_id) = entry_id else {
             // кто-то добавил этот тайтл вручную между проверкой и вставкой
             conflicts += 1;
-            states.push((item.shikimori_id, "exists"));
+            states.push((item.external_id.clone(), "exists"));
             continue;
         };
         sqlx::query("insert into diary.events (user_id, title_id, kind, payload) values ($1, $2, 'added', $3)")
@@ -567,7 +562,7 @@ async fn apply_batch(
                    "rating": s.rating, "source": "import"}),
         )
         .await?;
-        states.push((item.shikimori_id, "added"));
+        states.push((item.external_id.clone(), "added"));
     }
     if conflicts > 0 {
         entitlements::release_conn(&mut tx, job.user_id, MAX_ENTRIES_FEATURE, conflicts)
@@ -576,11 +571,11 @@ async fn apply_batch(
     }
 
     // Состояния строк и счётчики задачи: считаем только реально перешедшие из pending (идемпотентность).
-    let (row_ids, row_states): (Vec<i64>, Vec<&str>) = states.iter().cloned().unzip();
+    let (row_ids, row_states): (Vec<String>, Vec<&str>) = states.iter().cloned().unzip();
     let mut moved: Vec<String> = sqlx::query_scalar(
         "update diary.import_items i set state = d.state
-         from unnest($2::bigint[], $3::text[]) as d(id, state)
-         where i.job_id = $1 and i.shikimori_id = d.id and i.state = 'pending' returning i.state",
+         from unnest($2::text[], $3::text[]) as d(id, state)
+         where i.job_id = $1 and i.external_id = d.id and i.state = 'pending' returning i.state",
     )
     .bind(job.id)
     .bind(&row_ids)

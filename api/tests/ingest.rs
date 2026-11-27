@@ -198,7 +198,11 @@ async fn a_new_title_is_created_with_ids_names_genres_and_provenance(pool: PgPoo
         .await
         .unwrap();
     assert_eq!(
-        catalog::card(&pool, 1, id).await.unwrap().title.name,
+        catalog::card(&pool, &cfg(&[]), 1, id)
+            .await
+            .unwrap()
+            .title
+            .name,
         "Поднятие уровня в одиночку"
     );
     // повторный приём той же записи ничего не меняет
@@ -745,7 +749,7 @@ async fn adult_content_never_leaks_for_any_combination_of_sources(pool: PgPool) 
                 tx.rollback().await.unwrap();
                 assert_eq!(found.iter().any(|i| i.id == id), !expect, "поиск: {name}");
                 assert_eq!(
-                    catalog::card(&pool, 1, id).await.is_ok(),
+                    catalog::card(&pool, &cfg(&[]), 1, id).await.is_ok(),
                     !expect,
                     "карточка: {name}"
                 );

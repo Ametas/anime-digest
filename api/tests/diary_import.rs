@@ -60,7 +60,7 @@ async fn job(app: &TestApp, user: i64, id: &str) -> Value {
 /// Прогоняет воркер, пока есть работа (но не бесконечно).
 async fn drain(app: &TestApp, cfg: &ImportConfig) {
     for _ in 0..30 {
-        if import::run_pending(&app.pool, &app.shiki, cfg)
+        if import::run_pending(&app.pool, &app.providers, cfg)
             .await
             .unwrap()
             == 0
@@ -477,8 +477,9 @@ async fn shikimori_outage_pauses_the_job_and_it_resumes_when_it_is_back(pool: Pg
         .unwrap()
         .to_string();
 
-    mock.fail_next(1, 500, None);
-    import::run_pending(&app.pool, &app.shiki, &cfg())
+    // единичный сбой фоновый запрос переживает повтором; стойкая недоступность (попытка и два повтора) ставит задачу на паузу
+    mock.fail_next(3, 500, None);
+    import::run_pending(&app.pool, &app.providers, &cfg())
         .await
         .unwrap();
     let j = job(&app, U, &id).await;
@@ -518,7 +519,7 @@ async fn shikimori_outage_pauses_the_job_and_it_resumes_when_it_is_back(pool: Pg
         .to_string();
     mock.fail_next(100, 500, None);
     for _ in 0..4 {
-        import::run_pending(&app.pool, &app.shiki, &cfg())
+        import::run_pending(&app.pool, &app.providers, &cfg())
             .await
             .unwrap();
     }
@@ -555,7 +556,9 @@ async fn a_worker_crash_mid_import_resumes_without_duplicates_or_lost_progress(p
     mock.set_delay(Some(Duration::from_millis(120)));
     let worker = app.clone_for_tasks();
     let handle =
-        tokio::spawn(async move { import::run_pending(&worker.pool, &worker.shiki, &cfg()).await });
+        tokio::spawn(
+            async move { import::run_pending(&worker.pool, &worker.providers, &cfg()).await },
+        );
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
         let processed: i32 = sqlx::query_scalar("select processed from diary.import_jobs")
@@ -592,7 +595,7 @@ async fn a_worker_crash_mid_import_resumes_without_duplicates_or_lost_progress(p
     // пока аренда не истекла, другой воркер задачу не трогает
     mock.set_delay(None);
     assert_eq!(
-        import::run_pending(&app.pool, &app.shiki, &cfg())
+        import::run_pending(&app.pool, &app.providers, &cfg())
             .await
             .unwrap(),
         0
@@ -663,13 +666,13 @@ async fn two_workers_never_process_one_job_at_the_same_time(pool: PgPool) {
     mock.set_delay(Some(Duration::from_millis(60)));
     let (a, b) = (app.clone_for_tasks(), app.clone_for_tasks());
     let w1 = tokio::spawn(async move {
-        import::run_pending(&a.pool, &a.shiki, &cfg())
+        import::run_pending(&a.pool, &a.providers, &cfg())
             .await
             .unwrap()
     });
     tokio::time::sleep(Duration::from_millis(40)).await;
     let w2 = tokio::spawn(async move {
-        import::run_pending(&b.pool, &b.shiki, &cfg())
+        import::run_pending(&b.pool, &b.providers, &cfg())
             .await
             .unwrap()
     });

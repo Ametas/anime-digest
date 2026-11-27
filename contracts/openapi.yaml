@@ -40,6 +40,201 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /v1/admin/catalog/pins:
+    post:
+      tags:
+      - admin
+      summary: Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+      operationId: catalog_pin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinBody'
+        required: true
+      responses:
+        '204':
+          description: Закреплено, тайтлы пересобраны
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/catalog/providers:
+    get:
+      tags:
+      - admin
+      summary: 'Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.'
+      operationId: catalog_providers
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvidersHealth'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/catalog/providers/{code}/purge:
+    post:
+      tags:
+      - admin
+      summary: Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+      operationId: catalog_purge
+      parameters:
+      - name: code
+        in: path
+        description: 'код провайдера: shikimori, anilist, mal, anilibria'
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/catalog/quarantine:
+    get:
+      tags:
+      - admin
+      summary: 'Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.'
+      operationId: catalog_quarantine
+      parameters:
+      - name: status
+        in: query
+        description: '`open` (по умолчанию), `resolved`, `ignored`.'
+        required: false
+        schema:
+          type: string
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 1..=200, по умолчанию 50.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuarantineList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/catalog/quarantine/{id}/ignore:
+    post:
+      tags:
+      - admin
+      summary: Закрыть запись карантина без привязки.
+      operationId: catalog_quarantine_ignore
+      parameters:
+      - name: id
+        in: path
+        description: id записи карантина
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Закрыта
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/catalog/unlink:
+    post:
+      tags:
+      - admin
+      summary: 'Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.'
+      operationId: catalog_unlink
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnlinkBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/subscriptions/{id}:
     delete:
       tags:
@@ -631,7 +826,7 @@ paths:
       tags:
       - diary
       summary: |-
-        Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+        Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
         Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
       operationId: start_diary_import
       requestBody:
@@ -1408,6 +1603,51 @@ components:
           - 'null'
           description: Telegram username пользователя (без @), чтобы обновить его в identities.
       additionalProperties: false
+    BreakerState:
+      type: string
+      enum:
+      - closed
+      - open
+      - half_open
+    Capabilities:
+      type: object
+      description: Что умеет провайдер. Система использует только заявленное.
+      required:
+      - search
+      - batch_get
+      - list_ongoing
+      - bulk_crawl
+      - schedule_jp
+      - schedule_ru_dub
+      - user_lists
+      - russian_titles
+      - images
+      - adult_flag
+      - cross_ids
+      properties:
+        adult_flag:
+          type: boolean
+        batch_get:
+          type: boolean
+        bulk_crawl:
+          type: boolean
+          description: Постраничный обход каталога (разрешён условиями использования не у всех источников).
+        cross_ids:
+          type: boolean
+        images:
+          type: boolean
+        list_ongoing:
+          type: boolean
+        russian_titles:
+          type: boolean
+        schedule_jp:
+          type: boolean
+        schedule_ru_dub:
+          type: boolean
+        search:
+          type: boolean
+        user_lists:
+          type: boolean
     CreateEntry:
       type: object
       required:
@@ -1678,7 +1918,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `shikimori_unavailable`.'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`), `source_unsupported`.'
         finished_at:
           type:
           - string
@@ -1898,6 +2138,28 @@ components:
       enum:
       - all
       - year
+    PinBody:
+      type: object
+      required:
+      - provider
+      - external_id
+      - title_id
+      properties:
+        external_id:
+          type: string
+          description: Идентификатор тайтла у провайдера.
+        note:
+          type:
+          - string
+          - 'null'
+          description: 'Причина: попадает в журнал сопоставлений.'
+        provider:
+          type: string
+        title_id:
+          type: integer
+          format: int64
+          description: Канонический тайтл, к которому привязываем.
+      additionalProperties: false
     PlanFeature:
       type: object
       required:
@@ -2098,6 +2360,108 @@ components:
         user_id:
           type: integer
           format: int64
+    ProviderHealth:
+      type: object
+      description: 'Видимое состояние источника: для эндпоинта админки и строк лога.'
+      required:
+      - provider
+      - breaker
+      - ok_count
+      - error_count
+      - opened_count
+      properties:
+        breaker:
+          $ref: '#/components/schemas/BreakerState'
+        breaker_open_secs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Через сколько секунд выключатель перейдёт в пробный режим.
+          minimum: 0
+        error_count:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error:
+          type:
+          - string
+          - 'null'
+          description: Последняя ошибка (коротко, без адресов и секретов).
+        last_error_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_ok_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ok_count:
+          type: integer
+          format: int64
+          minimum: 0
+        opened_count:
+          type: integer
+          format: int64
+          minimum: 0
+        provider:
+          type: string
+        quarantine_secs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сколько секунд источник ещё «молчит» после ответа 429.
+          minimum: 0
+    ProviderStatus:
+      type: object
+      description: 'Строка эндпоинта здоровья: действующая конфигурация и состояние источника.'
+      required:
+      - provider
+      - enabled
+      properties:
+        capabilities:
+          oneOf:
+          - $ref: '#/components/schemas/Capabilities'
+          - type: 'null'
+        enabled:
+          type: boolean
+        health:
+          oneOf:
+          - $ref: '#/components/schemas/ProviderHealth'
+          - type: 'null'
+        provider:
+          type: string
+    ProvidersHealth:
+      type: object
+      required:
+      - providers
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderStatus'
+          description: 'Все известные провайдеры: включённые — с возможностями и состоянием (выключатель, 429, счётчики), выключенные — только признак.'
+    PurgeBody:
+      type: object
+      required:
+      - confirm
+      properties:
+        confirm:
+          type: string
+          description: 'Должен совпасть с кодом провайдера в пути: защита от случайного вызова.'
+      additionalProperties: false
+    PurgeResult:
+      type: object
+      required:
+      - rebuilt_titles
+      properties:
+        rebuilt_titles:
+          type: integer
+          description: Сколько тайтлов пересобрано без данных провайдера.
+          minimum: 0
     PutDiarySettings:
       type: object
       required:
@@ -2128,6 +2492,58 @@ components:
           - string
           - 'null'
       additionalProperties: false
+    QuarantineItem:
+      type: object
+      required:
+      - id
+      - provider
+      - external_id
+      - kind
+      - candidates
+      - status
+      - created_at
+      properties:
+        candidates:
+          description: Кандидаты на сопоставление (id тайтлов и причина), если они были.
+        created_at:
+          type: string
+          format: date-time
+        detail:
+          type:
+          - string
+          - 'null'
+        external_id:
+          type: string
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          description: '`unknown_entity`, `ambiguous_match`, `id_conflict`, `parse_error`.'
+        provider:
+          type: string
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type: string
+          description: '`open`, `resolved`, `ignored`.'
+    QuarantineList:
+      type: object
+      required:
+      - items
+      - open_total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuarantineItem'
+        open_total:
+          type: integer
+          format: int64
+          description: Сколько открытых записей всего (по фильтру провайдера).
     Ready:
       type: object
       required:
@@ -2313,11 +2729,15 @@ components:
       required:
       - items
       - has_more
+      - from_remote
       - from_shikimori
       properties:
+        from_remote:
+          type: boolean
+          description: Результаты пополнены запросом к внешним источникам.
         from_shikimori:
           type: boolean
-          description: Результаты пополнены запросом к Shikimori.
+          description: 'Устарело: то же значение, что `from_remote` (поле осталось для совместимости со старыми клиентами).'
         has_more:
           type: boolean
         items:
@@ -2363,7 +2783,7 @@ components:
       properties:
         source:
           type: string
-          description: 'Источник: сейчас только `shikimori` (`mal` в схеме есть, реализация отложена).'
+          description: 'Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`).'
         username:
           type: string
           description: Ник пользователя на внешнем сервисе (публичный список).
@@ -2627,6 +3047,7 @@ components:
       - release_status
       - episodes_aired
       - genres
+      - links
       properties:
         age_rating:
           type:
@@ -2667,6 +3088,11 @@ components:
           type:
           - string
           - 'null'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleLink'
+          description: Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
         name:
           type: string
         name_orig:
@@ -2688,11 +3114,47 @@ components:
           - number
           - 'null'
           format: double
+        url:
+          type:
+          - string
+          - 'null'
+          description: Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены.
         year:
           type:
           - integer
           - 'null'
           format: int32
+    TitleLink:
+      type: object
+      description: Ссылка на тайтл у источника.
+      required:
+      - provider
+      - url
+      properties:
+        provider:
+          type: string
+        url:
+          type: string
+    UnlinkBody:
+      type: object
+      required:
+      - provider
+      - external_id
+      properties:
+        external_id:
+          type: string
+        provider:
+          type: string
+      additionalProperties: false
+    UnlinkResult:
+      type: object
+      properties:
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Тайтл, от которого отвязали; пусто — такого соответствия не было.
     UsageRequest:
       type: object
       properties:
@@ -2760,4 +3222,4 @@ tags:
 - name: catalog
   description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: admin
-  description: Заготовка админки (scope admin)
+  description: 'Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия'

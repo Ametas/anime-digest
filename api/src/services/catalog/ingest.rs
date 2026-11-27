@@ -369,16 +369,14 @@ async fn try_ingest(
     .execute(&mut *tx)
     .await?;
 
-    if !created
+    let unchanged = !created
         && was_linked
         && prev
             .as_ref()
-            .is_some_and(|(h, t)| *h == hash && *t == Some(title_id))
-    {
-        return Ok(Outcome::Unchanged(title_id));
-    }
+            .is_some_and(|(h, t)| *h == hash && *t == Some(title_id));
 
-    // 6. пересборка итогового тайтла и расписание
+    // 6. пересборка итогового тайтла и расписание. Пересборка идёт и для неизменившейся записи: итог зависит ещё и от конфигурации
+    // (приоритеты, `CATALOG_HIDE_R_PLUS`, набор включённых источников), которая могла измениться между прогонами.
     let merged = rebuild(&mut *tx, cfg, enabled, title_id).await?;
     if let Some(at) = rec.next_episode_at
         && !merged.is_adult
@@ -401,6 +399,8 @@ async fn try_ingest(
     }
     Ok(if created {
         Outcome::Created(title_id)
+    } else if unchanged {
+        Outcome::Unchanged(title_id)
     } else if was_linked {
         Outcome::Updated(title_id)
     } else {

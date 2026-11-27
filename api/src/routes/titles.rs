@@ -69,5 +69,7 @@ pub async fn title(
     ctx: AuthContext,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<TitleCard>, ApiError> {
-    Ok(Json(catalog::card(&state.db, ctx.user_id, id).await?))
+    Ok(Json(
+        catalog::card(&state.db, state.providers.config(), ctx.user_id, id).await?,
+    ))
 }

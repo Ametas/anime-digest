@@ -8,7 +8,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::Status;
-use crate::{error::ApiError, services::entitlements};
+use crate::{
+    error::ApiError,
+    services::{entitlements, providers::Registry},
+};
 
 pub const IMPORT_FEATURE: &str = "diary.import";
 const MAX_USERNAME_CHARS: usize = 64;
@@ -16,7 +19,7 @@ const MAX_USERNAME_CHARS: usize = 64;
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartImport {
-    /// Источник: сейчас только `shikimori` (`mal` в схеме есть, реализация отложена).
+    /// Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`).
     pub source: String,
     /// Ник пользователя на внешнем сервисе (публичный список).
     pub username: String,
@@ -43,7 +46,7 @@ pub struct ImportJob {
     pub not_found: i32,
     /// Не поместились в лимит записей тарифа: импорт остановился на лимите.
     pub over_limit: i32,
-    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `shikimori_unavailable`.
+    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`), `source_unsupported`.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
@@ -83,12 +86,27 @@ pub fn map_status(shikimori: &str) -> Option<Status> {
 }
 
 /// Создаёт задачу (ответ сразу, работа в воркере). Доступно по флагу тарифа `diary.import`; не больше одной активной задачи.
-pub async fn start(db: &PgPool, user_id: i64, req: StartImport) -> Result<ImportJob, ApiError> {
-    if req.source != "shikimori" {
-        return Err(ApiError::invalid(
-            "source must be shikimori (other sources are not supported yet)",
-        ));
-    }
+pub async fn start(
+    db: &PgPool,
+    providers: &Registry,
+    user_id: i64,
+    req: StartImport,
+) -> Result<ImportJob, ApiError> {
+    let source = providers
+        .get(&req.source)
+        .filter(|p| p.capabilities().user_lists)
+        .map(|p| p.code())
+        .ok_or_else(|| {
+            let supported: Vec<&str> = providers
+                .with(|c| c.user_lists)
+                .iter()
+                .map(|p| p.code())
+                .collect();
+            ApiError::invalid(format!(
+                "source must be one of the enabled sources that can read user lists: {}",
+                supported.join(", ")
+            ))
+        })?;
     let username = req.username.trim();
     if !valid_username(username) {
         return Err(ApiError::invalid(
@@ -102,10 +120,11 @@ pub async fn start(db: &PgPool, user_id: i64, req: StartImport) -> Result<Import
         });
     }
     let created = sqlx::query_as::<_, ImportJob>(concat!(
-        "insert into diary.import_jobs (user_id, source, external_username) values ($1, 'shikimori', $2) returning ",
+        "insert into diary.import_jobs (user_id, source, external_username) values ($1, $2, $3) returning ",
         job_cols!()
     ))
     .bind(user_id)
+    .bind(source)
     .bind(username)
     .fetch_one(db)
     .await;

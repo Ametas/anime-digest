@@ -1,111 +1,107 @@
-//! Синхронизация каталога с Shikimori (воркер) через GraphQL: тайтлы приходят сразу с деталями (рейтинг, жанры, постер, время
-//! следующей серии), одним запросом на страницу из 50 тайтлов.
+//! Синхронизация каталога с источниками (воркер): не зависит от конкретного провайдера и использует только то, что провайдер заявил.
 //!
-//! * [`sync_ongoing`] — онгоинги и анонсы: страницы по популярности, всё свежее за один проход;
-//! * [`sync_popular_page`] — популярный каталог: одна страница (50 тайтлов) за прогон, курсор в `catalog.sync_state`;
-//! * [`sync_pending_details`] — тайтлы без деталей (остатки прежних записей «из списка»): пачка по `ids` одним запросом.
+//! * [`sync_ongoing`] — онгоинги и анонсы у каждого включённого провайдера (у тех, кому массовый обход запрещён условиями, — одна страница);
+//! * [`sync_popular_page`] — постепенное наполнение: одна страница за прогон у провайдеров с разрешённым обходом, курсор в `catalog.sync_state`;
+//! * [`sync_pending_details`] — тайтлы без деталей и тайтлы, которых у Shikimori ещё нет, пачкой по id (id Shikimori равен id MyAnimeList);
+//! * [`sync_schedule`] — события выхода серий (Япония и русская озвучка);
+//! * [`resolve_quarantine`] — повторное сопоставление записей, ждавших свой тайтл.
 //!
-//! Всё идёт через общий лимитер ([`crate::services::shikimori::limiter`]) с классом `Worker`. Любой отказ сети (лимит, 429,
-//! недоступность) останавливает прогон, не роняя воркер: следующий прогон продолжит. Запись идемпотентна (`ON CONFLICT DO UPDATE`).
-
-use std::time::Duration;
+//! Любой отказ источника (лимит, 429, выключатель, сеть) останавливает прогон по этому провайдеру, не роняя воркер; остальные продолжают.
+//! Запись идемпотентна, прогоны безопасны при нескольких воркерах (блокировки по идентификаторам внутри приёма, `ON CONFLICT`).
 
 use anyhow::Result;
 use sqlx::PgPool;
 
 use crate::services::{
-    catalog::sync,
-    shikimori::{Anime, Class, ShikiError, Shikimori, graphql::AnimeQuery},
+    catalog::ingest,
+    providers::{Call, Page, ProviderError, Registry, SourceTitle},
 };
-
-/// Воркер готов ждать слот лимитера долго: он не спешит.
-const WAIT: Duration = Duration::from_secs(120);
-const PAGE: u32 = 50;
-const POPULAR_CURSOR: &str = "popular_page";
 
 #[derive(Debug, Clone)]
 pub struct CatalogConfig {
-    /// Сколько страниц онгоингов обходим за прогон (по 50).
+    /// Сколько страниц онгоингов и анонсов обходим за прогон (по 50) у провайдера, которому разрешён массовый обход.
     pub ongoing_max_pages: u32,
-    /// Сколько страниц анонсов (самые популярные).
-    pub anons_max_pages: u32,
     /// Сколько страниц популярного каталога обходим до возврата к началу.
     pub popular_max_pages: u32,
-    /// Сколько тайтлов без деталей догружаем за прогон (не больше 50: предел GraphQL на запрос).
+    /// Сколько тайтлов догружаем за прогон (не больше 50: предел пакета).
     pub details_per_run: usize,
-    /// Оставлено для совместимости настроек: свежесть деталей теперь обеспечивает сам обход (каждый прогон обновляет страницу целиком).
-    pub stale_hours: i64,
+    /// Сколько записей карантина разбираем за прогон.
+    pub quarantine_per_run: i64,
 }
 
 impl Default for CatalogConfig {
     fn default() -> Self {
         Self {
-            ongoing_max_pages: 10,
-            anons_max_pages: 5,
+            ongoing_max_pages: 15,
             popular_max_pages: 200,
             details_per_run: 50,
-            stale_hours: 24,
+            quarantine_per_run: 100,
         }
     }
 }
 
-/// Остановка прогона из-за сети — не ошибка воркера: логируем и выходим с тем, что успели.
-fn stop_on_network(err: &ShikiError, what: &str) {
-    tracing::warn!(error = %err, job = what, "shikimori is not available now, run stopped");
+/// Отказ источника — не ошибка воркера: логируем и выходим с тем, что успели.
+fn stop(provider: &str, job: &str, err: &ProviderError) {
+    if matches!(err, ProviderError::Unsupported(_)) {
+        return;
+    }
+    tracing::warn!(provider, job, error = %err, "provider is not available now, run stopped");
 }
 
-/// Сохраняет тайтлы с деталями; битые записи пропускает. Возвращает, сколько сохранено.
-async fn save_all(db: &PgPool, shiki: &Shikimori, list: &[Anime]) -> Result<usize> {
-    let cfg = shiki.config();
-    let mut saved = 0;
-    for a in list {
-        match sync::map_detail(a, &cfg.base_url, cfg.hide_r_plus) {
-            Ok(row) => {
-                sync::save_detail(db, &row).await?;
-                saved += 1;
+/// Принимает страницу записей провайдера. Возвращает число принятых записей (привязанных к тайтлу).
+async fn ingest_page(
+    db: &PgPool,
+    reg: &Registry,
+    provider: &str,
+    page: &Page<SourceTitle>,
+) -> Result<usize> {
+    let enabled = |p: &str| reg.is_enabled(p);
+    let mut accepted = 0;
+    for rec in &page.items {
+        match ingest::ingest_title(db, reg.config(), &enabled, rec).await {
+            Ok(outcome) => accepted += usize::from(outcome.title_id().is_some()),
+            Err(err) => {
+                tracing::warn!(provider, external_id = %rec.external_id, error = %err, "cannot ingest a record, skipped")
             }
-            Err(err) => tracing::warn!(shikimori_id = a.id, error = %err, "skipping broken title"),
         }
     }
-    Ok(saved)
+    for bad in &page.bad {
+        if let Err(err) = ingest::ingest_bad(db, provider, bad).await {
+            tracing::warn!(provider, error = %err, "cannot quarantine a broken record");
+        }
+    }
+    Ok(accepted)
 }
 
-/// Онгоинги и анонсы. Возвращает число сохранённых тайтлов.
-pub async fn sync_ongoing(db: &PgPool, shiki: &Shikimori, cfg: &CatalogConfig) -> Result<usize> {
-    let mut saved = 0;
-    for (status, max_pages) in [
-        ("ongoing", cfg.ongoing_max_pages),
-        ("anons", cfg.anons_max_pages),
-    ] {
-        for page in 1..=max_pages {
-            let list = match shiki
-                .animes(
-                    Class::Worker,
-                    WAIT,
-                    &AnimeQuery {
-                        status: Some(status),
-                        order: Some("popularity"),
-                        page,
-                        limit: PAGE,
-                        censored: Some(true),
-                        ..AnimeQuery::default()
-                    },
-                )
-                .await
-            {
-                Ok(list) => list,
-                Err(err) => {
-                    stop_on_network(&err, "catalog_ongoing");
-                    return Ok(saved);
+/// Онгоинги и анонсы у всех включённых провайдеров. Возвращает число принятых записей.
+pub async fn sync_ongoing(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
+    let mut total = 0;
+    for p in reg.with(|c| c.list_ongoing) {
+        let pages = if reg
+            .config()
+            .settings(p.code())
+            .is_some_and(|s| s.bulk_crawl)
+        {
+            cfg.ongoing_max_pages
+        } else {
+            1
+        };
+        for page in 1..=pages {
+            match p.list_ongoing(Call::worker(), page).await {
+                Ok(list) => {
+                    total += ingest_page(db, reg, p.code(), &list).await?;
+                    if !list.has_more {
+                        break;
+                    }
                 }
-            };
-            saved += save_all(db, shiki, &list).await?;
-            if (list.len() as u32) < PAGE {
-                break;
+                Err(err) => {
+                    stop(p.code(), "catalog_ongoing", &err);
+                    break;
+                }
             }
         }
     }
-    Ok(saved)
+    Ok(total)
 }
 
 async fn cursor(db: &PgPool, key: &str) -> Result<u32> {
@@ -129,95 +125,136 @@ async fn set_cursor(db: &PgPool, key: &str, page: u32) -> Result<()> {
     Ok(())
 }
 
-/// Одна страница популярного каталога (50 тайтлов с деталями за один запрос).
-pub async fn sync_popular_page(
+/// Одна страница популярного каталога у каждого провайдера, которому разрешён массовый обход.
+pub async fn sync_popular_page(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
+    let mut total = 0;
+    for p in reg.with(|c| c.bulk_crawl) {
+        // Курсор Shikimori остался под прежним ключом, чтобы обход не начинался заново после обновления.
+        let key = if p.code() == "shikimori" {
+            "popular_page".to_string()
+        } else {
+            format!("{}:popular_page", p.code())
+        };
+        let page = cursor(db, &key).await?;
+        match p.list_popular(Call::worker(), page).await {
+            Ok(list) => {
+                total += ingest_page(db, reg, p.code(), &list).await?;
+                let next = if !list.has_more || page >= cfg.popular_max_pages {
+                    1
+                } else {
+                    page + 1
+                };
+                set_cursor(db, &key, next).await?;
+            }
+            Err(err) => stop(p.code(), "catalog_popular", &err),
+        }
+    }
+    Ok(total)
+}
+
+/// Детали для тайтлов без них (самые ранние первыми) и тайтлы, которых нет у Shikimori, пачкой по id.
+/// Тайтл, которого Shikimori не вернул (удалён или закрыт цензурой источника), скрывается, чтобы не спрашивать снова.
+pub async fn sync_pending_details(
     db: &PgPool,
-    shiki: &Shikimori,
+    reg: &Registry,
     cfg: &CatalogConfig,
 ) -> Result<usize> {
-    let page = cursor(db, POPULAR_CURSOR).await?;
-    let list = match shiki
-        .animes(
-            Class::Worker,
-            WAIT,
-            &AnimeQuery {
-                order: Some("popularity"),
-                page,
-                limit: PAGE,
-                censored: Some(true),
-                ..AnimeQuery::default()
-            },
-        )
-        .await
-    {
-        Ok(list) => list,
-        Err(err) => {
-            stop_on_network(&err, "catalog_popular");
-            return Ok(0);
+    let Some(shiki) = reg.get("shikimori").filter(|p| p.capabilities().batch_get) else {
+        return Ok(0);
+    };
+    let limit = cfg.details_per_run.clamp(1, 50) as i64;
+    let mut saved = 0;
+
+    // 1. старые заготовки без деталей (остатки прежней синхронизации): по id Shikimori
+    let pending: Vec<(i64, String)> = sqlx::query_as(
+        "select t.id, e.external_id from catalog.titles t
+         join catalog.title_external_ids e on e.title_id = t.id and e.provider = 'shikimori' and e.media_type = 'anime'
+         where t.synced_at is null order by t.id limit $1",
+    )
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    if !pending.is_empty() {
+        let ids: Vec<String> = pending.iter().map(|p| p.1.clone()).collect();
+        match shiki.get_many(Call::worker(), &ids).await {
+            Ok(page) => {
+                let returned: std::collections::HashSet<String> =
+                    page.items.iter().map(|t| t.external_id.clone()).collect();
+                saved += ingest_page(db, reg, "shikimori", &page).await?;
+                let missing: Vec<i64> = pending
+                    .iter()
+                    .filter(|(_, ext)| !returned.contains(ext))
+                    .map(|(id, _)| *id)
+                    .collect();
+                if !missing.is_empty() {
+                    sqlx::query("update catalog.titles set is_hidden = true, synced_at = now() where id = any($1) and synced_at is null")
+                        .bind(&missing)
+                        .execute(db)
+                        .await?;
+                    saved += missing.len();
+                }
+            }
+            Err(err) => {
+                stop("shikimori", "catalog_details", &err);
+                return Ok(saved);
+            }
         }
-    };
-    let saved = save_all(db, shiki, &list).await?;
-    let next = if list.is_empty() || page >= cfg.popular_max_pages {
-        1
-    } else {
-        page + 1
-    };
-    set_cursor(db, POPULAR_CURSOR, next).await?;
+    }
+
+    // 2. тайтлы с id MyAnimeList, у которых нет записи Shikimori (например, пришли из AniList): id Shikimori равен id MAL
+    let after: i64 = sqlx::query_scalar("select coalesce((value ->> 'after')::bigint, 0) from catalog.sync_state where key = 'shikimori:enrich_cursor'")
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(0);
+    let wanted: Vec<(i64, String)> = sqlx::query_as(
+        "select e.title_id, e.external_id from catalog.title_external_ids e
+         where e.provider = 'mal' and e.media_type = 'anime' and e.title_id > $1
+           and not exists (select 1 from catalog.title_external_ids s where s.title_id = e.title_id and s.provider = 'shikimori')
+         order by e.title_id limit $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    let next_after = wanted.last().map(|w| w.0).unwrap_or(0);
+    if !wanted.is_empty() {
+        let ids: Vec<String> = wanted.iter().map(|w| w.1.clone()).collect();
+        match shiki.get_many(Call::worker(), &ids).await {
+            Ok(page) => saved += ingest_page(db, reg, "shikimori", &page).await?,
+            Err(err) => {
+                stop("shikimori", "catalog_enrich", &err);
+                return Ok(saved);
+            }
+        }
+    }
+    sqlx::query(
+        "insert into catalog.sync_state (key, value) values ('shikimori:enrich_cursor', jsonb_build_object('after', $1::bigint))
+         on conflict (key) do update set value = excluded.value, updated_at = now()",
+    )
+    .bind(next_after)
+    .execute(db)
+    .await?;
     Ok(saved)
 }
 
-/// Детали для тайтлов без них (самые ранние первыми), одним запросом по `ids`. Тайтлы, которых Shikimori не вернул
-/// (удалены или закрыты цензурой источника), скрываются, чтобы не спрашивать снова.
-pub async fn sync_pending_details(
-    db: &PgPool,
-    shiki: &Shikimori,
-    cfg: &CatalogConfig,
-) -> Result<usize> {
-    let ids: Vec<i64> = sqlx::query_scalar(
-        "select shikimori_id from catalog.titles
-         where media_type = 'anime' and synced_at is null order by id limit $1",
-    )
-    .bind(cfg.details_per_run.min(PAGE as usize) as i64)
-    .fetch_all(db)
-    .await?;
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let list = match shiki
-        .animes(
-            Class::Worker,
-            WAIT,
-            &AnimeQuery {
-                ids: ids.clone(),
-                page: 1,
-                limit: PAGE,
-                // 18+ тоже нужен: тайтл сохраняется с is_adult и больше не запрашивается
-                censored: Some(false),
-                ..AnimeQuery::default()
-            },
-        )
-        .await
-    {
-        Ok(list) => list,
-        Err(err) => {
-            stop_on_network(&err, "catalog_details");
-            return Ok(0);
+/// События выхода серий от провайдеров с расписанием. Заодно чистятся старые события и закрытые записи карантина.
+pub async fn sync_schedule(db: &PgPool, reg: &Registry) -> Result<usize> {
+    let mut total = 0;
+    for p in reg.with(|c| c.schedule_jp || c.schedule_ru_dub) {
+        match p.schedule(Call::worker()).await {
+            Ok(events) => total += ingest::ingest_events(db, &events).await? as usize,
+            Err(err) => stop(p.code(), "catalog_schedule", &err),
         }
-    };
-    let returned: std::collections::HashSet<i64> = list.iter().map(|a| a.id).collect();
-    let saved = save_all(db, shiki, &list).await?;
-    let missing: Vec<i64> = ids
-        .into_iter()
-        .filter(|id| !returned.contains(id))
-        .collect();
-    if !missing.is_empty() {
-        sqlx::query(
-            "update catalog.titles set is_hidden = true, synced_at = now()
-             where media_type = 'anime' and shikimori_id = any($1) and synced_at is null",
-        )
-        .bind(&missing)
+    }
+    sqlx::query("delete from catalog.schedule_events where at < now() - interval '400 days'")
         .execute(db)
         .await?;
-    }
-    Ok(saved + missing.len())
+    sqlx::query("delete from catalog.quarantine where status <> 'open' and resolved_at < now() - interval '90 days'").execute(db).await?;
+    Ok(total)
+}
+
+/// Повторное сопоставление записей, ждавших свой тайтл. Возвращает число разобранных.
+pub async fn resolve_quarantine(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
+    let enabled = |p: &str| reg.is_enabled(p);
+    ingest::resolve_quarantine(db, reg.config(), &enabled, cfg.quarantine_per_run).await
 }

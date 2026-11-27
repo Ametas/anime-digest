@@ -35,5 +35,4 @@ pub mod events;
 pub mod payload;
 pub mod providers;
 pub mod referrals;
-pub mod shikimori;
 pub mod users;

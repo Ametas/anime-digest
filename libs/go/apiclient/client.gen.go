@@ -43,6 +43,27 @@ func (e BotEvent) Valid() bool {
 	}
 }
 
+// Defines values for BreakerState.
+const (
+	Closed   BreakerState = "closed"
+	HalfOpen BreakerState = "half_open"
+	Open     BreakerState = "open"
+)
+
+// Valid indicates whether the value is a known member of the BreakerState enum.
+func (e BreakerState) Valid() bool {
+	switch e {
+	case Closed:
+		return true
+	case HalfOpen:
+		return true
+	case Open:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Period.
 const (
 	All  Period = "all"
@@ -167,6 +188,26 @@ type BotStateRequest struct {
 
 	// Username Telegram username пользователя (без @), чтобы обновить его в identities.
 	Username *string `json:"username"`
+}
+
+// BreakerState defines model for BreakerState.
+type BreakerState string
+
+// Capabilities Что умеет провайдер. Система использует только заявленное.
+type Capabilities struct {
+	AdultFlag bool `json:"adult_flag"`
+	BatchGet  bool `json:"batch_get"`
+
+	// BulkCrawl Постраничный обход каталога (разрешён условиями использования не у всех источников).
+	BulkCrawl     bool `json:"bulk_crawl"`
+	CrossIds      bool `json:"cross_ids"`
+	Images        bool `json:"images"`
+	ListOngoing   bool `json:"list_ongoing"`
+	RussianTitles bool `json:"russian_titles"`
+	ScheduleJp    bool `json:"schedule_jp"`
+	ScheduleRuDub bool `json:"schedule_ru_dub"`
+	Search        bool `json:"search"`
+	UserLists     bool `json:"user_lists"`
 }
 
 // CreateEntry defines model for CreateEntry.
@@ -298,7 +339,7 @@ type ImportJob struct {
 	Added     int32     `json:"added"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `shikimori_unavailable`.
+	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`), `source_unsupported`.
 	Error      *string            `json:"error"`
 	FinishedAt *time.Time         `json:"finished_at"`
 	Id         openapi_types.UUID `json:"id"`
@@ -409,6 +450,19 @@ type PaymentSubscription struct {
 // Period defines model for Period.
 type Period string
 
+// PinBody defines model for PinBody.
+type PinBody struct {
+	// ExternalId Идентификатор тайтла у провайдера.
+	ExternalId string `json:"external_id"`
+
+	// Note Причина: попадает в журнал сопоставлений.
+	Note     *string `json:"note"`
+	Provider string  `json:"provider"`
+
+	// TitleId Канонический тайтл, к которому привязываем.
+	TitleId int64 `json:"title_id"`
+}
+
 // PlanFeature defines model for PlanFeature.
 type PlanFeature struct {
 	Description *string `json:"description"`
@@ -510,6 +564,52 @@ type Profile struct {
 	UserId   int64  `json:"user_id"`
 }
 
+// ProviderHealth Видимое состояние источника: для эндпоинта админки и строк лога.
+type ProviderHealth struct {
+	Breaker BreakerState `json:"breaker"`
+
+	// BreakerOpenSecs Через сколько секунд выключатель перейдёт в пробный режим.
+	BreakerOpenSecs *int64 `json:"breaker_open_secs"`
+	ErrorCount      int64  `json:"error_count"`
+
+	// LastError Последняя ошибка (коротко, без адресов и секретов).
+	LastError   *string    `json:"last_error"`
+	LastErrorAt *time.Time `json:"last_error_at"`
+	LastOkAt    *time.Time `json:"last_ok_at"`
+	OkCount     int64      `json:"ok_count"`
+	OpenedCount int64      `json:"opened_count"`
+	Provider    string     `json:"provider"`
+
+	// QuarantineSecs Сколько секунд источник ещё «молчит» после ответа 429.
+	QuarantineSecs *int64 `json:"quarantine_secs"`
+}
+
+// ProviderStatus Строка эндпоинта здоровья: действующая конфигурация и состояние источника.
+type ProviderStatus struct {
+	Capabilities *Capabilities   `json:"capabilities"`
+	Enabled      bool            `json:"enabled"`
+	Health       *ProviderHealth `json:"health"`
+	Provider     string          `json:"provider"`
+}
+
+// ProvidersHealth defines model for ProvidersHealth.
+type ProvidersHealth struct {
+	// Providers Все известные провайдеры: включённые — с возможностями и состоянием (выключатель, 429, счётчики), выключенные — только признак.
+	Providers []ProviderStatus `json:"providers"`
+}
+
+// PurgeBody defines model for PurgeBody.
+type PurgeBody struct {
+	// Confirm Должен совпасть с кодом провайдера в пути: защита от случайного вызова.
+	Confirm string `json:"confirm"`
+}
+
+// PurgeResult defines model for PurgeResult.
+type PurgeResult struct {
+	// RebuiltTitles Сколько тайтлов пересобрано без данных провайдера.
+	RebuiltTitles int `json:"rebuilt_titles"`
+}
+
 // PutDiarySettings defines model for PutDiarySettings.
 type PutDiarySettings struct {
 	ListPublic        bool `json:"list_public"`
@@ -522,6 +622,32 @@ type PutSettings struct {
 	NotificationsEnabled bool    `json:"notifications_enabled"`
 	QuietFrom            *string `json:"quiet_from"`
 	QuietTo              *string `json:"quiet_to"`
+}
+
+// QuarantineItem defines model for QuarantineItem.
+type QuarantineItem struct {
+	// Candidates Кандидаты на сопоставление (id тайтлов и причина), если они были.
+	Candidates any       `json:"candidates"`
+	CreatedAt  time.Time `json:"created_at"`
+	Detail     *string   `json:"detail"`
+	ExternalId string    `json:"external_id"`
+	Id         int64     `json:"id"`
+
+	// Kind `unknown_entity`, `ambiguous_match`, `id_conflict`, `parse_error`.
+	Kind       string     `json:"kind"`
+	Provider   string     `json:"provider"`
+	ResolvedAt *time.Time `json:"resolved_at"`
+
+	// Status `open`, `resolved`, `ignored`.
+	Status string `json:"status"`
+}
+
+// QuarantineList defines model for QuarantineList.
+type QuarantineList struct {
+	Items []QuarantineItem `json:"items"`
+
+	// OpenTotal Сколько открытых записей всего (по фильтру провайдера).
+	OpenTotal int64 `json:"open_total"`
 }
 
 // Ready defines model for Ready.
@@ -621,7 +747,10 @@ type SearchItem struct {
 
 // SearchPage defines model for SearchPage.
 type SearchPage struct {
-	// FromShikimori Результаты пополнены запросом к Shikimori.
+	// FromRemote Результаты пополнены запросом к внешним источникам.
+	FromRemote bool `json:"from_remote"`
+
+	// FromShikimori Устарело: то же значение, что `from_remote` (поле осталось для совместимости со старыми клиентами).
 	FromShikimori bool         `json:"from_shikimori"`
 	HasMore       bool         `json:"has_more"`
 	Items         []SearchItem `json:"items"`
@@ -646,7 +775,7 @@ type Sort string
 
 // StartImport defines model for StartImport.
 type StartImport struct {
-	// Source Источник: сейчас только `shikimori` (`mal` в схеме есть, реализация отложена).
+	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`).
 	Source string `json:"source"`
 
 	// Username Ник пользователя на внешнем сервисе (публичный список).
@@ -783,15 +912,39 @@ type TitleDetails struct {
 	Genres        []string `json:"genres"`
 	Id            int64    `json:"id"`
 	Kind          *string  `json:"kind"`
-	Name          string   `json:"name"`
-	NameOrig      string   `json:"name_orig"`
+
+	// Links Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
+	Links    []TitleLink `json:"links"`
+	Name     string      `json:"name"`
+	NameOrig string      `json:"name_orig"`
 
 	// NextEpisodeAt Когда выйдет следующая серия (только у идущих).
 	NextEpisodeAt *time.Time `json:"next_episode_at"`
 	PosterUrl     *string    `json:"poster_url"`
 	ReleaseStatus string     `json:"release_status"`
 	Score         *float64   `json:"score"`
-	Year          *int32     `json:"year"`
+
+	// Url Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены.
+	Url  *string `json:"url"`
+	Year *int32  `json:"year"`
+}
+
+// TitleLink Ссылка на тайтл у источника.
+type TitleLink struct {
+	Provider string `json:"provider"`
+	Url      string `json:"url"`
+}
+
+// UnlinkBody defines model for UnlinkBody.
+type UnlinkBody struct {
+	ExternalId string `json:"external_id"`
+	Provider   string `json:"provider"`
+}
+
+// UnlinkResult defines model for UnlinkResult.
+type UnlinkResult struct {
+	// TitleId Тайтл, от которого отвязали; пусто — такого соответствия не было.
+	TitleId *int64 `json:"title_id"`
 }
 
 // UsageRequest defines model for UsageRequest.
@@ -808,6 +961,16 @@ type UsageResult struct {
 	PeriodStart openapi_types.Date `json:"period_start"`
 	Remaining   *int64             `json:"remaining"`
 	Used        int64              `json:"used"`
+}
+
+// CatalogQuarantineParams defines parameters for CatalogQuarantine.
+type CatalogQuarantineParams struct {
+	// Status `open` (по умолчанию), `resolved`, `ignored`.
+	Status   *string `form:"status,omitempty" json:"status,omitempty"`
+	Provider *string `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// Limit 1..=200, по умолчанию 50.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // SearchCatalogParams defines parameters for SearchCatalog.
@@ -842,6 +1005,15 @@ type DiaryStatsParams struct {
 	// Period `all` (по умолчанию) или `year`.
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
 }
+
+// CatalogPinJSONRequestBody defines body for CatalogPin for application/json ContentType.
+type CatalogPinJSONRequestBody = PinBody
+
+// CatalogPurgeJSONRequestBody defines body for CatalogPurge for application/json ContentType.
+type CatalogPurgeJSONRequestBody = PurgeBody
+
+// CatalogUnlinkJSONRequestBody defines body for CatalogUnlink for application/json ContentType.
+type CatalogUnlinkJSONRequestBody = UnlinkBody
 
 // GrantJSONRequestBody defines body for Grant for application/json ContentType.
 type GrantJSONRequestBody = GrantRequest
@@ -974,6 +1146,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogPinWithBody Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+	CatalogPinWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogPin Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+	CatalogPin(ctx context.Context, body CatalogPinJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogProviders Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.
+	//
+	// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
+	CatalogProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogPurgeWithBody Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+	CatalogPurgeWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogPurge Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+	CatalogPurge(ctx context.Context, code string, body CatalogPurgeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogQuarantine Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
+	//
+	// Corresponds with GET /v1/admin/catalog/quarantine (the `CatalogQuarantine` operationId).
+	CatalogQuarantine(ctx context.Context, params *CatalogQuarantineParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogQuarantineIgnore Закрыть запись карантина без привязки.
+	//
+	// Corresponds with POST /v1/admin/catalog/quarantine/{id}/ignore (the `CatalogQuarantineIgnore` operationId).
+	CatalogQuarantineIgnore(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogUnlinkWithBody Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+	CatalogUnlinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CatalogUnlink Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+	CatalogUnlink(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Revoke Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
 	//
@@ -1126,7 +1355,7 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartDiaryImportWithBody Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+	// StartDiaryImportWithBody Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 	// Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
 	// Takes any type of body and a specified content type.
@@ -1134,7 +1363,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/me/diary/imports (the `StartDiaryImport` operationId).
 	StartDiaryImportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartDiaryImport Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+	// StartDiaryImport Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 	// Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
 	// Takes a body of the `application/json` content type.
@@ -1342,6 +1571,153 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogPinWithBody Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+func (c *Client) CatalogPinWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogPinRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogPin Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+func (c *Client) CatalogPin(ctx context.Context, body CatalogPinJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogPinRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogProviders Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.
+//
+// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
+func (c *Client) CatalogProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogPurgeWithBody Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+func (c *Client) CatalogPurgeWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogPurgeRequestWithBody(c.Server, code, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogPurge Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+func (c *Client) CatalogPurge(ctx context.Context, code string, body CatalogPurgeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogPurgeRequest(c.Server, code, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogQuarantine Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
+//
+// Corresponds with GET /v1/admin/catalog/quarantine (the `CatalogQuarantine` operationId).
+func (c *Client) CatalogQuarantine(ctx context.Context, params *CatalogQuarantineParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogQuarantineRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogQuarantineIgnore Закрыть запись карантина без привязки.
+//
+// Corresponds with POST /v1/admin/catalog/quarantine/{id}/ignore (the `CatalogQuarantineIgnore` operationId).
+func (c *Client) CatalogQuarantineIgnore(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogQuarantineIgnoreRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogUnlinkWithBody Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+func (c *Client) CatalogUnlinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogUnlinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CatalogUnlink Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+func (c *Client) CatalogUnlink(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCatalogUnlinkRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1733,7 +2109,7 @@ func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchD
 	return c.Client.Do(req)
 }
 
-// StartDiaryImportWithBody Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+// StartDiaryImportWithBody Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 // Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
 // Takes any type of body and a specified content type.
@@ -1751,7 +2127,7 @@ func (c *Client) StartDiaryImportWithBody(ctx context.Context, contentType strin
 	return c.Client.Do(req)
 }
 
-// StartDiaryImport Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+// StartDiaryImport Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 // Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
 // Takes a body of the `application/json` content type.
@@ -2278,6 +2654,272 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewCatalogPinRequest calls the generic CatalogPin builder with application/json body
+func NewCatalogPinRequest(server string, body CatalogPinJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCatalogPinRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCatalogPinRequestWithBody constructs an http.Request for the CatalogPin method, with any body, and a specified content type
+func NewCatalogPinRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/pins"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCatalogProvidersRequest constructs an http.Request for the CatalogProviders method
+func NewCatalogProvidersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCatalogPurgeRequest calls the generic CatalogPurge builder with application/json body
+func NewCatalogPurgeRequest(server string, code string, body CatalogPurgeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCatalogPurgeRequestWithBody(server, code, "application/json", bodyReader)
+}
+
+// NewCatalogPurgeRequestWithBody constructs an http.Request for the CatalogPurge method, with any body, and a specified content type
+func NewCatalogPurgeRequestWithBody(server string, code string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/providers/" + pathParam0 + "/purge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCatalogQuarantineRequest constructs an http.Request for the CatalogQuarantine method
+func NewCatalogQuarantineRequest(server string, params *CatalogQuarantineParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/quarantine"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Provider != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "provider", *params.Provider, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCatalogQuarantineIgnoreRequest constructs an http.Request for the CatalogQuarantineIgnore method
+func NewCatalogQuarantineIgnoreRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/quarantine/" + pathParam0 + "/ignore"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCatalogUnlinkRequest calls the generic CatalogUnlink builder with application/json body
+func NewCatalogUnlinkRequest(server string, body CatalogUnlinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCatalogUnlinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCatalogUnlinkRequestWithBody constructs an http.Request for the CatalogUnlink method, with any body, and a specified content type
+func NewCatalogUnlinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/unlink"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3761,6 +4403,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// CatalogPinWithBodyWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+	CatalogPinWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogPinResponse, error)
+
+	// CatalogPinWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+	CatalogPinWithResponse(ctx context.Context, body CatalogPinJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogPinResponse, error)
+
+	// CatalogProvidersWithResponse Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
+	CatalogProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CatalogProvidersResponse, error)
+
+	// CatalogPurgeWithBodyWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+	CatalogPurgeWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogPurgeResponse, error)
+
+	// CatalogPurgeWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+	CatalogPurgeWithResponse(ctx context.Context, code string, body CatalogPurgeJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogPurgeResponse, error)
+
+	// CatalogQuarantineWithResponse Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/catalog/quarantine (the `CatalogQuarantine` operationId).
+	CatalogQuarantineWithResponse(ctx context.Context, params *CatalogQuarantineParams, reqEditors ...RequestEditorFn) (*CatalogQuarantineResponse, error)
+
+	// CatalogQuarantineIgnoreWithResponse Закрыть запись карантина без привязки.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/quarantine/{id}/ignore (the `CatalogQuarantineIgnore` operationId).
+	CatalogQuarantineIgnoreWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*CatalogQuarantineIgnoreResponse, error)
+
+	// CatalogUnlinkWithBodyWithResponse Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+	CatalogUnlinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogUnlinkResponse, error)
+
+	// CatalogUnlinkWithResponse Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+	CatalogUnlinkWithResponse(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogUnlinkResponse, error)
+
 	// RevokeWithResponse Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3930,7 +4635,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
-	// StartDiaryImportWithBodyWithResponse Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+	// StartDiaryImportWithBodyWithResponse Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 	// Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -3938,7 +4643,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/me/diary/imports (the `StartDiaryImport` operationId).
 	StartDiaryImportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDiaryImportResponse, error)
 
-	// StartDiaryImportWithResponse Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+	// StartDiaryImportWithResponse Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 	// Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -4233,6 +4938,329 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogPinResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CatalogPinResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogPinResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CatalogPinResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CatalogPinResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogPinResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogPinResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogPinResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogPinResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProvidersHealth
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CatalogProvidersResponse) GetJSON200() *ProvidersHealth {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogProvidersResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogPurgeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PurgeResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CatalogPurgeResponse) GetJSON200() *PurgeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CatalogPurgeResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogPurgeResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogPurgeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogPurgeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogPurgeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogPurgeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogQuarantineResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QuarantineList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CatalogQuarantineResponse) GetJSON200() *QuarantineList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CatalogQuarantineResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogQuarantineResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogQuarantineResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogQuarantineResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogQuarantineResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogQuarantineResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogQuarantineIgnoreResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogQuarantineIgnoreResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CatalogQuarantineIgnoreResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogQuarantineIgnoreResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogQuarantineIgnoreResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogQuarantineIgnoreResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogQuarantineIgnoreResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CatalogUnlinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UnlinkResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CatalogUnlinkResponse) GetJSON200() *UnlinkResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CatalogUnlinkResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CatalogUnlinkResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r CatalogUnlinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CatalogUnlinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CatalogUnlinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CatalogUnlinkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6370,6 +7398,123 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// CatalogPinWithBodyWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+func (c *ClientWithResponses) CatalogPinWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogPinResponse, error) {
+	rsp, err := c.CatalogPinWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogPinResponse(rsp)
+}
+
+// CatalogPinWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/pins (the `CatalogPin` operationId).
+func (c *ClientWithResponses) CatalogPinWithResponse(ctx context.Context, body CatalogPinJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogPinResponse, error) {
+	rsp, err := c.CatalogPin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogPinResponse(rsp)
+}
+
+// CatalogProvidersWithResponse Здоровье источников каталога: включён ли, возможности, выключатель, пауза после 429, счётчики, последняя ошибка.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
+func (c *ClientWithResponses) CatalogProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CatalogProvidersResponse, error) {
+	rsp, err := c.CatalogProviders(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogProvidersResponse(rsp)
+}
+
+// CatalogPurgeWithBodyWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+func (c *ClientWithResponses) CatalogPurgeWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogPurgeResponse, error) {
+	rsp, err := c.CatalogPurgeWithBody(ctx, code, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogPurgeResponse(rsp)
+}
+
+// CatalogPurgeWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/providers/{code}/purge (the `CatalogPurge` operationId).
+func (c *ClientWithResponses) CatalogPurgeWithResponse(ctx context.Context, code string, body CatalogPurgeJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogPurgeResponse, error) {
+	rsp, err := c.CatalogPurge(ctx, code, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogPurgeResponse(rsp)
+}
+
+// CatalogQuarantineWithResponse Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/catalog/quarantine (the `CatalogQuarantine` operationId).
+func (c *ClientWithResponses) CatalogQuarantineWithResponse(ctx context.Context, params *CatalogQuarantineParams, reqEditors ...RequestEditorFn) (*CatalogQuarantineResponse, error) {
+	rsp, err := c.CatalogQuarantine(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogQuarantineResponse(rsp)
+}
+
+// CatalogQuarantineIgnoreWithResponse Закрыть запись карантина без привязки.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/quarantine/{id}/ignore (the `CatalogQuarantineIgnore` operationId).
+func (c *ClientWithResponses) CatalogQuarantineIgnoreWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*CatalogQuarantineIgnoreResponse, error) {
+	rsp, err := c.CatalogQuarantineIgnore(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogQuarantineIgnoreResponse(rsp)
+}
+
+// CatalogUnlinkWithBodyWithResponse Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+func (c *ClientWithResponses) CatalogUnlinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CatalogUnlinkResponse, error) {
+	rsp, err := c.CatalogUnlinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogUnlinkResponse(rsp)
+}
+
+// CatalogUnlinkWithResponse Разорвать соответствие: внешний тайтл отвязывается от канонического и больше не привязывается к нему автоматически.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
+func (c *ClientWithResponses) CatalogUnlinkWithResponse(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogUnlinkResponse, error) {
+	rsp, err := c.CatalogUnlink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCatalogUnlinkResponse(rsp)
+}
+
 // RevokeWithResponse Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -6677,7 +7822,7 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
-// StartDiaryImportWithBodyWithResponse Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+// StartDiaryImportWithBodyWithResponse Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 // Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -6691,7 +7836,7 @@ func (c *ClientWithResponses) StartDiaryImportWithBodyWithResponse(ctx context.C
 	return ParseStartDiaryImportResponse(rsp)
 }
 
-// StartDiaryImportWithResponse Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+// StartDiaryImportWithResponse Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
 // Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -7129,6 +8274,245 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogPinResponse parses an HTTP response from a CatalogPinWithResponse call
+func ParseCatalogPinResponse(rsp *http.Response) (*CatalogPinResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogPinResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogProvidersResponse parses an HTTP response from a CatalogProvidersWithResponse call
+func ParseCatalogProvidersResponse(rsp *http.Response) (*CatalogProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProvidersHealth
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogPurgeResponse parses an HTTP response from a CatalogPurgeWithResponse call
+func ParseCatalogPurgeResponse(rsp *http.Response) (*CatalogPurgeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogPurgeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PurgeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogQuarantineResponse parses an HTTP response from a CatalogQuarantineWithResponse call
+func ParseCatalogQuarantineResponse(rsp *http.Response) (*CatalogQuarantineResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogQuarantineResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest QuarantineList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogQuarantineIgnoreResponse parses an HTTP response from a CatalogQuarantineIgnoreWithResponse call
+func ParseCatalogQuarantineIgnoreResponse(rsp *http.Response) (*CatalogQuarantineIgnoreResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogQuarantineIgnoreResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCatalogUnlinkResponse parses an HTTP response from a CatalogUnlinkWithResponse call
+func ParseCatalogUnlinkResponse(rsp *http.Response) (*CatalogUnlinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CatalogUnlinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UnlinkResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 
