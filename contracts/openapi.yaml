@@ -229,7 +229,7 @@ paths:
         Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
         Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
         недоступность Shikimori на ответ не влияет.
-      operationId: search
+      operationId: search_catalog
       parameters:
       - name: q
         in: query
@@ -280,7 +280,7 @@ paths:
       tags:
       - catalog
       summary: Карточка тайтла и запись дневника пользователя по нему (одним запросом).
-      operationId: title
+      operationId: get_title
       parameters:
       - name: id
         in: path
@@ -441,7 +441,7 @@ paths:
       tags:
       - diary
       summary: Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
-      operationId: list
+      operationId: list_diary_entries
       parameters:
       - name: status
         in: query
@@ -493,7 +493,7 @@ paths:
       summary: |-
         Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
         здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
-      operationId: create
+      operationId: create_diary_entry
       requestBody:
         content:
           application/json:
@@ -538,7 +538,7 @@ paths:
       tags:
       - diary
       summary: Запись по тайтлу.
-      operationId: get
+      operationId: get_diary_entry
       parameters:
       - name: title_id
         in: path
@@ -565,7 +565,7 @@ paths:
       tags:
       - diary
       summary: Убрать тайтл из дневника (место на тарифе освобождается).
-      operationId: delete
+      operationId: delete_diary_entry
       parameters:
       - name: title_id
         in: path
@@ -591,7 +591,7 @@ paths:
       summary: |-
         Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
         В ответе `completed_now = true`, если запись только что завершена.
-      operationId: patch
+      operationId: patch_diary_entry
       parameters:
       - name: title_id
         in: path
@@ -631,7 +631,7 @@ paths:
       tags:
       - diary
       summary: Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
-      operationId: summary
+      operationId: diary_summary
       responses:
         '200':
           content:

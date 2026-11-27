@@ -693,8 +693,8 @@ type UsageResult struct {
 	Used        int64              `json:"used"`
 }
 
-// SearchParams defines parameters for Search.
-type SearchParams struct {
+// SearchCatalogParams defines parameters for SearchCatalog.
+type SearchCatalogParams struct {
 	// Q Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
 	Q string `form:"q" json:"q"`
 
@@ -705,8 +705,8 @@ type SearchParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
-// ListParams defines parameters for List.
-type ListParams struct {
+// ListDiaryEntriesParams defines parameters for ListDiaryEntries.
+type ListDiaryEntriesParams struct {
 	// Status Фильтр по статусу.
 	Status *Status `form:"status,omitempty" json:"status,omitempty"`
 
@@ -735,11 +735,11 @@ type PatchMeJSONRequestBody = PatchProfile
 // BotStateJSONRequestBody defines body for BotState for application/json ContentType.
 type BotStateJSONRequestBody = BotStateRequest
 
-// CreateJSONRequestBody defines body for Create for application/json ContentType.
-type CreateJSONRequestBody = CreateEntry
+// CreateDiaryEntryJSONRequestBody defines body for CreateDiaryEntry for application/json ContentType.
+type CreateDiaryEntryJSONRequestBody = CreateEntry
 
-// PatchJSONRequestBody defines body for Patch for application/json ContentType.
-type PatchJSONRequestBody = PatchEntry
+// PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
+type PatchDiaryEntryJSONRequestBody = PatchEntry
 
 // PutSettingsJSONRequestBody defines body for PutSettings for application/json ContentType.
 type PutSettingsJSONRequestBody = PutSettings
@@ -891,17 +891,17 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Search Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
-	// Corresponds with GET /v1/catalog/search (the `Search` operationId).
-	Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
+	SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Title Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+	// GetTitle Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 	//
-	// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
-	Title(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
+	GetTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -950,57 +950,57 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// List Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+	// ListDiaryEntries Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 	//
-	// Corresponds with GET /v1/me/diary/entries (the `List` operationId).
-	List(ctx context.Context, params *ListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/me/diary/entries (the `ListDiaryEntries` operationId).
+	ListDiaryEntries(ctx context.Context, params *ListDiaryEntriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWithBody Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+	// CreateDiaryEntryWithBody Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 	// здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-	CreateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+	CreateDiaryEntryWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Create Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+	// CreateDiaryEntry Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 	// здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-	Create(ctx context.Context, body CreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+	CreateDiaryEntry(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Delete Убрать тайтл из дневника (место на тарифе освобождается).
+	// DeleteDiaryEntry Убрать тайтл из дневника (место на тарифе освобождается).
 	//
-	// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `Delete` operationId).
-	Delete(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `DeleteDiaryEntry` operationId).
+	DeleteDiaryEntry(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Get Запись по тайтлу.
+	// GetDiaryEntry Запись по тайтлу.
 	//
-	// Corresponds with GET /v1/me/diary/entries/{title_id} (the `Get` operationId).
-	Get(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/me/diary/entries/{title_id} (the `GetDiaryEntry` operationId).
+	GetDiaryEntry(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PatchWithBody Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+	// PatchDiaryEntryWithBody Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 	// В ответе `completed_now = true`, если запись только что завершена.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-	PatchWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+	PatchDiaryEntryWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Patch Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+	// PatchDiaryEntry Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 	// В ответе `completed_now = true`, если запись только что завершена.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-	Patch(ctx context.Context, titleId int64, body PatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Summary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+	// DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
-	// Corresponds with GET /v1/me/diary/summary (the `Summary` operationId).
-	Summary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
+	DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEntitlements Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
 	//
@@ -1287,13 +1287,13 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 	return c.Client.Do(req)
 }
 
-// Search Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
-// Corresponds with GET /v1/catalog/search (the `Search` operationId).
-func (c *Client) Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSearchRequest(c.Server, params)
+// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
+func (c *Client) SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchCatalogRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1304,11 +1304,11 @@ func (c *Client) Search(ctx context.Context, params *SearchParams, reqEditors ..
 	return c.Client.Do(req)
 }
 
-// Title Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+// GetTitle Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 //
-// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
-func (c *Client) Title(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewTitleRequest(c.Server, id)
+// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
+func (c *Client) GetTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTitleRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1436,11 +1436,11 @@ func (c *Client) BotState(ctx context.Context, body BotStateJSONRequestBody, req
 	return c.Client.Do(req)
 }
 
-// List Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+// ListDiaryEntries Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 //
-// Corresponds with GET /v1/me/diary/entries (the `List` operationId).
-func (c *Client) List(ctx context.Context, params *ListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListRequest(c.Server, params)
+// Corresponds with GET /v1/me/diary/entries (the `ListDiaryEntries` operationId).
+func (c *Client) ListDiaryEntries(ctx context.Context, params *ListDiaryEntriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDiaryEntriesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1451,14 +1451,14 @@ func (c *Client) List(ctx context.Context, params *ListParams, reqEditors ...Req
 	return c.Client.Do(req)
 }
 
-// CreateWithBody Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+// CreateDiaryEntryWithBody Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 // здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-func (c *Client) CreateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateRequestWithBody(c.Server, contentType, body)
+// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+func (c *Client) CreateDiaryEntryWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDiaryEntryRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1469,14 +1469,14 @@ func (c *Client) CreateWithBody(ctx context.Context, contentType string, body io
 	return c.Client.Do(req)
 }
 
-// Create Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+// CreateDiaryEntry Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 // здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-func (c *Client) Create(ctx context.Context, body CreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateRequest(c.Server, body)
+// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+func (c *Client) CreateDiaryEntry(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDiaryEntryRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1487,11 +1487,11 @@ func (c *Client) Create(ctx context.Context, body CreateJSONRequestBody, reqEdit
 	return c.Client.Do(req)
 }
 
-// Delete Убрать тайтл из дневника (место на тарифе освобождается).
+// DeleteDiaryEntry Убрать тайтл из дневника (место на тарифе освобождается).
 //
-// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `Delete` operationId).
-func (c *Client) Delete(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteRequest(c.Server, titleId)
+// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `DeleteDiaryEntry` operationId).
+func (c *Client) DeleteDiaryEntry(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteDiaryEntryRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -1502,11 +1502,11 @@ func (c *Client) Delete(ctx context.Context, titleId int64, reqEditors ...Reques
 	return c.Client.Do(req)
 }
 
-// Get Запись по тайтлу.
+// GetDiaryEntry Запись по тайтлу.
 //
-// Corresponds with GET /v1/me/diary/entries/{title_id} (the `Get` operationId).
-func (c *Client) Get(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetRequest(c.Server, titleId)
+// Corresponds with GET /v1/me/diary/entries/{title_id} (the `GetDiaryEntry` operationId).
+func (c *Client) GetDiaryEntry(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiaryEntryRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -1517,14 +1517,14 @@ func (c *Client) Get(ctx context.Context, titleId int64, reqEditors ...RequestEd
 	return c.Client.Do(req)
 }
 
-// PatchWithBody Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+// PatchDiaryEntryWithBody Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 // В ответе `completed_now = true`, если запись только что завершена.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-func (c *Client) PatchWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPatchRequestWithBody(c.Server, titleId, contentType, body)
+// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+func (c *Client) PatchDiaryEntryWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchDiaryEntryRequestWithBody(c.Server, titleId, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1535,14 +1535,14 @@ func (c *Client) PatchWithBody(ctx context.Context, titleId int64, contentType s
 	return c.Client.Do(req)
 }
 
-// Patch Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+// PatchDiaryEntry Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 // В ответе `completed_now = true`, если запись только что завершена.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-func (c *Client) Patch(ctx context.Context, titleId int64, body PatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPatchRequest(c.Server, titleId, body)
+// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchDiaryEntryRequest(c.Server, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1553,11 +1553,11 @@ func (c *Client) Patch(ctx context.Context, titleId int64, body PatchJSONRequest
 	return c.Client.Do(req)
 }
 
-// Summary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+// DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 //
-// Corresponds with GET /v1/me/diary/summary (the `Summary` operationId).
-func (c *Client) Summary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSummaryRequest(c.Server)
+// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
+func (c *Client) DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiarySummaryRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -2153,8 +2153,8 @@ func NewRegisterSelfRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
-// NewSearchRequest constructs an http.Request for the Search method
-func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
+// NewSearchCatalogRequest constructs an http.Request for the SearchCatalog method
+func NewSearchCatalogRequest(server string, params *SearchCatalogParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2227,8 +2227,8 @@ func NewSearchRequest(server string, params *SearchParams) (*http.Request, error
 	return req, nil
 }
 
-// NewTitleRequest constructs an http.Request for the Title method
-func NewTitleRequest(server string, id int64) (*http.Request, error) {
+// NewGetTitleRequest constructs an http.Request for the GetTitle method
+func NewGetTitleRequest(server string, id int64) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2408,8 +2408,8 @@ func NewBotStateRequestWithBody(server string, contentType string, body io.Reade
 	return req, nil
 }
 
-// NewListRequest constructs an http.Request for the List method
-func NewListRequest(server string, params *ListParams) (*http.Request, error) {
+// NewListDiaryEntriesRequest constructs an http.Request for the ListDiaryEntries method
+func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2498,19 +2498,19 @@ func NewListRequest(server string, params *ListParams) (*http.Request, error) {
 	return req, nil
 }
 
-// NewCreateRequest calls the generic Create builder with application/json body
-func NewCreateRequest(server string, body CreateJSONRequestBody) (*http.Request, error) {
+// NewCreateDiaryEntryRequest calls the generic CreateDiaryEntry builder with application/json body
+func NewCreateDiaryEntryRequest(server string, body CreateDiaryEntryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateRequestWithBody(server, "application/json", bodyReader)
+	return NewCreateDiaryEntryRequestWithBody(server, "application/json", bodyReader)
 }
 
-// NewCreateRequestWithBody constructs an http.Request for the Create method, with any body, and a specified content type
-func NewCreateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+// NewCreateDiaryEntryRequestWithBody constructs an http.Request for the CreateDiaryEntry method, with any body, and a specified content type
+func NewCreateDiaryEntryRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2538,8 +2538,8 @@ func NewCreateRequestWithBody(server string, contentType string, body io.Reader)
 	return req, nil
 }
 
-// NewDeleteRequest constructs an http.Request for the Delete method
-func NewDeleteRequest(server string, titleId int64) (*http.Request, error) {
+// NewDeleteDiaryEntryRequest constructs an http.Request for the DeleteDiaryEntry method
+func NewDeleteDiaryEntryRequest(server string, titleId int64) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2572,8 +2572,8 @@ func NewDeleteRequest(server string, titleId int64) (*http.Request, error) {
 	return req, nil
 }
 
-// NewGetRequest constructs an http.Request for the Get method
-func NewGetRequest(server string, titleId int64) (*http.Request, error) {
+// NewGetDiaryEntryRequest constructs an http.Request for the GetDiaryEntry method
+func NewGetDiaryEntryRequest(server string, titleId int64) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2606,19 +2606,19 @@ func NewGetRequest(server string, titleId int64) (*http.Request, error) {
 	return req, nil
 }
 
-// NewPatchRequest calls the generic Patch builder with application/json body
-func NewPatchRequest(server string, titleId int64, body PatchJSONRequestBody) (*http.Request, error) {
+// NewPatchDiaryEntryRequest calls the generic PatchDiaryEntry builder with application/json body
+func NewPatchDiaryEntryRequest(server string, titleId int64, body PatchDiaryEntryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewPatchRequestWithBody(server, titleId, "application/json", bodyReader)
+	return NewPatchDiaryEntryRequestWithBody(server, titleId, "application/json", bodyReader)
 }
 
-// NewPatchRequestWithBody constructs an http.Request for the Patch method, with any body, and a specified content type
-func NewPatchRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+// NewPatchDiaryEntryRequestWithBody constructs an http.Request for the PatchDiaryEntry method, with any body, and a specified content type
+func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2653,8 +2653,8 @@ func NewPatchRequestWithBody(server string, titleId int64, contentType string, b
 	return req, nil
 }
 
-// NewSummaryRequest constructs an http.Request for the Summary method
-func NewSummaryRequest(server string) (*http.Request, error) {
+// NewDiarySummaryRequest constructs an http.Request for the DiarySummary method
+func NewDiarySummaryRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -3279,21 +3279,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelfWithResponse(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSelfResponse, error)
 
-	// SearchWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/catalog/search (the `Search` operationId).
-	SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error)
+	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
+	SearchCatalogWithResponse(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*SearchCatalogResponse, error)
 
-	// TitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+	// GetTitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
-	TitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TitleResponse, error)
+	// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
+	GetTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleResponse, error)
 
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -3344,65 +3344,65 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotStateWithResponse(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*BotStateResponse, error)
 
-	// ListWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+	// ListDiaryEntriesWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/me/diary/entries (the `List` operationId).
-	ListWithResponse(ctx context.Context, params *ListParams, reqEditors ...RequestEditorFn) (*ListResponse, error)
+	// Corresponds with GET /v1/me/diary/entries (the `ListDiaryEntries` operationId).
+	ListDiaryEntriesWithResponse(ctx context.Context, params *ListDiaryEntriesParams, reqEditors ...RequestEditorFn) (*ListDiaryEntriesResponse, error)
 
-	// CreateWithBodyWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+	// CreateDiaryEntryWithBodyWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 	// здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-	CreateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateResponse, error)
+	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+	CreateDiaryEntryWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDiaryEntryResponse, error)
 
-	// CreateWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+	// CreateDiaryEntryWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 	// здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-	CreateWithResponse(ctx context.Context, body CreateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateResponse, error)
+	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+	CreateDiaryEntryWithResponse(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDiaryEntryResponse, error)
 
-	// DeleteWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
+	// DeleteDiaryEntryWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `Delete` operationId).
-	DeleteWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteResponse, error)
+	// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `DeleteDiaryEntry` operationId).
+	DeleteDiaryEntryWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteDiaryEntryResponse, error)
 
-	// GetWithResponse Запись по тайтлу.
+	// GetDiaryEntryWithResponse Запись по тайтлу.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/me/diary/entries/{title_id} (the `Get` operationId).
-	GetWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetResponse, error)
+	// Corresponds with GET /v1/me/diary/entries/{title_id} (the `GetDiaryEntry` operationId).
+	GetDiaryEntryWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetDiaryEntryResponse, error)
 
-	// PatchWithBodyWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+	// PatchDiaryEntryWithBodyWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 	// В ответе `completed_now = true`, если запись только что завершена.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-	PatchWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchResponse, error)
+	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+	PatchDiaryEntryWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
-	// PatchWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+	// PatchDiaryEntryWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 	// В ответе `completed_now = true`, если запись только что завершена.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-	PatchWithResponse(ctx context.Context, titleId int64, body PatchJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchResponse, error)
+	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
-	// SummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+	// DiarySummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/me/diary/summary (the `Summary` operationId).
-	SummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SummaryResponse, error)
+	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
+	DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
 
 	// GetEntitlementsWithResponse Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
 	//
@@ -3950,7 +3950,7 @@ func (r RegisterSelfResponse) ContentType() string {
 	return ""
 }
 
-type SearchResponse struct {
+type SearchCatalogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -3964,32 +3964,32 @@ type SearchResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SearchResponse) GetJSON200() *SearchPage {
+func (r SearchCatalogResponse) GetJSON200() *SearchPage {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r SearchResponse) GetApplicationproblemJSON400() *Problem {
+func (r SearchCatalogResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r SearchResponse) GetApplicationproblemJSON401() *Problem {
+func (r SearchCatalogResponse) GetApplicationproblemJSON401() *Problem {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r SearchResponse) GetApplicationproblemJSON429() *Problem {
+func (r SearchCatalogResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
-func (r SearchResponse) GetBody() []byte {
+func (r SearchCatalogResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r SearchResponse) Status() string {
+func (r SearchCatalogResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -3997,7 +3997,7 @@ func (r SearchResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r SearchResponse) StatusCode() int {
+func (r SearchCatalogResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4005,14 +4005,14 @@ func (r SearchResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r SearchResponse) ContentType() string {
+func (r SearchCatalogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type TitleResponse struct {
+type GetTitleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4024,27 +4024,27 @@ type TitleResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r TitleResponse) GetJSON200() *TitleCard {
+func (r GetTitleResponse) GetJSON200() *TitleCard {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r TitleResponse) GetApplicationproblemJSON401() *Problem {
+func (r GetTitleResponse) GetApplicationproblemJSON401() *Problem {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r TitleResponse) GetApplicationproblemJSON404() *Problem {
+func (r GetTitleResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetBody returns the raw response body bytes
-func (r TitleResponse) GetBody() []byte {
+func (r GetTitleResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r TitleResponse) Status() string {
+func (r GetTitleResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4052,7 +4052,7 @@ func (r TitleResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r TitleResponse) StatusCode() int {
+func (r GetTitleResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4060,7 +4060,7 @@ func (r TitleResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r TitleResponse) ContentType() string {
+func (r GetTitleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4301,7 +4301,7 @@ func (r BotStateResponse) ContentType() string {
 	return ""
 }
 
-type ListResponse struct {
+type ListDiaryEntriesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4313,27 +4313,27 @@ type ListResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListResponse) GetJSON200() *EntryPage {
+func (r ListDiaryEntriesResponse) GetJSON200() *EntryPage {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ListResponse) GetApplicationproblemJSON400() *Problem {
+func (r ListDiaryEntriesResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r ListResponse) GetApplicationproblemJSON401() *Problem {
+func (r ListDiaryEntriesResponse) GetApplicationproblemJSON401() *Problem {
 	return r.ApplicationproblemJSON401
 }
 
 // GetBody returns the raw response body bytes
-func (r ListResponse) GetBody() []byte {
+func (r ListDiaryEntriesResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r ListResponse) Status() string {
+func (r ListDiaryEntriesResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4341,7 +4341,7 @@ func (r ListResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r ListResponse) StatusCode() int {
+func (r ListDiaryEntriesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4349,14 +4349,14 @@ func (r ListResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListResponse) ContentType() string {
+func (r ListDiaryEntriesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type CreateResponse struct {
+type CreateDiaryEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4372,37 +4372,37 @@ type CreateResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r CreateResponse) GetJSON200() *CreateResult {
+func (r CreateDiaryEntryResponse) GetJSON200() *CreateResult {
 	return r.JSON200
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r CreateResponse) GetJSON201() *CreateResult {
+func (r CreateDiaryEntryResponse) GetJSON201() *CreateResult {
 	return r.JSON201
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r CreateResponse) GetApplicationproblemJSON400() *Problem {
+func (r CreateDiaryEntryResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r CreateResponse) GetApplicationproblemJSON404() *Problem {
+func (r CreateDiaryEntryResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r CreateResponse) GetApplicationproblemJSON429() *Problem {
+func (r CreateDiaryEntryResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
-func (r CreateResponse) GetBody() []byte {
+func (r CreateDiaryEntryResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r CreateResponse) Status() string {
+func (r CreateDiaryEntryResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4410,7 +4410,7 @@ func (r CreateResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r CreateResponse) StatusCode() int {
+func (r CreateDiaryEntryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4418,14 +4418,14 @@ func (r CreateResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CreateResponse) ContentType() string {
+func (r CreateDiaryEntryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type DeleteResponse struct {
+type DeleteDiaryEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -4433,17 +4433,17 @@ type DeleteResponse struct {
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r DeleteResponse) GetApplicationproblemJSON404() *Problem {
+func (r DeleteDiaryEntryResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetBody returns the raw response body bytes
-func (r DeleteResponse) GetBody() []byte {
+func (r DeleteDiaryEntryResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r DeleteResponse) Status() string {
+func (r DeleteDiaryEntryResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4451,7 +4451,7 @@ func (r DeleteResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r DeleteResponse) StatusCode() int {
+func (r DeleteDiaryEntryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4459,14 +4459,14 @@ func (r DeleteResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r DeleteResponse) ContentType() string {
+func (r DeleteDiaryEntryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type GetResponse struct {
+type GetDiaryEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4476,22 +4476,22 @@ type GetResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetResponse) GetJSON200() *Entry {
+func (r GetDiaryEntryResponse) GetJSON200() *Entry {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetResponse) GetApplicationproblemJSON404() *Problem {
+func (r GetDiaryEntryResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetBody returns the raw response body bytes
-func (r GetResponse) GetBody() []byte {
+func (r GetDiaryEntryResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r GetResponse) Status() string {
+func (r GetDiaryEntryResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4499,7 +4499,7 @@ func (r GetResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r GetResponse) StatusCode() int {
+func (r GetDiaryEntryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4507,14 +4507,14 @@ func (r GetResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetResponse) ContentType() string {
+func (r GetDiaryEntryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type PatchResponse struct {
+type PatchDiaryEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4526,27 +4526,27 @@ type PatchResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r PatchResponse) GetJSON200() *Entry {
+func (r PatchDiaryEntryResponse) GetJSON200() *Entry {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r PatchResponse) GetApplicationproblemJSON400() *Problem {
+func (r PatchDiaryEntryResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r PatchResponse) GetApplicationproblemJSON404() *Problem {
+func (r PatchDiaryEntryResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetBody returns the raw response body bytes
-func (r PatchResponse) GetBody() []byte {
+func (r PatchDiaryEntryResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r PatchResponse) Status() string {
+func (r PatchDiaryEntryResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4554,7 +4554,7 @@ func (r PatchResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r PatchResponse) StatusCode() int {
+func (r PatchDiaryEntryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4562,14 +4562,14 @@ func (r PatchResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r PatchResponse) ContentType() string {
+func (r PatchDiaryEntryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type SummaryResponse struct {
+type DiarySummaryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4579,22 +4579,22 @@ type SummaryResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SummaryResponse) GetJSON200() *Summary {
+func (r DiarySummaryResponse) GetJSON200() *Summary {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r SummaryResponse) GetApplicationproblemJSON401() *Problem {
+func (r DiarySummaryResponse) GetApplicationproblemJSON401() *Problem {
 	return r.ApplicationproblemJSON401
 }
 
 // GetBody returns the raw response body bytes
-func (r SummaryResponse) GetBody() []byte {
+func (r DiarySummaryResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r SummaryResponse) Status() string {
+func (r DiarySummaryResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4602,7 +4602,7 @@ func (r SummaryResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r SummaryResponse) StatusCode() int {
+func (r DiarySummaryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4610,7 +4610,7 @@ func (r SummaryResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r SummaryResponse) ContentType() string {
+func (r DiarySummaryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5583,32 +5583,32 @@ func (c *ClientWithResponses) RegisterSelfWithResponse(ctx context.Context, body
 	return ParseRegisterSelfResponse(rsp)
 }
 
-// SearchWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/catalog/search (the `Search` operationId).
-func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error) {
-	rsp, err := c.Search(ctx, params, reqEditors...)
+// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
+func (c *ClientWithResponses) SearchCatalogWithResponse(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*SearchCatalogResponse, error) {
+	rsp, err := c.SearchCatalog(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseSearchResponse(rsp)
+	return ParseSearchCatalogResponse(rsp)
 }
 
-// TitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+// GetTitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
-func (c *ClientWithResponses) TitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TitleResponse, error) {
-	rsp, err := c.Title(ctx, id, reqEditors...)
+// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
+func (c *ClientWithResponses) GetTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleResponse, error) {
+	rsp, err := c.GetTitle(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseTitleResponse(rsp)
+	return ParseGetTitleResponse(rsp)
 }
 
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
@@ -5702,112 +5702,112 @@ func (c *ClientWithResponses) BotStateWithResponse(ctx context.Context, body Bot
 	return ParseBotStateResponse(rsp)
 }
 
-// ListWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+// ListDiaryEntriesWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/me/diary/entries (the `List` operationId).
-func (c *ClientWithResponses) ListWithResponse(ctx context.Context, params *ListParams, reqEditors ...RequestEditorFn) (*ListResponse, error) {
-	rsp, err := c.List(ctx, params, reqEditors...)
+// Corresponds with GET /v1/me/diary/entries (the `ListDiaryEntries` operationId).
+func (c *ClientWithResponses) ListDiaryEntriesWithResponse(ctx context.Context, params *ListDiaryEntriesParams, reqEditors ...RequestEditorFn) (*ListDiaryEntriesResponse, error) {
+	rsp, err := c.ListDiaryEntries(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseListResponse(rsp)
+	return ParseListDiaryEntriesResponse(rsp)
 }
 
-// CreateWithBodyWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+// CreateDiaryEntryWithBodyWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 // здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-func (c *ClientWithResponses) CreateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateResponse, error) {
-	rsp, err := c.CreateWithBody(ctx, contentType, body, reqEditors...)
+// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+func (c *ClientWithResponses) CreateDiaryEntryWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDiaryEntryResponse, error) {
+	rsp, err := c.CreateDiaryEntryWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateResponse(rsp)
+	return ParseCreateDiaryEntryResponse(rsp)
 }
 
-// CreateWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+// CreateDiaryEntryWithResponse Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
 // здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/me/diary/entries (the `Create` operationId).
-func (c *ClientWithResponses) CreateWithResponse(ctx context.Context, body CreateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateResponse, error) {
-	rsp, err := c.Create(ctx, body, reqEditors...)
+// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
+func (c *ClientWithResponses) CreateDiaryEntryWithResponse(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDiaryEntryResponse, error) {
+	rsp, err := c.CreateDiaryEntry(ctx, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateResponse(rsp)
+	return ParseCreateDiaryEntryResponse(rsp)
 }
 
-// DeleteWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
+// DeleteDiaryEntryWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `Delete` operationId).
-func (c *ClientWithResponses) DeleteWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteResponse, error) {
-	rsp, err := c.Delete(ctx, titleId, reqEditors...)
+// Corresponds with DELETE /v1/me/diary/entries/{title_id} (the `DeleteDiaryEntry` operationId).
+func (c *ClientWithResponses) DeleteDiaryEntryWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteDiaryEntryResponse, error) {
+	rsp, err := c.DeleteDiaryEntry(ctx, titleId, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteResponse(rsp)
+	return ParseDeleteDiaryEntryResponse(rsp)
 }
 
-// GetWithResponse Запись по тайтлу.
+// GetDiaryEntryWithResponse Запись по тайтлу.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/me/diary/entries/{title_id} (the `Get` operationId).
-func (c *ClientWithResponses) GetWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetResponse, error) {
-	rsp, err := c.Get(ctx, titleId, reqEditors...)
+// Corresponds with GET /v1/me/diary/entries/{title_id} (the `GetDiaryEntry` operationId).
+func (c *ClientWithResponses) GetDiaryEntryWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetDiaryEntryResponse, error) {
+	rsp, err := c.GetDiaryEntry(ctx, titleId, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetResponse(rsp)
+	return ParseGetDiaryEntryResponse(rsp)
 }
 
-// PatchWithBodyWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+// PatchDiaryEntryWithBodyWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 // В ответе `completed_now = true`, если запись только что завершена.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-func (c *ClientWithResponses) PatchWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchResponse, error) {
-	rsp, err := c.PatchWithBody(ctx, titleId, contentType, body, reqEditors...)
+// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+func (c *ClientWithResponses) PatchDiaryEntryWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error) {
+	rsp, err := c.PatchDiaryEntryWithBody(ctx, titleId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParsePatchResponse(rsp)
+	return ParsePatchDiaryEntryResponse(rsp)
 }
 
-// PatchWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+// PatchDiaryEntryWithResponse Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
 // В ответе `completed_now = true`, если запись только что завершена.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `Patch` operationId).
-func (c *ClientWithResponses) PatchWithResponse(ctx context.Context, titleId int64, body PatchJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchResponse, error) {
-	rsp, err := c.Patch(ctx, titleId, body, reqEditors...)
+// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
+func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error) {
+	rsp, err := c.PatchDiaryEntry(ctx, titleId, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParsePatchResponse(rsp)
+	return ParsePatchDiaryEntryResponse(rsp)
 }
 
-// SummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+// DiarySummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/me/diary/summary (the `Summary` operationId).
-func (c *ClientWithResponses) SummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SummaryResponse, error) {
-	rsp, err := c.Summary(ctx, reqEditors...)
+// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
+func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error) {
+	rsp, err := c.DiarySummary(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseSummaryResponse(rsp)
+	return ParseDiarySummaryResponse(rsp)
 }
 
 // GetEntitlementsWithResponse Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
@@ -6376,15 +6376,15 @@ func ParseRegisterSelfResponse(rsp *http.Response) (*RegisterSelfResponse, error
 	return response, nil
 }
 
-// ParseSearchResponse parses an HTTP response from a SearchWithResponse call
-func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
+// ParseSearchCatalogResponse parses an HTTP response from a SearchCatalogWithResponse call
+func ParseSearchCatalogResponse(rsp *http.Response) (*SearchCatalogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &SearchResponse{
+	response := &SearchCatalogResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6423,15 +6423,15 @@ func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
 	return response, nil
 }
 
-// ParseTitleResponse parses an HTTP response from a TitleWithResponse call
-func ParseTitleResponse(rsp *http.Response) (*TitleResponse, error) {
+// ParseGetTitleResponse parses an HTTP response from a GetTitleWithResponse call
+func ParseGetTitleResponse(rsp *http.Response) (*GetTitleResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &TitleResponse{
+	response := &GetTitleResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6637,15 +6637,15 @@ func ParseBotStateResponse(rsp *http.Response) (*BotStateResponse, error) {
 	return response, nil
 }
 
-// ParseListResponse parses an HTTP response from a ListWithResponse call
-func ParseListResponse(rsp *http.Response) (*ListResponse, error) {
+// ParseListDiaryEntriesResponse parses an HTTP response from a ListDiaryEntriesWithResponse call
+func ParseListDiaryEntriesResponse(rsp *http.Response) (*ListDiaryEntriesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ListResponse{
+	response := &ListDiaryEntriesResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6677,15 +6677,15 @@ func ParseListResponse(rsp *http.Response) (*ListResponse, error) {
 	return response, nil
 }
 
-// ParseCreateResponse parses an HTTP response from a CreateWithResponse call
-func ParseCreateResponse(rsp *http.Response) (*CreateResponse, error) {
+// ParseCreateDiaryEntryResponse parses an HTTP response from a CreateDiaryEntryWithResponse call
+func ParseCreateDiaryEntryResponse(rsp *http.Response) (*CreateDiaryEntryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &CreateResponse{
+	response := &CreateDiaryEntryResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6731,15 +6731,15 @@ func ParseCreateResponse(rsp *http.Response) (*CreateResponse, error) {
 	return response, nil
 }
 
-// ParseDeleteResponse parses an HTTP response from a DeleteWithResponse call
-func ParseDeleteResponse(rsp *http.Response) (*DeleteResponse, error) {
+// ParseDeleteDiaryEntryResponse parses an HTTP response from a DeleteDiaryEntryWithResponse call
+func ParseDeleteDiaryEntryResponse(rsp *http.Response) (*DeleteDiaryEntryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &DeleteResponse{
+	response := &DeleteDiaryEntryResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6760,15 +6760,15 @@ func ParseDeleteResponse(rsp *http.Response) (*DeleteResponse, error) {
 	return response, nil
 }
 
-// ParseGetResponse parses an HTTP response from a GetWithResponse call
-func ParseGetResponse(rsp *http.Response) (*GetResponse, error) {
+// ParseGetDiaryEntryResponse parses an HTTP response from a GetDiaryEntryWithResponse call
+func ParseGetDiaryEntryResponse(rsp *http.Response) (*GetDiaryEntryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &GetResponse{
+	response := &GetDiaryEntryResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6793,15 +6793,15 @@ func ParseGetResponse(rsp *http.Response) (*GetResponse, error) {
 	return response, nil
 }
 
-// ParsePatchResponse parses an HTTP response from a PatchWithResponse call
-func ParsePatchResponse(rsp *http.Response) (*PatchResponse, error) {
+// ParsePatchDiaryEntryResponse parses an HTTP response from a PatchDiaryEntryWithResponse call
+func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &PatchResponse{
+	response := &PatchDiaryEntryResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6833,15 +6833,15 @@ func ParsePatchResponse(rsp *http.Response) (*PatchResponse, error) {
 	return response, nil
 }
 
-// ParseSummaryResponse parses an HTTP response from a SummaryWithResponse call
-func ParseSummaryResponse(rsp *http.Response) (*SummaryResponse, error) {
+// ParseDiarySummaryResponse parses an HTTP response from a DiarySummaryWithResponse call
+func ParseDiarySummaryResponse(rsp *http.Response) (*DiarySummaryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &SummaryResponse{
+	response := &DiarySummaryResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

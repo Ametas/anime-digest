@@ -29,6 +29,7 @@ pub struct SearchParams {
 #[utoipa::path(
     get,
     path = "/v1/catalog/search",
+    operation_id = "search_catalog",
     tag = "catalog",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(SearchParams),
@@ -53,6 +54,7 @@ pub async fn search(
 #[utoipa::path(
     get,
     path = "/v1/catalog/titles/{id}",
+    operation_id = "get_title",
     tag = "catalog",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(("id" = i64, Path, description = "id тайтла в каталоге")),

@@ -19,6 +19,7 @@ use crate::{
 #[utoipa::path(
     get,
     path = "/v1/me/diary/summary",
+    operation_id = "diary_summary",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     responses((status = 200, body = Summary), (status = 401, body = Problem, content_type = "application/problem+json"))
@@ -47,6 +48,7 @@ pub struct ListParams {
 #[utoipa::path(
     get,
     path = "/v1/me/diary/entries",
+    operation_id = "list_diary_entries",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(ListParams),
@@ -79,6 +81,7 @@ pub async fn list(
 #[utoipa::path(
     post,
     path = "/v1/me/diary/entries",
+    operation_id = "create_diary_entry",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     request_body = CreateEntry,
@@ -108,6 +111,7 @@ pub async fn create(
 #[utoipa::path(
     get,
     path = "/v1/me/diary/entries/{title_id}",
+    operation_id = "get_diary_entry",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(("title_id" = i64, Path, description = "id тайтла")),
@@ -126,6 +130,7 @@ pub async fn get(
 #[utoipa::path(
     patch,
     path = "/v1/me/diary/entries/{title_id}",
+    operation_id = "patch_diary_entry",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(("title_id" = i64, Path, description = "id тайтла")),
@@ -151,6 +156,7 @@ pub async fn patch(
 #[utoipa::path(
     delete,
     path = "/v1/me/diary/entries/{title_id}",
+    operation_id = "delete_diary_entry",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
     params(("title_id" = i64, Path, description = "id тайтла")),
