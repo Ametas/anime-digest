@@ -90,7 +90,7 @@ func cardTail(lang string, c cardData) []string {
 //  3. кнопки inline (−1 и +1 серия), вставленные прямо в текст;
 //  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» сверху, текст снизу.
 //
-// Все ячейки таблицы тайтла выровнены по центру, текст заметки — влево.
+// Все ячейки таблиц, включая заметку, выровнены по центру.
 func cardRich(lang string, c cardData, head string, inline []Button) string {
 	const cols = 4
 	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: cols, Bold: true}}}
@@ -135,7 +135,7 @@ func cardRich(lang string, c cardData, head string, inline []Button) string {
 	if c.InDiary && c.Note != nil && *c.Note != "" {
 		b.WriteString(spa.RichTable(
 			[]spa.RichCell{{Text: i18n.T(lang, "diary.row_note"), Header: true}},
-			[]spa.RichCell{{Text: *c.Note, Align: "left"}},
+			[]spa.RichCell{{Text: *c.Note}},
 		))
 	}
 	return b.String()

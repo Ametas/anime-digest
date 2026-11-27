@@ -839,7 +839,7 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 		`<td align="center"><b>Прогресс</b></td><td align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
 		`<td align="center"><b>Моя оценка</b></td><td align="center">8 / 10</td>`,
 		`<tg-button-row align="center"><tg-button type="callback_data" data="p:7:13:m">−1 серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1 серия</tg-button></tg-button-row>`,
-		`<table bordered><tr><th>Заметка</th></tr><tr><td align="left">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
+		`<table bordered><tr><th>Заметка</th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("нет %q:\n%s", want, html)
@@ -978,7 +978,7 @@ func TestRichCardEscapesHostileTitles(t *testing.T) {
 			t.Errorf("не экранировано %q:\n%s", bad, html)
 		}
 	}
-	for _, want := range []string{"A &lt;script&gt; &amp; &quot;B&quot;", "<p><b>заголовок &lt;b&gt;</b></p>", `<td align="left">1 &lt; 2 &amp;&amp; 3 &gt; 2</td>`} {
+	for _, want := range []string{"A &lt;script&gt; &amp; &quot;B&quot;", "<p><b>заголовок &lt;b&gt;</b></p>", `<td align="center">1 &lt; 2 &amp;&amp; 3 &gt; 2</td>`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("нет %q:\n%s", want, html)
 		}

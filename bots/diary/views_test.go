@@ -339,8 +339,17 @@ func TestStatusPickerMarksTheCurrentStatusAndOffersAllFive(t *testing.T) {
 			t.Errorf("нет статуса %s", c)
 		}
 	}
-	if !strings.Contains(texts(v), "● Отложено") {
-		t.Error("текущий статус помечен")
+	var primary []string
+	for _, b := range allButtons(v) {
+		if b.Style == "primary" {
+			primary = append(primary, b.Text)
+		}
+		if strings.Contains(b.Text, "●") {
+			t.Errorf("текущий статус отмечается цветом, а не значком: %q", b.Text)
+		}
+	}
+	if len(primary) != 1 || primary[0] != "Отложено" {
+		t.Errorf("синей должна быть одна кнопка — текущий статус: %v", primary)
 	}
 }
 

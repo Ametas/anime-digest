@@ -10,8 +10,11 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// Цвета кнопок Telegram: danger — красная (необратимое действие).
-const styleDanger = "danger"
+// Цвета кнопок Telegram: danger — красная (необратимое действие), primary — синяя (текущий выбор).
+const (
+	styleDanger  = "danger"
+	stylePrimary = "primary"
+)
 
 const (
 	maxCaption = spa.MaxCaption
@@ -200,11 +203,11 @@ func statusView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
 	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"), nil)
 	for _, s := range statusOrder {
-		mark := ""
+		b := btn(statusLabel(lang, s), actStatusSet, id, statusCode(string(s)), back)
 		if s == c.Status {
-			mark = "● "
+			b.Style = stylePrimary // текущий статус выделен цветом кнопки, а не значком в тексте
 		}
-		v.Rows = append(v.Rows, row(btn(mark+statusLabel(lang, s), actStatusSet, id, statusCode(string(s)), back)))
+		v.Rows = append(v.Rows, row(b))
 	}
 	v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
 	return v
