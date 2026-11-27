@@ -86,12 +86,12 @@ func cardTail(lang string, c cardData) []string {
 
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
 //  1. таблица тайтла: четыре колонки (вид, год, серии, статус выхода), последняя строка — «Источник: Shikimori» и оценка справа;
-//  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка»;
+//  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка» с кнопками-карандашами в третьей колонке;
 //  3. кнопки inline (−1 и +1 серия), вставленные прямо в текст;
-//  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» сверху, текст снизу.
+//  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» с карандашом сверху, текст (или прочерк) снизу.
 //
-// Все ячейки таблицы тайтла выровнены по центру, текст заметки — влево.
-func cardRich(lang string, c cardData, head string, inline []Button) string {
+// Все ячейки таблиц, включая заметку, выровнены по центру.
+func cardRich(lang string, c cardData, head string, inline []Button, edit *cardEdit) string {
 	const cols = 4
 	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: cols, Bold: true}}}
 	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
@@ -122,21 +122,38 @@ func cardRich(lang string, c cardData, head string, inline []Button) string {
 	b.WriteString(spa.RichTable(rows...))
 
 	if c.InDiary {
-		mine := [][]spa.RichCell{
-			{{Text: i18n.T(lang, "diary.row_status"), Bold: true}, {Text: statusLabel(lang, c.Status)}},
-			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true}, {Text: progressBar(c.Progress, c.EpisodesTotal)}},
+		// Три колонки: подпись, значение и маленькая кнопка-карандаш (если она есть), которая открывает редактирование этой строки.
+		pencil := func(b Button) spa.RichCell {
+			if edit == nil {
+				return spa.RichCell{}
+			}
+			return spa.RichCell{HTML: spa.RichInlineButton(b)}
 		}
+		var statusBtn, rateBtn, noteBtn Button
+		if edit != nil {
+			statusBtn, rateBtn, noteBtn = edit.Status, edit.Rate, edit.Note
+		}
+		rating := "—"
 		if c.Rating != nil {
-			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_rating"), Bold: true}, {Text: i18n.T(lang, "diary.row_rating_value", "rating", *c.Rating)}})
+			rating = i18n.T(lang, "diary.row_rating_value", "rating", *c.Rating)
+		}
+		mine := [][]spa.RichCell{
+			{{Text: i18n.T(lang, "diary.row_status"), Bold: true}, {Text: statusLabel(lang, c.Status)}, pencil(statusBtn)},
+			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 2}},
+			{{Text: i18n.T(lang, "diary.row_rating"), Bold: true}, {Text: rating}, pencil(rateBtn)},
 		}
 		b.WriteString(spa.RichTable(mine...))
-	}
-	b.WriteString(spa.RichButtons("center", inline...))
-	if c.InDiary && c.Note != nil && *c.Note != "" {
-		b.WriteString(spa.RichTable(
-			[]spa.RichCell{{Text: i18n.T(lang, "diary.row_note"), Header: true}},
-			[]spa.RichCell{{Text: *c.Note, Align: "left"}},
-		))
+		b.WriteString(spa.RichButtons("center", inline...))
+		// Заметка — отдельная таблица из двух ячеек: заголовок с карандашом сверху, текст (или прочерк) снизу.
+		note := "—"
+		if c.Note != nil && *c.Note != "" {
+			note = *c.Note
+		}
+		header := spa.RichCell{Text: i18n.T(lang, "diary.row_note"), Header: true}
+		if edit != nil {
+			header.HTML = spa.RichInlineButton(noteBtn)
+		}
+		b.WriteString(spa.RichTable([]spa.RichCell{header}, []spa.RichCell{{Text: note}}))
 	}
 	return b.String()
 }
@@ -144,7 +161,10 @@ func cardRich(lang string, c cardData, head string, inline []Button) string {
 // cardScreen собирает экран карточки (Rich — для Telegram с Rich Messages, Text/Plain — запасной вариант): заголовок head (может быть пустым), таблица, хвост дневника. Text — MarkdownV2 для Telegram,
 // Plain — тот же экран без разметки на случай, если Telegram её отклонит. Вся длина укладывается в подпись к фото (1024):
 // названия ограничены по числу строк, заметка — 200 символов, поэтому текст не режется посреди разметки.
-func cardScreen(lang string, c cardData, head string, inline []Button) View {
+// cardEdit — кнопки редактирования записи: в rich это карандаши в ячейках таблиц.
+type cardEdit struct{ Status, Rate, Note Button }
+
+func cardScreen(lang string, c cardData, head string, inline []Button, edit *cardEdit) View {
 	table := cardTable(lang, c)
 	tail := cardTail(lang, c)
 
@@ -158,7 +178,7 @@ func cardScreen(lang string, c cardData, head string, inline []Button) View {
 		md = spa.EscapeMarkdown(head) + "\n\n" + md
 		plain = head + "\n\n" + plain
 	}
-	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head, inline)}
+	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head, inline, edit)}
 	if len(inline) > 0 {
 		v.Inline = [][]Button{inline}
 	}
