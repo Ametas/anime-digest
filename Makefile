@@ -72,6 +72,10 @@ e2e: ## Сквозная проверка поднятого стека
 backup-now: ## Сделать дамп Postgres прямо сейчас
 	$(DC) exec -T backup sh /opt/backup/backup.sh
 
+.PHONY: providers-smoke
+providers-smoke: ## Живой смоук источников каталога (ручной, не в CI; настоящие запросы): make providers-smoke [OUT=файл.md]
+	@deploy/scripts/providers-smoke.sh
+
 .PHONY: test-db
 test-db: ## Тесты схемы БД (временный Postgres в Docker или свой DATABASE_URL)
 	@deploy/scripts/test-db.sh

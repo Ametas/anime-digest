@@ -20,6 +20,10 @@ path = "src/bin/worker.rs"
 name = "openapi"
 path = "src/bin/openapi.rs"
 
+[[bin]]
+name = "providers_smoke"
+path = "src/bin/providers_smoke.rs"
+
 [dependencies]
 anyhow = "1.0.105"
 async-trait = "0.1.92"

@@ -36,6 +36,50 @@ x-bot-env: &bot-env
   EVENTS_STREAM: events
   LOG_LEVEL: info
 
+# Источники метаданных каталога (общие для api и worker). Пустое значение = по умолчанию из кода; секреты — только в .env.
+# По умолчанию включён один Shikimori; остальные — после решения владельца (условия использования, см. docs/providers-research.md).
+x-catalog-env: &catalog-env
+  CATALOG_PROVIDERS: ${CATALOG_PROVIDERS:-}
+  CATALOG_USER_AGENT: ${CATALOG_USER_AGENT:-}
+  CATALOG_HIDE_R_PLUS: ${CATALOG_HIDE_R_PLUS:-false}
+  CATALOG_PRIORITY: ${CATALOG_PRIORITY:-}
+  CATALOG_LINK_PRIORITY: ${CATALOG_LINK_PRIORITY:-}
+  CATALOG_LINK_EXCLUDE: ${CATALOG_LINK_EXCLUDE:-}
+  PROVIDER_RETRIES: ${PROVIDER_RETRIES:-}
+  PROVIDER_BREAKER_FAILURES: ${PROVIDER_BREAKER_FAILURES:-}
+  PROVIDER_BREAKER_WINDOW_SECS: ${PROVIDER_BREAKER_WINDOW_SECS:-}
+  PROVIDER_BREAKER_OPEN_SECS: ${PROVIDER_BREAKER_OPEN_SECS:-}
+  SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-anime-hub-diary}
+  MAL_CLIENT_ID: ${MAL_CLIENT_ID:-}
+  SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
+  SHIKIMORI_RPS: ${SHIKIMORI_RPS:-}
+  SHIKIMORI_RPM_WORKER: ${SHIKIMORI_RPM_WORKER:-}
+  SHIKIMORI_RPM_API: ${SHIKIMORI_RPM_API:-}
+  SHIKIMORI_TIMEOUT_SECS: ${SHIKIMORI_TIMEOUT_SECS:-}
+  SHIKIMORI_BULK_CRAWL: ${SHIKIMORI_BULK_CRAWL:-}
+  SHIKIMORI_CAN_CREATE: ${SHIKIMORI_CAN_CREATE:-}
+  ANILIST_BASE_URL: ${ANILIST_BASE_URL:-}
+  ANILIST_RPS: ${ANILIST_RPS:-}
+  ANILIST_RPM_WORKER: ${ANILIST_RPM_WORKER:-}
+  ANILIST_RPM_API: ${ANILIST_RPM_API:-}
+  ANILIST_TIMEOUT_SECS: ${ANILIST_TIMEOUT_SECS:-}
+  ANILIST_BULK_CRAWL: ${ANILIST_BULK_CRAWL:-}
+  ANILIST_CAN_CREATE: ${ANILIST_CAN_CREATE:-}
+  MAL_BASE_URL: ${MAL_BASE_URL:-}
+  MAL_RPS: ${MAL_RPS:-}
+  MAL_RPM_WORKER: ${MAL_RPM_WORKER:-}
+  MAL_RPM_API: ${MAL_RPM_API:-}
+  MAL_TIMEOUT_SECS: ${MAL_TIMEOUT_SECS:-}
+  MAL_BULK_CRAWL: ${MAL_BULK_CRAWL:-}
+  MAL_CAN_CREATE: ${MAL_CAN_CREATE:-}
+  ANILIBRIA_BASE_URL: ${ANILIBRIA_BASE_URL:-}
+  ANILIBRIA_RPS: ${ANILIBRIA_RPS:-}
+  ANILIBRIA_RPM_WORKER: ${ANILIBRIA_RPM_WORKER:-}
+  ANILIBRIA_RPM_API: ${ANILIBRIA_RPM_API:-}
+  ANILIBRIA_TIMEOUT_SECS: ${ANILIBRIA_TIMEOUT_SECS:-}
+  ANILIBRIA_BULK_CRAWL: ${ANILIBRIA_BULK_CRAWL:-}
+  ANILIBRIA_CAN_CREATE: ${ANILIBRIA_CAN_CREATE:-}
+
 services:
   postgres:
     # Версия Postgres зафиксирована решением владельца: 18 (см. .claude/SPECS.md). Менять только с его согласия.
@@ -80,14 +124,7 @@ services:
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
-      # Shikimori (каталог и запасной поиск): адрес, название приложения для User-Agent, лимиты ниже официальных (5/с, 90/мин).
-      SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
-      SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-anime-hub-diary}
-      SHIKIMORI_RPS: ${SHIKIMORI_RPS:-3}
-      SHIKIMORI_RPM_WORKER: ${SHIKIMORI_RPM_WORKER:-45}
-      SHIKIMORI_RPM_API: ${SHIKIMORI_RPM_API:-60}
-      # true скрывает и тайтлы с рейтингом r_plus («лёгкая нагота»); по умолчанию нет.
-      CATALOG_HIDE_R_PLUS: ${CATALOG_HIDE_R_PLUS:-false}
+      <<: *catalog-env
       RUST_LOG: ${RUST_LOG:-info}
       # Подпись payload счетов Stars (HMAC): только API; ботам не отдаётся.
       PAYMENT_PAYLOAD_SECRET: ${PAYMENT_PAYLOAD_SECRET:?set PAYMENT_PAYLOAD_SECRET in .env}
@@ -137,15 +174,19 @@ services:
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
       RUST_LOG: ${RUST_LOG:-info}
       EVENTS_STREAM_PREFIX: ${EVENTS_STREAM_PREFIX:-events}
-      # Синхронизация каталога и импорт ходят в Shikimori через общий лимитер (состояние в Redis, общее с API).
-      SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
-      SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-anime-hub-diary}
-      SHIKIMORI_RPS: ${SHIKIMORI_RPS:-3}
-      SHIKIMORI_RPM_WORKER: ${SHIKIMORI_RPM_WORKER:-45}
-      SHIKIMORI_RPM_API: ${SHIKIMORI_RPM_API:-60}
-      CATALOG_HIDE_R_PLUS: ${CATALOG_HIDE_R_PLUS:-false}
-      # false — воркер не обращается к Shikimori (оффлайн-стенд, CI).
+      # Синхронизация, расписание и импорт ходят в источники через общий лимитер (состояние в Redis, общее с API).
+      <<: *catalog-env
+      # false — воркер не обращается ни к одному источнику (оффлайн-стенд, CI).
       CATALOG_SYNC_ENABLED: ${CATALOG_SYNC_ENABLED:-true}
+      CATALOG_ONGOING_INTERVAL_SECS: ${CATALOG_ONGOING_INTERVAL_SECS:-}
+      CATALOG_POPULAR_INTERVAL_SECS: ${CATALOG_POPULAR_INTERVAL_SECS:-}
+      CATALOG_DETAILS_INTERVAL_SECS: ${CATALOG_DETAILS_INTERVAL_SECS:-}
+      CATALOG_SCHEDULE_INTERVAL_SECS: ${CATALOG_SCHEDULE_INTERVAL_SECS:-}
+      CATALOG_QUARANTINE_INTERVAL_SECS: ${CATALOG_QUARANTINE_INTERVAL_SECS:-}
+      CATALOG_ONGOING_MAX_PAGES: ${CATALOG_ONGOING_MAX_PAGES:-}
+      CATALOG_POPULAR_MAX_PAGES: ${CATALOG_POPULAR_MAX_PAGES:-}
+      CATALOG_DETAILS_PER_RUN: ${CATALOG_DETAILS_PER_RUN:-}
+      CATALOG_QUARANTINE_PER_RUN: ${CATALOG_QUARANTINE_PER_RUN:-}
       OUTBOX_RETENTION_DAYS: ${OUTBOX_RETENTION_DAYS:-7}
       # Заготовка удаления аккаунтов: выключена и ничего не удаляет (см. docs/hub-design.md).
       ACCOUNT_DELETION_ENABLED: ${ACCOUNT_DELETION_ENABLED:-false}
