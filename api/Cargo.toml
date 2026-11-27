@@ -88,3 +88,8 @@ required-features = ["db-tests"]
 name = "diary_import"
 path = "tests/diary_import.rs"
 required-features = ["db-tests"]
+
+[[test]]
+name = "diary_perf"
+path = "tests/diary_perf.rs"
+required-features = ["db-tests"]
