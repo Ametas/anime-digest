@@ -13,7 +13,7 @@ import (
 // allButtons — все кнопки экрана.
 func allButtons(v View) []Button {
 	var out []Button
-	for _, r := range append(append([][]Button{}, v.Inline...), v.Rows...) {
+	for _, r := range append(append(append([][]Button{}, v.Inline...), v.ClassicOnly...), v.Rows...) {
 		out = append(out, r...)
 	}
 	return out

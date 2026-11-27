@@ -67,6 +67,7 @@ func init() {
 		"diary.row_rating_value":      "{rating} / 10",
 		"diary.row_note":              "Заметка",
 		"diary.btn_minus_one":         "−1 серия",
+		"diary.btn_edit":              "✏️",
 		"diary.card_in_diary":         "В дневнике",
 		"diary.card_status":           "Статус: {status}",
 		"diary.card_progress":         "Прогресс: {bar}",

@@ -804,7 +804,7 @@ func TestRichCardIsATelegramTableWithPosterAndKeyboard(t *testing.T) {
 
 func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *testing.T) {
 	c := cardFromTitle(cardFix(7, nil))
-	html := cardRich("ru", c, "", nil)
+	html := cardRich("ru", c, "", nil, nil)
 	for _, want := range []string{
 		`<td align="center">ТВ</td><td align="center">2011</td><td align="center">24 эп.</td><td align="center">вышел</td>`,
 		`<td colspan="3" align="center">Источник: Shikimori</td><td align="center">★ 9.1</td>`,
@@ -819,7 +819,7 @@ func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *
 	}
 	// без числа серий и оценки — прочерки, таблица остаётся прямоугольной
 	c.EpisodesTotal, c.EpisodesAired, c.Score = nil, 0, nil
-	html = cardRich("ru", c, "", nil)
+	html = cardRich("ru", c, "", nil, nil)
 	if !strings.Contains(html, `<td align="center">—</td><td align="center">вышел</td>`) || !strings.Contains(html, `<td align="center">—</td></tr></table>`) {
 		t.Errorf("прочерки: %s", html)
 	}
@@ -835,18 +835,18 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 		t.Fatalf("три таблицы: тайтл, мои данные, заметка:\n%s", html)
 	}
 	for _, want := range []string{
-		`<td align="center"><b>Статус</b></td><td align="center">Смотрю</td>`,
-		`<td align="center"><b>Прогресс</b></td><td align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
-		`<td align="center"><b>Моя оценка</b></td><td align="center">8 / 10</td>`,
+		`<td align="center"><b>Статус</b></td><td align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7:m">✏️</tg-button></td>`,
+		`<td align="center"><b>Прогресс</b></td><td colspan="2" align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
+		`<td align="center"><b>Моя оценка</b></td><td align="center">8 / 10</td><td align="center"><tg-button type="callback_data" data="rm:7:m">✏️</tg-button></td>`,
 		`<tg-button-row align="center"><tg-button type="callback_data" data="p:7:13:m">−1 серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1 серия</tg-button></tg-button-row>`,
-		`<table bordered><tr><th>Заметка</th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
+		`<table bordered><tr><th>Заметка <tg-button type="callback_data" data="nt:7:m">✏️</tg-button></th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("нет %q:\n%s", want, html)
 		}
 	}
 	// порядок: таблица тайтла, мои данные, кнопки, заметка
-	order := []string{"Врата Штейна", "<b>Статус</b>", "<tg-button-row", "<th>Заметка</th>"}
+	order := []string{"Врата Штейна", "<b>Статус</b>", "<tg-button-row", "<th>Заметка"}
 	last := -1
 	for _, m := range order {
 		i := strings.Index(html, m)
@@ -875,10 +875,49 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 	if h := cardView("ru", cardFromEntry(eEnd), "m", cardOpts{}).Rich; strings.Contains(h, "+1") || !strings.Contains(h, "−1 серия") {
 		t.Errorf("последняя серия: %s", h)
 	}
-	// без заметки таблицы заметки нет
-	e.Note = nil
-	if h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich; strings.Count(h, "<table") != 2 {
-		t.Errorf("без заметки две таблицы: %s", h)
+	// без заметки и оценки таблицы остаются (в них кнопки-карандаши), значения — прочерки
+	e.Note, e.Rating = nil, nil
+	h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich
+	if strings.Count(h, "<table") != 3 || !strings.Contains(h, `<tr><td align="center">—</td></tr></table>`) ||
+		!strings.Contains(h, `<td align="center">—</td><td align="center"><tg-button type="callback_data" data="rm:7:m">`) {
+		t.Errorf("прочерки в таблицах: %s", h)
+	}
+}
+
+func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+	// клавиатура под rich-сообщением: только «Удалить» и «Назад»
+	var rich []string
+	for _, r := range v.RichMarkup().InlineKeyboard {
+		for _, b := range r {
+			rich = append(rich, b.Text)
+		}
+	}
+	if len(rich) != 2 || rich[0] != "Удалить" || rich[1] != "← Назад" {
+		t.Errorf("клавиатура rich: %v", rich)
+	}
+	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
+	var classic []string
+	for _, r := range v.Markup().InlineKeyboard {
+		for _, b := range r {
+			classic = append(classic, b.Text)
+		}
+	}
+	want := []string{"−1 серия", "+1 серия", "Статус", "Оценка", "Заметка", "Удалить", "← Назад"}
+	if strings.Join(classic, "|") != strings.Join(want, "|") {
+		t.Errorf("обычная клавиатура: %v", classic)
+	}
+	// у тайтла не из дневника, на экране поздравления, выбора оценки и статуса карандашей нет
+	for name, s := range map[string]View{
+		"new":    cardView("ru", cardFromTitle(cardFix(7, nil)), "m", cardOpts{}),
+		"done":   cardView("ru", cardFromEntry(e), "m", cardOpts{JustCompleted: true}),
+		"rating": ratingView("ru", cardFromEntry(e), "m"),
+		"status": statusView("ru", cardFromEntry(e), "m"),
+	} {
+		if strings.Contains(s.Rich, "✏️") {
+			t.Errorf("%s: карандаши только на карточке записи: %s", name, s.Rich)
+		}
 	}
 }
 
@@ -972,7 +1011,7 @@ func TestRichCardEscapesHostileTitles(t *testing.T) {
 	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
 	e.Title.Name = `A <script> & "B"`
 	e.Note = p("1 < 2 && 3 > 2")
-	html := cardRich("ru", cardFromEntry(e), "заголовок <b>", nil)
+	html := cardRich("ru", cardFromEntry(e), "заголовок <b>", nil, nil)
 	for _, bad := range []string{"<script>", "1 < 2", "&& 3 >"} {
 		if strings.Contains(html, bad) {
 			t.Errorf("не экранировано %q:\n%s", bad, html)

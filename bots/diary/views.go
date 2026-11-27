@@ -139,7 +139,16 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 			inline = append(inline, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
 		}
 	}
-	v := cardScreen(lang, c, head, inline)
+	var edit *cardEdit
+	if c.InDiary && !o.JustCompleted {
+		pencil := i18n.T(lang, "diary.btn_edit")
+		edit = &cardEdit{
+			Status: Button{Text: pencil, Data: cbData(actStatusMenu, id, back)},
+			Rate:   Button{Text: pencil, Data: cbData(actRateMenu, id, back)},
+			Note:   Button{Text: pencil, Data: cbData(actNoteAsk, id, back)},
+		}
+	}
+	v := cardScreen(lang, c, head, inline, edit)
 	backRow := row(btn(i18n.T(lang, "diary.btn_back"), "x"))
 	backRow[0].Data = backCallback(back)
 	if o.JustCompleted && c.InDiary {
@@ -156,12 +165,12 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
 	remove.Style = styleDanger
-	v.Rows = [][]Button{
+	// В rich статус, оценка и заметка правятся карандашами в таблицах; без rich те же действия — обычные кнопки.
+	v.ClassicOnly = [][]Button{
 		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
-		row(remove),
-		backRow,
 	}
+	v.Rows = [][]Button{row(remove), backRow}
 	return v
 }
 
@@ -192,7 +201,7 @@ func ratingRows(lang, id, back string, hasRating bool) [][]Button {
 
 func ratingView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"), nil)
+	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"), nil, nil)
 	v.Rows = append(ratingRows(lang, id, back, c.Rating != nil), row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
 	return v
 }
@@ -201,7 +210,7 @@ var statusOrder = []apiclient.Status{apiclient.Watching, apiclient.Planned, apic
 
 func statusView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"), nil)
+	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"), nil, nil)
 	for _, s := range statusOrder {
 		b := btn(statusLabel(lang, s), actStatusSet, id, statusCode(string(s)), back)
 		if s == c.Status {
