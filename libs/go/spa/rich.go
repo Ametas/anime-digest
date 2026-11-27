@@ -1,0 +1,202 @@
+package spa
+
+import (
+	"context"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+)
+
+// Rich Messages (Bot API 10.1+) — сообщения с настоящей вёрсткой: таблицы с рамками, фото-блок, абзацы; к ним можно приложить inline-клавиатуру.
+// Экран с [View.Rich] уходит через sendRichMessage и правится через editMessageText(rich_message). Если Telegram такое сообщение не принял,
+// тот же экран показывается прежним способом (MarkdownV2 или обычный текст), так что бот не остаётся без экрана.
+
+// RichSender — метод отправки Rich Message (есть у *bot.Bot). Если TG его не реализует, экран показывается по-старому.
+type RichSender interface {
+	SendRichMessage(ctx context.Context, p *bot.SendRichMessageParams) (*models.Message, error)
+}
+
+// RichGate помнит, как идут Rich Messages у бота, чтобы не слать заведомо неудачные запросы на каждый экран: после нескольких отказов подряд
+// они на время отключаются (экраны идут запасным способом), а если не удаётся именно правка, экран заменяется новым сообщением.
+// Нулевое значение готово к работе; общий на бота (хранить в самом боте, а не создавать на каждый апдейт). nil — без памяти.
+type RichGate struct {
+	mu          sync.Mutex
+	failures    int
+	offUntil    time.Time
+	editOffTill time.Time
+	now         func() time.Time
+}
+
+const (
+	richFailuresToPause = 3
+	richPause           = 10 * time.Minute
+	richEditPause       = 30 * time.Minute
+)
+
+func (g *RichGate) clock() time.Time {
+	if g.now != nil {
+		return g.now()
+	}
+	return time.Now()
+}
+
+func (g *RichGate) allowed() bool {
+	if g == nil {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return !g.clock().Before(g.offUntil)
+}
+
+func (g *RichGate) editAllowed() bool {
+	if g == nil {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return !g.clock().Before(g.editOffTill)
+}
+
+func (g *RichGate) ok() {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	g.failures = 0
+	g.mu.Unlock()
+}
+
+func (g *RichGate) fail(log *slog.Logger) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.failures++
+	if g.failures >= richFailuresToPause {
+		g.failures = 0
+		g.offUntil = g.clock().Add(richPause)
+		log.Warn("rich messages are paused after repeated failures", "for", richPause.String())
+	}
+}
+
+func (g *RichGate) editFailed(log *slog.Logger) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.editOffTill = g.clock().Add(richEditPause)
+	log.Warn("editing rich messages failed: screens are replaced by new messages for a while", "for", richEditPause.String())
+}
+
+// HTMLEscape экранирует текст для Rich HTML: `& < > "` — именованными сущностями, которые документированы для этого режима.
+func HTMLEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
+}
+
+// RichCell — ячейка таблицы Rich HTML. Text — обычный текст (экранируется здесь); Bold выделяет текст ячейки.
+type RichCell struct {
+	Text    string
+	Colspan int
+	Bold    bool
+}
+
+// RichTable рисует таблицу Rich HTML с рамкой: все ячейки выровнены по центру, как в таблицах Telegram.
+func RichTable(rows ...[]RichCell) string {
+	var b strings.Builder
+	b.WriteString("<table bordered>")
+	for _, r := range rows {
+		b.WriteString("<tr>")
+		for _, c := range r {
+			b.WriteString("<td")
+			if c.Colspan > 1 {
+				b.WriteString(` colspan="` + strconv.Itoa(c.Colspan) + `"`)
+			}
+			b.WriteString(` align="center">`)
+			text := HTMLEscape(c.Text)
+			if c.Bold {
+				text = "<b>" + text + "</b>"
+			}
+			b.WriteString(text + "</td>")
+		}
+		b.WriteString("</tr>")
+	}
+	b.WriteString("</table>")
+	return b.String()
+}
+
+// RichParagraph — абзац обычного текста.
+func RichParagraph(text string) string { return "<p>" + HTMLEscape(text) + "</p>" }
+
+func richHTML(v View, withPoster bool) string {
+	if withPoster {
+		return `<img src="` + HTMLEscape(v.Poster) + `"/>` + v.Rich
+	}
+	return v.Rich
+}
+
+// renderRich показывает экран как Rich Message. Второе значение — «обработано»; false отдаёт экран прежнему способу показа.
+// Новое сообщение сначала отправляется, и только затем убирается старое: при отказе у человека остаётся прежний экран.
+func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (Ref, bool) {
+	rs, ok := s.TG.(RichSender)
+	if !ok || !s.Gate.allowed() {
+		return Ref{}, false
+	}
+	withPoster := v.Poster != ""
+	if withPoster {
+		if bad, _ := s.Store.PosterBad(ctx, v.TitleID); bad {
+			withPoster = false
+		}
+	}
+	var markup models.ReplyMarkup
+	if len(v.Rows) > 0 {
+		markup = v.Markup()
+	}
+
+	if cur.ID != 0 && cur.Rich && s.Gate.editAllowed() {
+		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
+			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richHTML(v, withPoster)}, ReplyMarkup: markup,
+		})
+		switch {
+		case err == nil:
+			s.Gate.ok()
+			return Ref{ID: cur.ID, Rich: true}, true
+		case isNotModified(err):
+			return cur, true
+		}
+		s.log().Warn("edit rich message failed, sending a new one", "err", err)
+		s.Gate.editFailed(s.log())
+	}
+
+	send := func(poster bool) (*models.Message, error) {
+		return rs.SendRichMessage(ctx, &bot.SendRichMessageParams{
+			ChatID: chat, RichMessage: models.InputRichMessage{HTML: richHTML(v, poster)}, ReplyMarkup: markup,
+		})
+	}
+	m, err := send(withPoster)
+	if err != nil && withPoster {
+		// Возможно, не загрузился постер: без него экран всё равно полезен.
+		if m2, err2 := send(false); err2 == nil {
+			s.log().Warn("rich message with a poster failed, sent without it", "title_id", v.TitleID, "err", err)
+			_ = s.Store.MarkPosterBad(ctx, v.TitleID)
+			m, err = m2, nil
+		}
+	}
+	if err != nil {
+		s.log().Warn("send rich message failed, falling back", "err", err)
+		s.Gate.fail(s.log())
+		return Ref{}, false
+	}
+	s.Gate.ok()
+	if cur.ID != 0 {
+		s.Forget(ctx, chat, cur.ID)
+	}
+	return Ref{ID: m.ID, Rich: true}, true
+}
