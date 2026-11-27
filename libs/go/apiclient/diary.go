@@ -124,3 +124,29 @@ func (h *Hub) DiaryDelete(ctx context.Context, titleID int64) error {
 	}
 	return nil
 }
+
+// DiaryStats — статистика за период (All или Year).
+func (h *Hub) DiaryStats(ctx context.Context, period Period) (*Stats, error) {
+	r, err := h.c.DiaryStatsWithResponse(ctx, &DiaryStatsParams{Period: &period})
+	if err != nil {
+		return nil, err
+	}
+	return decode[Stats](r.Body, r.StatusCode())
+}
+
+func (h *Hub) DiarySettings(ctx context.Context) (*DiarySettings, error) {
+	r, err := h.c.GetDiarySettingsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DiarySettings](r.Body, r.StatusCode())
+}
+
+// DiarySetSettings заменяет настройки модуля обоими флагами сразу (абсолютные значения: повтор безопасен).
+func (h *Hub) DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*DiarySettings, error) {
+	r, err := h.c.PutDiarySettingsWithResponse(ctx, PutDiarySettings{ListPublic: listPublic, NotifyNewEpisodes: notifyNewEpisodes})
+	if err != nil {
+		return nil, err
+	}
+	return decode[DiarySettings](r.Body, r.StatusCode())
+}
