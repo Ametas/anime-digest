@@ -23,13 +23,16 @@ const (
 	MaxText    = 4096
 )
 
-// Button — кнопка: либо Data (callback), либо URL.
-type Button struct{ Text, Data, URL string }
+// Button — кнопка: либо Data (callback), либо URL. Style — цвет: "danger" (красная), "success" (зелёная), "primary" (синяя); пусто — обычная.
+type Button struct{ Text, Data, URL, Style string }
 
 // View — один экран: текст, ряды кнопок и необязательный постер.
 type View struct {
 	Text string
 	Rows [][]Button
+	// Inline — кнопки, которые в Rich Message вставлены прямо в текст (см. [RichButtons] в View.Rich), а без rich показываются обычной
+	// клавиатурой над Rows. Так одни и те же действия есть в обоих видах экрана.
+	Inline [][]Button
 	// Poster — URL постера; пусто — текстовый экран. Решение «фото или текст» принимает Screen (постер может не загрузиться).
 	Poster string
 	// TitleID — ключ кеша `file_id` постера.
@@ -43,22 +46,32 @@ type View struct {
 	Rich string
 }
 
-// Markup собирает клавиатуру.
-func (v View) Markup() *models.InlineKeyboardMarkup {
+func markupOf(rows [][]Button) *models.InlineKeyboardMarkup {
 	m := &models.InlineKeyboardMarkup{}
-	for _, row := range v.Rows {
+	for _, row := range rows {
 		var out []models.InlineKeyboardButton
 		for _, b := range row {
 			if b.URL != "" {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL})
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL, Style: b.Style})
 			} else {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data})
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data, Style: b.Style})
 			}
 		}
 		m.InlineKeyboard = append(m.InlineKeyboard, out)
 	}
 	return m
 }
+
+// classicRows — клавиатура экрана без rich: встроенные кнопки идут первыми, затем остальные.
+func (v View) classicRows() [][]Button {
+	return append(append([][]Button{}, v.Inline...), v.Rows...)
+}
+
+// Markup собирает клавиатуру для обычного сообщения: встроенные кнопки ([View.Inline]) и [View.Rows].
+func (v View) Markup() *models.InlineKeyboardMarkup { return markupOf(v.classicRows()) }
+
+// RichMarkup собирает клавиатуру для Rich Message: встроенные кнопки уже лежат в тексте, остаются только [View.Rows].
+func (v View) RichMarkup() *models.InlineKeyboardMarkup { return markupOf(v.Rows) }
 
 // Ref — сообщение, которое правим: id и его вид. Текст, фото и Rich Message друг в друга не правятся.
 type Ref struct {
@@ -195,7 +208,7 @@ func parseMode(v View) models.ParseMode {
 
 func (s *Screen) sendText(ctx context.Context, chat int64, v View) Ref {
 	p := &bot.SendMessageParams{ChatID: chat, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
-	if len(v.Rows) > 0 {
+	if len(v.classicRows()) > 0 {
 		p.ReplyMarkup = v.Markup()
 	}
 	m, err := s.TG.SendMessage(ctx, p)

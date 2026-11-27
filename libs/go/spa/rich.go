@@ -101,34 +101,77 @@ func HTMLEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
 }
 
-// RichCell — ячейка таблицы Rich HTML. Text — обычный текст (экранируется здесь); Bold выделяет текст ячейки.
+// RichCell — ячейка таблицы Rich HTML. Text — обычный текст (экранируется здесь, перевод строки — `<br>`); Bold выделяет его;
+// Header делает ячейку заголовочной (`<th>`, без атрибутов: Colspan и Align для неё игнорируются); Align — "left", "center" (по умолчанию) или "right".
 type RichCell struct {
 	Text    string
 	Colspan int
 	Bold    bool
+	Header  bool
+	Align   string
 }
 
-// RichTable рисует таблицу Rich HTML с рамкой: все ячейки выровнены по центру, как в таблицах Telegram.
+// HTMLText экранирует текст для Rich HTML и превращает переводы строк в `<br>`.
+func HTMLText(s string) string {
+	return strings.ReplaceAll(HTMLEscape(strings.TrimSpace(s)), "\n", "<br>")
+}
+
+// RichTable рисует таблицу Rich HTML с рамкой. Ячейки по умолчанию выровнены по центру, как в таблицах Telegram.
 func RichTable(rows ...[]RichCell) string {
 	var b strings.Builder
 	b.WriteString("<table bordered>")
 	for _, r := range rows {
 		b.WriteString("<tr>")
 		for _, c := range r {
-			b.WriteString("<td")
-			if c.Colspan > 1 {
-				b.WriteString(` colspan="` + strconv.Itoa(c.Colspan) + `"`)
+			tag := "td"
+			if c.Header {
+				tag = "th"
 			}
-			b.WriteString(` align="center">`)
-			text := HTMLEscape(c.Text)
+			b.WriteString("<" + tag)
+			if !c.Header { // атрибуты документированы только для <td>; заголовочная ячейка идёт как в примере документации, без них
+				if c.Colspan > 1 {
+					b.WriteString(` colspan="` + strconv.Itoa(c.Colspan) + `"`)
+				}
+				align := c.Align
+				if align == "" {
+					align = "center"
+				}
+				b.WriteString(` align="` + align + `"`)
+			}
+			b.WriteString(">")
+			text := HTMLText(c.Text)
 			if c.Bold {
 				text = "<b>" + text + "</b>"
 			}
-			b.WriteString(text + "</td>")
+			b.WriteString(text + "</" + tag + ">")
 		}
 		b.WriteString("</tr>")
 	}
 	b.WriteString("</table>")
+	return b.String()
+}
+
+// RichButtons вставляет ряд кнопок прямо в текст Rich Message (`<tg-button-row>`): нажатие приходит обычным callback_query.
+// Кнопки с URL становятся ссылочными, остальные — callback. align — "left", "center" или "right".
+func RichButtons(align string, buttons ...Button) string {
+	if len(buttons) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<tg-button-row align="` + align + `">`)
+	for _, bt := range buttons {
+		b.WriteString("<tg-button")
+		if bt.URL != "" {
+			b.WriteString(` type="url" url="` + HTMLEscape(bt.URL) + `"`)
+		} else {
+			b.WriteString(` type="callback_data" data="` + HTMLEscape(bt.Data) + `"`)
+		}
+		if bt.Style != "" {
+			b.WriteString(` style="` + HTMLEscape(bt.Style) + `"`)
+		}
+		b.WriteString(">" + HTMLEscape(bt.Text) + "</tg-button>")
+	}
+	b.WriteString("</tg-button-row>")
 	return b.String()
 }
 
@@ -189,7 +232,7 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 	}
 	var markup models.ReplyMarkup
 	if len(v.Rows) > 0 {
-		markup = v.Markup()
+		markup = v.RichMarkup()
 	}
 
 	if cur.ID != 0 && !cur.Photo && s.Gate.editAllowed() {
@@ -242,7 +285,7 @@ func (s *Screen) Update(ctx context.Context, chat int64, cur Ref, v View) Ref {
 	if _, ok := s.TG.(RichSender); ok && !s.NoRich && (cur.Rich || s.Gate.allowed()) && s.Gate.editAllowed() {
 		var markup models.ReplyMarkup
 		if len(v.Rows) > 0 {
-			markup = v.Markup()
+			markup = v.RichMarkup()
 		}
 		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
 			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richBody(v)}, ReplyMarkup: markup,
@@ -260,7 +303,7 @@ func (s *Screen) Update(ctx context.Context, chat int64, cur Ref, v View) Ref {
 		return Ref{} // rich-сообщение обычным текстом не правим
 	}
 	p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(plainText(v), MaxText)}
-	if len(v.Rows) > 0 {
+	if len(v.classicRows()) > 0 {
 		p.ReplyMarkup = v.Markup()
 	}
 	if _, err := s.TG.EditMessageText(ctx, p); err != nil && !isNotModified(err) {
