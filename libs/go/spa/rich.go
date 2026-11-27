@@ -135,14 +135,46 @@ func RichTable(rows ...[]RichCell) string {
 // RichParagraph — абзац обычного текста.
 func RichParagraph(text string) string { return "<p>" + HTMLEscape(text) + "</p>" }
 
-func richHTML(v View, withPoster bool) string {
-	if withPoster {
-		return `<img src="` + HTMLEscape(v.Poster) + `"/>` + v.Rich
+// RichFromText превращает обычный текст экрана в Rich HTML: пустая строка разделяет абзацы, перевод строки внутри абзаца — `<br>`.
+// Так любой текстовый экран можно показать Rich Message без отдельной вёрстки.
+func RichFromText(text string) string {
+	var b strings.Builder
+	for _, para := range strings.Split(strings.TrimSpace(text), "\n\n") {
+		para = strings.TrimSpace(para)
+		if para == "" {
+			continue
+		}
+		lines := strings.Split(para, "\n")
+		for i := range lines {
+			lines[i] = HTMLEscape(strings.TrimRight(lines[i], " \t"))
+		}
+		b.WriteString("<p>" + strings.Join(lines, "<br>") + "</p>")
 	}
-	return v.Rich
+	return b.String()
 }
 
-// renderRich показывает экран как Rich Message. Второе значение — «обработано»; false отдаёт экран прежнему способу показа.
+// richBody — тело экрана в Rich HTML: готовая вёрстка экрана, а если её нет, его текст (для экранов с MarkdownV2 — текст без разметки).
+func richBody(v View) string {
+	switch {
+	case v.Rich != "":
+		return v.Rich
+	case v.Markdown && v.Plain != "":
+		return RichFromText(v.Plain)
+	case v.Markdown:
+		return RichFromText(StripMarkdown(v.Text))
+	}
+	return RichFromText(v.Text)
+}
+
+func richHTML(v View, withPoster bool) string {
+	if withPoster {
+		return `<img src="` + HTMLEscape(v.Poster) + `"/>` + richBody(v)
+	}
+	return richBody(v)
+}
+
+// renderRich показывает экран как Rich Message. Обычное текстовое сообщение правится в rich на месте (проверено владельцем бота), фото — нет:
+// у фото правится только подпись, поэтому его заменяет новое сообщение. Второе значение — «обработано»; false отдаёт экран прежнему способу показа.
 // Новое сообщение сначала отправляется, и только затем убирается старое: при отказе у человека остаётся прежний экран.
 func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (Ref, bool) {
 	rs, ok := s.TG.(RichSender)
@@ -160,7 +192,7 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 		markup = v.Markup()
 	}
 
-	if cur.ID != 0 && cur.Rich && s.Gate.editAllowed() {
+	if cur.ID != 0 && !cur.Photo && s.Gate.editAllowed() {
 		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
 			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richHTML(v, withPoster)}, ReplyMarkup: markup,
 		})
@@ -199,4 +231,51 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 		s.Forget(ctx, chat, cur.ID)
 	}
 	return Ref{ID: m.ID, Rich: true}, true
+}
+
+// Update правит уже показанное сообщение на месте и никогда не отправляет новое: для фоновых обновлений (прогресс импорта), которые не должны
+// плодить сообщения, если исходное удалено. Возвращает ссылку на сообщение; нулевую — если правка не удалась.
+func (s *Screen) Update(ctx context.Context, chat int64, cur Ref, v View) Ref {
+	if cur.ID == 0 || cur.Photo {
+		return Ref{}
+	}
+	if _, ok := s.TG.(RichSender); ok && !s.NoRich && (cur.Rich || s.Gate.allowed()) && s.Gate.editAllowed() {
+		var markup models.ReplyMarkup
+		if len(v.Rows) > 0 {
+			markup = v.Markup()
+		}
+		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
+			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richBody(v)}, ReplyMarkup: markup,
+		})
+		switch {
+		case err == nil:
+			return Ref{ID: cur.ID, Rich: true}
+		case isNotModified(err):
+			return cur
+		}
+		s.log().Debug("update rich message failed", "err", err)
+		return Ref{}
+	}
+	if cur.Rich {
+		return Ref{} // rich-сообщение обычным текстом не правим
+	}
+	p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(plainText(v), MaxText)}
+	if len(v.Rows) > 0 {
+		p.ReplyMarkup = v.Markup()
+	}
+	if _, err := s.TG.EditMessageText(ctx, p); err != nil && !isNotModified(err) {
+		s.log().Debug("update message failed", "err", err)
+		return Ref{}
+	}
+	return cur
+}
+
+func plainText(v View) string {
+	if !v.Markdown {
+		return v.Text
+	}
+	if v.Plain != "" {
+		return v.Plain
+	}
+	return StripMarkdown(v.Text)
 }
