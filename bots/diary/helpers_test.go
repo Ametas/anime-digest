@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
@@ -62,6 +64,14 @@ type fakeAPI struct {
 	settings    apiclient.DiarySettings
 	settingsErr error
 	setCalls    [][2]bool
+
+	importStartRes *apiclient.ImportJob
+	importStartErr error
+	importStarts   []string
+	importGets     []*apiclient.ImportJob // ответы по очереди; последний повторяется
+	importGetErr   error
+	importActive   *apiclient.ImportJob
+	importGetCalls int
 }
 
 type listCall struct {
@@ -177,6 +187,29 @@ func (f *fakeAPI) DiarySetSettings(_ context.Context, pub, notify bool) (*apicli
 	f.settings = apiclient.DiarySettings{ListPublic: pub, NotifyNewEpisodes: notify}
 	st := f.settings
 	return &st, nil
+}
+
+func (f *fakeAPI) ImportStart(_ context.Context, username string) (*apiclient.ImportJob, error) {
+	f.rec("ImportStart")
+	f.mu.Lock()
+	f.importStarts = append(f.importStarts, username)
+	f.mu.Unlock()
+	return f.importStartRes, f.importStartErr
+}
+func (f *fakeAPI) ImportGet(context.Context, string) (*apiclient.ImportJob, error) {
+	f.rec("ImportGet")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.importGetErr != nil {
+		return nil, f.importGetErr
+	}
+	i := min(f.importGetCalls, len(f.importGets)-1)
+	f.importGetCalls++
+	return f.importGets[i], nil
+}
+func (f *fakeAPI) ImportActive(context.Context) (*apiclient.ImportJob, error) {
+	f.rec("ImportActive")
+	return f.importActive, nil
 }
 
 // fakeTG — заглушка Telegram: запись всего показанного и настраиваемые отказы.
@@ -338,4 +371,46 @@ func cardFix(id int64, entry *apiclient.EntryData) *apiclient.TitleCard {
 			EpisodesTotal: p(int32(24)), EpisodesAired: 24, ReleaseStatus: "released", Score: p(9.07), PosterUrl: p("https://img.example/sg.jpg")},
 		Entry: entry,
 	}
+}
+
+// editTexts — тексты всех правок сообщений (безопасно при обновлениях из фоновой горутины).
+func (t *fakeTG) editTexts() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []string
+	for _, e := range t.edits {
+		out = append(out, e.Text)
+	}
+	return out
+}
+
+func (t *fakeTG) sentCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.sent)
+}
+
+func (f *fakeAPI) importGetCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.importGetCalls
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("не дождались: %s", what)
+}
+
+func importJob(status string, total, processed int32) *apiclient.ImportJob {
+	var id openapi_types.UUID
+	_ = id.UnmarshalText([]byte("6e068cea-75fe-45e6-839d-ad5a05c20925"))
+	return &apiclient.ImportJob{Id: id, Source: "shikimori", Username: "morr", Status: status, Total: total, Processed: processed,
+		Added: processed, CreatedAt: time.Now()}
 }

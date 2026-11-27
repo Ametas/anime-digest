@@ -12,25 +12,29 @@ import (
 const maxCallbackData = 64
 
 const (
-	actMenu       = "m"  // главное меню
-	actList       = "ls" // ls:<статус>:<сортировка>:<страница>
-	actSearchAsk  = "sq" // ждём текст поиска
-	actSearchPg   = "sp" // sp:<страница> — страница результатов последнего поиска
-	actTitle      = "t"  // t:<тайтл>:<назад>
-	actAdd        = "a"  // a:<тайтл>:<p|w>:<назад>
-	actProgress   = "p"  // p:<тайтл>:<серия>:<назад>
-	actStatusMenu = "sm" // sm:<тайтл>:<назад>
-	actStatusSet  = "ss" // ss:<тайтл>:<статус>:<назад>
-	actStatusYes  = "sy" // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
-	actRateMenu   = "rm" // rm:<тайтл>:<назад>
-	actRateSet    = "rs" // rs:<тайтл>:<0..10>:<назад>, 0 — снять оценку
-	actNoteAsk    = "nt" // nt:<тайтл>:<назад>
-	actNoteClear  = "nx" // nx:<тайтл>:<назад>
-	actDelAsk     = "dl" // dl:<тайтл>:<назад>
-	actDelYes     = "dy" // dy:<тайтл>:<назад>
-	actStats      = "st" // st:<a|y> — статистика за всё время / за год
-	actSettings   = "se" // настройки модуля
-	actSetFlag    = "sf" // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
+	actMenu       = "m"   // главное меню
+	actList       = "ls"  // ls:<статус>:<сортировка>:<страница>
+	actSearchAsk  = "sq"  // ждём текст поиска
+	actSearchPg   = "sp"  // sp:<страница> — страница результатов последнего поиска
+	actTitle      = "t"   // t:<тайтл>:<назад>
+	actAdd        = "a"   // a:<тайтл>:<p|w>:<назад>
+	actProgress   = "p"   // p:<тайтл>:<серия>:<назад>
+	actStatusMenu = "sm"  // sm:<тайтл>:<назад>
+	actStatusSet  = "ss"  // ss:<тайтл>:<статус>:<назад>
+	actStatusYes  = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
+	actRateMenu   = "rm"  // rm:<тайтл>:<назад>
+	actRateSet    = "rs"  // rs:<тайтл>:<0..10>:<назад>, 0 — снять оценку
+	actNoteAsk    = "nt"  // nt:<тайтл>:<назад>
+	actNoteClear  = "nx"  // nx:<тайтл>:<назад>
+	actDelAsk     = "dl"  // dl:<тайтл>:<назад>
+	actDelYes     = "dy"  // dy:<тайтл>:<назад>
+	actStats      = "st"  // st:<a|y> — статистика за всё время / за год
+	actSettings   = "se"  // настройки модуля
+	actSetFlag    = "sf"  // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
+	actImport     = "im"  // экран импорта (источник или прогресс активной задачи)
+	actImportSrc  = "ims" // выбран Shikimori: просим ник
+	actImportSoon = "imx" // «скоро»: другие источники
+	actImportRef  = "imr" // imr:<uuid> — обновить прогресс
 	actHelp       = "help"
 )
 
@@ -85,7 +89,7 @@ func (c callback) Int(i int) (int, bool) {
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 1, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
-	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actHelp: 0,
+	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
 
 // parseCallback разбирает данные кнопки; неизвестное действие или неверное число аргументов — ok=false.

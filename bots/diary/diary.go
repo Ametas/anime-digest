@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-telegram/bot"
@@ -32,6 +33,9 @@ type HubAPI interface {
 	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)
 	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)
 	DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*apiclient.DiarySettings, error)
+	ImportStart(ctx context.Context, username string) (*apiclient.ImportJob, error)
+	ImportGet(ctx context.Context, id string) (*apiclient.ImportJob, error)
+	ImportActive(ctx context.Context) (*apiclient.ImportJob, error)
 }
 
 // Telegram — методы Bot API, которые использует бот (их реализует *bot.Bot).
@@ -50,6 +54,12 @@ type Bot struct {
 	store Store
 	mw    *botmw.Middleware
 	log   *slog.Logger
+
+	// bg — контекст жизни бота для фоновых обновлений прогресса импорта; pollEvery — как часто их обновлять.
+	bg        context.Context
+	pollEvery time.Duration
+	wmu       sync.Mutex
+	watchers  map[int64]context.CancelFunc
 }
 
 // options собирает опции Telegram-клиента; одна сборка и в main, и в тестах.
@@ -260,6 +270,8 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 	switch fsm.Kind {
 	case fsmNote:
 		b.saveNote(ctx, s, m, fsm, text)
+	case fsmNick:
+		b.startImport(ctx, s, m, fsm, text)
 	default:
 		// Ждём поиск или ничего не ждём: любой текст — это поиск по названию.
 		b.deleteMsg(ctx, s.ChatID, m.ID)
@@ -283,6 +295,8 @@ func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string)
 		b.showList(ctx, s, msgRef{}, "w", "r", 1)
 	case "/stats":
 		b.showStats(ctx, s, msgRef{}, "a")
+	case "/import":
+		b.showImport(ctx, s, msgRef{})
 	case "/help":
 		b.render(ctx, s, msgRef{}, helpView(s.Lang))
 	default:
@@ -368,6 +382,16 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showStats(ctx, s, cur, cb.Arg(0))
 	case actSettings:
 		b.showSettings(ctx, s, cur)
+	case actImport:
+		_ = b.store.ClearFSM(ctx, s.TelegramID)
+		b.showImport(ctx, s, cur)
+	case actImportSrc:
+		ref := b.render(ctx, s, cur, importAskView(s.Lang))
+		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmNick, MsgID: ref.ID})
+	case actImportSoon:
+		return i18n.T(s.Lang, "diary.import_soon")
+	case actImportRef:
+		b.refreshImport(ctx, s, cur, cb.Arg(0))
 	case actSetFlag:
 		if (cb.Arg(0) != "p" && cb.Arg(0) != "n") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
 			return i18n.T(s.Lang, "diary.stale_button")
@@ -665,6 +689,149 @@ func (b *Bot) setFlag(ctx context.Context, s *botmw.Session, cur msgRef, which s
 	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"})))
 }
 
+// ---------- импорт ----------
+
+func (b *Bot) buyProRows(ctx context.Context, s *botmw.Session) [][]Button {
+	return rowsFromMarkup(b.mw.BuyProKeyboard(ctx, s.Lang))
+}
+
+// showImport: идёт импорт — показываем его прогресс, иначе предлагаем выбрать источник.
+func (b *Bot) showImport(ctx context.Context, s *botmw.Session, cur msgRef) {
+	job, err := b.api.ImportActive(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	if job == nil {
+		b.render(ctx, s, cur, importSourceView(s.Lang))
+		return
+	}
+	ref := b.render(ctx, s, cur, importView(s.Lang, job, b.buyProRows(ctx, s)))
+	b.watchImport(ctx, s, ref, job.Id.String())
+}
+
+func (b *Bot) refreshImport(ctx context.Context, s *botmw.Session, cur msgRef, id string) {
+	job, err := b.api.ImportGet(ctx, id)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	ref := b.render(ctx, s, cur, importView(s.Lang, job, b.buyProRows(ctx, s)))
+	if !importFinished(job) {
+		b.watchImport(ctx, s, ref, id)
+	}
+}
+
+// startImport: пришёл ник. Задача создаётся сразу (импорт идёт в воркере), прогресс обновляется в том же сообщении.
+func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, nick string) {
+	b.deleteMsg(ctx, s.ChatID, m.ID)
+	cur := msgRef{ID: fsm.MsgID}
+	job, err := b.api.ImportStart(ctx, nick)
+	if err != nil {
+		if ae, ok := apiclient.AsAPIError(err); ok {
+			switch ae.Code {
+			case "invalid_payload":
+				b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick"),
+					Rows: [][]Button{row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actImport))}})
+				return // ожидание ника сохраняется
+			case "feature_disabled":
+				_ = b.store.ClearFSM(ctx, s.TelegramID)
+				b.render(ctx, s, cur, b.limitView(ctx, s, ae, "m"))
+				return
+			case "conflict":
+				_ = b.store.ClearFSM(ctx, s.TelegramID)
+				b.showImport(ctx, s, cur)
+				return
+			}
+		}
+		_ = b.store.ClearFSM(ctx, s.TelegramID)
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	ref := b.render(ctx, s, cur, importView(s.Lang, job, b.buyProRows(ctx, s)))
+	b.watchImport(ctx, s, ref, job.Id.String())
+}
+
+const (
+	defaultPollEvery = 4 * time.Second // не чаще, чем Telegram разрешает править одно сообщение
+	maxWatch         = 6 * time.Hour
+	maxEditFailures  = 3
+)
+
+// watchImport обновляет сообщение с прогрессом, пока импорт не закончится (живой прогресс «120/340»). На одного
+// пользователя один наблюдатель: новый заменяет прежний. Рестарт бота наблюдателя обрывает, прогресс восстанавливается
+// кнопкой «Обновить» или командой /import.
+func (b *Bot) watchImport(ctx context.Context, s *botmw.Session, ref msgRef, jobID string) {
+	if ref.ID == 0 {
+		return
+	}
+	base := b.bg
+	if base == nil {
+		base = context.Background()
+	}
+	wctx, cancel := context.WithTimeout(apiclient.WithRequestID(apiclient.WithUser(base, s.TelegramID), s.RequestID), maxWatch)
+	b.wmu.Lock()
+	if b.watchers == nil {
+		b.watchers = map[int64]context.CancelFunc{}
+	}
+	if prev := b.watchers[s.TelegramID]; prev != nil {
+		prev()
+	}
+	b.watchers[s.TelegramID] = cancel
+	b.wmu.Unlock()
+	sess := *s
+	go func() {
+		defer cancel()
+		every := b.pollEvery
+		if every <= 0 {
+			every = defaultPollEvery
+		}
+		failures := 0
+		for {
+			select {
+			case <-wctx.Done():
+				return
+			case <-time.After(every):
+			}
+			job, err := b.api.ImportGet(wctx, jobID)
+			if err != nil {
+				if apiclient.IsCode(err, "not_found") {
+					return
+				}
+				continue // временный сбой API: пробуем в следующий раз
+			}
+			before := ref
+			ref = b.renderQuiet(wctx, &sess, ref, importView(sess.Lang, job, b.buyProRows(wctx, &sess)))
+			if ref.ID == 0 || ref == (msgRef{}) {
+				failures++
+				ref = before
+				if failures >= maxEditFailures {
+					return // сообщение удалено или недоступно: перестаём
+				}
+			} else {
+				failures = 0
+			}
+			if importFinished(job) {
+				return
+			}
+		}
+	}()
+}
+
+// renderQuiet правит сообщение прогресса, но никогда не шлёт новое взамен потерянного: наблюдатель не должен спамить.
+func (b *Bot) renderQuiet(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
+	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: cur.ID, Text: fitText(v.Text, maxText)}
+	if len(v.Rows) > 0 {
+		p.ReplyMarkup = v.Markup()
+	}
+	if _, err := b.tg.EditMessageText(ctx, p); err != nil && !isNotModified(err) {
+		b.log.Debug("progress edit failed", "err", err)
+		return msgRef{}
+	}
+	return cur
+}
+
 // ---------- события и регистрация ----------
 
 // handleEvent получает адресные события API. Пока только логирует тип (содержимое не пишем: оно может быть персональным).
@@ -703,6 +870,7 @@ func (b *Bot) setCommands(ctx context.Context, tg *bot.Bot) {
 		{Command: "search", Description: "Найти аниме"},
 		{Command: "list", Description: "Мои списки"},
 		{Command: "stats", Description: "Статистика"},
+		{Command: "import", Description: "Импорт из Shikimori"},
 		{Command: "help", Description: "Справка"},
 	}
 	if _, err := tg.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: cmds}); err != nil {

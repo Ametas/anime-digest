@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 
@@ -533,4 +534,158 @@ func TestSettingsFlagsAreSetToAbsoluteValuesAndTheOtherFlagIsKept(t *testing.T) 
 	if !strings.Contains(sprintMarkup(b.tg.edits[0].ReplyMarkup), "https://t.me/anime_hub_bot?start=from_diary") {
 		t.Errorf("ссылка на общие настройки: %v", b.tg.edits[0].ReplyMarkup)
 	}
+}
+
+// ---------- импорт: сценарии ----------
+
+func TestImportFlowStartsAJobAndShowsLiveProgressInTheSameMessage(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = 5 * time.Millisecond
+	b.api.importStartRes = importJob("queued", 0, 0)
+	b.api.importGets = []*apiclient.ImportJob{importJob("running", 10, 3), importJob("running", 10, 7), importJob("done", 10, 10)}
+
+	b.press("im", 50, false)
+	if !strings.Contains(b.tg.shownText(), "Откуда перенести") {
+		t.Fatalf("выбор источника: %q", b.tg.shownText())
+	}
+	b.press("ims", 50, false)
+	fsm, _ := b.store.FSM(context.Background(), testUser)
+	if fsm.Kind != fsmNick || fsm.MsgID != 50 {
+		t.Fatalf("ждём ник: %+v", fsm)
+	}
+	b.say("morr") // сообщение пользователя 7
+	if len(b.api.importStarts) != 1 || b.api.importStarts[0] != "morr" {
+		t.Fatalf("старт: %v", b.api.importStarts)
+	}
+	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 7 {
+		t.Errorf("ник пользователя убирается: %v", b.tg.deleted)
+	}
+	if b.tg.sentCount() != 0 {
+		t.Error("прогресс показывается в том же сообщении, новых нет")
+	}
+	// живой прогресс: 3/10 → 7/10 → итог, всё правкой того же сообщения
+	eventually(t, "итоговый отчёт", func() bool {
+		for _, e := range b.tg.editTexts() {
+			if strings.Contains(e, "Импорт завершён") {
+				return true
+			}
+		}
+		return false
+	})
+	joined := strings.Join(b.tg.editTexts(), "\n---\n")
+	for _, want := range []string{"3 / 10", "7 / 10", "10 / 10"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("нет %q в обновлениях:\n%s", want, joined)
+		}
+	}
+	for _, e := range b.tg.edits[len(b.tg.edits)-1:] {
+		if e.MessageID != 50 {
+			t.Errorf("правится то же сообщение, а не %d", e.MessageID)
+		}
+	}
+}
+
+func TestImportWithoutTheProFlagShowsTheProScreen(t *testing.T) {
+	b := newTestBot()
+	b.api.importStartErr = problem("feature_disabled", 403, map[string]any{"feature": "diary.import"})
+	b.press("ims", 50, false)
+	b.say("morr")
+	if got := b.tg.shownText(); !strings.Contains(got, "Pro") || b.api.called("ImportGet") != 0 {
+		t.Errorf("Pro-экран хаба: %q", got)
+	}
+	if !strings.Contains(sprintMarkup(b.tg.edits[len(b.tg.edits)-1].ReplyMarkup), "plan_pro") {
+		t.Error("кнопка «Купить Pro»")
+	}
+}
+
+func TestSecondImportShowsTheRunningOne(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = time.Hour // наблюдатель в этом тесте не нужен
+	b.api.importStartErr = problem("conflict", 409, nil)
+	b.api.importActive = importJob("running", 10, 4)
+	b.press("ims", 50, false)
+	b.say("morr")
+	if got := b.tg.shownText(); !strings.Contains(got, "4 / 10") {
+		t.Errorf("показан прогресс идущего импорта: %q", got)
+	}
+}
+
+func TestBadNicknameKeepsWaiting(t *testing.T) {
+	b := newTestBot()
+	b.api.importStartErr = problem("invalid_payload", 400, nil)
+	b.press("ims", 50, false)
+	b.say("a/b")
+	if !strings.Contains(b.tg.shownText(), "Не похоже на ник") {
+		t.Errorf("%q", b.tg.shownText())
+	}
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != fsmNick {
+		t.Errorf("ожидание ника сохраняется: %+v", got)
+	}
+}
+
+func TestImportCommandResumesTheActiveJobAndRefreshButtonUpdatesIt(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = time.Hour
+	b.api.importActive = importJob("running", 10, 2)
+	b.say("/import")
+	if len(b.tg.sent) != 1 || !strings.Contains(b.tg.sent[0].Text, "2 / 10") {
+		t.Fatalf("%+v", b.tg.sent)
+	}
+	b.api.importGets = []*apiclient.ImportJob{importJob("running", 10, 6)}
+	b.press("imr:6e068cea-75fe-45e6-839d-ad5a05c20925", 51, false)
+	if got := b.tg.editTexts(); len(got) != 1 || !strings.Contains(got[0], "6 / 10") {
+		t.Errorf("обновление: %v", got)
+	}
+	// без активной задачи — выбор источника; «скоро» — подсказка
+	b2 := newTestBot()
+	b2.say("/import")
+	if !strings.Contains(b2.tg.shownText(), "Откуда перенести") {
+		t.Errorf("%q", b2.tg.shownText())
+	}
+	b2.press("imx", 50, false)
+	if len(b2.tg.answers) != 1 || b2.tg.answers[0] != "Скоро!" {
+		t.Errorf("%v", b2.tg.answers)
+	}
+}
+
+func TestProgressWatcherStopsWhenTheMessageIsGoneAndNeverSpams(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = 5 * time.Millisecond
+	b.api.importStartRes = importJob("queued", 0, 0)
+	b.api.importGets = []*apiclient.ImportJob{importJob("running", 10, 3)} // «вечно» идёт
+	b.tg.editErr = errors.New("Bad Request: message to edit not found")
+	b.press("ims", 50, false)
+	b.say("morr")
+	// первое показ прогресса идёт через обычный путь (при неудачной правке — новым сообщением); дальше шлёт только он
+	sentAfterStart := b.tg.sentCount()
+	eventually(t, "наблюдатель остановился", func() bool { return b.api.importGetCount() >= 3 })
+	time.Sleep(60 * time.Millisecond)
+	n := b.api.importGetCount()
+	time.Sleep(60 * time.Millisecond)
+	if b.api.importGetCount() != n {
+		t.Errorf("после трёх неудачных правок наблюдатель должен остановиться")
+	}
+	if b.tg.sentCount() != sentAfterStart {
+		t.Error("вместо потерянного сообщения наблюдатель новые не шлёт")
+	}
+}
+
+func TestANewImportWatcherReplacesTheOldOne(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = 5 * time.Millisecond
+	b.api.importActive = importJob("running", 10, 1)
+	b.api.importGets = []*apiclient.ImportJob{importJob("running", 10, 5)}
+	b.say("/import")
+	b.say("/import")
+	b.wmu.Lock()
+	n := len(b.watchers)
+	b.wmu.Unlock()
+	if n != 1 {
+		t.Errorf("на пользователя один наблюдатель: %d", n)
+	}
+	b.wmu.Lock()
+	for _, cancel := range b.watchers {
+		cancel()
+	}
+	b.wmu.Unlock()
 }

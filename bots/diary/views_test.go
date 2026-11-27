@@ -447,3 +447,88 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 		t.Errorf("без ссылки: %v", allButtons(v))
 	}
 }
+
+// ---------- импорт ----------
+
+func TestImportSourceScreenOffersShikimoriAndMarksTheRestAsSoon(t *testing.T) {
+	v := importSourceView("ru")
+	checkScreen(t, "import-source", v, maxText)
+	if !hasData(v, "ims") || !hasData(v, "imx") || !strings.Contains(texts(v), "MyAnimeList (скоро)") {
+		t.Errorf("%v", allButtons(v))
+	}
+	checkScreen(t, "import-ask", importAskView("ru"), maxText)
+}
+
+func TestImportProgressShowsLiveCountersAndARefreshButton(t *testing.T) {
+	j := importJob("running", 340, 120)
+	j.Added, j.Skipped, j.SkippedAdult, j.NotFound = 100, 10, 7, 3
+	v := importView("ru", j, nil)
+	checkScreen(t, "import-progress", v, maxText)
+	for _, want := range []string{"Импорт из Shikimori · morr", "▰▰▰▰▱▱▱▱▱▱ 120 / 340", "Добавлено: 100 · уже были: 10 · 18+: 7 · не найдено: 3"} {
+		if !strings.Contains(v.Text, want) {
+			t.Errorf("нет %q:\n%s", want, v.Text)
+		}
+	}
+	if !hasData(v, "imr:6e068cea-75fe-45e6-839d-ad5a05c20925") {
+		t.Error("кнопка «Обновить» несёт id задачи")
+	}
+	loading := importView("ru", importJob("queued", 0, 0), nil)
+	if !strings.Contains(loading.Text, "Загружаю список") || strings.Contains(loading.Text, "/ 0") {
+		t.Errorf("пока список не загружен: %q", loading.Text)
+	}
+}
+
+func TestImportFinalReportIsHonestAboutTheLimitAndOffersPro(t *testing.T) {
+	j := importJob("done", 340, 340)
+	j.Added, j.Skipped, j.SkippedAdult, j.NotFound, j.OverLimit = 280, 10, 7, 3, 40
+	pro := [][]Button{row(Button{Text: "Купить Pro", URL: "https://t.me/hub?start=plan_pro"})}
+	v := importView("ru", j, pro)
+	checkScreen(t, "import-done", v, maxText)
+	for _, want := range []string{"Импорт завершён", "Добавлено: 280", "18+: 7", "Не поместилось в лимит тарифа: 40", "С Pro лимита нет"} {
+		if !strings.Contains(v.Text, want) {
+			t.Errorf("нет %q:\n%s", want, v.Text)
+		}
+	}
+	var link string
+	for _, b := range allButtons(v) {
+		link += b.URL
+	}
+	if link != "https://t.me/hub?start=plan_pro" {
+		t.Errorf("кнопка Pro: %q", link)
+	}
+	if !hasData(v, "ls:a:r:1") {
+		t.Error("после импорта можно открыть списки")
+	}
+	for _, b := range allButtons(v) {
+		if strings.HasPrefix(b.Data, "imr:") {
+			t.Error("у завершённого импорта нет кнопки «Обновить»")
+		}
+	}
+	// без лимита блока про Pro нет
+	ok := importJob("done", 5, 5)
+	if v := importView("ru", ok, nil); strings.Contains(v.Text, "лимит") {
+		t.Errorf("%q", v.Text)
+	}
+}
+
+func TestImportFailureMessagesAreSpecificAndFriendly(t *testing.T) {
+	want := map[string]string{
+		"profile_not_found":     "Профиль «morr» на Shikimori не найден",
+		"profile_private":       "Профиль или список закрыт",
+		"empty_list":            "Список пуст или закрыт",
+		"shikimori_unavailable": "Shikimori сейчас недоступен",
+		"something_new":         "Не удалось выполнить импорт",
+	}
+	for code, text := range want {
+		j := importJob("failed", 0, 0)
+		j.Error = p(code)
+		v := importView("ru", j, nil)
+		checkScreen(t, code, v, maxText)
+		if !strings.Contains(v.Text, text) {
+			t.Errorf("%s: %q", code, v.Text)
+		}
+		if !hasData(v, "ims") {
+			t.Errorf("%s: нужна кнопка «Повторить импорт»", code)
+		}
+	}
+}
