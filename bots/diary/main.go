@@ -55,10 +55,18 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("api client: %w", err)
 	}
+	redisOpts, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return fmt.Errorf("parse REDIS_URL: %w", err)
+	}
+	rdb := redis.NewClient(redisOpts)
+	defer rdb.Close()
+
 	b := &Bot{
-		api: hub,
-		mw:  botmw.New(botmw.Config{API: hub, BotCode: cfg.Name, Log: log}),
-		log: log,
+		api:   hub,
+		store: redisStore{c: rdb},
+		mw:    botmw.New(botmw.Config{API: hub, BotCode: cfg.Name, Log: log}),
+		log:   log,
 	}
 
 	var extra []bot.Option
@@ -69,13 +77,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("telegram bot: %w", err)
 	}
-
-	redisOpts, err := redis.ParseURL(cfg.RedisURL)
-	if err != nil {
-		return fmt.Errorf("parse REDIS_URL: %w", err)
-	}
-	rdb := redis.NewClient(redisOpts)
-	defer rdb.Close()
+	b.tg = tg
 
 	host, _ := os.Hostname()
 	consumer := &redisconsumer.Consumer{
@@ -96,6 +98,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	g.Go(func() error { tg.Start(ctx); return nil })
 	g.Go(func() error { return consumer.Run(ctx) })
 	g.Go(func() error { b.registerSelf(ctx, tg); return nil })
+	g.Go(func() error { b.setCommands(ctx, tg); return nil })
 	hs.SetReady(true)
 	log.Info("bot started", "bot", cfg.Name, "stream", cfg.EventsStream, "group", redisconsumer.Group(cfg.Name))
 	return g.Wait()

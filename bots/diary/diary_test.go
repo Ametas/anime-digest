@@ -1,0 +1,477 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+)
+
+// ---------- меню, поиск, список ----------
+
+func TestStartShowsTheMenuWithCounts(t *testing.T) {
+	b := newTestBot()
+	b.say("/start")
+	if len(b.tg.sent) != 1 || !strings.Contains(b.tg.sent[0].Text, "Всего: 6") {
+		t.Fatalf("меню: %+v", b.tg.sent)
+	}
+}
+
+func TestSearchFlowEditsTheSameMessageAndTidiesTheUsersText(t *testing.T) {
+	b := newTestBot()
+	b.api.search = &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 7, Name: "Атака титанов", ReleaseStatus: "released"}}}
+
+	b.press("sq", 50, false) // «Поиск» в меню: то же сообщение превращается в приглашение
+	if len(b.tg.edits) != 1 || b.tg.edits[0].MessageID != 50 || !strings.Contains(b.tg.edits[0].Text, "Введите название") {
+		t.Fatalf("приглашение: %+v", b.tg.edits)
+	}
+	fsm, _ := b.store.FSM(context.Background(), testUser)
+	if fsm.Kind != fsmSearch || fsm.MsgID != 50 {
+		t.Fatalf("FSM: %+v", fsm)
+	}
+
+	b.say("атака титонов") // сообщение пользователя с id 7
+	if len(b.tg.sent) != 0 {
+		t.Errorf("результаты правят то же сообщение, а не шлют новое: %+v", b.tg.sent)
+	}
+	if len(b.tg.edits) != 2 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "атака титонов") {
+		t.Fatalf("результаты: %+v", b.tg.edits)
+	}
+	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 7 {
+		t.Errorf("текст пользователя убирается: %v", b.tg.deleted)
+	}
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != "" {
+		t.Errorf("после поиска ожидания нет: %+v", got)
+	}
+	if b.api.searchQs[0] != "атака титонов" {
+		t.Errorf("запрос в API: %v", b.api.searchQs)
+	}
+}
+
+func TestPlainTextWithoutAnyStateIsASearch(t *testing.T) {
+	b := newTestBot()
+	b.api.search = &apiclient.SearchPage{}
+	b.say("наруто")
+	if b.api.called("Search") != 1 || !strings.Contains(b.tg.shownText(), "ничего не нашлось") {
+		t.Errorf("calls=%v text=%q", b.api.calls, b.tg.shownText())
+	}
+}
+
+func TestSearchPagesUseTheRememberedQueryAndStaleOnesAskAgain(t *testing.T) {
+	b := newTestBot()
+	b.api.search = &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 1, Name: "A", ReleaseStatus: "released"}}, HasMore: true}
+	b.say("блич")
+	b.press("sp:2", 50, false)
+	if b.api.called("Search") != 2 {
+		t.Fatalf("calls=%v", b.api.calls)
+	}
+	// запрос забыт (Redis очищен): кнопка «вперёд» не падает, а просит ввести заново
+	b2 := newTestBot()
+	b2.press("sp:2", 50, false)
+	if b2.api.called("Search") != 0 || !strings.Contains(b2.tg.shownText(), "Введите название") {
+		t.Errorf("устаревший поиск: %q", b2.tg.shownText())
+	}
+}
+
+func TestSearchTooShortAndApiErrorsAreFriendly(t *testing.T) {
+	b := newTestBot()
+	b.api.searchErr = problem("invalid_payload", 400, nil)
+	b.say("а")
+	if !strings.Contains(b.tg.shownText(), "нужно хотя бы 2 символа") {
+		t.Errorf("%q", b.tg.shownText())
+	}
+	b2 := newTestBot()
+	b2.api.searchErr = errNet
+	b2.say("наруто")
+	got := b2.tg.shownText()
+	if !strings.Contains(got, "Не получилось") || strings.Contains(got, "10.0.0.1") || strings.Contains(got, "refused") {
+		t.Errorf("ошибка без технических деталей: %q", got)
+	}
+}
+
+func TestListPagingStoresCursorsAndRecoversFromAnExpiredOne(t *testing.T) {
+	b := newTestBot()
+	items := []apiclient.Entry{*entryFix(1, apiclient.Watching, 1, nil)}
+	b.api.list = &apiclient.EntryPage{Items: items, NextCursor: p("cursor-2")}
+
+	b.press("ls:w:r:1", 50, false)
+	if len(b.api.listCalls) != 1 || b.api.listCalls[0] != (listCall{Status: "watching", Sort: apiclient.Recent}) {
+		t.Fatalf("первая страница: %+v", b.api.listCalls)
+	}
+	b.press("ls:w:r:2", 50, false) // курсор следующей страницы сохранён
+	if got := b.api.listCalls[1]; got.Cursor != "cursor-2" {
+		t.Fatalf("вторая страница должна идти с курсором: %+v", got)
+	}
+	// курсор страницы 5 неизвестен (протух) — показываем первую, а не падаем
+	b.press("ls:w:r:5", 50, false)
+	if got := b.api.listCalls[2]; got.Cursor != "" {
+		t.Errorf("протухший курсор → первая страница: %+v", got)
+	}
+	// сортировка по названию и «все»
+	b.press("ls:a:n:1", 50, false)
+	if got := b.api.listCalls[3]; got != (listCall{Status: "", Sort: apiclient.Name}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// ---------- карточка ----------
+
+func TestCardWithPosterIsSentAsAPhotoAndTheFileIDIsCached(t *testing.T) {
+	b := newTestBot()
+	b.api.card = cardFix(7, nil)
+	b.press("t:7:s.1", 50, false) // из текстового списка в фото: старое сообщение убирается, новое — фото
+	if len(b.tg.photos) != 1 {
+		t.Fatalf("фото: %+v", b.tg.photos)
+	}
+	if got := b.tg.photos[0].Photo.(*models.InputFileString).Data; got != "https://img.example/sg.jpg" {
+		t.Errorf("в первый раз фото уходит по URL: %q", got)
+	}
+	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 50 {
+		t.Errorf("текст → фото: старое сообщение удалено: %v", b.tg.deleted)
+	}
+	if !strings.Contains(b.tg.photos[0].Caption, "Врата Штейна") || len(b.tg.sent) != 0 {
+		t.Errorf("подпись: %q", b.tg.photos[0].Caption)
+	}
+	id, _ := b.store.FileID(context.Background(), 7)
+	if id == "" {
+		t.Fatal("file_id постера должен кешироваться")
+	}
+	// повторный показ идёт по file_id, а не по URL
+	b.press("t:7:s.1", 51, true)
+	if len(b.tg.captions) != 1 {
+		t.Errorf("фото → фото: правится подпись: %+v", b.tg.captions)
+	}
+	b.press("t:7:s.1", 52, false)
+	last := b.tg.photos[len(b.tg.photos)-1]
+	if got := last.Photo.(*models.InputFileString).Data; got != id {
+		t.Errorf("повторно фото уходит по закешированному file_id: %q, ожидали %q", got, id)
+	}
+}
+
+func TestPosterFailureFallsBackToATextCardAndIsRememberedAsBad(t *testing.T) {
+	b := newTestBot()
+	b.api.card = cardFix(7, nil)
+	b.tg.photoErr = errors.New("Bad Request: wrong file identifier/HTTP URL specified")
+	b.press("t:7:m", 50, false)
+	if len(b.tg.photos) != 1 || len(b.tg.sent) != 1 {
+		t.Fatalf("попытка фото и запасная текстовая карточка: photos=%d sent=%d", len(b.tg.photos), len(b.tg.sent))
+	}
+	if !strings.Contains(b.tg.sent[0].Text, "Врата Штейна") || b.tg.sent[0].ReplyMarkup == nil {
+		t.Errorf("запасная карточка полная и с кнопками: %+v", b.tg.sent[0])
+	}
+	if bad, _ := b.store.PosterBad(context.Background(), 7); !bad {
+		t.Error("плохой постер запоминается")
+	}
+	// следующий показ уже не пытается загрузить фото
+	b.press("t:7:m", 51, false)
+	if len(b.tg.photos) != 1 {
+		t.Errorf("повторно фото не пробуем: %d", len(b.tg.photos))
+	}
+}
+
+func TestCardFromMissingTitleExplainsAndOffersWayBack(t *testing.T) {
+	b := newTestBot()
+	b.api.cardErr = problem("not_found", 404, nil)
+	b.press("t:7:s.2", 50, false)
+	got := b.tg.shownText()
+	if !strings.Contains(got, "нет в каталоге") {
+		t.Errorf("%q", got)
+	}
+	if len(b.tg.edits) != 1 || !markupHas(b.tg.edits[0].ReplyMarkup, "sp:2") {
+		t.Errorf("кнопка назад к поиску: %+v", b.tg.edits)
+	}
+}
+
+// sprintMarkup превращает клавиатуру в строку для поиска callback_data и ссылок.
+func sprintMarkup(m any) string { return fmt.Sprintf("%+v", m) }
+
+func markupHas(m any, data string) bool { return strings.Contains(sprintMarkup(m), data) }
+
+// ---------- изменение записи ----------
+
+func TestPlusOneSendsTheTargetProgressAndRepeatsAreIdempotent(t *testing.T) {
+	b := newTestBot()
+	b.api.patchRes = entryFix(7, apiclient.Watching, 15, p(int32(24)))
+	b.press("p:7:15:l.w.r.1", 50, true)
+	b.press("p:7:15:l.w.r.1", 50, true) // двойной тап или повторная доставка
+	if len(b.api.patches) != 2 || b.api.patches[0] != b.api.patches[1] {
+		t.Fatalf("оба раза уходит одно и то же целевое значение: %+v", b.api.patches)
+	}
+	if b.api.patches[0] != (patchCall{7, `{"progress":15}`}) {
+		t.Errorf("в тело попадает только прогресс (без null-ов): %+v", b.api.patches[0])
+	}
+	if len(b.tg.captions) != 2 || !strings.Contains(b.tg.captions[1].Caption, "15 / 24") {
+		t.Errorf("карточка обновляется на месте: %+v", b.tg.captions)
+	}
+	if len(b.tg.sent) != 0 || len(b.tg.photos) != 0 {
+		t.Error("лишних сообщений нет")
+	}
+}
+
+func TestPlusOneBeyondTheAiredEpisodesOnlyShowsAToast(t *testing.T) {
+	b := newTestBot()
+	b.api.patchErr = problem("invalid_payload", 400, nil)
+	b.press("p:7:7:m", 50, true)
+	if b.tg.count() != 0 {
+		t.Errorf("экран не меняется: %q", b.tg.shownText())
+	}
+	if len(b.tg.answers) != 1 || !strings.Contains(b.tg.answers[0], "ещё не вышла") {
+		t.Errorf("тост: %v", b.tg.answers)
+	}
+}
+
+func TestLastEpisodeCongratulatesAndOffersRatingInTheSameMessage(t *testing.T) {
+	b := newTestBot()
+	e := entryFix(7, apiclient.Completed, 24, p(int32(24)))
+	e.CompletedNow = true
+	b.api.patchRes = e
+	b.press("p:7:24:m", 50, true)
+	if len(b.tg.captions) != 1 {
+		t.Fatalf("то же сообщение: %+v", b.tg.captions)
+	}
+	c := b.tg.captions[0]
+	if !strings.Contains(c.Caption, "Досмотрели") || !strings.Contains(sprintMarkup(c.ReplyMarkup), "rs:7:10:m") {
+		t.Errorf("поздравление и оценка: %q %v", c.Caption, c.ReplyMarkup)
+	}
+}
+
+func TestRatingSetAndClearSendExplicitValues(t *testing.T) {
+	b := newTestBot()
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Rating = p(int32(8))
+	b.api.patchRes = e
+	b.press("rs:7:8:m", 50, true)
+	b.press("rs:7:0:m", 50, true)
+	if b.api.patches[0].Body != `{"rating":8}` || b.api.patches[1].Body != `{"rating":null}` {
+		t.Errorf("оценка и её снятие: %+v", b.api.patches)
+	}
+	b.press("rs:7:11:m", 50, true) // вне диапазона: кнопка испорчена
+	if len(b.api.patches) != 2 {
+		t.Error("мусорная оценка не доходит до API")
+	}
+}
+
+func TestMovingBackToPlannedAsksForConfirmationOnlyWhenThereIsSomethingToLose(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 5, p(int32(12)))
+	b.api.patchRes = entryFix(7, apiclient.Planned, 0, p(int32(12)))
+	b.press("ss:7:p:m", 50, true)
+	if len(b.api.patches) != 0 || !strings.Contains(b.tg.shownText(), "Прогресс и оценка обнулятся") {
+		t.Fatalf("сначала подтверждение: patches=%v text=%q", b.api.patches, b.tg.shownText())
+	}
+	b.press("sy:7:m", 50, true)
+	if len(b.api.patches) != 1 || b.api.patches[0].Body != `{"status":"planned"}` {
+		t.Errorf("после подтверждения: %+v", b.api.patches)
+	}
+	// нечего терять: без вопросов
+	b2 := newTestBot()
+	b2.api.entry = entryFix(7, apiclient.Watching, 0, p(int32(12)))
+	b2.api.patchRes = entryFix(7, apiclient.Planned, 0, p(int32(12)))
+	b2.press("ss:7:p:m", 50, true)
+	if len(b2.api.patches) != 1 {
+		t.Errorf("без прогресса и оценки подтверждение не нужно: %+v", b2.api.patches)
+	}
+	// остальные статусы меняются сразу
+	b2.press("ss:7:h:m", 50, true)
+	if b2.api.patches[1].Body != `{"status":"on_hold"}` {
+		t.Errorf("%+v", b2.api.patches)
+	}
+}
+
+func TestAddFromTheCardSendsTheChosenStatus(t *testing.T) {
+	b := newTestBot()
+	b.api.addRes = &apiclient.CreateResult{Created: true, Entry: *entryFix(7, apiclient.Watching, 0, p(int32(12)))}
+	b.press("a:7:w:s.1", 50, true)
+	if len(b.api.addReqs) != 1 || b.api.addReqs[0].TitleId != 7 || b.api.addReqs[0].Status == nil || *b.api.addReqs[0].Status != apiclient.Watching {
+		t.Fatalf("%+v", b.api.addReqs)
+	}
+	if len(b.tg.captions) != 1 || !strings.Contains(b.tg.captions[0].Caption, "Статус: Смотрю") {
+		t.Errorf("карточка стала карточкой записи: %+v", b.tg.captions)
+	}
+	if len(b.tg.answers) != 1 || b.tg.answers[0] != "Добавлено" {
+		t.Errorf("%v", b.tg.answers)
+	}
+}
+
+// ---------- лимит и ошибки ----------
+
+func TestLimitExceededShowsTheProScreenFromTheHubHelper(t *testing.T) {
+	b := newTestBot()
+	b.api.addErr = problem("limit_exceeded", 429, map[string]any{"feature": "diary.max_entries", "limit": float64(300), "used": float64(300)})
+	b.press("a:7:p:m", 50, true)
+	got := b.tg.shownText()
+	if !strings.Contains(got, "300") {
+		t.Errorf("в тексте лимит из данных тарифа, а не из кода бота: %q", got)
+	}
+	var link string
+	for _, e := range b.tg.sent {
+		link += sprintMarkup(e.ReplyMarkup)
+	}
+	for _, e := range b.tg.edits {
+		link += sprintMarkup(e.ReplyMarkup)
+	}
+	if !strings.Contains(link, "https://t.me/anime_hub_bot?start=") || !strings.Contains(link, "plan_pro") {
+		t.Errorf("кнопка «Купить Pro» ведёт в бот-хаб с тарифом: %q", link)
+	}
+	if !strings.Contains(link, "m") {
+		t.Error("есть возврат в меню")
+	}
+	if len(b.api.addReqs) != 1 {
+		t.Error("запрос ушёл ровно один раз")
+	}
+}
+
+func TestStaleEntryAndUnknownButtonsDoNotCrash(t *testing.T) {
+	b := newTestBot()
+	b.api.patchErr = problem("not_found", 404, nil)
+	b.press("p:7:3:m", 50, true) // запись удалена в другом окне
+	if !strings.Contains(b.tg.shownText(), "уже нет в дневнике") {
+		t.Errorf("%q", b.tg.shownText())
+	}
+	b2 := newTestBot()
+	b2.press("zzz:1:2", 50, false) // кнопка из старой версии бота
+	if len(b2.tg.answers) != 1 || !strings.Contains(b2.tg.answers[0], "устарела") {
+		t.Errorf("тост: %v", b2.tg.answers)
+	}
+	if b2.api.called("DiarySummary") != 1 {
+		t.Error("после протухшей кнопки показывается меню")
+	}
+	b2.press("t:abc:m", 50, false) // id не число
+	if b2.api.called("Title") != 0 {
+		t.Error("испорченный id не доходит до API")
+	}
+}
+
+func TestApiFailureNeverLeaksTechnicalDetails(t *testing.T) {
+	b := newTestBot()
+	b.api.patchErr = errNet
+	b.press("p:7:3:m", 50, true)
+	got := b.tg.shownText()
+	if !strings.Contains(got, "Не получилось") {
+		t.Errorf("%q", got)
+	}
+	for _, leak := range []string{"10.0.0.1", "refused", "request_id", "api 5", "technical"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("утечка деталей %q: %q", leak, got)
+		}
+	}
+	b2 := newTestBot()
+	b2.api.summaryErr = problem("internal", 500, nil)
+	b2.say("/menu")
+	if strings.Contains(b2.tg.shownText(), "technical") || strings.Contains(b2.tg.shownText(), "zzz") {
+		t.Errorf("%q", b2.tg.shownText())
+	}
+}
+
+// ---------- заметка и удаление ----------
+
+func TestNoteFlowWaitsForTextThenSavesAndRestoresTheCard(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Note = p("класс")
+	b.api.patchRes = e
+
+	b.press("nt:7:l.w.r.1", 50, true) // с фото-карточки: приглашение текстовое, поэтому фото заменяется текстом
+	if len(b.tg.sent) != 1 || !strings.Contains(b.tg.sent[0].Text, "заметку") || len(b.tg.deleted) != 1 || b.tg.deleted[0] != 50 {
+		t.Fatalf("приглашение: sent=%d deleted=%v", len(b.tg.sent), b.tg.deleted)
+	}
+	fsm, _ := b.store.FSM(context.Background(), testUser)
+	if fsm.Kind != fsmNote || fsm.TitleID != 7 || fsm.Back != "l.w.r.1" || fsm.MsgID == 0 {
+		t.Fatalf("FSM: %+v", fsm)
+	}
+	b.say("класс")
+	if len(b.api.patches) != 1 || b.api.patches[0].Body != `{"note":"класс"}` {
+		t.Fatalf("заметка уходит как есть: %+v", b.api.patches)
+	}
+	if b.api.called("Search") != 0 {
+		t.Error("текст в режиме заметки не должен уходить в поиск")
+	}
+	if len(b.tg.photos) != 1 {
+		t.Errorf("карточка возвращается: %d фото", len(b.tg.photos))
+	}
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != "" {
+		t.Errorf("ожидание снято: %+v", got)
+	}
+}
+
+func TestTooLongNoteKeepsWaitingAndAsksToShortenIt(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 3, nil)
+	b.press("nt:7:m", 50, false)
+	b.api.patchErr = problem("invalid_payload", 400, nil)
+	b.say(strings.Repeat("я", 1001))
+	if !strings.Contains(b.tg.shownText(), "длиннее 1000") {
+		t.Errorf("%q", b.tg.shownText())
+	}
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != fsmNote {
+		t.Errorf("ожидание заметки сохраняется: %+v", got)
+	}
+}
+
+func TestExpiredNoteStateTurnsTextIntoASearchNotAnAccidentalNote(t *testing.T) {
+	b := newTestBot()
+	b.api.search = &apiclient.SearchPage{}
+	b.say("просто текст") // состояния нет
+	if len(b.api.patches) != 0 {
+		t.Error("без состояния заметка не пишется")
+	}
+}
+
+func TestDeleteAsksFirstThenRemovesAndReturnsToTheList(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	b.api.list = &apiclient.EntryPage{}
+	b.press("dl:7:l.w.r.1", 50, true)
+	if len(b.api.deleted) != 0 || !strings.Contains(b.tg.shownText(), "Убрать «Врата Штейна»") {
+		t.Fatalf("сначала вопрос: deleted=%v text=%q", b.api.deleted, b.tg.shownText())
+	}
+	b.press("dy:7:l.w.r.1", 51, true)
+	if len(b.api.deleted) != 1 || b.api.deleted[0] != 7 {
+		t.Fatalf("удалено: %v", b.api.deleted)
+	}
+	if b.api.called("DiaryList") != 1 || len(b.api.listCalls) != 1 || b.api.listCalls[0].Status != "watching" {
+		t.Errorf("после удаления возврат в тот же список: %+v", b.api.listCalls)
+	}
+	if b.tg.answers[len(b.tg.answers)-1] != "Убрано из дневника" {
+		t.Errorf("%v", b.tg.answers)
+	}
+	// повторное «Да» (запись уже убрана) — не ошибка
+	b.api.delErr = problem("not_found", 404, nil)
+	b.press("dy:7:l.w.r.1", 51, false)
+	if b.tg.answers[len(b.tg.answers)-1] != "Убрано из дневника" {
+		t.Errorf("повтор: %v", b.tg.answers)
+	}
+}
+
+func TestCommandsClearAnyPendingState(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 3, nil)
+	b.press("nt:7:m", 50, false)
+	b.say("/menu")
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != "" {
+		t.Errorf("команда сбрасывает ожидание: %+v", got)
+	}
+	b.say("/search")
+	if got, _ := b.store.FSM(context.Background(), testUser); got.Kind != fsmSearch {
+		t.Errorf("/search без запроса ждёт название: %+v", got)
+	}
+	b.api.search = &apiclient.SearchPage{}
+	b.say("/search наруто")
+	if b.api.searchQs[len(b.api.searchQs)-1] != "наруто" {
+		t.Errorf("/search с запросом ищет сразу: %v", b.api.searchQs)
+	}
+	b.say("/help")
+	if !strings.Contains(b.tg.shownText(), "Дневник просмотра") {
+		t.Error("справка")
+	}
+	b.say("/nonsense")
+	if b.api.called("DiarySummary") < 2 {
+		t.Error("неизвестная команда ведёт в меню")
+	}
+}
