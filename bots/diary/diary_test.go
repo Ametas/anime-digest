@@ -11,6 +11,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
 )
 
 // ---------- меню, поиск, список ----------
@@ -775,13 +776,16 @@ func newRichBot() *testBot {
 func TestRichCardIsATelegramTableWithPosterAndKeyboard(t *testing.T) {
 	b := newRichBot()
 	b.api.card = cardFix(7, nil)
-	b.press("t:7:s.1", 50, false) // из текстового списка в карточку: старое сообщение убирается, приходит rich-сообщение
-	if len(b.tg.riches) != 1 || len(b.tg.photos) != 0 || len(b.tg.sent) != 0 {
-		t.Fatalf("карточка — одно rich-сообщение: rich=%d photos=%d sent=%d", len(b.tg.riches), len(b.tg.photos), len(b.tg.sent))
+	b.press("t:7:s.1", 50, false) // обычное сообщение списка правится в rich-карточку на месте
+	if len(b.tg.riches) != 0 || len(b.tg.photos) != 0 || len(b.tg.sent) != 0 || len(b.tg.deleted) != 0 {
+		t.Fatalf("карточка — правка того же сообщения: rich=%d photos=%d sent=%d deleted=%v", len(b.tg.riches), len(b.tg.photos), len(b.tg.sent), b.tg.deleted)
 	}
-	got := b.tg.riches[0]
+	if len(b.tg.edits) != 1 || b.tg.edits[0].MessageID != 50 || b.tg.edits[0].RichMessage == nil {
+		t.Fatalf("правка в rich: %+v", b.tg.edits)
+	}
+	got := b.tg.edits[0]
 	html := got.RichMessage.HTML
-	for _, want := range []string{`<img src="https://img.example/sg.jpg"/>`, "<table bordered>", "Врата Штейна", "ТВ", "2011", "Shikimori", `align="center"`} {
+	for _, want := range []string{`<img src="https://img.example/sg.jpg"/>`, "<table bordered>", "Врата Штейна", "ТВ", "2011", "Источник: Shikimori", `align="center"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("в карточке нет %q:\n%s", want, html)
 		}
@@ -792,12 +796,29 @@ func TestRichCardIsATelegramTableWithPosterAndKeyboard(t *testing.T) {
 	if mk, _ := got.ReplyMarkup.(*models.InlineKeyboardMarkup); mk == nil || len(mk.InlineKeyboard) == 0 {
 		t.Error("клавиатура приложена к rich-сообщению")
 	}
-	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 50 {
-		t.Errorf("старое сообщение убрано: %v", b.tg.deleted)
-	}
 	live, _ := b.store.Live(context.Background(), testUser)
-	if !live.Rich {
+	if !live.Rich || live.ID != 50 {
 		t.Errorf("живое сообщение помечено как rich: %+v", live)
+	}
+}
+
+func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *testing.T) {
+	c := cardFromTitle(cardFix(7, nil))
+	html := cardRich("ru", c, "")
+	for _, want := range []string{
+		`<td align="center">ТВ</td><td align="center">2011</td><td align="center">24 эп.</td><td align="center">вышел</td>`,
+		`<td colspan="3" align="center">Источник: Shikimori</td><td align="center">★ 9.1</td>`,
+		`<td colspan="4" align="center"><b>Врата Штейна</b></td>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("нет %q:\n%s", want, html)
+		}
+	}
+	// без числа серий и оценки — прочерки, таблица остаётся прямоугольной
+	c.EpisodesTotal, c.EpisodesAired, c.Score = nil, 0, nil
+	html = cardRich("ru", c, "")
+	if !strings.Contains(html, `<td align="center">—</td><td align="center">вышел</td>`) || !strings.Contains(html, `<td align="center">—</td></tr></table>`) {
+		t.Errorf("прочерки: %s", html)
 	}
 }
 
@@ -810,12 +831,27 @@ func TestButtonsOnARichCardEditItInPlace(t *testing.T) {
 	live, _ := b.store.Live(context.Background(), testUser)
 
 	b.dispatch(b.ctx(), richCbUpdate("a:7:p:s.1", live.ID))
-	if len(b.tg.riches) != 1 {
-		t.Fatalf("карточка записи правит то же сообщение, а не шлёт новое: rich=%d", len(b.tg.riches))
+	if len(b.tg.riches) != 0 || len(b.tg.sent) != 0 {
+		t.Fatalf("карточка записи правит то же сообщение, а не шлёт новое: rich=%d sent=%d", len(b.tg.riches), len(b.tg.sent))
 	}
 	last := b.tg.edits[len(b.tg.edits)-1]
 	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "Статус: Запланировано") {
 		t.Errorf("правка rich: %+v", last)
+	}
+}
+
+func TestEveryDiaryScreenIsARichMessage(t *testing.T) {
+	b := newRichBot()
+	b.say("/start")
+	if len(b.tg.riches) != 1 || len(b.tg.sent) != 0 {
+		t.Fatalf("меню — rich: rich=%d sent=%d", len(b.tg.riches), len(b.tg.sent))
+	}
+	html := b.tg.riches[0].RichMessage.HTML
+	if !strings.Contains(html, "<p>") || !strings.Contains(html, "Всего: 6") || strings.Contains(html, "\n") {
+		t.Errorf("текст меню разложен абзацами: %s", html)
+	}
+	if mk, _ := b.tg.riches[0].ReplyMarkup.(*models.InlineKeyboardMarkup); mk == nil {
+		t.Error("клавиатура меню")
 	}
 }
 
@@ -829,6 +865,7 @@ func TestRichCardFallsBackToTheMonospaceTableWhenTelegramRejectsIt(t *testing.T)
 	b := newRichBot()
 	b.api.card = cardFix(7, nil)
 	b.tg.richErr = errors.New("Bad Request: unsupported")
+	b.tg.editErr = errors.New("Bad Request: unsupported")
 	b.press("t:7:s.1", 50, false)
 	if len(b.tg.photos) != 1 || len(b.tg.riches) != 0 {
 		t.Fatalf("запасная карточка — фото с моноширинной таблицей: photos=%d rich=%d", len(b.tg.photos), len(b.tg.riches))
@@ -864,5 +901,18 @@ func TestRichMessagesCanBeSwitchedOff(t *testing.T) {
 	b.press("t:7:s.1", 50, false)
 	if len(b.tg.riches) != 0 || len(b.tg.photos) != 1 {
 		t.Errorf("RICH_MESSAGES=false: rich=%d photos=%d", len(b.tg.riches), len(b.tg.photos))
+	}
+}
+
+func TestImportProgressWatcherUpdatesTheRichMessageInPlace(t *testing.T) {
+	b := newRichBot()
+	s := &botmw.Session{TelegramID: testUser, ChatID: testUser, Lang: "ru"}
+	ref := b.renderQuiet(b.ctx(), s, msgRef{ID: 50, Rich: true}, View{Text: "Загружаю список…"})
+	if ref != (msgRef{ID: 50, Rich: true}) || len(b.tg.edits) != 1 || b.tg.edits[0].RichMessage == nil || b.tg.edits[0].Text != "" {
+		t.Fatalf("прогресс правится как rich: %+v %+v", ref, b.tg.edits)
+	}
+	b.tg.editErr = errors.New("Bad Request: message to edit not found")
+	if got := b.renderQuiet(b.ctx(), s, msgRef{ID: 50, Rich: true}, View{Text: "x"}); got != (msgRef{}) || len(b.tg.sent)+len(b.tg.riches) != 0 {
+		t.Errorf("наблюдатель не шлёт новое сообщение: %+v", got)
 	}
 }

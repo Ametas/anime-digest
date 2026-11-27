@@ -35,6 +35,13 @@ func newTGServer(t *testing.T) (*tgServer, *httptest.Server) {
 			if v := r.MultipartForm.Value["text"]; len(v) > 0 {
 				s.texts = append(s.texts, v[0])
 			}
+			if v := r.MultipartForm.Value["rich_message"]; len(v) > 0 {
+				var rm struct {
+					HTML string `json:"html"`
+				}
+				_ = json.Unmarshal([]byte(v[0]), &rm)
+				s.texts = append(s.texts, rm.HTML)
+			}
 		} else {
 			raw, _ := io.ReadAll(r.Body)
 			var m map[string]any
@@ -46,7 +53,7 @@ func newTGServer(t *testing.T) (*tgServer, *httptest.Server) {
 		}
 		s.mu.Unlock()
 		var result any = true
-		if method == "sendMessage" || method == "editMessageText" {
+		if method == "sendMessage" || method == "editMessageText" || method == "sendRichMessage" {
 			result = map[string]any{"message_id": 1, "date": 0, "chat": map[string]any{"id": 1, "type": "private"}}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
@@ -75,7 +82,7 @@ func TestWiredStartGoesThroughTheMiddlewareAndShowsTheMenu(t *testing.T) {
 	tgs.mu.Lock()
 	defer tgs.mu.Unlock()
 	// команда пользователя убирается, меню приходит единственным живым сообщением
-	if len(tgs.calls) != 2 || tgs.calls[0] != "deleteMessage" || tgs.calls[1] != "sendMessage" {
+	if len(tgs.calls) != 2 || tgs.calls[0] != "deleteMessage" || tgs.calls[1] != "sendRichMessage" {
 		t.Fatalf("вызовы Telegram: %v", tgs.calls)
 	}
 	if !strings.Contains(tgs.texts[0], "Дневник просмотра") {
@@ -138,7 +145,7 @@ func newRawServer(t *testing.T) (*rawServer, *httptest.Server) {
 	return s, srv
 }
 
-func TestWiredRichCardTravelsAsSendRichMessageAndIsEditedAsRichMessage(t *testing.T) {
+func TestWiredRichCardIsEditedInPlaceAsRichMessage(t *testing.T) {
 	raw, srv := newRawServer(t)
 	tb := newTestBot()
 	tb.noRich = false
@@ -158,30 +165,35 @@ func TestWiredRichCardTravelsAsSendRichMessageAndIsEditedAsRichMessage(t *testin
 		}
 		tg.ProcessUpdate(context.Background(), u)
 	}
-	press("t:7:s.1", 50, false)
-	press("a:7:p:s.1", 77, true)
+	press("t:7:s.1", 50, false)  // обычное сообщение правится в rich-карточку
+	press("a:7:p:s.1", 50, true) // и дальше правится как rich
 
 	raw.mu.Lock()
 	defer raw.mu.Unlock()
-	idx := func(method string) int {
-		for i, c := range raw.calls {
-			if c == method {
-				return i
-			}
-		}
-		t.Fatalf("нет вызова %s: %v", method, raw.calls)
-		return -1
+	if len(raw.calls) < 2 || raw.calls[0] != "editMessageText" {
+		t.Fatalf("карточка — правка, а не новое сообщение: %v", raw.calls)
 	}
-	send := raw.bodies[idx("sendRichMessage")]
-	rm, _ := send["rich_message"].(map[string]any)
+	for _, c := range raw.calls {
+		if c == "sendRichMessage" || c == "sendMessage" {
+			t.Fatalf("новое сообщение там, где нужна правка: %v", raw.calls)
+		}
+	}
+	first := raw.bodies[0]
+	rm, _ := first["rich_message"].(map[string]any)
 	html, _ := rm["html"].(string)
 	if !strings.Contains(html, "<table bordered>") || !strings.HasPrefix(html, "<img src=") {
-		t.Errorf("sendRichMessage: %v", send)
+		t.Errorf("editMessageText первой карточки: %v", first)
 	}
-	if send["reply_markup"] == nil || send["chat_id"] == nil {
-		t.Errorf("клавиатура и чат в запросе: %v", send)
+	if first["reply_markup"] == nil || first["chat_id"] == nil {
+		t.Errorf("клавиатура и чат в запросе: %v", first)
 	}
-	edit := raw.bodies[idx("editMessageText")]
+	var edit map[string]any
+	for i, c := range raw.calls {
+		if c == "editMessageText" && i > 0 {
+			edit = raw.bodies[i]
+			break
+		}
+	}
 	erm, _ := edit["rich_message"].(map[string]any)
 	if erm == nil || !strings.Contains(erm["html"].(string), "Статус: Запланировано") {
 		t.Errorf("editMessageText с rich_message: %v", edit)

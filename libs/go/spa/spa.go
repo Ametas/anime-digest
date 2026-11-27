@@ -38,8 +38,8 @@ type View struct {
 	// экран показывается обычным текстом: сначала Plain, а если он пуст — Text без разметки ([StripMarkdown]).
 	Markdown bool
 	Plain    string
-	// Rich — тело экрана в Rich HTML (без постера: его Screen ставит первым блоком сам). Если задано и Telegram принимает Rich Messages,
-	// экран показывается ими, иначе — по Text/Markdown/Plain как раньше.
+	// Rich — готовая вёрстка экрана в Rich HTML (без постера: его Screen ставит первым блоком сам). Если не задана, Screen строит её из текста
+	// экрана ([RichFromText]). Telegram с Rich Messages получает её; если он отказал, экран показывается по Text/Markdown/Plain как раньше.
 	Rich string
 }
 
@@ -211,7 +211,7 @@ func (s *Screen) sendText(ctx context.Context, chat int64, v View) Ref {
 }
 
 func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
-	if v.Rich != "" && !s.NoRich {
+	if !s.NoRich {
 		if ref, ok := s.renderRich(ctx, chat, cur, v); ok {
 			return ref
 		}

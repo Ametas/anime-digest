@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 )
@@ -271,5 +274,53 @@ func TestButtonOnAnOldMessageRemovesTheStaleLiveScreen(t *testing.T) {
 	h.dispatch(h.ctx(), cbUpdate("help", 55))
 	if len(h.tg.deleted) != 1 || h.tg.deleted[0] != live.ID {
 		t.Errorf("старый живой экран удалён: %v", h.tg.deleted)
+	}
+}
+
+// richTG — Telegram с поддержкой Rich Messages (как настоящий *bot.Bot).
+type richTG struct {
+	*fakeTG
+	riches []*bot.SendRichMessageParams
+}
+
+func (r *richTG) SendRichMessage(_ context.Context, p *bot.SendRichMessageParams) (*models.Message, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.riches = append(r.riches, p)
+	r.nextID++
+	return &models.Message{ID: 200 + r.nextID, RichMessage: &models.RichMessage{}}, nil
+}
+
+func TestHubScreensAreRichMessagesAndButtonsEditThemInPlace(t *testing.T) {
+	h := newTestHub()
+	rt := &richTG{fakeTG: h.tg}
+	h.Hub.tg = rt
+	h.dispatch(h.ctx(), msgUpdate("/menu", testUser))
+	if len(rt.riches) != 1 || len(h.tg.sent) != 0 {
+		t.Fatalf("меню — rich: rich=%d sent=%d", len(rt.riches), len(h.tg.sent))
+	}
+	if html := rt.riches[0].RichMessage.HTML; !strings.HasPrefix(html, "<p>") {
+		t.Errorf("текст разложен абзацами: %s", html)
+	}
+	live, _ := h.live.Live(context.Background(), testUser)
+	if !live.Rich {
+		t.Fatalf("живое сообщение — rich: %+v", live)
+	}
+	u := cbUpdate("help", live.ID)
+	u.CallbackQuery.Message.Message.RichMessage = &models.RichMessage{}
+	h.dispatch(h.ctx(), u)
+	if len(rt.riches) != 1 || len(h.tg.edits) != 1 || h.tg.edits[0].RichMessage == nil || h.tg.edits[0].MessageID != live.ID {
+		t.Errorf("кнопка правит rich-сообщение на месте: rich=%d edits=%+v", len(rt.riches), h.tg.edits)
+	}
+}
+
+func TestHubRichMessagesCanBeSwitchedOff(t *testing.T) {
+	h := newTestHub()
+	rt := &richTG{fakeTG: h.tg}
+	h.Hub.tg = rt
+	h.Hub.noRich = true
+	h.dispatch(h.ctx(), msgUpdate("/menu", testUser))
+	if len(rt.riches) != 0 || len(h.tg.sent) != 1 {
+		t.Errorf("HUB_RICH_MESSAGES=false: rich=%d sent=%d", len(rt.riches), len(h.tg.sent))
 	}
 }

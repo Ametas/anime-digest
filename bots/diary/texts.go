@@ -60,6 +60,7 @@ func init() {
 		"diary.card_episodes_aired":   "вышло {aired} из {total}",
 		"diary.card_episodes_ongoing": "вышло {aired}",
 		"diary.card_score":            "★ {score}",
+		"diary.card_source":           "Источник: {source}",
 		"diary.card_in_diary":         "В дневнике",
 		"diary.card_status":           "Статус: {status}",
 		"diary.card_progress":         "Прогресс: {bar}",

@@ -753,15 +753,7 @@ func (b *Bot) watchImport(ctx context.Context, s *botmw.Session, ref msgRef, job
 
 // renderQuiet правит сообщение прогресса, но никогда не шлёт новое взамен потерянного: наблюдатель не должен спамить.
 func (b *Bot) renderQuiet(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
-	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: cur.ID, Text: spa.FitText(v.Text, maxText)}
-	if len(v.Rows) > 0 {
-		p.ReplyMarkup = v.Markup()
-	}
-	if _, err := b.tg.EditMessageText(ctx, p); err != nil && !strings.Contains(err.Error(), "message is not modified") {
-		b.log.Debug("progress edit failed", "err", err)
-		return msgRef{}
-	}
-	return cur
+	return b.screen().Update(ctx, s.ChatID, cur, v)
 }
 
 // ---------- события и регистрация ----------

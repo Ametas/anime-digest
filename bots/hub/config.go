@@ -28,6 +28,8 @@ type Config struct {
 	SupportContact string // HUB_SUPPORT_CONTACT
 	// TermsURL — ссылка на условия оплаты (/terms). Пусто = показывается временный текст.
 	TermsURL string // HUB_TERMS_URL
+	// RichMessages — экраны Rich Messages (Bot API 10.1+); false — обычные текстовые сообщения.
+	RichMessages bool // HUB_RICH_MESSAGES (по умолчанию true)
 }
 
 func loadConfig() (Config, error) {
@@ -43,6 +45,7 @@ func loadConfig() (Config, error) {
 		TelegramURL:    config.Get("TELEGRAM_API_URL", ""),
 		SupportContact: config.Get("HUB_SUPPORT_CONTACT", ""),
 		TermsURL:       config.Get("HUB_TERMS_URL", ""),
+		RichMessages:   config.Get("HUB_RICH_MESSAGES", "true") != "false",
 	}
 	if err := l.Err(); err != nil {
 		return cfg, err

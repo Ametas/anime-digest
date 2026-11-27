@@ -275,6 +275,7 @@ services:
       HUB_ADMIN_IDS: ${HUB_ADMIN_IDS:-}
       HUB_SUPPORT_CONTACT: ${HUB_SUPPORT_CONTACT:-}
       HUB_TERMS_URL: ${HUB_TERMS_URL:-}
+      HUB_RICH_MESSAGES: ${HUB_RICH_MESSAGES:-true}
       # true — тестовая среда Telegram (ручная проверка оплаты, см. docs/hub-telegram-test-checklist.md).
       TELEGRAM_TEST_ENV: ${TELEGRAM_TEST_ENV:-false}
 

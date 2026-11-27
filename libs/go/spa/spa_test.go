@@ -106,9 +106,17 @@ func (t *fakeTG) DeleteMessage(_ context.Context, p *bot.DeleteMessageParams) (b
 
 const chat = int64(42)
 
+// newScreen — экран без Rich Messages (классический показ: текст, фото с подписью, MarkdownV2).
 func newScreen() (*Screen, *fakeTG, *MemStore) {
 	tg, st := &fakeTG{}, NewMemStore()
-	return &Screen{TG: tg, Store: st}, tg, st
+	return &Screen{TG: tg, Store: st, NoRich: true}, tg, st
+}
+
+// newRichScreen — экран с Rich Messages: так показывается всё.
+func newRichScreen() (*Screen, *fakeTG, *MemStore) {
+	s, tg, st := newScreen()
+	s.NoRich = false
+	return s, tg, st
 }
 
 func text(t string) View { return View{Text: t, Rows: [][]Button{{{Text: "ok", Data: "m"}}}} }
@@ -344,7 +352,7 @@ func rich(body string) View {
 }
 
 func TestRichScreenIsSentWithPosterAndKeyboardThenEditedInPlace(t *testing.T) {
-	s, tg, st := newScreen()
+	s, tg, st := newRichScreen()
 	ctx := context.Background()
 	r1 := s.ShowLive(ctx, chat, rich("<table bordered></table>"))
 	if len(tg.richSent) != 1 || len(tg.sent) != 0 || len(tg.photos) != 0 || !r1.Rich {
@@ -366,22 +374,81 @@ func TestRichScreenIsSentWithPosterAndKeyboardThenEditedInPlace(t *testing.T) {
 	}
 }
 
-func TestSwitchingBetweenRichAndTextReplacesTheMessage(t *testing.T) {
-	s, tg, _ := newScreen()
+func TestEveryScreenIsARichMessageAndTextEditsIntoRichInPlace(t *testing.T) {
+	s, tg, _ := newRichScreen()
 	ctx := context.Background()
-	r1 := s.ShowLive(ctx, chat, rich("<p>1</p>"))
-	r2 := s.ShowLive(ctx, chat, text("список"))
-	if len(tg.sent) != 1 || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID || r2.Rich {
-		t.Fatalf("rich → текст: sent=%d deleted=%v", len(tg.sent), tg.deleted)
+	// обычный экран без вёрстки тоже идёт Rich Message: абзацы и переводы строк
+	r1 := s.ShowLive(ctx, chat, View{Text: "Заголовок\nстрока 2\n\nАбзац <b> & «x»", Rows: [][]Button{{{Text: "ok", Data: "m"}}}})
+	if len(tg.richSent) != 1 || len(tg.sent) != 0 || !r1.Rich {
+		t.Fatalf("текстовый экран — rich: rich=%d sent=%d", len(tg.richSent), len(tg.sent))
 	}
-	r3 := s.ShowLive(ctx, chat, rich("<p>3</p>"))
-	if len(tg.richSent) != 2 || len(tg.deleted) != 2 || tg.deleted[1] != r2.ID || !r3.Rich {
-		t.Errorf("текст → rich: rich=%d deleted=%v", len(tg.richSent), tg.deleted)
+	if got := tg.richSent[0].RichMessage.HTML; got != "<p>Заголовок<br>строка 2</p><p>Абзац &lt;b&gt; &amp; «x»</p>" {
+		t.Errorf("вёрстка из текста: %s", got)
+	}
+	// старое обычное сообщение (до перехода на rich) правится в rich на месте
+	old := Ref{ID: 900}
+	r2 := s.Show(ctx, chat, old, text("список"))
+	if r2.ID != 900 || !r2.Rich || len(tg.edits) != 1 || tg.edits[0].RichMessage == nil {
+		t.Errorf("текст → rich правкой: %+v %+v", r2, tg.edits)
+	}
+	// фото в rich не правится: заменяется новым сообщением
+	r3 := s.Show(ctx, chat, Ref{ID: 901, Photo: true}, text("назад"))
+	if r3.ID == 901 || len(tg.richSent) != 2 || tg.deleted[len(tg.deleted)-1] != 901 {
+		t.Errorf("фото → rich заменой: %+v deleted=%v", r3, tg.deleted)
+	}
+}
+
+func TestMarkdownScreenIsShownAsPlainTextInRich(t *testing.T) {
+	s, tg, _ := newRichScreen()
+	s.ShowLive(context.Background(), chat, View{Text: "```\nтаблица\n```\nоценка 8\\.1", Markdown: true, Plain: "таблица\nоценка 8.1"})
+	if got := tg.richSent[0].RichMessage.HTML; got != "<p>таблица<br>оценка 8.1</p>" {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestRichFromTextEscapesAndSplitsParagraphs(t *testing.T) {
+	cases := map[string]string{
+		"":                  "",
+		"a":                 "<p>a</p>",
+		"a\nb":              "<p>a<br>b</p>",
+		"a\n\n\n\nb":        "<p>a</p><p>b</p>",
+		"  a < b & \"c\"  ": "<p>a &lt; b &amp; &quot;c&quot;</p>",
+		"a  \nb":            "<p>a<br>b</p>",
+	}
+	for in, want := range cases {
+		if got := RichFromText(in); got != want {
+			t.Errorf("RichFromText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestUpdateEditsInPlaceAndNeverSendsANewMessage(t *testing.T) {
+	s, tg, _ := newRichScreen()
+	ctx := context.Background()
+	ref := s.Update(ctx, chat, Ref{ID: 50, Rich: true}, text("прогресс 1"))
+	if ref != (Ref{ID: 50, Rich: true}) || len(tg.edits) != 1 || tg.edits[0].RichMessage == nil {
+		t.Fatalf("rich-правка: %+v %+v", ref, tg.edits)
+	}
+	// сообщение удалено: правка не удалась, новое не отправляется
+	tg.editErr = errors.New("Bad Request: message to edit not found")
+	if got := s.Update(ctx, chat, Ref{ID: 50, Rich: true}, text("прогресс 2")); got != (Ref{}) || len(tg.sent)+len(tg.richSent) != 0 {
+		t.Errorf("не плодит сообщения: %+v sent=%d rich=%d", got, len(tg.sent), len(tg.richSent))
+	}
+	// без rich обычное сообщение правится текстом; фото не правится
+	s2, tg2, _ := newScreen()
+	if got := s2.Update(ctx, chat, Ref{ID: 7}, text("x")); got.ID != 7 || len(tg2.edits) != 1 || tg2.edits[0].RichMessage != nil {
+		t.Errorf("текстовая правка: %+v", tg2.edits)
+	}
+	if got := s2.Update(ctx, chat, Ref{ID: 7, Photo: true}, text("x")); got != (Ref{}) {
+		t.Errorf("фото не правится: %+v", got)
+	}
+	if got := s2.Update(ctx, chat, Ref{ID: 8, Rich: true}, text("x")); got != (Ref{}) {
+		t.Errorf("rich обычным текстом не правится: %+v", got)
 	}
 }
 
 func TestRichFailureFallsBackToTheClassicScreenAndNeverLeavesNone(t *testing.T) {
-	s, tg, st := newScreen()
+	s, tg, st := newRichScreen()
 	tg.richErr = errors.New("Not Found: method not found")
 	ctx := context.Background()
 	ref := s.ShowLive(ctx, chat, rich("<p>1</p>"))
@@ -395,7 +462,7 @@ func TestRichFailureFallsBackToTheClassicScreenAndNeverLeavesNone(t *testing.T) 
 }
 
 func TestRichPosterFailureRetriesWithoutThePoster(t *testing.T) {
-	s, tg, st := newScreen()
+	s, tg, st := newRichScreen()
 	ctx := context.Background()
 	// первая отправка (с постером) отклоняется, вторая (без постера) проходит
 	orig := &flakyRich{fakeTG: tg, failFirst: true}
@@ -430,7 +497,7 @@ func (f *flakyRich) SendRichMessage(ctx context.Context, p *bot.SendRichMessageP
 }
 
 func TestRichEditFailureSendsANewMessageThenRemovesTheOldOne(t *testing.T) {
-	s, tg, _ := newScreen()
+	s, tg, _ := newRichScreen()
 	s.Gate = &RichGate{}
 	ctx := context.Background()
 	r1 := s.ShowLive(ctx, chat, rich("<p>1</p>"))
@@ -451,7 +518,7 @@ func TestRichEditFailureSendsANewMessageThenRemovesTheOldOne(t *testing.T) {
 func TestRichIsPausedAfterRepeatedFailuresAndResumes(t *testing.T) {
 	now := time.Now()
 	gate := &RichGate{now: func() time.Time { return now }}
-	s, tg, _ := newScreen()
+	s, tg, _ := newRichScreen()
 	s.Gate = gate
 	tg.richErr = errors.New("boom")
 	ctx := context.Background()

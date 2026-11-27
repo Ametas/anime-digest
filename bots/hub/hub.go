@@ -58,9 +58,12 @@ type Hub struct {
 	state   State
 	pending Pending
 	live    spa.Store // живое сообщение чата (один экран на чат)
-	mw      *botmw.Middleware
-	cfg     Config
-	log     *slog.Logger
+	// gate помнит отказы Rich Messages (общий на бота); noRich выключает их (HUB_RICH_MESSAGES=false): экраны идут обычным текстом.
+	gate   spa.RichGate
+	noRich bool
+	mw     *botmw.Middleware
+	cfg    Config
+	log    *slog.Logger
 
 	username atomic.Value // Telegram username этого бота (результат getMe)
 }
@@ -108,7 +111,9 @@ func (h *Hub) dispatch(ctx context.Context, u *models.Update) {
 // ---------- показ экранов ----------
 
 // screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
-func (h *Hub) screen() *spa.Screen { return &spa.Screen{TG: h.tg, Store: h.live, Log: h.log} }
+func (h *Hub) screen() *spa.Screen {
+	return &spa.Screen{TG: h.tg, Store: h.live, Log: h.log, Gate: &h.gate, NoRich: h.noRich}
+}
 
 // send показывает экран в ответ на команду или текст: правит живое сообщение чата (или отправляет первое).
 func (h *Hub) send(ctx context.Context, chatID int64, v View) {

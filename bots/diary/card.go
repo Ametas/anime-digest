@@ -85,26 +85,30 @@ func cardTail(lang string, c cardData) []string {
 }
 
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам), под ней абзацы дневника.
-// Строки те же, что в моноширинной таблице; ячейки выровнены по центру.
+// Четыре колонки: вид, год, серии, статус выхода; последняя строка — «Источник: Shikimori» и оценка справа. Ячейки выровнены по центру.
 func cardRich(lang string, c cardData, head string) string {
-	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: 3, Bold: true}}}
+	const cols = 4
+	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: cols, Bold: true}}}
 	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
-		rows = append(rows, []spa.RichCell{{Text: spa.Truncate(c.NameOrig, 200), Colspan: 3}})
+		rows = append(rows, []spa.RichCell{{Text: spa.Truncate(c.NameOrig, 200), Colspan: cols}})
 	}
 	year := "—"
 	if c.Year != nil {
 		year = strconv.Itoa(int(*c.Year))
 	}
-	facts := i18n.T(lang, "diary.rel_"+c.ReleaseStatus)
-	if e := episodesLine(lang, c); e != "" {
-		facts = e + " · " + facts
+	episodes := episodesLine(lang, c)
+	if episodes == "" {
+		episodes = "—"
 	}
-	rows = append(rows, []spa.RichCell{{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: facts}})
+	rows = append(rows, []spa.RichCell{
+		{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: episodes}, {Text: i18n.T(lang, "diary.rel_"+c.ReleaseStatus)},
+	})
+	// Оценка прижата вправо в одну колонку, источник занимает остальное.
 	score := "—"
 	if c.Score != nil {
 		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
 	}
-	rows = append(rows, []spa.RichCell{{Text: score, Colspan: 2}, {Text: cardSource}})
+	rows = append(rows, []spa.RichCell{{Text: i18n.T(lang, "diary.card_source", "source", cardSource), Colspan: cols - 1}, {Text: score}})
 
 	var b strings.Builder
 	if head != "" {
