@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use crate::error::ApiError;
@@ -136,11 +136,21 @@ pub async fn feature(
     user_id: i64,
     key: &str,
 ) -> Result<Option<FeatureState>, ApiError> {
+    let mut conn = db.acquire().await?;
+    feature_conn(&mut conn, user_id, key).await
+}
+
+/// То же, но на уже открытом соединении (в том числе внутри транзакции вызывающего).
+pub async fn feature_conn(
+    conn: &mut PgConnection,
+    user_id: i64,
+    key: &str,
+) -> Result<Option<FeatureState>, ApiError> {
     let row: Option<FeatureRow> =
         sqlx::query_as(concat!(feature_select!(), " and vf.feature_key = $2"))
             .bind(user_id)
             .bind(key)
-            .fetch_optional(db)
+            .fetch_optional(conn)
             .await?;
     Ok(row.map(feature_from_row))
 }
@@ -172,6 +182,18 @@ pub async fn consume(
     key: &str,
     amount: Option<i64>,
 ) -> Result<UsageResult, ApiError> {
+    let mut conn = db.acquire().await?;
+    consume_conn(&mut conn, user_id, key, amount).await
+}
+
+/// [`consume`] на открытом соединении: модули (дневник) тратят лимит в той же транзакции, что и создают данные;
+/// при отказе вызывающий откатывает транзакцию, и счётчик не расходится с данными.
+pub async fn consume_conn(
+    conn: &mut PgConnection,
+    user_id: i64,
+    key: &str,
+    amount: Option<i64>,
+) -> Result<UsageResult, ApiError> {
     let amount = amount.unwrap_or(1);
     if !(1..=1000).contains(&amount) {
         return Err(ApiError::invalid("amount must be between 1 and 1000"));
@@ -196,7 +218,7 @@ pub async fn consume(
     .bind(user_id)
     .bind(key)
     .bind(amount)
-    .fetch_optional(db)
+    .fetch_optional(&mut *conn)
     .await?;
 
     if let Some((used, period_start, limit, period)) = row {
@@ -211,7 +233,7 @@ pub async fn consume(
     }
 
     // Не прошло: выясняем причину (уже после атомарной операции, только для сообщения об ошибке).
-    match feature(db, user_id, key).await? {
+    match feature_conn(conn, user_id, key).await? {
         None => Err(ApiError::NotFound(format!("feature {key} not found"))),
         Some(f) if f.kind != "limit" => Err(ApiError::invalid(format!(
             "feature {key} is a flag, not a limit"
@@ -225,4 +247,84 @@ pub async fn consume(
             used: f.used.unwrap_or(0),
         }),
     }
+}
+
+/// Освобождает место лимита (удаление записей): счётчик текущего периода уменьшается, но не ниже нуля.
+pub async fn release_conn(
+    conn: &mut PgConnection,
+    user_id: i64,
+    key: &str,
+    amount: i64,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "update billing.usage_counters uc set used = greatest(uc.used - $3, 0)
+         from hub.users u, billing.features f
+         where uc.user_id = $1 and uc.feature_key = $2 and u.id = uc.user_id and f.key = uc.feature_key
+           and uc.period_start = billing.current_period_start(f.period, u.timezone)",
+    )
+    .bind(user_id)
+    .bind(key)
+    .bind(amount)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Тратит до `want` единиц лимита и возвращает, сколько удалось (0..=want). Для пакетных операций (импорт): когда место
+/// кончилось, это не ошибка, остаток обрабатывает вызывающий. Строка счётчика блокируется до конца транзакции,
+/// поэтому параллельные операции пользователя выстраиваются в очередь и лимит не превышается.
+pub async fn consume_up_to_conn(
+    conn: &mut PgConnection,
+    user_id: i64,
+    key: &str,
+    want: i64,
+) -> Result<i64, ApiError> {
+    let f = feature_conn(conn, user_id, key)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("feature {key} not found")))?;
+    if f.kind != "limit" {
+        return Err(ApiError::invalid(format!(
+            "feature {key} is a flag, not a limit"
+        )));
+    }
+    if !f.enabled {
+        return Err(ApiError::FeatureDisabled {
+            feature: key.to_string(),
+        });
+    }
+    let period_start = f
+        .period_start
+        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("limit without period start")))?;
+    sqlx::query(
+        "insert into billing.usage_counters (user_id, feature_key, period_start, used) values ($1, $2, $3, 0)
+         on conflict (user_id, feature_key, period_start) do nothing",
+    )
+    .bind(user_id)
+    .bind(key)
+    .bind(period_start)
+    .execute(&mut *conn)
+    .await?;
+    let used: i64 = sqlx::query_scalar(
+        "select used from billing.usage_counters
+         where user_id = $1 and feature_key = $2 and period_start = $3 for update",
+    )
+    .bind(user_id)
+    .bind(key)
+    .bind(period_start)
+    .fetch_one(&mut *conn)
+    .await?;
+    let granted = f.limit.map_or(want, |l| want.min((l - used).max(0)));
+    if granted > 0 {
+        sqlx::query(
+            "update billing.usage_counters set used = used + $4
+             where user_id = $1 and feature_key = $2 and period_start = $3",
+        )
+        .bind(user_id)
+        .bind(key)
+        .bind(period_start)
+        .bind(granted)
+        .execute(conn)
+        .await?;
+    }
+    Ok(granted)
 }

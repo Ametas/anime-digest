@@ -1,0 +1,137 @@
+package main
+
+import (
+	"log/slog"
+	"strconv"
+	"strings"
+)
+
+// callback_data кнопок: `<действие>[:<аргумент>...]`, не длиннее 64 байт (лимит Telegram), без состояния.
+// Действия-изменения несут ЦЕЛЕВОЕ значение (`p:<тайтл>:<серия>`), а не «+1», поэтому двойной тап и повторная
+// доставка апдейта дают то же состояние. Токен «назад» (`b`) собирается из точек, чтобы не содержать двоеточий.
+const maxCallbackData = 64
+
+const (
+	actMenu       = "m"   // главное меню
+	actList       = "ls"  // ls:<статус>:<сортировка>:<страница>
+	actSearchAsk  = "sq"  // ждём текст поиска
+	actSearchPg   = "sp"  // sp:<страница> — страница результатов последнего поиска
+	actTitle      = "t"   // t:<тайтл>:<назад>
+	actAdd        = "a"   // a:<тайтл>:<p|w>:<назад>
+	actProgress   = "p"   // p:<тайтл>:<серия>:<назад>
+	actStatusMenu = "sm"  // sm:<тайтл>:<назад>
+	actStatusSet  = "ss"  // ss:<тайтл>:<статус>:<назад>
+	actStatusYes  = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
+	actRateMenu   = "rm"  // rm:<тайтл>:<назад>
+	actRateSet    = "rs"  // rs:<тайтл>:<0..10>:<назад>, 0 — снять оценку
+	actNoteAsk    = "nt"  // nt:<тайтл>:<назад>
+	actNoteClear  = "nx"  // nx:<тайтл>:<назад>
+	actDelAsk     = "dl"  // dl:<тайтл>:<назад>
+	actDelYes     = "dy"  // dy:<тайтл>:<назад>
+	actStats      = "st"  // st:<a|y> — статистика за всё время / за год
+	actSettings   = "se"  // настройки модуля
+	actSetFlag    = "sf"  // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
+	actImport     = "im"  // экран импорта (источник или прогресс активной задачи)
+	actImportSrc  = "ims" // выбран Shikimori: просим ник
+	actImportSoon = "imx" // «скоро»: другие источники
+	actImportRef  = "imr" // imr:<uuid> — обновить прогресс
+	actHelp       = "help"
+)
+
+// Коды статусов в кнопках короче названий.
+var statusCodes = map[string]string{"a": "", "p": "planned", "w": "watching", "c": "completed", "h": "on_hold", "d": "dropped"}
+
+func statusCode(status string) string {
+	for code, name := range statusCodes {
+		if name == status && code != "a" {
+			return code
+		}
+	}
+	return "a"
+}
+
+func cbData(action string, args ...string) string {
+	data := strings.Join(append([]string{action}, args...), ":")
+	if len(data) > maxCallbackData {
+		slog.Error("callback_data exceeds 64 bytes", "data", data)
+		return actMenu
+	}
+	return data
+}
+
+type callback struct {
+	Action string
+	Args   []string
+}
+
+func (c callback) Arg(i int) string {
+	if i < len(c.Args) {
+		return c.Args[i]
+	}
+	return ""
+}
+
+// ID тайтла из аргумента; ноль — кнопка испорчена.
+func (c callback) TitleID(i int) int64 {
+	id, err := strconv.ParseInt(c.Arg(i), 10, 64)
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
+}
+
+func (c callback) Int(i int) (int, bool) {
+	n, err := strconv.Atoi(c.Arg(i))
+	return n, err == nil
+}
+
+// Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
+var arity = map[string]int{
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 1, actTitle: 2, actAdd: 3, actProgress: 3,
+	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
+}
+
+// parseCallback разбирает данные кнопки; неизвестное действие или неверное число аргументов — ok=false.
+func parseCallback(data string) (callback, bool) {
+	if data == "" || len(data) > maxCallbackData {
+		return callback{}, false
+	}
+	parts := strings.Split(data, ":")
+	want, known := arity[parts[0]]
+	if !known || len(parts)-1 != want {
+		return callback{}, false
+	}
+	return callback{Action: parts[0], Args: parts[1:]}, true
+}
+
+// ---------- токен «назад» ----------
+
+// back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>` или `s.<стр>`.
+func backList(status, sort string, page int) string {
+	return "l." + statusCode(status) + "." + sort + "." + strconv.Itoa(page)
+}
+
+func backSearch(page int) string { return "s." + strconv.Itoa(page) }
+
+// backCallback превращает токен в callback_data кнопки «Назад»; неизвестный токен ведёт в меню.
+func backCallback(token string) string {
+	p := strings.Split(token, ".")
+	switch {
+	case len(p) == 4 && p[0] == "l" && validListArgs(p[1], p[2], p[3]):
+		return cbData(actList, p[1], p[2], p[3])
+	case len(p) == 2 && p[0] == "s" && isPositive(p[1]):
+		return cbData(actSearchPg, p[1])
+	}
+	return actMenu
+}
+
+func validListArgs(st, sort, page string) bool {
+	_, ok := statusCodes[st]
+	return ok && (sort == "r" || sort == "n") && isPositive(page)
+}
+
+func isPositive(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 1 && n < 100000
+}

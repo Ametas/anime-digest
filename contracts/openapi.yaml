@@ -221,6 +221,94 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/catalog/search:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+        Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+        недоступность Shikimori на ответ не влияет.
+      operationId: search_catalog
+      parameters:
+      - name: q
+        in: query
+        description: Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Размер страницы, 1..20 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: offset
+        in: query
+        description: Смещение, 0..1000.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/catalog/titles/{id}:
+    get:
+      tags:
+      - catalog
+      summary: Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+      operationId: get_title
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleCard'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Нет такого тайтла (или он скрыт, или 18+)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/events/test:
     post:
       tags:
@@ -341,6 +429,368 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/entries:
+    get:
+      tags:
+      - diary
+      summary: Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
+      operationId: list_diary_entries
+      parameters:
+      - name: status
+        in: query
+        description: Фильтр по статусу.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Status'
+      - name: sort
+        in: query
+        description: '`recent` (по умолчанию) или `name`.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Sort'
+      - name: cursor
+        in: query
+        description: Курсор из `next_cursor` предыдущей страницы.
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Размер страницы, 1..50 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryPage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    post:
+      tags:
+      - diary
+      summary: |-
+        Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+        здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
+      operationId: create_diary_entry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEntry'
+        required: true
+      responses:
+        '200':
+          description: Запись уже была
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateResult'
+        '201':
+          description: Запись создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Тайтла нет, он скрыт или 18+
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Лимит записей тарифа (limit_exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/entries/{title_id}:
+    get:
+      tags:
+      - diary
+      summary: Запись по тайтлу.
+      operationId: get_diary_entry
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - diary
+      summary: Убрать тайтл из дневника (место на тарифе освобождается).
+      operationId: delete_diary_entry
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Удалено
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    patch:
+      tags:
+      - diary
+      summary: |-
+        Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+        В ответе `completed_now = true`, если запись только что завершена.
+      operationId: patch_diary_entry
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchEntry'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '400':
+          description: Нарушено правило записи (потолок прогресса, оценка, заметка)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/imports:
+    post:
+      tags:
+      - diary
+      summary: |-
+        Запустить импорт списка из Shikimori. Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+        Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+      operationId: start_diary_import
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartImport'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Импорт недоступен на тарифе (feature_disabled)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Уже есть активная задача
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/imports/active:
+    get:
+      tags:
+      - diary
+      summary: 'Активная задача импорта пользователя (если есть): бот восстанавливает по ней экран прогресса.'
+      operationId: active_diary_import
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveImport'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/imports/{id}:
+    get:
+      tags:
+      - diary
+      summary: Задача импорта и её счётчики.
+      operationId: get_diary_import
+      parameters:
+      - name: id
+        in: path
+        description: id задачи
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/settings:
+    get:
+      tags:
+      - diary
+      summary: Настройки модуля (флаги только хранятся).
+      operationId: get_diary_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiarySettings'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - diary
+      summary: Заменить настройки модуля (оба флага; повтор безопасен).
+      operationId: put_diary_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDiarySettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiarySettings'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/stats:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+        Период `year` считается по журналу за последние 365 дней.
+      operationId: diary_stats
+      parameters:
+      - name: period
+        in: query
+        description: '`all` (по умолчанию) или `year`.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Period'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/summary:
+    get:
+      tags:
+      - diary
+      summary: Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
+      operationId: diary_summary
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '401':
           content:
             application/problem+json:
               schema:
@@ -828,6 +1278,14 @@ paths:
       - service_token: []
 components:
   schemas:
+    ActiveImport:
+      type: object
+      properties:
+        job:
+          oneOf:
+          - $ref: '#/components/schemas/ImportJob'
+            description: Активная (`queued` или `running`) задача пользователя; `null`, если её нет.
+          - type: 'null'
     AdminUserView:
       type: object
       required:
@@ -950,6 +1408,62 @@ components:
           - 'null'
           description: Telegram username пользователя (без @), чтобы обновить его в identities.
       additionalProperties: false
+    CreateEntry:
+      type: object
+      required:
+      - title_id
+      properties:
+        note:
+          type:
+          - string
+          - 'null'
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: По умолчанию `planned`.
+          - type: 'null'
+        title_id:
+          type: integer
+          format: int64
+      additionalProperties: false
+    CreateResult:
+      type: object
+      required:
+      - created
+      - entry
+      properties:
+        created:
+          type: boolean
+          description: '`false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).'
+        entry:
+          $ref: '#/components/schemas/Entry'
+    DiarySettings:
+      type: object
+      required:
+      - list_public
+      - notify_new_episodes
+      properties:
+        list_public:
+          type: boolean
+          description: Публичность списка (флаг хранится; публичных страниц пока нет).
+        notify_new_episodes:
+          type: boolean
+          description: Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     Entitlements:
       type: object
       required:
@@ -962,6 +1476,99 @@ components:
             $ref: '#/components/schemas/FeatureState'
         plan:
           $ref: '#/components/schemas/PlanState'
+    Entry:
+      type: object
+      required:
+      - title
+      - status
+      - progress
+      - updated_at
+      - completed_now
+      properties:
+        completed_now:
+          type: boolean
+          description: Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        note:
+          type:
+          - string
+          - 'null'
+        progress:
+          type: integer
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/Status'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+        updated_at:
+          type: string
+          format: date-time
+    EntryData:
+      type: object
+      description: 'Запись дневника пользователя (без тайтла: тайтл приходит рядом).'
+      required:
+      - status
+      - progress
+      - updated_at
+      properties:
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        note:
+          type:
+          - string
+          - 'null'
+          description: До 1000 символов.
+        progress:
+          type: integer
+          format: int32
+          description: На какой серии пользователь остановился.
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 1..10; `null`, если не оценено. У `planned` оценки не бывает.
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/Status'
+        updated_at:
+          type: string
+          format: date-time
+    EntryPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: 'Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть.'
     FeatureState:
       type: object
       required:
@@ -1008,6 +1615,17 @@ components:
           - 'null'
           format: int64
           description: Израсходовано в текущем периоде (только у лимитных).
+    GenreCount:
+      type: object
+      required:
+      - name
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        name:
+          type: string
     GrantRequest:
       type: object
       required:
@@ -1034,6 +1652,72 @@ components:
         status:
           type: string
           description: 'Всегда `ok`: процесс жив.'
+    ImportJob:
+      type: object
+      required:
+      - id
+      - source
+      - username
+      - status
+      - total
+      - processed
+      - added
+      - skipped
+      - skipped_adult
+      - not_found
+      - over_limit
+      - created_at
+      properties:
+        added:
+          type: integer
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `shikimori_unavailable`.'
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        not_found:
+          type: integer
+          format: int32
+          description: Нет в каталоге и на Shikimori.
+        over_limit:
+          type: integer
+          format: int32
+          description: 'Не поместились в лимит записей тарифа: импорт остановился на лимите.'
+        processed:
+          type: integer
+          format: int32
+          description: Обработано тайтлов (добавлено, пропущено, 18+, не найдено, не поместилось).
+        skipped:
+          type: integer
+          format: int32
+          description: 'Уже были в дневнике: не перезаписываются.'
+        skipped_adult:
+          type: integer
+          format: int32
+          description: 18+ пропущены.
+        source:
+          type: string
+        status:
+          type: string
+          description: '`queued`, `running`, `done`, `failed`.'
+        total:
+          type: integer
+          format: int32
+          description: Тайтлов в списке пользователя (известно, когда список загружен).
+        username:
+          type: string
     Invoice:
       type: object
       required:
@@ -1082,6 +1766,30 @@ components:
       properties:
         plan_code:
           type: string
+      additionalProperties: false
+    PatchEntry:
+      type: object
+      description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
+      properties:
+        note:
+          type:
+          - string
+          - 'null'
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: На какой серии пользователь остановился (целевое значение, а не «+1»).
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+          - type: 'null'
       additionalProperties: false
     PatchProfile:
       type: object
@@ -1185,6 +1893,11 @@ components:
             (первый или любой), документация не уточняет, поэтому бот пробует по порядку.
         subscription:
           $ref: '#/components/schemas/SubscriptionInfo'
+    Period:
+      type: string
+      enum:
+      - all
+      - year
     PlanFeature:
       type: object
       required:
@@ -1385,6 +2098,17 @@ components:
         user_id:
           type: integer
           format: int64
+    PutDiarySettings:
+      type: object
+      required:
+      - list_public
+      - notify_new_episodes
+      properties:
+        list_public:
+          type: boolean
+        notify_new_episodes:
+          type: boolean
+      additionalProperties: false
     PutSettings:
       type: object
       required:
@@ -1532,6 +2256,80 @@ components:
           type: boolean
         plan:
           type: string
+    SearchItem:
+      type: object
+      required:
+      - id
+      - name
+      - name_orig
+      - release_status
+      - episodes_aired
+      properties:
+        episodes_aired:
+          type: integer
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        id:
+          type: integer
+          format: int64
+        in_diary:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи пользователя по этому тайтлу, если она есть.
+          - type: 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+          description: Русское название, а если его нет — оригинальное.
+        name_orig:
+          type: string
+        poster_url:
+          type:
+          - string
+          - 'null'
+          description: Ссылка на постер; бот обязан уметь показать карточку без картинки.
+        release_status:
+          type: string
+          description: '`anons`, `ongoing`, `released`.'
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    SearchPage:
+      type: object
+      required:
+      - items
+      - has_more
+      - from_shikimori
+      properties:
+        from_shikimori:
+          type: boolean
+          description: Результаты пополнены запросом к Shikimori.
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchItem'
+        next_offset:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Смещение следующей страницы.
     Settings:
       type: object
       required:
@@ -1552,6 +2350,105 @@ components:
           type:
           - string
           - 'null'
+    Sort:
+      type: string
+      enum:
+      - recent
+      - name
+    StartImport:
+      type: object
+      required:
+      - source
+      - username
+      properties:
+        source:
+          type: string
+          description: 'Источник: сейчас только `shikimori` (`mal` в схеме есть, реализация отложена).'
+        username:
+          type: string
+          description: Ник пользователя на внешнем сервисе (публичный список).
+      additionalProperties: false
+    Stats:
+      type: object
+      required:
+      - period
+      - total
+      - by_status
+      - episodes
+      - minutes
+      - minutes_is_estimate
+      - rating_distribution
+      - top_genres
+      properties:
+        avg_rating:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Средняя оценка; пусто, если оценок нет.
+        by_status:
+          $ref: '#/components/schemas/StatusCounts'
+        episodes:
+          type: integer
+          format: int64
+          description: Просмотрено серий.
+        minutes:
+          type: integer
+          format: int64
+          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.'
+        minutes_is_estimate:
+          type: boolean
+          description: 'Всегда `true`: время считается приблизительно.'
+        period:
+          $ref: '#/components/schemas/Period'
+        rating_distribution:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 'Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1.'
+        top_genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreCount'
+          description: 'Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.'
+        total:
+          type: integer
+          format: int64
+          description: Тайтлов в выборке периода.
+    Status:
+      type: string
+      description: Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+      enum:
+      - planned
+      - watching
+      - completed
+      - on_hold
+      - dropped
+    StatusCounts:
+      type: object
+      required:
+      - planned
+      - watching
+      - completed
+      - on_hold
+      - dropped
+      properties:
+        completed:
+          type: integer
+          format: int64
+        dropped:
+          type: integer
+          format: int64
+        on_hold:
+          type: integer
+          format: int64
+        planned:
+          type: integer
+          format: int64
+        watching:
+          type: integer
+          format: int64
     SubscriptionInfo:
       type: object
       required:
@@ -1619,6 +2516,34 @@ components:
           type: integer
           format: int64
       additionalProperties: false
+    Summary:
+      type: object
+      required:
+      - counts
+      - total
+      - used
+      properties:
+        counts:
+          $ref: '#/components/schemas/StatusCounts'
+        limit:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Лимит записей на тарифе; пусто = безлимит.
+        remaining:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        total:
+          type: integer
+          format: int64
+          description: Видимых записей всего.
+        used:
+          type: integer
+          format: int64
+          description: Сколько записей занято по счётчику лимита.
     TestEventAccepted:
       type: object
       required:
@@ -1635,6 +2560,139 @@ components:
         target:
           type: string
           description: Имя бота-получателя (`announcer`, `subs`, ...) или `*` для всех.
+    TitleBrief:
+      type: object
+      description: 'Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.'
+      required:
+      - id
+      - name
+      - name_orig
+      - release_status
+      - episodes_aired
+      properties:
+        episodes_aired:
+          type: integer
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        id:
+          type: integer
+          format: int64
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        name_orig:
+          type: string
+        poster_url:
+          type:
+          - string
+          - 'null'
+        release_status:
+          type: string
+          description: '`anons`, `ongoing`, `released`.'
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    TitleCard:
+      type: object
+      required:
+      - title
+      properties:
+        entry:
+          oneOf:
+          - $ref: '#/components/schemas/EntryData'
+            description: Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleDetails'
+    TitleDetails:
+      type: object
+      required:
+      - id
+      - name
+      - name_orig
+      - release_status
+      - episodes_aired
+      - genres
+      properties:
+        age_rating:
+          type:
+          - string
+          - 'null'
+          description: Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
+        aired_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        description:
+          type:
+          - string
+          - 'null'
+        duration_min:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Длительность серии, минут.
+        episodes_aired:
+          type: integer
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        genres:
+          type: array
+          items:
+            type: string
+        id:
+          type: integer
+          format: int64
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        name_orig:
+          type: string
+        next_episode_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Когда выйдет следующая серия (только у идущих).
+        poster_url:
+          type:
+          - string
+          - 'null'
+        release_status:
+          type: string
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     UsageRequest:
       type: object
       properties:
@@ -1697,5 +2755,9 @@ tags:
   description: Тарифы
 - name: payments
   description: Платежи Telegram Stars (scope payments, только бот-хаб)
+- name: diary
+  description: 'Дневник просмотра: записи, статистика, настройки, импорт'
+- name: catalog
+  description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: admin
   description: Заготовка админки (scope admin)

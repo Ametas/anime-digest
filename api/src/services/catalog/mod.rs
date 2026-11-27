@@ -1,0 +1,377 @@
+//! Каталог тайтлов: поиск и карточка. Синхронизация с Shikimori — в [`sync`] (сохранение) и в `jobs::catalog` (воркер).
+//!
+//! Какие тайтлы можно показывать, решает только [`visibility`] (SQL-предикат `visible!`): 18+, скрытые и непроверенные
+//! тайтлы не попадают ни в поиск, ни в карточку, ни в дневник.
+
+pub mod sync;
+pub mod visibility;
+
+use std::time::Duration;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+
+use super::{
+    diary::{EntryData, Status},
+    shikimori::{Class, ListQuery, ShikiError},
+};
+use crate::{error::ApiError, state::AppState};
+
+pub const MIN_QUERY_CHARS: usize = 2;
+pub const MAX_QUERY_CHARS: usize = 100;
+pub const MAX_PAGE_SIZE: i64 = 20;
+const MAX_OFFSET: i64 = 1000;
+/// Если на первой странице локальных результатов меньше, один раз спрашиваем Shikimori.
+const REMOTE_FALLBACK_BELOW: usize = 3;
+/// Жёсткий потолок на весь запасной поиск (список + детали).
+const REMOTE_BUDGET: Duration = Duration::from_secs(4);
+/// Сколько ждём слот лимитера в интерактивном запросе: дольше пользователь ждать не станет.
+const REMOTE_SLOT_WAIT: Duration = Duration::from_millis(1500);
+/// Один и тот же запрос к Shikimori не повторяем столько секунд (в том числе при пагинации и повторном вводе).
+const REMOTE_QUERY_TTL_SECS: u64 = 600;
+
+#[derive(Debug, Serialize, ToSchema, FromRow)]
+pub struct SearchItem {
+    pub id: i64,
+    /// Русское название, а если его нет — оригинальное.
+    pub name: String,
+    pub name_orig: String,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+    /// `anons`, `ongoing`, `released`.
+    pub release_status: String,
+    pub episodes_total: Option<i32>,
+    pub episodes_aired: i32,
+    pub score: Option<f64>,
+    /// Ссылка на постер; бот обязан уметь показать карточку без картинки.
+    pub poster_url: Option<String>,
+    /// Статус записи пользователя по этому тайтлу, если она есть.
+    pub in_diary: Option<Status>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SearchPage {
+    pub items: Vec<SearchItem>,
+    pub has_more: bool,
+    /// Смещение следующей страницы.
+    pub next_offset: Option<i64>,
+    /// Результаты пополнены запросом к Shikimori.
+    pub from_shikimori: bool,
+}
+
+/// SQL поиска: `$1` — нормализованный запрос, `$2` — пользователь (для `in_diary`), `$3` — limit, `$4` — offset.
+/// Публичная константа нужна тесту плана запроса (`EXPLAIN`): индекс триграмм обязан использоваться.
+pub const SEARCH_SQL: &str = concat!(
+        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
+                extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
+                t.score::float8 as score, t.poster_url, e.status as in_diary
+         from (
+             select n.title_id, max(greatest(similarity(n.name_norm, $1), 0.8 * word_similarity($1, n.name_norm))) as sim
+             from catalog.title_names n
+             where n.name_norm % $1 or $1 <% n.name_norm
+             group by n.title_id
+         ) m
+         join catalog.titles t on t.id = m.title_id and ",
+        visible!("t"),
+        "
+         left join diary.entries e on e.user_id = $2 and e.title_id = t.id
+         order by (m.sim + 0.1 * least(1.0, ln(1 + t.members) / ln(1 + 1000000.0))) desc, t.id
+         limit $3 offset $4"
+    );
+
+/// Порог сходства `%` зависит от длины запроса. У длинного запроса при низком пороге достаточно совпасть общим триграммам
+/// («тайтл », «the », «no »), и индекс отдаёт десятки тысяч кандидатов ради нескольких настоящих; у короткого триграмм мало,
+/// и порог должен быть мягче. Опечатка в одну букву длинного запроса остаётся выше порога с запасом.
+fn similarity_threshold(chars: usize) -> f64 {
+    match chars {
+        0..=6 => 0.3,
+        7..=10 => 0.4,
+        _ => 0.5,
+    }
+}
+
+/// Настройки транзакции поиска (действуют только в ней): пороги триграмм, запрет seq scan (планировщик не знает порога и
+/// при общих триграммах ошибочно выбирает полный перебор, который в разы медленнее индекса) и потолок времени.
+pub async fn apply_search_settings(
+    conn: &mut sqlx::PgConnection,
+    chars: usize,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "select set_config('pg_trgm.similarity_threshold', $1, true),
+                set_config('pg_trgm.word_similarity_threshold', '0.5', true),
+                set_config('enable_seqscan', 'off', true),
+                set_config('statement_timeout', '5000', true)",
+    )
+    .bind(similarity_threshold(chars).to_string())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Поиск: триграммное сходство по названиям (основное, оригинальное, синонимы), регистр и `ё/е` не важны.
+/// Ранг — наибольшая похожесть среди названий тайтла плюс небольшой бонус за популярность. Страница читается как `limit + 1`
+/// строк (без `count(*)`): лишняя строка говорит, что есть следующая.
+async fn local_search(
+    db: &PgPool,
+    user_id: i64,
+    norm: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<SearchItem>, ApiError> {
+    let mut tx = db.begin().await?;
+    apply_search_settings(&mut tx, norm.chars().count()).await?;
+    let items = sqlx::query_as::<_, SearchItem>(SEARCH_SQL)
+        .bind(norm)
+        .bind(user_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(items)
+}
+
+/// Запасной поиск в Shikimori: список по запросу и детали новых тайтлов, всё с жёстким потолком по времени.
+/// Любая ошибка (в том числе 429, таймаут, недоступность) молча проглатывается: локальный поиск от неё не страдает.
+async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
+    // Один запрос к сети на строку запроса за период: защита и от повторов, и от обхода «по буквам».
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(norm.as_bytes());
+    let key = format!(
+        "{}catalog:remote:{}",
+        state.config.rate.prefix,
+        digest[..12]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let mut conn = state.redis.clone();
+    let first: redis::RedisResult<Option<String>> = redis::cmd("SET")
+        .arg(&key)
+        .arg(1)
+        .arg("NX")
+        .arg("EX")
+        .arg(REMOTE_QUERY_TTL_SECS)
+        .query_async(&mut conn)
+        .await;
+    if !matches!(first, Ok(Some(_))) {
+        return false;
+    }
+    let work = async {
+        let list = state
+            .shiki
+            .list_animes(
+                Class::Api,
+                REMOTE_SLOT_WAIT,
+                &ListQuery {
+                    search: Some(raw_query.trim().to_string()),
+                    page: 1,
+                    limit: 10,
+                    // Shikimori сам отбрасывает hentai/yaoi/yuri; наша проверка по рейтингу и жанрам идёт всё равно (детали).
+                    censored: Some(true),
+                    ..ListQuery::default()
+                },
+            )
+            .await?;
+        let base = state.shiki.config().base_url.clone();
+        let hide = state.shiki.config().hide_r_plus;
+        let mut saved = 0;
+        for anime in list {
+            let Ok(row) = sync::map_list(&anime, &base) else {
+                continue;
+            };
+            let id = sync::save_list(&state.db, &row)
+                .await
+                .map_err(|e| ShikiError::Unavailable(format!("save list item: {e}")))?;
+            let verified: bool = sqlx::query_scalar(
+                "select synced_at is not null from catalog.titles where id = $1",
+            )
+            .bind(id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|e| ShikiError::Unavailable(e.to_string()))?;
+            if verified {
+                continue;
+            }
+            let detail = state
+                .shiki
+                .anime(Class::Api, REMOTE_SLOT_WAIT, anime.id)
+                .await?;
+            if let Ok(row) = sync::map_detail(&detail, &base, hide) {
+                sync::save_detail(&state.db, &row)
+                    .await
+                    .map_err(|e| ShikiError::Unavailable(format!("save detail: {e}")))?;
+                saved += 1;
+            }
+        }
+        Ok::<usize, ShikiError>(saved)
+    };
+    match tokio::time::timeout(REMOTE_BUDGET, work).await {
+        Ok(Ok(saved)) => saved > 0,
+        Ok(Err(err)) => {
+            tracing::warn!(error = %err, "shikimori fallback search failed, using local results only");
+            false
+        }
+        Err(_) => {
+            tracing::warn!("shikimori fallback search timed out, using local results only");
+            false
+        }
+    }
+}
+
+pub async fn search(
+    state: &AppState,
+    user_id: i64,
+    query: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> Result<SearchPage, ApiError> {
+    let norm = sync::normalize(query);
+    let chars = norm.chars().count();
+    if !(MIN_QUERY_CHARS..=MAX_QUERY_CHARS).contains(&chars) {
+        return Err(ApiError::invalid(format!(
+            "query must be {MIN_QUERY_CHARS}..{MAX_QUERY_CHARS} characters"
+        )));
+    }
+    let limit = limit.unwrap_or(8);
+    let offset = offset.unwrap_or(0);
+    if !(1..=MAX_PAGE_SIZE).contains(&limit) || !(0..=MAX_OFFSET).contains(&offset) {
+        return Err(ApiError::invalid(format!(
+            "limit must be 1..{MAX_PAGE_SIZE} and offset 0..{MAX_OFFSET}"
+        )));
+    }
+    let mut items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
+    let mut from_shikimori = false;
+    if offset == 0
+        && items.len() < REMOTE_FALLBACK_BELOW
+        && chars >= 3
+        && remote_fill(state, query, &norm).await
+    {
+        from_shikimori = true;
+        items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
+    }
+    let has_more = items.len() as i64 > limit;
+    items.truncate(limit as usize);
+    Ok(SearchPage {
+        next_offset: has_more.then_some(offset + limit),
+        has_more,
+        items,
+        from_shikimori,
+    })
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TitleDetails {
+    pub id: i64,
+    pub name: String,
+    pub name_orig: String,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+    pub release_status: String,
+    pub episodes_total: Option<i32>,
+    pub episodes_aired: i32,
+    /// Длительность серии, минут.
+    pub duration_min: Option<i32>,
+    pub score: Option<f64>,
+    pub poster_url: Option<String>,
+    pub description: Option<String>,
+    /// Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
+    pub age_rating: Option<String>,
+    pub aired_on: Option<NaiveDate>,
+    /// Когда выйдет следующая серия (только у идущих).
+    pub next_episode_at: Option<DateTime<Utc>>,
+    pub genres: Vec<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TitleCard {
+    pub title: TitleDetails,
+    /// Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
+    pub entry: Option<EntryData>,
+}
+
+#[derive(FromRow)]
+struct CardRow {
+    id: i64,
+    name: String,
+    name_orig: String,
+    kind: Option<String>,
+    year: Option<i32>,
+    release_status: String,
+    episodes_total: Option<i32>,
+    episodes_aired: i32,
+    duration_min: Option<i32>,
+    score: Option<f64>,
+    poster_url: Option<String>,
+    description: Option<String>,
+    age_rating: Option<String>,
+    aired_on: Option<NaiveDate>,
+    next_episode_at: Option<DateTime<Utc>>,
+    genres: Vec<String>,
+    e_status: Option<Status>,
+    e_progress: Option<i32>,
+    e_rating: Option<i16>,
+    e_note: Option<String>,
+    e_started_at: Option<DateTime<Utc>>,
+    e_finished_at: Option<DateTime<Utc>>,
+    e_updated_at: Option<DateTime<Utc>>,
+}
+
+/// Карточка тайтла и запись пользователя одним запросом. Невидимый тайтл — `404`.
+pub async fn card(db: &PgPool, user_id: i64, title_id: i64) -> Result<TitleCard, ApiError> {
+    let r = sqlx::query_as::<_, CardRow>(concat!(
+        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
+                extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
+                t.duration_min, t.score::float8 as score, t.poster_url, t.description, t.age_rating, t.aired_on,
+                t.next_episode_at,
+                coalesce((select array_agg(g.name_ru order by g.name_ru)
+                          from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id
+                          where tg.title_id = t.id and not g.is_adult), '{}') as genres,
+                e.status as e_status, e.progress as e_progress, e.rating as e_rating, e.note as e_note,
+                e.started_at as e_started_at, e.finished_at as e_finished_at, e.updated_at as e_updated_at
+         from catalog.titles t
+         left join diary.entries e on e.user_id = $2 and e.title_id = t.id
+         where t.id = $1 and ",
+        visible!("t")
+    ))
+    .bind(title_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("title not found".into()))?;
+    let entry = match (r.e_status, r.e_progress, r.e_updated_at) {
+        (Some(status), Some(progress), Some(updated_at)) => Some(EntryData {
+            status,
+            progress,
+            rating: r.e_rating,
+            note: r.e_note,
+            started_at: r.e_started_at,
+            finished_at: r.e_finished_at,
+            updated_at,
+        }),
+        _ => None,
+    };
+    Ok(TitleCard {
+        title: TitleDetails {
+            id: r.id,
+            name: r.name,
+            name_orig: r.name_orig,
+            kind: r.kind,
+            year: r.year,
+            release_status: r.release_status,
+            episodes_total: r.episodes_total,
+            episodes_aired: r.episodes_aired,
+            duration_min: r.duration_min,
+            score: r.score,
+            poster_url: r.poster_url,
+            description: r.description,
+            age_rating: r.age_rating,
+            aired_on: r.aired_on,
+            next_episode_at: r.next_episode_at,
+            genres: r.genres,
+        },
+        entry,
+    })
+}

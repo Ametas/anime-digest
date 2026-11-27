@@ -8,11 +8,31 @@ macro_rules! sub_cols {
     };
 }
 
+/// SQL-предикат «тайтл видим пользователю» (псевдоним таблицы `catalog.titles` — аргумент). Единственное место правила 18+/скрытых:
+/// подставляется во ВСЕ запросы каталога, дневника, статистики и импорта (см. `catalog::visibility`). Тайтл без деталей
+/// (`synced_at is null`) не виден, пока воркер не проверил его возрастной рейтинг и жанры.
+macro_rules! visible {
+    ($t:literal) => {
+        concat!(
+            "(not ",
+            $t,
+            ".is_adult and not ",
+            $t,
+            ".is_hidden and ",
+            $t,
+            ".synced_at is not null)"
+        )
+    };
+}
+
 pub mod admin;
 pub mod billing;
 pub mod bots;
+pub mod catalog;
+pub mod diary;
 pub mod entitlements;
 pub mod events;
 pub mod payload;
 pub mod referrals;
+pub mod shikimori;
 pub mod users;

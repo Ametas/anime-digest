@@ -1,0 +1,190 @@
+package apiclient
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+)
+
+// Optional — поле PATCH с тремя состояниями: не задано (в тело не попадает), значение, «очистить» (null).
+// Сгенерированный PatchEntry для PATCH непригоден: незаданные поля он сериализует как null, а null у rating и note
+// значит «очистить». Боты меняют записи только через [EntryPatch].
+type Optional[T any] struct {
+	set bool
+	val *T
+}
+
+// Value — задать значение.
+func Value[T any](v T) Optional[T] { return Optional[T]{set: true, val: &v} }
+
+// Clear — очистить поле на сервере (в тело уйдёт null).
+func Clear[T any]() Optional[T] { return Optional[T]{set: true} }
+
+// EntryPatch — изменение записи дневника абсолютными значениями. Нулевое значение поля = «не менять».
+type EntryPatch struct {
+	Status   *Status
+	Progress *int32
+	Rating   Optional[int32]
+	Note     Optional[string]
+}
+
+// MarshalJSON пишет только заданные поля.
+func (p EntryPatch) MarshalJSON() ([]byte, error) {
+	m := map[string]any{}
+	if p.Status != nil {
+		m["status"] = *p.Status
+	}
+	if p.Progress != nil {
+		m["progress"] = *p.Progress
+	}
+	if p.Rating.set {
+		m["rating"] = p.Rating.val
+	}
+	if p.Note.set {
+		m["note"] = p.Note.val
+	}
+	return json.Marshal(m)
+}
+
+func (h *Hub) Search(ctx context.Context, q string, limit, offset int64) (*SearchPage, error) {
+	r, err := h.c.SearchCatalogWithResponse(ctx, &SearchCatalogParams{Q: q, Limit: &limit, Offset: &offset})
+	if err != nil {
+		return nil, err
+	}
+	return decode[SearchPage](r.Body, r.StatusCode())
+}
+
+func (h *Hub) Title(ctx context.Context, id int64) (*TitleCard, error) {
+	r, err := h.c.GetTitleWithResponse(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return decode[TitleCard](r.Body, r.StatusCode())
+}
+
+func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
+	r, err := h.c.DiarySummaryWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[Summary](r.Body, r.StatusCode())
+}
+
+// DiaryList — страница записей. status == nil — все статусы; cursor пустой — первая страница.
+func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, cursor string, limit int64) (*EntryPage, error) {
+	p := &ListDiaryEntriesParams{Status: status, Sort: &sort, Limit: &limit}
+	if cursor != "" {
+		p.Cursor = &cursor
+	}
+	r, err := h.c.ListDiaryEntriesWithResponse(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return decode[EntryPage](r.Body, r.StatusCode())
+}
+
+// DiaryAdd добавляет тайтл. Лимит тарифа: IsCode(err, "limit_exceeded").
+func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, error) {
+	r, err := h.c.CreateDiaryEntryWithResponse(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return decode[CreateResult](r.Body, r.StatusCode())
+}
+
+func (h *Hub) DiaryEntry(ctx context.Context, titleID int64) (*Entry, error) {
+	r, err := h.c.GetDiaryEntryWithResponse(ctx, titleID)
+	if err != nil {
+		return nil, err
+	}
+	return decode[Entry](r.Body, r.StatusCode())
+}
+
+// DiaryPatch меняет запись абсолютными значениями; повтор той же операции безопасен.
+func (h *Hub) DiaryPatch(ctx context.Context, titleID int64, p EntryPatch) (*Entry, error) {
+	body, err := json.Marshal(p)
+	if err != nil {
+		return nil, fmt.Errorf("encode patch: %w", err)
+	}
+	r, err := h.c.PatchDiaryEntryWithBodyWithResponse(ctx, titleID, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	return decode[Entry](r.Body, r.StatusCode())
+}
+
+func (h *Hub) DiaryDelete(ctx context.Context, titleID int64) error {
+	r, err := h.c.DeleteDiaryEntryWithResponse(ctx, titleID)
+	if err != nil {
+		return err
+	}
+	if s := r.StatusCode(); s < 200 || s > 299 {
+		return parseProblem(s, r.Body)
+	}
+	return nil
+}
+
+// DiaryStats — статистика за период (All или Year).
+func (h *Hub) DiaryStats(ctx context.Context, period Period) (*Stats, error) {
+	r, err := h.c.DiaryStatsWithResponse(ctx, &DiaryStatsParams{Period: &period})
+	if err != nil {
+		return nil, err
+	}
+	return decode[Stats](r.Body, r.StatusCode())
+}
+
+func (h *Hub) DiarySettings(ctx context.Context) (*DiarySettings, error) {
+	r, err := h.c.GetDiarySettingsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DiarySettings](r.Body, r.StatusCode())
+}
+
+// DiarySetSettings заменяет настройки модуля обоими флагами сразу (абсолютные значения: повтор безопасен).
+func (h *Hub) DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*DiarySettings, error) {
+	r, err := h.c.PutDiarySettingsWithResponse(ctx, PutDiarySettings{ListPublic: listPublic, NotifyNewEpisodes: notifyNewEpisodes})
+	if err != nil {
+		return nil, err
+	}
+	return decode[DiarySettings](r.Body, r.StatusCode())
+}
+
+// ImportStart запускает импорт публичного списка Shikimori (работу делает воркер, ответ приходит сразу).
+// Нет флага тарифа: IsCode(err, "feature_disabled"); уже идёт другой импорт: IsCode(err, "conflict").
+func (h *Hub) ImportStart(ctx context.Context, username string) (*ImportJob, error) {
+	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: "shikimori", Username: username})
+	if err != nil {
+		return nil, err
+	}
+	return decode[ImportJob](r.Body, r.StatusCode())
+}
+
+// ImportGet — задача импорта и её счётчики; id — строка UUID.
+func (h *Hub) ImportGet(ctx context.Context, id string) (*ImportJob, error) {
+	var u openapi_types.UUID
+	if err := u.UnmarshalText([]byte(id)); err != nil {
+		return nil, fmt.Errorf("bad import id: %w", err)
+	}
+	r, err := h.c.GetDiaryImportWithResponse(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return decode[ImportJob](r.Body, r.StatusCode())
+}
+
+// ImportActive — активная задача пользователя; nil, если её нет.
+func (h *Hub) ImportActive(ctx context.Context) (*ImportJob, error) {
+	r, err := h.c.ActiveDiaryImportWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, err := decode[ActiveImport](r.Body, r.StatusCode())
+	if err != nil {
+		return nil, err
+	}
+	return a.Job, nil
+}

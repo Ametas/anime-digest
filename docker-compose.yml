@@ -80,7 +80,14 @@ services:
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      # Shikimori (каталог и запасной поиск): адрес, название приложения для User-Agent, лимиты ниже официальных (5/с, 90/мин).
       SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
+      SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-anime-hub-diary}
+      SHIKIMORI_RPS: ${SHIKIMORI_RPS:-3}
+      SHIKIMORI_RPM_WORKER: ${SHIKIMORI_RPM_WORKER:-45}
+      SHIKIMORI_RPM_API: ${SHIKIMORI_RPM_API:-60}
+      # true скрывает и тайтлы с рейтингом r_plus («лёгкая нагота»); по умолчанию нет.
+      CATALOG_HIDE_R_PLUS: ${CATALOG_HIDE_R_PLUS:-false}
       RUST_LOG: ${RUST_LOG:-info}
       # Подпись payload счетов Stars (HMAC): только API; ботам не отдаётся.
       PAYMENT_PAYLOAD_SECRET: ${PAYMENT_PAYLOAD_SECRET:?set PAYMENT_PAYLOAD_SECRET in .env}
@@ -130,6 +137,15 @@ services:
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
       RUST_LOG: ${RUST_LOG:-info}
       EVENTS_STREAM_PREFIX: ${EVENTS_STREAM_PREFIX:-events}
+      # Синхронизация каталога и импорт ходят в Shikimori через общий лимитер (состояние в Redis, общее с API).
+      SHIKIMORI_BASE_URL: ${SHIKIMORI_BASE_URL:-}
+      SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-anime-hub-diary}
+      SHIKIMORI_RPS: ${SHIKIMORI_RPS:-3}
+      SHIKIMORI_RPM_WORKER: ${SHIKIMORI_RPM_WORKER:-45}
+      SHIKIMORI_RPM_API: ${SHIKIMORI_RPM_API:-60}
+      CATALOG_HIDE_R_PLUS: ${CATALOG_HIDE_R_PLUS:-false}
+      # false — воркер не обращается к Shikimori (оффлайн-стенд, CI).
+      CATALOG_SYNC_ENABLED: ${CATALOG_SYNC_ENABLED:-true}
       OUTBOX_RETENTION_DAYS: ${OUTBOX_RETENTION_DAYS:-7}
       # Заготовка удаления аккаунтов: выключена и ничего не удаляет (см. docs/hub-design.md).
       ACCOUNT_DELETION_ENABLED: ${ACCOUNT_DELETION_ENABLED:-false}

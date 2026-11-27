@@ -2,7 +2,10 @@
 
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::auth::{Principals, Scope};
+use crate::{
+    auth::{Principals, Scope},
+    services::shikimori::ShikiConfig,
+};
 
 const SERVICE_TOKEN_PREFIX: &str = "SERVICE_TOKEN_";
 const SERVICE_SCOPES_PREFIX: &str = "SERVICE_SCOPES_";
@@ -49,7 +52,7 @@ pub struct Config {
     pub port: u16,
     pub database_url: String,
     pub redis_url: String,
-    pub shikimori_base_url: String,
+    pub shiki: ShikiConfig,
     /// Старый адресный стрим тестовых событий (`/v1/events/test`).
     pub events_stream: String,
     /// Префикс стримов доменных событий: `<prefix>.hub`, `<prefix>.billing`.
@@ -145,7 +148,7 @@ impl Config {
                 .unwrap_or(8080),
             database_url: required("DATABASE_URL")?,
             redis_url: required("REDIS_URL")?,
-            shikimori_base_url: get("SHIKIMORI_BASE_URL").unwrap_or_default(),
+            shiki: ShikiConfig::from_lookup(&get)?,
             events_stream: get("EVENTS_STREAM").unwrap_or_else(|| "events".to_string()),
             stream_prefix: get("EVENTS_STREAM_PREFIX").unwrap_or_else(|| "events".to_string()),
             principals,

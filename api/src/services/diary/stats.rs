@@ -1,0 +1,183 @@
+//! Статистика дневника: один агрегирующий запрос по записям и один по жанрам (плюс один по журналу за год).
+//! Считается в БД, а не перебором записей в коде. Время просмотра — оценка: серии × длительность серии из каталога
+//! (там, где длительность неизвестна, не учитывается).
+//!
+//! Периоды: `all` — все записи; `year` — записи, по которым за последние 365 дней было действие в журнале `diary.events`
+//! (импортированный список сам по себе не считается действием), а серии и минуты берутся из журнала за этот период.
+
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+
+use super::entries::StatusCounts;
+use crate::error::ApiError;
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    /// За всё время.
+    All,
+    /// За последние 365 дней (по журналу).
+    Year,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GenreCount {
+    pub name: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Stats {
+    pub period: Period,
+    /// Тайтлов в выборке периода.
+    pub total: i64,
+    pub by_status: StatusCounts,
+    /// Просмотрено серий.
+    pub episodes: i64,
+    /// Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+    pub minutes: i64,
+    /// Всегда `true`: время считается приблизительно.
+    pub minutes_is_estimate: bool,
+    /// Средняя оценка; пусто, если оценок нет.
+    pub avg_rating: Option<f64>,
+    /// Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1.
+    pub rating_distribution: Vec<i64>,
+    /// Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.
+    pub top_genres: Vec<GenreCount>,
+}
+
+/// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL). Видимость тайтла — общий предикат.
+macro_rules! base_cte {
+    () => {
+        concat!(
+            "with base as (
+                select e.title_id, e.status, e.progress, e.rating, t.duration_min
+                from diary.entries e join catalog.titles t on t.id = e.title_id
+                where e.user_id = $1 and ",
+            visible!("t"),
+            " and ($2::timestamptz is null or exists (
+                    select 1 from diary.events ev
+                    where ev.user_id = e.user_id and ev.title_id = e.title_id and ev.created_at >= $2
+                      and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))))
+            )"
+        )
+    };
+}
+
+#[derive(FromRow)]
+struct Agg {
+    total: i64,
+    planned: i64,
+    watching: i64,
+    completed: i64,
+    on_hold: i64,
+    dropped: i64,
+    episodes: i64,
+    minutes: i64,
+    avg_rating: Option<f64>,
+    r1: i64,
+    r2: i64,
+    r3: i64,
+    r4: i64,
+    r5: i64,
+    r6: i64,
+    r7: i64,
+    r8: i64,
+    r9: i64,
+    r10: i64,
+}
+
+pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, ApiError> {
+    let since: Option<DateTime<Utc>> = match period {
+        Period::All => None,
+        Period::Year => Some(Utc::now() - Duration::days(365)),
+    };
+    let a: Agg = sqlx::query_as(concat!(
+        base_cte!(),
+        " select count(*) as total,
+                 count(*) filter (where status = 'planned') as planned,
+                 count(*) filter (where status = 'watching') as watching,
+                 count(*) filter (where status = 'completed') as completed,
+                 count(*) filter (where status = 'on_hold') as on_hold,
+                 count(*) filter (where status = 'dropped') as dropped,
+                 coalesce(sum(progress), 0)::bigint as episodes,
+                 coalesce(sum(progress::bigint * duration_min), 0)::bigint as minutes,
+                 avg(rating)::float8 as avg_rating,
+                 count(*) filter (where rating = 1) as r1, count(*) filter (where rating = 2) as r2,
+                 count(*) filter (where rating = 3) as r3, count(*) filter (where rating = 4) as r4,
+                 count(*) filter (where rating = 5) as r5, count(*) filter (where rating = 6) as r6,
+                 count(*) filter (where rating = 7) as r7, count(*) filter (where rating = 8) as r8,
+                 count(*) filter (where rating = 9) as r9, count(*) filter (where rating = 10) as r10
+          from base"
+    ))
+    .bind(user_id)
+    .bind(since)
+    .fetch_one(db)
+    .await?;
+
+    let genres: Vec<(String, i64)> = sqlx::query_as(concat!(
+        base_cte!(),
+        " select g.name_ru, count(*) as n
+          from base
+          join catalog.title_genres tg on tg.title_id = base.title_id
+          join catalog.genres g on g.id = tg.genre_id
+          where base.status <> 'planned' and not g.is_adult
+          group by g.id, g.name_ru
+          order by n desc, g.name_ru
+          limit 5"
+    ))
+    .bind(user_id)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+
+    // За год серии и минуты считаются по журналу: сколько реально отмечено за период, а не накоплено за всё время.
+    let (episodes, minutes) = match since {
+        None => (a.episodes, a.minutes),
+        Some(since) => {
+            let row: (i64, i64) = sqlx::query_as(concat!(
+                "select coalesce(sum(d.delta), 0)::bigint, coalesce(sum(d.delta::bigint * t.duration_min), 0)::bigint
+                 from (
+                    select ev.title_id,
+                           case ev.kind
+                               when 'added' then coalesce((ev.payload->>'progress')::int, 0)
+                               else greatest(0, (ev.payload->>'to')::int - (ev.payload->>'from')::int)
+                           end as delta
+                    from diary.events ev
+                    where ev.user_id = $1 and ev.created_at >= $2 and ev.kind in ('added', 'progress')
+                      and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
+                 ) d
+                 join catalog.titles t on t.id = d.title_id and ",
+                visible!("t")
+            ))
+            .bind(user_id)
+            .bind(since)
+            .fetch_one(db)
+            .await?;
+            row
+        }
+    };
+
+    Ok(Stats {
+        period,
+        total: a.total,
+        by_status: StatusCounts {
+            planned: a.planned,
+            watching: a.watching,
+            completed: a.completed,
+            on_hold: a.on_hold,
+            dropped: a.dropped,
+        },
+        episodes,
+        minutes,
+        minutes_is_estimate: true,
+        avg_rating: a.avg_rating,
+        rating_distribution: vec![a.r1, a.r2, a.r3, a.r4, a.r5, a.r6, a.r7, a.r8, a.r9, a.r10],
+        top_genres: genres
+            .into_iter()
+            .map(|(name, count)| GenreCount { name, count })
+            .collect(),
+    })
+}

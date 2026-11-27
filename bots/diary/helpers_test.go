@@ -1,0 +1,416 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
+)
+
+const testUser = int64(4242)
+
+func p[T any](v T) *T { return &v }
+
+// problem — ошибка API в том виде, в каком её отдаёт клиент.
+func problem(code string, status int, extra map[string]any) error {
+	return &apiclient.APIError{Status: status, Code: code, Detail: "technical detail request_id=zzz", Extra: extra}
+}
+
+var errNet = errors.New("dial tcp 10.0.0.1:8080: connection refused")
+
+// fakeAPI — заглушка клиента хаба: настраиваемые ответы и запись вызовов.
+type fakeAPI struct {
+	mu    sync.Mutex
+	calls []string
+
+	summary    apiclient.Summary
+	summaryErr error
+	search     *apiclient.SearchPage
+	searchErr  error
+	searchQs   []string
+	card       *apiclient.TitleCard
+	cardErr    error
+	list       *apiclient.EntryPage
+	listErr    error
+	listCalls  []listCall
+	entry      *apiclient.Entry
+	entryErr   error
+
+	addRes   *apiclient.CreateResult
+	addErr   error
+	addReqs  []apiclient.CreateEntry
+	patchRes *apiclient.Entry
+	patchErr error
+	patches  []patchCall
+	delErr   error
+	deleted  []int64
+	bots     []apiclient.BotInfo
+
+	stats       *apiclient.Stats
+	statsErr    error
+	statsPeriod []apiclient.Period
+	settings    apiclient.DiarySettings
+	settingsErr error
+	setCalls    [][2]bool
+
+	importStartRes *apiclient.ImportJob
+	importStartErr error
+	importStarts   []string
+	importGets     []*apiclient.ImportJob // ответы по очереди; последний повторяется
+	importGetErr   error
+	importActive   *apiclient.ImportJob
+	importGetCalls int
+}
+
+type listCall struct {
+	Status string
+	Sort   apiclient.Sort
+	Cursor string
+}
+
+type patchCall struct {
+	TitleID int64
+	Body    string
+}
+
+func (f *fakeAPI) rec(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, name)
+}
+
+func (f *fakeAPI) called(name string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		if c == name {
+			n++
+		}
+	}
+	return n
+}
+
+func (f *fakeAPI) BotState(context.Context, apiclient.BotStateRequest) (*apiclient.BotState, error) {
+	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
+}
+func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) { return f.bots, nil }
+func (f *fakeAPI) RegisterSelf(context.Context, string) (*apiclient.BotInfo, error) {
+	return &apiclient.BotInfo{}, nil
+}
+func (f *fakeAPI) DiarySummary(context.Context) (*apiclient.Summary, error) {
+	f.rec("DiarySummary")
+	s := f.summary
+	return &s, f.summaryErr
+}
+func (f *fakeAPI) Search(_ context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error) {
+	f.rec("Search")
+	f.mu.Lock()
+	f.searchQs = append(f.searchQs, q)
+	f.mu.Unlock()
+	return f.search, f.searchErr
+}
+func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
+	f.rec("Title")
+	return f.card, f.cardErr
+}
+func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, cursor string, _ int64) (*apiclient.EntryPage, error) {
+	f.rec("DiaryList")
+	c := listCall{Sort: sort, Cursor: cursor}
+	if st != nil {
+		c.Status = string(*st)
+	}
+	f.mu.Lock()
+	f.listCalls = append(f.listCalls, c)
+	f.mu.Unlock()
+	return f.list, f.listErr
+}
+func (f *fakeAPI) DiaryAdd(_ context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error) {
+	f.rec("DiaryAdd")
+	f.mu.Lock()
+	f.addReqs = append(f.addReqs, req)
+	f.mu.Unlock()
+	return f.addRes, f.addErr
+}
+func (f *fakeAPI) DiaryEntry(context.Context, int64) (*apiclient.Entry, error) {
+	f.rec("DiaryEntry")
+	return f.entry, f.entryErr
+}
+func (f *fakeAPI) DiaryPatch(_ context.Context, id int64, pt apiclient.EntryPatch) (*apiclient.Entry, error) {
+	f.rec("DiaryPatch")
+	body, _ := json.Marshal(pt)
+	f.mu.Lock()
+	f.patches = append(f.patches, patchCall{id, string(body)})
+	f.mu.Unlock()
+	return f.patchRes, f.patchErr
+}
+func (f *fakeAPI) DiaryDelete(_ context.Context, id int64) error {
+	f.rec("DiaryDelete")
+	f.mu.Lock()
+	f.deleted = append(f.deleted, id)
+	f.mu.Unlock()
+	return f.delErr
+}
+
+func (f *fakeAPI) DiaryStats(_ context.Context, period apiclient.Period) (*apiclient.Stats, error) {
+	f.rec("DiaryStats")
+	f.mu.Lock()
+	f.statsPeriod = append(f.statsPeriod, period)
+	f.mu.Unlock()
+	return f.stats, f.statsErr
+}
+func (f *fakeAPI) DiarySettings(context.Context) (*apiclient.DiarySettings, error) {
+	f.rec("DiarySettings")
+	st := f.settings
+	return &st, f.settingsErr
+}
+func (f *fakeAPI) DiarySetSettings(_ context.Context, pub, notify bool) (*apiclient.DiarySettings, error) {
+	f.rec("DiarySetSettings")
+	f.mu.Lock()
+	f.setCalls = append(f.setCalls, [2]bool{pub, notify})
+	f.mu.Unlock()
+	if f.settingsErr != nil {
+		return nil, f.settingsErr
+	}
+	f.settings = apiclient.DiarySettings{ListPublic: pub, NotifyNewEpisodes: notify}
+	st := f.settings
+	return &st, nil
+}
+
+func (f *fakeAPI) ImportStart(_ context.Context, username string) (*apiclient.ImportJob, error) {
+	f.rec("ImportStart")
+	f.mu.Lock()
+	f.importStarts = append(f.importStarts, username)
+	f.mu.Unlock()
+	return f.importStartRes, f.importStartErr
+}
+func (f *fakeAPI) ImportGet(context.Context, string) (*apiclient.ImportJob, error) {
+	f.rec("ImportGet")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.importGetErr != nil {
+		return nil, f.importGetErr
+	}
+	i := min(f.importGetCalls, len(f.importGets)-1)
+	f.importGetCalls++
+	return f.importGets[i], nil
+}
+func (f *fakeAPI) ImportActive(context.Context) (*apiclient.ImportJob, error) {
+	f.rec("ImportActive")
+	return f.importActive, nil
+}
+
+// fakeTG — заглушка Telegram: запись всего показанного и настраиваемые отказы.
+type fakeTG struct {
+	mu       sync.Mutex
+	nextID   int
+	sent     []*bot.SendMessageParams
+	photos   []*bot.SendPhotoParams
+	edits    []*bot.EditMessageTextParams
+	captions []*bot.EditMessageCaptionParams
+	deleted  []int
+	answers  []string
+
+	photoErr   error
+	editErr    error
+	captionErr error
+}
+
+func newFakeTG() *fakeTG { return &fakeTG{nextID: 100} }
+
+func (t *fakeTG) id() int {
+	t.nextID++
+	return t.nextID
+}
+
+func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.sent = append(t.sent, pr)
+	return &models.Message{ID: t.id()}, nil
+}
+func (t *fakeTG) SendPhoto(_ context.Context, pr *bot.SendPhotoParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.photos = append(t.photos, pr)
+	if t.photoErr != nil {
+		return nil, t.photoErr
+	}
+	id := t.id()
+	return &models.Message{ID: id, Photo: []models.PhotoSize{{FileID: "small"}, {FileID: "file-" + string(rune('a'+id%26))}}}, nil
+}
+func (t *fakeTG) EditMessageText(_ context.Context, pr *bot.EditMessageTextParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.edits = append(t.edits, pr)
+	if t.editErr != nil {
+		return nil, t.editErr
+	}
+	return &models.Message{ID: pr.MessageID}, nil
+}
+func (t *fakeTG) EditMessageCaption(_ context.Context, pr *bot.EditMessageCaptionParams) (*models.Message, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.captions = append(t.captions, pr)
+	if t.captionErr != nil {
+		return nil, t.captionErr
+	}
+	return &models.Message{ID: pr.MessageID, Photo: []models.PhotoSize{{FileID: "x"}}}, nil
+}
+func (t *fakeTG) DeleteMessage(_ context.Context, pr *bot.DeleteMessageParams) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.deleted = append(t.deleted, pr.MessageID)
+	return true, nil
+}
+func (t *fakeTG) AnswerCallbackQuery(_ context.Context, pr *bot.AnswerCallbackQueryParams) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.answers = append(t.answers, pr.Text)
+	return true, nil
+}
+
+type testBot struct {
+	*Bot
+	api   *fakeAPI
+	tg    *fakeTG
+	store *memStore
+}
+
+func newTestBot() *testBot {
+	api := &fakeAPI{
+		summary: apiclient.Summary{
+			Counts: apiclient.StatusCounts{Watching: 2, Planned: 1, Completed: 3},
+			Total:  6, Used: 6, Limit: p(int64(300)), Remaining: p(int64(294)),
+		},
+		bots: []apiclient.BotInfo{{Code: "hub", Url: p("https://t.me/anime_hub_bot")}},
+	}
+	tg := newFakeTG()
+	st := newMemStore()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	b := &Bot{api: api, tg: tg, store: st, log: log, mw: botmw.New(botmw.Config{API: api, BotCode: "diary", Log: log})}
+	return &testBot{Bot: b, api: api, tg: tg, store: st}
+}
+
+func (b *testBot) ctx() context.Context {
+	s := &botmw.Session{TelegramID: testUser, ChatID: testUser, Lang: "ru", RequestID: "req-test"}
+	return botmw.ContextWithSession(apiclient.WithUser(context.Background(), testUser), s)
+}
+
+func msgUpdate(text string) *models.Update {
+	return &models.Update{Message: &models.Message{ID: 7, Text: text, From: &models.User{ID: testUser}, Chat: models.Chat{ID: testUser, Type: models.ChatTypePrivate}}}
+}
+
+// cbUpdate — нажатие кнопки на сообщении с номером msgID; photo — сообщение является фото.
+func cbUpdate(data string, msgID int, photo bool) *models.Update {
+	m := &models.Message{ID: msgID, Chat: models.Chat{ID: testUser, Type: models.ChatTypePrivate}}
+	if photo {
+		m.Photo = []models.PhotoSize{{FileID: "f"}}
+	}
+	return &models.Update{CallbackQuery: &models.CallbackQuery{ID: "cb", From: models.User{ID: testUser}, Data: data, Message: models.MaybeInaccessibleMessage{Message: m}}}
+}
+
+func (b *testBot) press(data string, msgID int, photo bool) {
+	b.dispatch(b.ctx(), cbUpdate(data, msgID, photo))
+}
+func (b *testBot) say(text string) { b.dispatch(b.ctx(), msgUpdate(text)) }
+
+// shownText собирает весь показанный текст (для поиска подстрок).
+func (t *fakeTG) shownText() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var parts []string
+	for _, m := range t.sent {
+		parts = append(parts, m.Text)
+	}
+	for _, m := range t.edits {
+		parts = append(parts, m.Text)
+	}
+	for _, m := range t.photos {
+		parts = append(parts, m.Caption)
+	}
+	for _, m := range t.captions {
+		parts = append(parts, m.Caption)
+	}
+	return strings.Join(parts, "\n---\n")
+}
+
+func (t *fakeTG) count() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.sent) + len(t.photos) + len(t.edits) + len(t.captions)
+}
+
+// фикстуры данных
+
+func titleBrief(id int64, name string, total *int32, aired int32, rel string) apiclient.TitleBrief {
+	return apiclient.TitleBrief{Id: id, Name: name, NameOrig: name + " (orig)", ReleaseStatus: rel, EpisodesTotal: total,
+		EpisodesAired: aired, Kind: p("tv"), Year: p(int32(2020)), PosterUrl: p("https://img.example/p.jpg"), Score: p(8.5)}
+}
+
+func entryFix(id int64, status apiclient.Status, progress int32, total *int32) *apiclient.Entry {
+	return &apiclient.Entry{Title: titleBrief(id, "Врата Штейна", total, 24, "released"), Status: status, Progress: progress,
+		UpdatedAt: time.Now()}
+}
+
+func cardFix(id int64, entry *apiclient.EntryData) *apiclient.TitleCard {
+	return &apiclient.TitleCard{
+		Title: apiclient.TitleDetails{Id: id, Name: "Врата Штейна", NameOrig: "Steins;Gate", Kind: p("tv"), Year: p(int32(2011)),
+			EpisodesTotal: p(int32(24)), EpisodesAired: 24, ReleaseStatus: "released", Score: p(9.07), PosterUrl: p("https://img.example/sg.jpg")},
+		Entry: entry,
+	}
+}
+
+// editTexts — тексты всех правок сообщений (безопасно при обновлениях из фоновой горутины).
+func (t *fakeTG) editTexts() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []string
+	for _, e := range t.edits {
+		out = append(out, e.Text)
+	}
+	return out
+}
+
+func (t *fakeTG) sentCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.sent)
+}
+
+func (f *fakeAPI) importGetCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.importGetCalls
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("не дождались: %s", what)
+}
+
+func importJob(status string, total, processed int32) *apiclient.ImportJob {
+	var id openapi_types.UUID
+	_ = id.UnmarshalText([]byte("6e068cea-75fe-45e6-839d-ad5a05c20925"))
+	return &apiclient.ImportJob{Id: id, Source: "shikimori", Username: "morr", Status: status, Total: total, Processed: processed,
+		Added: processed, CreatedAt: time.Now()}
+}

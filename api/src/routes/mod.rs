@@ -2,9 +2,11 @@
 
 pub mod admin;
 pub mod catalog;
+pub mod diary;
 pub mod me;
 pub mod payments;
 pub mod system;
+pub mod titles;
 
 use axum::{
     Router,
@@ -55,6 +57,22 @@ pub fn router(state: AppState) -> Router {
         .route("/bots", get(catalog::list_bots))
         .route("/bots/self", put(catalog::register_self))
         .route("/plans", get(catalog::list_plans))
+        .route("/me/diary/summary", get(diary::summary))
+        .route("/me/diary/stats", get(diary::stats))
+        .route("/me/diary/imports", post(diary::start_import))
+        .route("/me/diary/imports/active", get(diary::active_import))
+        .route("/me/diary/imports/{id}", get(diary::get_import))
+        .route(
+            "/me/diary/settings",
+            get(diary::get_settings).put(diary::put_settings),
+        )
+        .route("/me/diary/entries", get(diary::list).post(diary::create))
+        .route(
+            "/me/diary/entries/{title_id}",
+            get(diary::get).patch(diary::patch).delete(diary::delete),
+        )
+        .route("/catalog/search", get(titles::search))
+        .route("/catalog/titles/{id}", get(titles::title))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 
     // Платежи: только токен с scope payments (бот-хаб).

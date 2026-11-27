@@ -5,7 +5,10 @@ use std::{
     time::Duration,
 };
 
-use anime_api::{MIGRATOR, config::Config, http::rate_limit::RateLimiter, routes, state::AppState};
+use anime_api::{
+    MIGRATOR, config::Config, http::rate_limit::RateLimiter, routes,
+    services::shikimori::Shikimori, state::AppState,
+};
 use anyhow::{Context, Result};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -35,12 +38,18 @@ async fn main() -> Result<()> {
         .context("connect to redis")?;
 
     let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
+    let shiki = Shikimori::new(
+        config.shiki.clone(),
+        redis.clone(),
+        config.rate.prefix.clone(),
+    )?;
     let port = config.port;
     let state = AppState {
         db,
         redis,
         config: Arc::new(config),
         limiter,
+        shiki: Arc::new(shiki),
     };
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     tracing::info!(port, billing_mode = ?state.config.billing.mode, "api listening");
