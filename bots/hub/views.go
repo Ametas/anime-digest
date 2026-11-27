@@ -5,37 +5,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-telegram/bot/models"
-
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// Button — кнопка: либо Data (callback), либо URL.
-type Button struct{ Text, Data, URL string }
-
-// View — один экран: текст и ряды кнопок. Обработчик показывает его правкой одного сообщения.
-// Слой чистый (данные → экран), поэтому тестируется без Telegram.
-type View struct {
-	Text string
-	Rows [][]Button
-}
-
-func (v View) Markup() *models.InlineKeyboardMarkup {
-	m := &models.InlineKeyboardMarkup{}
-	for _, row := range v.Rows {
-		var out []models.InlineKeyboardButton
-		for _, b := range row {
-			if b.URL != "" {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL})
-			} else {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data})
-			}
-		}
-		m.InlineKeyboard = append(m.InlineKeyboard, out)
-	}
-	return m
-}
+// Button и View — общие типы экранов (libs/go/spa): слой экранов чистый (данные → экран), поэтому тестируется без Telegram.
+type (
+	Button = spa.Button
+	View   = spa.View
+)
 
 func btn(text, action string, args ...string) Button {
 	return Button{Text: text, Data: cbData(action, args...)}

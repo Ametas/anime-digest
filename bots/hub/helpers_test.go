@@ -13,6 +13,7 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 func p[T any](v T) *T { return &v }
@@ -193,6 +194,8 @@ type fakeTG struct {
 	preAnswer []*bot.AnswerPreCheckoutQueryParams
 	refunds   []*bot.RefundStarPaymentParams
 	subEdits  []*bot.EditUserStarSubscriptionParams
+	deleted   []int
+	nextID    int
 
 	// журнал показанного пользователю в порядке вызовов (отправки и правки вместе)
 	shown []shownMessage
@@ -215,7 +218,8 @@ func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*mod
 	t.sent = append(t.sent, pr)
 	m, _ := pr.ReplyMarkup.(*models.InlineKeyboardMarkup)
 	t.shown = append(t.shown, shownMessage{pr.Text, m})
-	return &models.Message{}, nil
+	t.nextID++
+	return &models.Message{ID: 100 + t.nextID}, nil
 }
 func (t *fakeTG) EditMessageText(_ context.Context, pr *bot.EditMessageTextParams) (*models.Message, error) {
 	t.mu.Lock()
@@ -223,7 +227,19 @@ func (t *fakeTG) EditMessageText(_ context.Context, pr *bot.EditMessageTextParam
 	t.edits = append(t.edits, pr)
 	m, _ := pr.ReplyMarkup.(*models.InlineKeyboardMarkup)
 	t.shown = append(t.shown, shownMessage{pr.Text, m})
-	return &models.Message{}, t.editErr
+	return &models.Message{ID: pr.MessageID}, t.editErr
+}
+func (t *fakeTG) SendPhoto(context.Context, *bot.SendPhotoParams) (*models.Message, error) {
+	return nil, errors.New("hub does not send photos")
+}
+func (t *fakeTG) EditMessageCaption(context.Context, *bot.EditMessageCaptionParams) (*models.Message, error) {
+	return nil, errors.New("hub does not edit captions")
+}
+func (t *fakeTG) DeleteMessage(_ context.Context, pr *bot.DeleteMessageParams) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.deleted = append(t.deleted, pr.MessageID)
+	return true, nil
 }
 func (t *fakeTG) AnswerCallbackQuery(_ context.Context, pr *bot.AnswerCallbackQueryParams) (bool, error) {
 	t.mu.Lock()
@@ -333,7 +349,7 @@ func newTestHub() *testHub {
 	st, pend := &memState{}, &memPending{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := &Hub{
-		api: api, tg: tg, state: st, pending: pend, log: log,
+		api: api, tg: tg, state: st, pending: pend, live: spa.NewMemStore(), log: log,
 		mw:  botmw.New(botmw.Config{API: api, BotCode: "hub", Log: log}),
 		cfg: Config{Name: "hub", AdminIDs: []int64{900}},
 	}
@@ -353,7 +369,7 @@ func (h *testHub) ctxFor(s *botmw.Session) context.Context {
 }
 
 func msgUpdate(text string, from int64) *models.Update {
-	return &models.Update{Message: &models.Message{Text: text, From: &models.User{ID: from}, Chat: models.Chat{ID: from, Type: models.ChatTypePrivate}}}
+	return &models.Update{Message: &models.Message{ID: 7, Text: text, From: &models.User{ID: from}, Chat: models.Chat{ID: from, Type: models.ChatTypePrivate}}}
 }
 
 func cbUpdate(data string, msgID int) *models.Update {

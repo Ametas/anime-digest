@@ -14,6 +14,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/i18n"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // API — что хаб использует от клиента API (реализация — *apiclient.Hub, в тестах — заглушка).
@@ -39,7 +40,10 @@ type API interface {
 // Telegram — методы Bot API, которые использует хаб (их реализует *bot.Bot).
 type Telegram interface {
 	SendMessage(ctx context.Context, p *bot.SendMessageParams) (*models.Message, error)
+	SendPhoto(ctx context.Context, p *bot.SendPhotoParams) (*models.Message, error)
 	EditMessageText(ctx context.Context, p *bot.EditMessageTextParams) (*models.Message, error)
+	EditMessageCaption(ctx context.Context, p *bot.EditMessageCaptionParams) (*models.Message, error)
+	DeleteMessage(ctx context.Context, p *bot.DeleteMessageParams) (bool, error)
 	AnswerCallbackQuery(ctx context.Context, p *bot.AnswerCallbackQueryParams) (bool, error)
 	CreateInvoiceLink(ctx context.Context, p *bot.CreateInvoiceLinkParams) (string, error)
 	AnswerPreCheckoutQuery(ctx context.Context, p *bot.AnswerPreCheckoutQueryParams) (bool, error)
@@ -53,6 +57,7 @@ type Hub struct {
 	tg      Telegram
 	state   State
 	pending Pending
+	live    spa.Store // живое сообщение чата (один экран на чат)
 	mw      *botmw.Middleware
 	cfg     Config
 	log     *slog.Logger
@@ -102,30 +107,26 @@ func (h *Hub) dispatch(ctx context.Context, u *models.Update) {
 
 // ---------- показ экранов ----------
 
+// screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
+func (h *Hub) screen() *spa.Screen { return &spa.Screen{TG: h.tg, Store: h.live, Log: h.log} }
+
+// send показывает экран в ответ на команду или текст: правит живое сообщение чата (или отправляет первое).
 func (h *Hub) send(ctx context.Context, chatID int64, v View) {
-	p := &bot.SendMessageParams{ChatID: chatID, Text: v.Text}
-	if len(v.Rows) > 0 {
-		p.ReplyMarkup = v.Markup()
-	}
-	if _, err := h.tg.SendMessage(ctx, p); err != nil {
-		h.log.Error("send message", "err", err)
-	}
+	h.screen().ShowLive(ctx, chatID, v)
 }
 
-// show показывает экран: в ответ на кнопку правит то же сообщение, на команду отправляет новое.
+// notify доставляет уведомление новым сообщением (правка не даёт пуш); прежний экран убирается, новое сообщение становится живым.
+func (h *Hub) notify(ctx context.Context, chatID int64, v View) {
+	h.screen().Push(ctx, chatID, v)
+}
+
+// show показывает экран: в ответ на кнопку правит то же сообщение (устаревший живой экран удаляется), на команду — живое.
 func (h *Hub) show(ctx context.Context, s *botmw.Session, msgID int, v View) {
 	if msgID == 0 {
 		h.send(ctx, s.ChatID, v)
 		return
 	}
-	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: msgID, Text: v.Text}
-	if len(v.Rows) > 0 {
-		p.ReplyMarkup = v.Markup()
-	}
-	if _, err := h.tg.EditMessageText(ctx, p); err != nil && !strings.Contains(err.Error(), "message is not modified") {
-		h.log.Error("edit message", "request_id", s.RequestID, "err", err)
-		h.send(ctx, s.ChatID, v) // сообщение удалено или слишком старое: показываем экран новым
-	}
+	h.screen().Show(ctx, s.ChatID, spa.Ref{ID: msgID}, v)
 }
 
 func (h *Hub) answer(ctx context.Context, id, text string) {
@@ -150,6 +151,7 @@ func (h *Hub) onMessage(ctx context.Context, m *models.Message) {
 	text := strings.TrimSpace(m.Text)
 	cmd, args, _ := strings.Cut(text, " ")
 	cmd, _, _ = strings.Cut(cmd, "@")
+	h.screen().Forget(ctx, s.ChatID, m.ID) // сообщение пользователя не остаётся в чате: экран правится на месте
 	switch cmd {
 	case "/start":
 		h.cmdStart(ctx, s)
@@ -196,8 +198,8 @@ func (h *Hub) termsText(lang string) string {
 func (h *Hub) cmdStart(ctx context.Context, s *botmw.Session) {
 	_ = h.state.Clear(ctx, s.TelegramID)
 	if s.Start.Plan != "" {
-		h.send(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.from_bot", "bot", orDash(s.Start.From)), nil))
-		h.showPro(ctx, s, 0)
+		// Один экран: приветствие «вы пришли из бота …» стоит над витриной.
+		h.showProWith(ctx, s, 0, i18n.T(s.Lang, "hub.from_bot", "bot", orDash(s.Start.From))+"\n\n")
 		return
 	}
 	h.send(ctx, s.ChatID, menuView(s.Lang, s.Start.From))
@@ -279,6 +281,10 @@ func (h *Hub) showPlan(ctx context.Context, s *botmw.Session, msgID int) {
 }
 
 func (h *Hub) showPro(ctx context.Context, s *botmw.Session, msgID int) {
+	h.showProWith(ctx, s, msgID, "")
+}
+
+func (h *Hub) showProWith(ctx context.Context, s *botmw.Session, msgID int, intro string) {
 	plans, err := h.api.Plans(ctx)
 	if err != nil {
 		h.fail(ctx, s, msgID, "hub.err_generic", err)
@@ -288,7 +294,9 @@ func (h *Hub) showPro(ctx context.Context, s *botmw.Session, msgID int) {
 	if err != nil {
 		ent = nil // витрину можно показать и без сведений о текущем тарифе
 	}
-	h.show(ctx, s, msgID, proView(s.Lang, plans, ent))
+	v := proView(s.Lang, plans, ent)
+	v.Text = intro + v.Text
+	h.show(ctx, s, msgID, v)
 }
 
 func (h *Hub) showFriends(ctx context.Context, s *botmw.Session, msgID int) {
