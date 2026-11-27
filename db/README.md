@@ -13,6 +13,9 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0005_diary` | схема `diary`: записи, события, настройки, задачи импорта |
 | `0006_seed` | бот `diary`, тарифы `free`/`pro`, фичи `diary.*` (**значения-заглушки**, см. ниже) |
 | `0007_review_fixes` | правки по ревью: генератор `referral_code` избегает коллизий |
+| `0008_hub_domain` | домен хаба: реферальные коды, настройки, события (см. «Миграция 0008») |
+| `0009_diary_module` | модуль «Дневник»: популярность, нормализованные названия, снимки импорта (см. «Миграция 0009») |
+| `0010_catalog_providers` | каталог не зависит от источника: реестр провайдеров, соответствия id, записи источников, расписание двух видов, карантин (см. «Миграция 0010») |
 
 ## Запуск и проверка
 
@@ -47,7 +50,7 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
   `hub.ensure_user_ex(...)` (то же + реферальный код, возвращает признак создания) и `hub.emit_event(topic, user_id, data)`.
 * **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
   `subscriptions`, `payments`, `usage_counters` и два view.
-* **`catalog`** — общий каталог, принадлежит системе: `genres`, `titles`, `title_names`, `title_genres`.
+* **`catalog`** — общий каталог, принадлежит системе: `titles`, `title_names`, `genres`, `title_genres` и слой источников (`providers`, `title_external_ids`, `source_records`, `schedule_events`, `quarantine`, `match_overrides`, `genre_aliases`).
 * **`diary`** — «Дневник просмотра»: `entries`, `events`, `settings`, `import_jobs`.
 
 Бизнес-правила (автозавершение на последней серии, `planned` → `watching`, проверка лимитов) в БД **не** живут: они в слое
@@ -165,7 +168,7 @@ Nested Loop Left Join
 
 ## Каталог и поиск
 
-`catalog.titles` уникален по `(media_type, shikimori_id)`. `is_adult` исключается из поиска и каталога, `is_hidden` — ручное
+`catalog.titles` — канонический тайтл системы; его `id` стабилен, на него ссылается дневник. Соответствие внешним источникам — таблица `catalog.title_external_ids` (подробнее — «Миграция 0010»); `titles.shikimori_id` остаётся уникальным по `(media_type, shikimori_id)` там, где заполнен, но может быть пустым. `is_adult` исключается из поиска и каталога, `is_hidden` — ручное
 скрытие админом; сами тайтлы физически не удаляются, пока на них ссылаются записи пользователей.
 
 Нечёткий поиск по названиям идёт по `catalog.title_names` (основное, оригинальное, синонимы) через GIN-индекс
@@ -266,6 +269,35 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 
 **Лимит записей.** `billing.usage_counters` (`diary.max_entries`, период `none`) меняется в той же транзакции, что `diary.entries`: создание и импорт тратят, удаление
 освобождает. После любой серии операций счётчик равен числу записей пользователя (проверено тестами).
+
+## Миграция 0010: каталог не зависит от источника
+
+Основание — [`docs/catalog-providers-design.md`](../docs/catalog-providers-design.md). `catalog.titles.id` и все внешние ключи на него не изменились.
+
+| Что | Зачем |
+|---|---|
+| `catalog.providers (code, name)` | реестр известных источников (`shikimori`, `anilist`, `mal`, `anilibria`); на него ссылаются внешние ключи, включение источника — в конфигурации |
+| `catalog.title_external_ids` | сопоставление: уникально `(provider, media_type, external_id)` и `(title_id, provider)`; `origin`: `provider`, `crossref`, `manual`, `legacy`; `url` — ссылка на страницу у провайдера |
+| `catalog.source_records` | последняя **нормализованная** запись каждого провайдера (jsonb) — из неё итоговый тайтл пересобирается без сети; сырых ответов, потоковых ссылок и торрентов нет |
+| `catalog.titles.field_sources`, `merged_at` | происхождение полей и время слияния; `shikimori_id` стал nullable |
+| `catalog.schedule_events` | события выхода: `air_jp` (эфир в Японии), `dub_ru` (русская озвучка), `sub_ru` (задел); уникально `(title_id, provider, kind, episode)` |
+| `catalog.quarantine` | неопознанное и спорное: `unknown_entity`, `ambiguous_match`, `id_conflict`, `parse_error`; одна открытая запись на `(provider, external_id, kind)` |
+| `catalog.match_overrides` | ручное закрепление `pin` и разрыв `block` |
+| `catalog.genres.code`, `catalog.genre_aliases` | канонические жанры (английский слаг) и соответствие жанров источников; `genres.shikimori_id` nullable |
+| `catalog.title_names.provider` | кто дал название |
+| `diary.import_items.external_id`, `diary.import_jobs.source → catalog.providers` | импорт не привязан к Shikimori; `CHECK (source in ('shikimori','mal'))` заменён внешним ключом |
+
+**Перенос данных.** `title_external_ids` строится из `shikimori_id`, `mal_id`, `anilist_id` (`origin = 'legacy'`; при дубле `mal_id` второе соответствие пропускается без ошибки);
+`source_records` для Shikimori синтезируются из текущих значений (тайтлы с `synced_at`), поэтому уже существующие тайтлы сразу пересобираются; у жанров появляются `code` и записи `genre_aliases` (дубль «Hentai» у Shikimori 12 и 59 указывает на один жанр);
+`import_items.external_id` берётся из `shikimori_id`, первичный ключ пересоздаётся на `(job_id, external_id)`.
+
+**Блокировки.** Долгие переносы (`insert … select`) идут первыми и читают `titles` без блокировок записи; изменения существующих таблиц (`ALTER`) вынесены в конец файла, поэтому блокировки держатся доли секунды.
+Замер на 300 тыс. тайтлов (`cargo test --features db-tests --test db catalog_providers_migration_timing -- --ignored --nocapture`): первый прогон ≈ 47 с, повторный ≈ 19 с.
+
+**Повторный прогон и восстановление.** Файл идемпотентен (проверено тестами `migrations_are_idempotent` и `catalog_providers_migration_keeps_ids_links_and_data`). При ошибке транзакция откатывается целиком, база остаётся в состоянии `0009`;
+прежние столбцы `titles` не удалялись, поэтому прежний код продолжает работать. При неудаче уже применённой миграции — восстановление из ночного дампа (`backup`).
+
+**Видимость и 18+** по-прежнему определяют `is_adult`, `is_hidden` и `synced_at is not null` (предикат `visible!`); `is_adult` теперь считается при слиянии: тайтл скрыт, если за 18+ проголосовал любой источник.
 
 ## Решить до запуска
 

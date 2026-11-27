@@ -266,8 +266,10 @@ async fn load_list(db: &PgPool, shiki: &Shikimori, job: &Claimed) -> Result<Opti
 
     let mut tx = db.begin().await?;
     sqlx::query(
-        "insert into diary.import_items (job_id, shikimori_id, status, progress, rating, note, state)
-         select $1, * from unnest($2::bigint[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[])
+        "insert into diary.import_items (job_id, shikimori_id, external_id, status, progress, rating, note, state)
+         select $1, u.id, u.id::text, u.status, u.progress, u.rating, u.note, u.state
+         from unnest($2::bigint[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[])
+              as u(id, status, progress, rating, note, state)
          on conflict do nothing",
     )
     .bind(job.id)

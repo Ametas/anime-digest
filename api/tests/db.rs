@@ -1362,3 +1362,338 @@ async fn integrity_indexes_prevent_double_auto_renew_and_double_referral_reward(
         "награда за одного приглашённого только раз"
     );
 }
+
+// ---------- 8. миграция 0010 на заполненной базе ----------
+
+/// Применяет миграции `до` (не включая) и `0010`, как это происходит на живой базе: сначала состояние 0009 с данными, потом 0010.
+async fn db_at_0009(admin: &PgPool, opts: &PgConnectOptions, name: &str) -> PgPool {
+    create_empty_db(admin, name, None).await;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(opts.clone().database(name))
+        .await
+        .unwrap();
+    for file in migration_files() {
+        if file
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("0010_"))
+        {
+            continue;
+        }
+        exec(&pool, &std::fs::read_to_string(&file).unwrap()).await;
+    }
+    pool
+}
+
+fn migration_0010() -> String {
+    let file = migration_files()
+        .into_iter()
+        .find(|f| {
+            f.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("0010_"))
+        })
+        .expect("миграция 0010");
+    std::fs::read_to_string(file).unwrap()
+}
+
+/// Заполняет базу в состоянии 0009: `titles` тайтлов (каждый второй с `mal_id`), по два названия, жанры, записи дневника, задача импорта.
+async fn seed_0009(pool: &PgPool, titles: i64) {
+    exec(
+        pool,
+        "insert into catalog.genres (shikimori_id, name_ru, name_en, is_adult) values
+            (1, 'Экшен', 'Action', false), (12, 'Хентай', 'Hentai', true), (59, 'Хентай', 'Hentai', true), (34, 'Юри', 'Yuri', true)",
+    )
+    .await;
+    exec(
+        pool,
+        &format!(
+            "insert into catalog.titles (shikimori_id, mal_id, name_orig, name_ru, kind, release_status, episodes_total, episodes_aired,
+                                         aired_on, score, synced_at, members, is_adult)
+             select g, case when g % 2 = 0 then g end, 'Title ' || g, 'Тайтл ' || g, 'tv', 'released', 12, 12,
+                    date '2010-01-01' + (g % 3000), 7.5, case when g % 10 = 9 then null else now() end, g % 1000, g % 97 = 0
+             from generate_series(1, {titles}) g"
+        ),
+    )
+    .await;
+    exec(
+        pool,
+        "insert into catalog.title_names (title_id, name, kind, lang)
+         select id, name_orig, 'orig', null from catalog.titles
+         union all select id, name_ru, 'main', 'ru' from catalog.titles",
+    )
+    .await;
+    exec(
+        pool,
+        "insert into catalog.title_genres (title_id, genre_id)
+         select t.id, g.id from catalog.titles t join catalog.genres g on g.shikimori_id = case when t.id % 3 = 0 then 12 else 1 end",
+    )
+    .await;
+    let user = ensure_user(pool, "mig-user").await;
+    exec(
+        pool,
+        &format!(
+            "insert into diary.entries (user_id, title_id, status, progress)
+             select {user}, id, 'watching', 3 from catalog.titles where id % 5 = 0"
+        ),
+    )
+    .await;
+    exec(
+        pool,
+        &format!(
+            "insert into diary.import_jobs (user_id, source, external_username, status) values ({user}, 'shikimori', 'nick', 'done')"
+        ),
+    )
+    .await;
+    exec(
+        pool,
+        "insert into diary.import_items (job_id, shikimori_id, status, progress, state)
+         select (select id from diary.import_jobs limit 1), g, 'watching', 1, 'added' from generate_series(1, 50) g",
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn catalog_providers_migration_keeps_ids_links_and_data(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    let pool = db_at_0009(&admin, &opts, "mig_filled").await;
+    seed_0009(&pool, 2000).await;
+    // две записи с одним mal_id (в старой схеме индекс по mal_id не уникален): миграция не должна падать
+    exec(
+        &pool,
+        "update catalog.titles set mal_id = 4 where shikimori_id = 6",
+    )
+    .await;
+
+    let before_ids = scalar_i64(
+        &pool,
+        "select coalesce(sum(id), 0)::bigint from catalog.titles",
+    )
+    .await;
+    let before_titles = scalar_i64(&pool, "select count(*) from catalog.titles").await;
+    let before_entries = scalar_i64(&pool, "select count(*) from diary.entries").await;
+    let before_names = scalar_i64(&pool, "select count(*) from catalog.title_names").await;
+    let before_links = scalar_i64(&pool, "select count(*) from catalog.title_genres").await;
+
+    let sql = migration_0010();
+    exec(&pool, &sql).await;
+
+    // идентификаторы и связи не изменились
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select coalesce(sum(id), 0)::bigint from catalog.titles"
+        )
+        .await,
+        before_ids
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.titles").await,
+        before_titles
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from diary.entries").await,
+        before_entries
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.title_names").await,
+        before_names
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.title_genres").await,
+        before_links
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from diary.entries e left join catalog.titles t on t.id = e.title_id where t.id is null").await,
+        0,
+        "записи дневника по-прежнему ссылаются на существующие тайтлы"
+    );
+
+    // соответствия внешних id перенесены
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.title_external_ids where provider = 'shikimori' and origin = 'legacy'").await,
+        before_titles
+    );
+    let mal_titles = scalar_i64(
+        &pool,
+        "select count(distinct mal_id) from catalog.titles where mal_id is not null",
+    )
+    .await;
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from catalog.title_external_ids where provider = 'mal'"
+        )
+        .await,
+        mal_titles,
+        "дубль mal_id не создаёт второго соответствия и не роняет миграцию"
+    );
+
+    // записи Shikimori синтезированы только для тайтлов с деталями и пересобираемы без сети
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from catalog.source_records where provider = 'shikimori'"
+        )
+        .await,
+        scalar_i64(
+            &pool,
+            "select count(*) from catalog.titles where synced_at is not null"
+        )
+        .await
+    );
+    let payload: serde_json::Value = sqlx::query_scalar(
+        "select payload from catalog.source_records where provider = 'shikimori' and external_id = '10'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(payload["names"].as_array().unwrap().len(), 2);
+    assert_eq!(payload["release_status"], "released");
+    assert_eq!(payload["cross_ids"][0]["provider"], "mal");
+    assert_eq!(payload["genres"].as_array().unwrap().len(), 1);
+    assert!(!payload.to_string().contains("hls") && !payload.to_string().contains("magnet"));
+
+    // жанры: канонические коды, дубль Hentai (12 и 59) указывает на один жанр
+    let hentai_aliases = scalar_i64(
+        &pool,
+        "select count(distinct genre_id) from catalog.genre_aliases where provider = 'shikimori' and key in ('12', '59')",
+    )
+    .await;
+    assert_eq!(hentai_aliases, 1);
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from catalog.genres where code = 'hentai'"
+        )
+        .await,
+        1
+    );
+
+    // импорт: ключ строки — external_id, источник проверяется по реестру
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from diary.import_items where external_id = shikimori_id::text"
+        )
+        .await,
+        50
+    );
+    let pk: String = sqlx::query_scalar(
+        "select pg_get_constraintdef(oid) from pg_constraint where conname = 'import_items_pkey' and conrelid = 'diary.import_items'::regclass",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        pk.contains("external_id") && !pk.contains("shikimori_id"),
+        "{pk}"
+    );
+    let bad = sqlx::query(
+        "insert into diary.import_jobs (user_id, source, external_username) select user_id, 'bogus', 'x' from diary.import_jobs limit 1",
+    )
+    .execute(&pool)
+    .await;
+    assert!(
+        bad.is_err(),
+        "источник импорта обязан быть в реестре провайдеров"
+    );
+    exec(&pool, "insert into diary.import_jobs (user_id, source, external_username, status) select user_id, 'anilist', 'x', 'done' from diary.import_jobs limit 1").await;
+
+    // повторный прогон безопасен и ничего не меняет
+    let counts = |p: &PgPool| {
+        let p = p.clone();
+        async move {
+            scalar_i64(
+                &p,
+                "select (select count(*) from catalog.title_external_ids) * 1000003 + (select count(*) from catalog.source_records) * 1009
+                        + (select count(*) from catalog.genre_aliases)",
+            )
+            .await
+        }
+    };
+    let first = counts(&pool).await;
+    exec(&pool, &sql).await;
+    assert_eq!(counts(&pool).await, first);
+
+    // шов для новых источников: тайтл без Shikimori допустим
+    exec(&pool, "insert into catalog.titles (shikimori_id, name_orig, release_status) values (null, 'No Shiki', 'anons'), (null, 'No Shiki 2', 'anons')").await;
+    // но два одинаковых соответствия внешнего id запрещены
+    let t = scalar_i64(
+        &pool,
+        "select id from catalog.titles where name_orig = 'No Shiki'",
+    )
+    .await;
+    let t2 = scalar_i64(
+        &pool,
+        "select id from catalog.titles where name_orig = 'No Shiki 2'",
+    )
+    .await;
+    exec(&pool, &format!("insert into catalog.title_external_ids (title_id, provider, external_id) values ({t}, 'anilist', '777')")).await;
+    assert!(
+        sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.title_external_ids (title_id, provider, external_id) values ({t2}, 'anilist', '777')")))
+            .execute(&pool)
+            .await
+            .is_err(),
+        "один внешний тайтл — в одном каноническом"
+    );
+    assert!(
+        sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.title_external_ids (title_id, provider, external_id) values ({t}, 'anilist', '778')")))
+            .execute(&pool)
+            .await
+            .is_err(),
+        "у канонического тайтла один id на провайдера"
+    );
+
+    pool.close().await;
+    exec(&admin, "drop database if exists mig_filled with (force)").await;
+}
+
+/// Замер: миграция на 300 тыс. тайтлов (не часть обычного прогона). Запуск:
+///   cargo test --features db-tests --test db catalog_providers_migration_timing -- --ignored --nocapture
+#[sqlx::test]
+#[ignore]
+async fn catalog_providers_migration_timing_on_300k_titles(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts.clone())
+        .await
+        .unwrap();
+    let pool = db_at_0009(&admin, &opts, "mig_300k").await;
+    let seed_started = std::time::Instant::now();
+    seed_0009(&pool, 300_000).await;
+    exec(&pool, "analyze").await;
+    println!("seed 300k titles: {:?}", seed_started.elapsed());
+
+    let sql = migration_0010();
+    let started = std::time::Instant::now();
+    exec(&pool, &sql).await;
+    let first = started.elapsed();
+    let started = std::time::Instant::now();
+    exec(&pool, &sql).await;
+    let second = started.elapsed();
+    println!("migration 0010 on 300k titles: first run {first:?}, repeat run {second:?}");
+    assert!(
+        first < std::time::Duration::from_secs(120),
+        "миграция слишком долгая: {first:?}"
+    );
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            "select count(*) from catalog.title_external_ids where provider = 'shikimori'"
+        )
+        .await,
+        300_000
+    );
+    pool.close().await;
+    exec(&admin, "drop database if exists mig_300k with (force)").await;
+}
