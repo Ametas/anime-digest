@@ -771,6 +771,53 @@ async fn schedule_events_have_the_right_kind_per_source() {
     assert!(a.schedule_jp && !a.schedule_ru_dub && b.schedule_ru_dub && !b.schedule_jp);
 }
 
+/// AniList отвергает запрос с объявленной, но не использованной переменной (HTTP 400): мок обязан проверять то же,
+/// иначе такая ошибка проходит тесты и всплывает только на живом источнике (так нашлась при первом живом смоуке).
+#[tokio::test]
+async fn every_anilist_query_declares_exactly_the_variables_it_uses() {
+    let mock = Mock::start().await;
+    mock.on("POST /", vec![Reply::json(ANILIST_SEARCH)]);
+    let reg = registry(&mock, "anilist", &[], &prefix()).await;
+    let p = reg.get("anilist").unwrap();
+    p.search(call(), "bebop", 5).await.unwrap();
+    p.get_many(call(), &["1".to_string()]).await.unwrap();
+    p.list_ongoing(call(), 1).await.unwrap();
+    p.schedule(call()).await.ok();
+    p.user_list(call(), "someone").await.ok();
+    let seen = mock.seen();
+    assert!(
+        seen.len() >= 5,
+        "ожидались запросы всех видов, было {}",
+        seen.len()
+    );
+    for s in seen.iter().filter(|s| s.method == "POST") {
+        let body: serde_json::Value = serde_json::from_str(&s.body).unwrap();
+        let query = body["query"].as_str().unwrap();
+        let (head, rest) = query.split_once(')').expect("query(...) header");
+        let declared: std::collections::BTreeSet<&str> = head
+            .split('$')
+            .skip(1)
+            .map(|v| v.split(':').next().unwrap().trim())
+            .collect();
+        let used: std::collections::BTreeSet<&str> = rest
+            .split('$')
+            .skip(1)
+            .map(|v| v.split(|c: char| !c.is_alphanumeric()).next().unwrap())
+            .collect();
+        assert_eq!(
+            declared, used,
+            "объявлено и использовано расходится: {query}"
+        );
+        // и в переменных нет лишнего сверх объявленного
+        for key in body["variables"].as_object().unwrap().keys() {
+            assert!(
+                declared.contains(key.as_str()),
+                "переменная {key} не объявлена: {query}"
+            );
+        }
+    }
+}
+
 // ---------- 7. лимитер и реестр ----------
 
 #[tokio::test]

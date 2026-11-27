@@ -166,7 +166,10 @@ impl ProvidersConfig {
             Ok(())
         };
 
-        let enabled = list("CATALOG_PROVIDERS").unwrap_or_else(|| vec!["shikimori".to_string()]);
+        // Пусто — по умолчанию один Shikimori; `none` — осознанно ни одного источника (каталог живёт на сохранённых данных).
+        let enabled = list("CATALOG_PROVIDERS")
+            .map(|l| l.into_iter().filter(|c| c != "none").collect())
+            .unwrap_or_else(|| vec!["shikimori".to_string()]);
         known("CATALOG_PROVIDERS", &enabled)?;
 
         let breaker = BreakerConfig {
@@ -381,6 +384,13 @@ mod tests {
         assert_eq!(
             cfg(&[("CATALOG_PROVIDERS", "")]).unwrap().enabled_codes(),
             vec!["shikimori"]
+        );
+        assert!(
+            cfg(&[("CATALOG_PROVIDERS", "none")])
+                .unwrap()
+                .enabled_codes()
+                .is_empty(),
+            "none — ни одного источника"
         );
         assert!(
             cfg(&[("CATALOG_PROVIDERS", "mal")]).is_err(),

@@ -94,8 +94,16 @@ impl AniListProvider {
         page: u32,
         per_page: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
+        // AniList отвергает запрос с объявленной, но не использованной переменной (400 «Variable is never used»): объявляем только нужные.
+        let mut declared = String::from("$page: Int, $perPage: Int");
+        if filter.contains("$search") {
+            declared.push_str(", $search: String");
+        }
+        if filter.contains("$ids") {
+            declared.push_str(", $ids: [Int]");
+        }
         let q = format!(
-            "query($page: Int, $perPage: Int, $search: String, $ids: [Int]) {{ Page(page: $page, perPage: $perPage) {{ pageInfo {{ hasNextPage }} media({filter}) {{ {MEDIA_FIELDS} }} }} }}"
+            "query({declared}) {{ Page(page: $page, perPage: $perPage) {{ pageInfo {{ hasNextPage }} media({filter}) {{ {MEDIA_FIELDS} }} }} }}"
         );
         let mut vars = json!({ "page": page.max(1), "perPage": per_page.clamp(1, PAGE) });
         if let (Some(v), Some(extra)) = (vars.as_object_mut(), extra_vars.as_object()) {
