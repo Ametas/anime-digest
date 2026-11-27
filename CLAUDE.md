@@ -6,7 +6,7 @@
 - Контракт: `contracts/openapi.yaml` генерируется из Rust (`make gen`). `libs/go/apiclient/client.gen.go` руками не правим; после любого изменения эндпоинтов — `make gen` и коммит результата.
 - Боты ходят только в API (`X-Service-Token`). У ботов нет `DATABASE_URL`; в compose для них не используем `env_file`, переменные перечисляем явно.
 - Наружу публикуются только порты `proxy`. Postgres и Redis портов не публикуют; в dev-режиме на `127.0.0.1` пробрасываются только api и Postgres (для `make db-*`).
-- Новых ботов добавляем через `make new-bot name=xxx`. Блоки между маркерами `>>>`/`<<<` в compose ведёт скрипт, руками не правим.
+- Новых ботов добавляем через `make new-bot name=xxx`. Блоки между маркерами `>>>`/`<<<` в compose ведёт скрипт: новых ботов и токены руками не добавляем. Свои переменные уже созданного бота (например, `HUB_*` у `bot-hub`) дописываем в его существующий блок: скрипт его не перезаписывает.
 - Секреты только в `.env` (не коммитится). Новая переменная — сразу в `.env.example`.
 - Go: один модуль на бота + `libs/go`, связаны через `go.work`. Telegram-библиотека одна: `go-telegram/bot`.
 - Перед коммитом: `make lint test`. Rust: `cargo fmt`, `clippy -D warnings`.
@@ -22,7 +22,7 @@
 - Слияние в `main`: делаем сами, молча, без запроса подтверждения — после того как локальные проверки прошли. Не прошли — не вливаем, чиним.
 - Локальные проверки перед слиянием:
   1. `make lint` — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `gofmt -l`, `go vet` по `libs/go` и каждому боту.
-  2. `make test` — `cargo test` и `go test -race` по `libs/go` и каждому боту. Интеграционному тесту `redisconsumer` нужен Redis: поднять локальный и задать `TEST_REDIS_URL=redis://127.0.0.1:<порт>`, иначе тест пропускается.
+  2. `make test` — все тесты: `cargo test --features db-tests` (в том числе API, платежи, worker на настоящих Postgres и Redis) и `go test -race` по `libs/go` и каждому боту. Скрипт сам поднимает временные Postgres и Redis в Docker; без Docker — задать `DATABASE_URL` и `TEST_REDIS_URL=redis://127.0.0.1:<порт>`. Быстрый вариант без Docker — `make test-unit` (тест `redisconsumer` без `TEST_REDIS_URL` пропускается).
   3. Если менялись эндпоинты API — `make gen`; в `contracts/` и `libs/go/apiclient/` не должно остаться незакоммиченных изменений.
   4. Если менялись `api/`, `bots/`, `libs/go/`, compose или `deploy/` — `make up`, затем `make e2e`: все сервисы healthy; `/health` и `/openapi.json`; без токена 401, с токеном бота pong; тестовое событие доходит до адресата и не доходит до остальных; порты Postgres и Redis не опубликованы, у ботов нет `DATABASE_URL`. После — `make reset`.
   5. Если менялись `api/migrations/` или `db/` — `make test-db` (схемные тесты на временном Postgres: ограничения, каскады, тарифы, `ensure_user`, поиск, идемпотентность миграций).
