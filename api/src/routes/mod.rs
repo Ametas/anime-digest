@@ -58,6 +58,11 @@ pub fn router(state: AppState) -> Router {
         .route("/bots/self", put(catalog::register_self))
         .route("/plans", get(catalog::list_plans))
         .route("/me/diary/summary", get(diary::summary))
+        .route("/me/diary/stats", get(diary::stats))
+        .route(
+            "/me/diary/settings",
+            get(diary::get_settings).put(diary::put_settings),
+        )
         .route("/me/diary/entries", get(diary::list).post(diary::create))
         .route(
             "/me/diary/entries/{title_id}",

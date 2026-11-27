@@ -43,6 +43,24 @@ func (e BotEvent) Valid() bool {
 	}
 }
 
+// Defines values for Period.
+const (
+	All  Period = "all"
+	Year Period = "year"
+)
+
+// Valid indicates whether the value is a known member of the Period enum.
+func (e Period) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Year:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Sort.
 const (
 	Name   Sort = "name"
@@ -162,6 +180,16 @@ type CreateResult struct {
 	Entry   Entry `json:"entry"`
 }
 
+// DiarySettings defines model for DiarySettings.
+type DiarySettings struct {
+	// ListPublic Публичность списка (флаг хранится; публичных страниц пока нет).
+	ListPublic bool `json:"list_public"`
+
+	// NotifyNewEpisodes Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
+	NotifyNewEpisodes bool       `json:"notify_new_episodes"`
+	UpdatedAt         *time.Time `json:"updated_at"`
+}
+
 // Entitlements defines model for Entitlements.
 type Entitlements struct {
 	Features []FeatureState `json:"features"`
@@ -236,6 +264,12 @@ type FeatureState struct {
 
 	// Used Израсходовано в текущем периоде (только у лимитных).
 	Used *int64 `json:"used"`
+}
+
+// GenreCount defines model for GenreCount.
+type GenreCount struct {
+	Count int64  `json:"count"`
+	Name  string `json:"name"`
 }
 
 // GrantRequest defines model for GrantRequest.
@@ -332,6 +366,9 @@ type PaymentSubscription struct {
 	ChargeIds    []string         `json:"charge_ids"`
 	Subscription SubscriptionInfo `json:"subscription"`
 }
+
+// Period defines model for Period.
+type Period string
 
 // PlanFeature defines model for PlanFeature.
 type PlanFeature struct {
@@ -432,6 +469,12 @@ type Profile struct {
 	// Timezone Название IANA, например `Europe/Moscow`.
 	Timezone string `json:"timezone"`
 	UserId   int64  `json:"user_id"`
+}
+
+// PutDiarySettings defines model for PutDiarySettings.
+type PutDiarySettings struct {
+	ListPublic        bool `json:"list_public"`
+	NotifyNewEpisodes bool `json:"notify_new_episodes"`
 }
 
 // PutSettings defines model for PutSettings.
@@ -561,6 +604,32 @@ type Settings struct {
 
 // Sort defines model for Sort.
 type Sort string
+
+// Stats defines model for Stats.
+type Stats struct {
+	// AvgRating Средняя оценка; пусто, если оценок нет.
+	AvgRating *float64     `json:"avg_rating"`
+	ByStatus  StatusCounts `json:"by_status"`
+
+	// Episodes Просмотрено серий.
+	Episodes int64 `json:"episodes"`
+
+	// Minutes Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+	Minutes int64 `json:"minutes"`
+
+	// MinutesIsEstimate Всегда `true`: время считается приблизительно.
+	MinutesIsEstimate bool   `json:"minutes_is_estimate"`
+	Period            Period `json:"period"`
+
+	// RatingDistribution Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1.
+	RatingDistribution []int64 `json:"rating_distribution"`
+
+	// TopGenres Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.
+	TopGenres []GenreCount `json:"top_genres"`
+
+	// Total Тайтлов в выборке периода.
+	Total int64 `json:"total"`
+}
 
 // Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
 type Status string
@@ -720,6 +789,12 @@ type ListDiaryEntriesParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// DiaryStatsParams defines parameters for DiaryStats.
+type DiaryStatsParams struct {
+	// Period `all` (по умолчанию) или `year`.
+	Period *Period `form:"period,omitempty" json:"period,omitempty"`
+}
+
 // GrantJSONRequestBody defines body for Grant for application/json ContentType.
 type GrantJSONRequestBody = GrantRequest
 
@@ -740,6 +815,9 @@ type CreateDiaryEntryJSONRequestBody = CreateEntry
 
 // PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
 type PatchDiaryEntryJSONRequestBody = PatchEntry
+
+// PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
+type PutDiarySettingsJSONRequestBody = PutDiarySettings
 
 // PutSettingsJSONRequestBody defines body for PutSettings for application/json ContentType.
 type PutSettingsJSONRequestBody = PutSettings
@@ -996,6 +1074,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDiarySettings Настройки модуля (флаги только хранятся).
+	//
+	// Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
+	GetDiarySettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutDiarySettingsWithBody Заменить настройки модуля (оба флага; повтор безопасен).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+	PutDiarySettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutDiarySettings Заменить настройки модуля (оба флага; повтор безопасен).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+	PutDiarySettings(ctx context.Context, body PutDiarySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiaryStats Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+	// Период `year` считается по журналу за последние 365 дней.
+	//
+	// Corresponds with GET /v1/me/diary/stats (the `DiaryStats` operationId).
+	DiaryStats(ctx context.Context, params *DiaryStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
@@ -1543,6 +1646,71 @@ func (c *Client) PatchDiaryEntryWithBody(ctx context.Context, titleId int64, con
 // Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchDiaryEntryRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDiarySettings Настройки модуля (флаги только хранятся).
+//
+// Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
+func (c *Client) GetDiarySettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiarySettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutDiarySettingsWithBody Заменить настройки модуля (оба флага; повтор безопасен).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+func (c *Client) PutDiarySettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutDiarySettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutDiarySettings Заменить настройки модуля (оба флага; повтор безопасен).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+func (c *Client) PutDiarySettings(ctx context.Context, body PutDiarySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutDiarySettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiaryStats Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+// Период `year` считается по журналу за последние 365 дней.
+//
+// Corresponds with GET /v1/me/diary/stats (the `DiaryStats` operationId).
+func (c *Client) DiaryStats(ctx context.Context, params *DiaryStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiaryStatsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2653,6 +2821,127 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	return req, nil
 }
 
+// NewGetDiarySettingsRequest constructs an http.Request for the GetDiarySettings method
+func NewGetDiarySettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutDiarySettingsRequest calls the generic PutDiarySettings builder with application/json body
+func NewPutDiarySettingsRequest(server string, body PutDiarySettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutDiarySettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutDiarySettingsRequestWithBody constructs an http.Request for the PutDiarySettings method, with any body, and a specified content type
+func NewPutDiarySettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDiaryStatsRequest constructs an http.Request for the DiaryStats method
+func NewDiaryStatsRequest(server string, params *DiaryStatsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/stats"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Period != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "period", *params.Period, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDiarySummaryRequest constructs an http.Request for the DiarySummary method
 func NewDiarySummaryRequest(server string) (*http.Request, error) {
 	var err error
@@ -3396,6 +3685,35 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
+
+	// GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
+	GetDiarySettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDiarySettingsResponse, error)
+
+	// PutDiarySettingsWithBodyWithResponse Заменить настройки модуля (оба флага; повтор безопасен).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+	PutDiarySettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutDiarySettingsResponse, error)
+
+	// PutDiarySettingsWithResponse Заменить настройки модуля (оба флага; повтор безопасен).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+	PutDiarySettingsWithResponse(ctx context.Context, body PutDiarySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiarySettingsResponse, error)
+
+	// DiaryStatsWithResponse Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+	// Период `year` считается по журналу за последние 365 дней.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/stats (the `DiaryStats` operationId).
+	DiaryStatsWithResponse(ctx context.Context, params *DiaryStatsParams, reqEditors ...RequestEditorFn) (*DiaryStatsResponse, error)
 
 	// DiarySummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
@@ -4563,6 +4881,143 @@ func (r PatchDiaryEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PatchDiaryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDiarySettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DiarySettings
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDiarySettingsResponse) GetJSON200() *DiarySettings {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDiarySettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDiarySettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDiarySettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDiarySettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutDiarySettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DiarySettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutDiarySettingsResponse) GetJSON200() *DiarySettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutDiarySettingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r PutDiarySettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutDiarySettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutDiarySettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutDiarySettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiaryStatsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Stats
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DiaryStatsResponse) GetJSON200() *Stats {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DiaryStatsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r DiaryStatsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiaryStatsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiaryStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiaryStatsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5797,6 +6252,59 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
+func (c *ClientWithResponses) GetDiarySettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDiarySettingsResponse, error) {
+	rsp, err := c.GetDiarySettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiarySettingsResponse(rsp)
+}
+
+// PutDiarySettingsWithBodyWithResponse Заменить настройки модуля (оба флага; повтор безопасен).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+func (c *ClientWithResponses) PutDiarySettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutDiarySettingsResponse, error) {
+	rsp, err := c.PutDiarySettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutDiarySettingsResponse(rsp)
+}
+
+// PutDiarySettingsWithResponse Заменить настройки модуля (оба флага; повтор безопасен).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/settings (the `PutDiarySettings` operationId).
+func (c *ClientWithResponses) PutDiarySettingsWithResponse(ctx context.Context, body PutDiarySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiarySettingsResponse, error) {
+	rsp, err := c.PutDiarySettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutDiarySettingsResponse(rsp)
+}
+
+// DiaryStatsWithResponse Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+// Период `year` считается по журналу за последние 365 дней.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/stats (the `DiaryStats` operationId).
+func (c *ClientWithResponses) DiaryStatsWithResponse(ctx context.Context, params *DiaryStatsParams, reqEditors ...RequestEditorFn) (*DiaryStatsResponse, error) {
+	rsp, err := c.DiaryStats(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiaryStatsResponse(rsp)
+}
+
 // DiarySummaryWithResponse Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -6827,6 +7335,98 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDiarySettingsResponse parses an HTTP response from a GetDiarySettingsWithResponse call
+func ParseGetDiarySettingsResponse(rsp *http.Response) (*GetDiarySettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDiarySettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DiarySettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutDiarySettingsResponse parses an HTTP response from a PutDiarySettingsWithResponse call
+func ParsePutDiarySettingsResponse(rsp *http.Response) (*PutDiarySettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutDiarySettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DiarySettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiaryStatsResponse parses an HTTP response from a DiaryStatsWithResponse call
+func ParseDiaryStatsResponse(rsp *http.Response) (*DiaryStatsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiaryStatsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Stats
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

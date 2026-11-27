@@ -2,6 +2,8 @@
 
 pub mod entries;
 pub mod rules;
+pub mod settings;
+pub mod stats;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};

@@ -626,6 +626,75 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/settings:
+    get:
+      tags:
+      - diary
+      summary: Настройки модуля (флаги только хранятся).
+      operationId: get_diary_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiarySettings'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - diary
+      summary: Заменить настройки модуля (оба флага; повтор безопасен).
+      operationId: put_diary_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDiarySettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiarySettings'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/stats:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+        Период `year` считается по журналу за последние 365 дней.
+      operationId: diary_stats
+      parameters:
+      - name: period
+        in: query
+        description: '`all` (по умолчанию) или `year`.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Period'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/summary:
     get:
       tags:
@@ -1287,6 +1356,23 @@ components:
           description: '`false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).'
         entry:
           $ref: '#/components/schemas/Entry'
+    DiarySettings:
+      type: object
+      required:
+      - list_public
+      - notify_new_episodes
+      properties:
+        list_public:
+          type: boolean
+          description: Публичность списка (флаг хранится; публичных страниц пока нет).
+        notify_new_episodes:
+          type: boolean
+          description: Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     Entitlements:
       type: object
       required:
@@ -1438,6 +1524,17 @@ components:
           - 'null'
           format: int64
           description: Израсходовано в текущем периоде (только у лимитных).
+    GenreCount:
+      type: object
+      required:
+      - name
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        name:
+          type: string
     GrantRequest:
       type: object
       required:
@@ -1639,6 +1736,11 @@ components:
             (первый или любой), документация не уточняет, поэтому бот пробует по порядку.
         subscription:
           $ref: '#/components/schemas/SubscriptionInfo'
+    Period:
+      type: string
+      enum:
+      - all
+      - year
     PlanFeature:
       type: object
       required:
@@ -1839,6 +1941,17 @@ components:
         user_id:
           type: integer
           format: int64
+    PutDiarySettings:
+      type: object
+      required:
+      - list_public
+      - notify_new_episodes
+      properties:
+        list_public:
+          type: boolean
+        notify_new_episodes:
+          type: boolean
+      additionalProperties: false
     PutSettings:
       type: object
       required:
@@ -2085,6 +2198,54 @@ components:
       enum:
       - recent
       - name
+    Stats:
+      type: object
+      required:
+      - period
+      - total
+      - by_status
+      - episodes
+      - minutes
+      - minutes_is_estimate
+      - rating_distribution
+      - top_genres
+      properties:
+        avg_rating:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Средняя оценка; пусто, если оценок нет.
+        by_status:
+          $ref: '#/components/schemas/StatusCounts'
+        episodes:
+          type: integer
+          format: int64
+          description: Просмотрено серий.
+        minutes:
+          type: integer
+          format: int64
+          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.'
+        minutes_is_estimate:
+          type: boolean
+          description: 'Всегда `true`: время считается приблизительно.'
+        period:
+          $ref: '#/components/schemas/Period'
+        rating_distribution:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 'Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1.'
+        top_genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreCount'
+          description: 'Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.'
+        total:
+          type: integer
+          format: int64
+          description: Тайтлов в выборке периода.
     Status:
       type: string
       description: Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
