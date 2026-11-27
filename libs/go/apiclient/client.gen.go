@@ -43,6 +43,33 @@ func (e BotEvent) Valid() bool {
 	}
 }
 
+// Defines values for Status.
+const (
+	Completed Status = "completed"
+	Dropped   Status = "dropped"
+	OnHold    Status = "on_hold"
+	Planned   Status = "planned"
+	Watching  Status = "watching"
+)
+
+// Valid indicates whether the value is a known member of the Status enum.
+func (e Status) Valid() bool {
+	switch e {
+	case Completed:
+		return true
+	case Dropped:
+		return true
+	case OnHold:
+		return true
+	case Planned:
+		return true
+	case Watching:
+		return true
+	default:
+		return false
+	}
+}
+
 // AdminUserView defines model for AdminUserView.
 type AdminUserView struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -105,6 +132,25 @@ type BotStateRequest struct {
 type Entitlements struct {
 	Features []FeatureState `json:"features"`
 	Plan     PlanState      `json:"plan"`
+}
+
+// EntryData Запись дневника пользователя (без тайтла: тайтл приходит рядом).
+type EntryData struct {
+	FinishedAt *time.Time `json:"finished_at"`
+
+	// Note До 1000 символов.
+	Note *string `json:"note"`
+
+	// Progress На какой серии пользователь остановился.
+	Progress int32 `json:"progress"`
+
+	// Rating 1..10; `null`, если не оценено. У `planned` оценки не бывает.
+	Rating    *int32     `json:"rating"`
+	StartedAt *time.Time `json:"started_at"`
+
+	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+	Status    Status    `json:"status"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // FeatureState defines model for FeatureState.
@@ -400,6 +446,38 @@ type RewardInfo struct {
 	Plan    string `json:"plan"`
 }
 
+// SearchItem defines model for SearchItem.
+type SearchItem struct {
+	EpisodesAired int32   `json:"episodes_aired"`
+	EpisodesTotal *int32  `json:"episodes_total"`
+	Id            int64   `json:"id"`
+	InDiary       *Status `json:"in_diary"`
+	Kind          *string `json:"kind"`
+
+	// Name Русское название, а если его нет — оригинальное.
+	Name     string `json:"name"`
+	NameOrig string `json:"name_orig"`
+
+	// PosterUrl Ссылка на постер; бот обязан уметь показать карточку без картинки.
+	PosterUrl *string `json:"poster_url"`
+
+	// ReleaseStatus `anons`, `ongoing`, `released`.
+	ReleaseStatus string   `json:"release_status"`
+	Score         *float64 `json:"score"`
+	Year          *int32   `json:"year"`
+}
+
+// SearchPage defines model for SearchPage.
+type SearchPage struct {
+	// FromShikimori Результаты пополнены запросом к Shikimori.
+	FromShikimori bool         `json:"from_shikimori"`
+	HasMore       bool         `json:"has_more"`
+	Items         []SearchItem `json:"items"`
+
+	// NextOffset Смещение следующей страницы.
+	NextOffset *int64 `json:"next_offset"`
+}
+
 // Settings defines model for Settings.
 type Settings struct {
 	// DigestTime Время ежедневного дайджеста `HH:MM` в часовом поясе пользователя.
@@ -410,6 +488,9 @@ type Settings struct {
 	QuietFrom *string `json:"quiet_from"`
 	QuietTo   *string `json:"quiet_to"`
 }
+
+// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+type Status string
 
 // SubscriptionInfo defines model for SubscriptionInfo.
 type SubscriptionInfo struct {
@@ -452,6 +533,37 @@ type TestEventRequest struct {
 	Target string `json:"target"`
 }
 
+// TitleCard defines model for TitleCard.
+type TitleCard struct {
+	Entry *EntryData   `json:"entry"`
+	Title TitleDetails `json:"title"`
+}
+
+// TitleDetails defines model for TitleDetails.
+type TitleDetails struct {
+	// AgeRating Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
+	AgeRating   *string             `json:"age_rating"`
+	AiredOn     *openapi_types.Date `json:"aired_on"`
+	Description *string             `json:"description"`
+
+	// DurationMin Длительность серии, минут.
+	DurationMin   *int32   `json:"duration_min"`
+	EpisodesAired int32    `json:"episodes_aired"`
+	EpisodesTotal *int32   `json:"episodes_total"`
+	Genres        []string `json:"genres"`
+	Id            int64    `json:"id"`
+	Kind          *string  `json:"kind"`
+	Name          string   `json:"name"`
+	NameOrig      string   `json:"name_orig"`
+
+	// NextEpisodeAt Когда выйдет следующая серия (только у идущих).
+	NextEpisodeAt *time.Time `json:"next_episode_at"`
+	PosterUrl     *string    `json:"poster_url"`
+	ReleaseStatus string     `json:"release_status"`
+	Score         *float64   `json:"score"`
+	Year          *int32     `json:"year"`
+}
+
 // UsageRequest defines model for UsageRequest.
 type UsageRequest struct {
 	// Amount Сколько единиц потребить (по умолчанию 1, от 1 до 1000).
@@ -466,6 +578,18 @@ type UsageResult struct {
 	PeriodStart openapi_types.Date `json:"period_start"`
 	Remaining   *int64             `json:"remaining"`
 	Used        int64              `json:"used"`
+}
+
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	// Q Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
+	Q string `form:"q" json:"q"`
+
+	// Limit Размер страницы, 1..20 (по умолчанию 8).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Смещение, 0..1000.
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GrantJSONRequestBody defines body for Grant for application/json ContentType.
@@ -632,6 +756,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Search Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+	// недоступность Shikimori на ответ не влияет.
+	//
+	// Corresponds with GET /v1/catalog/search (the `Search` operationId).
+	Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Title Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+	//
+	// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
+	Title(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -955,6 +1091,38 @@ func (c *Client) RegisterSelfWithBody(ctx context.Context, contentType string, b
 // Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRegisterSelfRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Search Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+// недоступность Shikimori на ответ не влияет.
+//
+// Corresponds with GET /v1/catalog/search (the `Search` operationId).
+func (c *Client) Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Title Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+//
+// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
+func (c *Client) Title(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTitleRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1663,6 +1831,114 @@ func NewRegisterSelfRequestWithBody(server string, contentType string, body io.R
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSearchRequest constructs an http.Request for the Search method
+func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/search"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTitleRequest constructs an http.Request for the Title method
+func NewTitleRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/titles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -2413,6 +2689,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelfWithResponse(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSelfResponse, error)
 
+	// SearchWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+	// недоступность Shikimori на ответ не влияет.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/search (the `Search` operationId).
+	SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error)
+
+	// TitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
+	TitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TitleResponse, error)
+
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -3002,6 +3294,123 @@ func (r RegisterSelfResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RegisterSelfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SearchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SearchPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchResponse) GetJSON200() *SearchPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SearchResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SearchResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TitleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleCard
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TitleResponse) GetJSON200() *TitleCard {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r TitleResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TitleResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TitleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TitleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TitleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TitleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4208,6 +4617,34 @@ func (c *ClientWithResponses) RegisterSelfWithResponse(ctx context.Context, body
 	return ParseRegisterSelfResponse(rsp)
 }
 
+// SearchWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+// недоступность Shikimori на ответ не влияет.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/search (the `Search` operationId).
+func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error) {
+	rsp, err := c.Search(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchResponse(rsp)
+}
+
+// TitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/titles/{id} (the `Title` operationId).
+func (c *ClientWithResponses) TitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TitleResponse, error) {
+	rsp, err := c.Title(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTitleResponse(rsp)
+}
+
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -4852,6 +5289,93 @@ func ParseRegisterSelfResponse(rsp *http.Response) (*RegisterSelfResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchResponse parses an HTTP response from a SearchWithResponse call
+func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SearchPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTitleResponse parses an HTTP response from a TitleWithResponse call
+func ParseTitleResponse(rsp *http.Response) (*TitleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TitleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

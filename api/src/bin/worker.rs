@@ -38,7 +38,7 @@ async fn main() -> Result<()> {
         anime_api::shutdown_signal().await;
         let _ = stop_tx.send(true);
     });
-    jobs::run(config, db, redis, stop_rx).await;
+    jobs::run(config, db, redis, stop_rx).await?;
     tracing::info!("worker stopped");
     Ok(())
 }

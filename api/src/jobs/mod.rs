@@ -6,6 +6,7 @@
 //! * [`cleanup`] — очистка старых опубликованных записей outbox;
 //! * [`deletion`] — каркас двухшагового удаления аккаунтов (по умолчанию выключен, ничего не удаляет).
 
+pub mod catalog;
 pub mod cleanup;
 pub mod deletion;
 pub mod expire;
@@ -22,6 +23,8 @@ use anyhow::{Context, Result};
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use tokio::sync::watch;
+
+use crate::services::shikimori::{ShikiConfig, Shikimori};
 
 /// Файл-heartbeat для `worker healthcheck`: обновляется публикатором при успешном обращении к БД и Redis.
 pub const HEARTBEAT: &str = "/tmp/worker.alive";
@@ -44,6 +47,16 @@ pub struct WorkerConfig {
     pub account_deletion_enabled: bool,
     pub account_deletion_grace_days: i32,
     pub account_deletion_interval: Duration,
+    /// Shikimori: адрес, User-Agent, лимиты (общие с API, состояние лимитера в Redis).
+    pub shiki: ShikiConfig,
+    /// Префикс ключей Redis лимитера: тот же `RATE_LIMIT_PREFIX`, что у API.
+    pub rate_prefix: String,
+    pub catalog: catalog::CatalogConfig,
+    /// `CATALOG_SYNC_ENABLED=false` выключает обращения воркера к Shikimori (оффлайн-стенд, тесты).
+    pub catalog_sync_enabled: bool,
+    pub catalog_ongoing_interval: Duration,
+    pub catalog_popular_interval: Duration,
+    pub catalog_details_interval: Duration,
 }
 
 impl WorkerConfig {
@@ -75,6 +88,31 @@ impl WorkerConfig {
                 "ACCOUNT_DELETION_INTERVAL_SECS",
                 3600,
             )?),
+            shiki: ShikiConfig::from_lookup(&|k| std::env::var(k).ok())?,
+            rate_prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
+            catalog: catalog::CatalogConfig {
+                ongoing_max_pages: num("CATALOG_ONGOING_MAX_PAGES", 10)? as u32,
+                anons_max_pages: num("CATALOG_ANONS_MAX_PAGES", 5)? as u32,
+                popular_max_pages: num("CATALOG_POPULAR_MAX_PAGES", 200)? as u32,
+                details_per_run: num("CATALOG_DETAILS_PER_RUN", 30)? as usize,
+                stale_hours: num("CATALOG_STALE_HOURS", 24)? as i64,
+            },
+            catalog_sync_enabled: !matches!(
+                get("CATALOG_SYNC_ENABLED").as_deref(),
+                Some("false" | "0")
+            ),
+            catalog_ongoing_interval: Duration::from_secs(num(
+                "CATALOG_ONGOING_INTERVAL_SECS",
+                1800,
+            )?),
+            catalog_popular_interval: Duration::from_secs(num(
+                "CATALOG_POPULAR_INTERVAL_SECS",
+                600,
+            )?),
+            catalog_details_interval: Duration::from_secs(num(
+                "CATALOG_DETAILS_INTERVAL_SECS",
+                60,
+            )?),
         })
     }
 }
@@ -85,6 +123,7 @@ pub struct Stats {
     pub published: AtomicU64,
     pub expired: AtomicU64,
     pub cleaned: AtomicU64,
+    pub catalog: AtomicU64,
     pub errors: AtomicU64,
 }
 
@@ -149,7 +188,9 @@ pub async fn run(
     db: PgPool,
     redis: ConnectionManager,
     shutdown: watch::Receiver<bool>,
-) {
+) -> Result<()> {
+    let shiki = Shikimori::new(cfg.shiki.clone(), redis.clone(), cfg.rate_prefix.clone())?;
+    let shiki = &shiki;
     let stats = Stats::default();
     let stats = &stats;
     let cfg = &cfg;
@@ -256,6 +297,66 @@ pub async fn run(
             .await
         }
     };
+    let catalog_ongoing = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "catalog_ongoing",
+                cfg.catalog_ongoing_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async {
+                    if cfg.catalog_sync_enabled {
+                        catalog::sync_ongoing(&db, shiki, &cfg.catalog).await
+                    } else {
+                        Ok(0)
+                    }
+                },
+            )
+            .await
+        }
+    };
+    let catalog_popular = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "catalog_popular",
+                cfg.catalog_popular_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async {
+                    if cfg.catalog_sync_enabled {
+                        catalog::sync_popular_page(&db, shiki, &cfg.catalog).await
+                    } else {
+                        Ok(0)
+                    }
+                },
+            )
+            .await
+        }
+    };
+    let catalog_details = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "catalog_details",
+                cfg.catalog_details_interval,
+                shutdown,
+                stats,
+                &stats.catalog,
+                || async {
+                    if cfg.catalog_sync_enabled {
+                        catalog::sync_pending_details(&db, shiki, &cfg.catalog).await
+                    } else {
+                        Ok(0)
+                    }
+                },
+            )
+            .await
+        }
+    };
     let reporter = {
         let mut shutdown = shutdown.clone();
         async move {
@@ -268,6 +369,7 @@ pub async fn run(
                     published = stats.published.load(Ordering::Relaxed),
                     expired = stats.expired.load(Ordering::Relaxed),
                     cleaned = stats.cleaned.load(Ordering::Relaxed),
+                    catalog = stats.catalog.load(Ordering::Relaxed),
                     errors = stats.errors.load(Ordering::Relaxed),
                     "worker stats"
                 );
@@ -275,7 +377,17 @@ pub async fn run(
         }
     };
 
-    tokio::join!(publisher, expirer, cleaner, deleter, reporter);
+    tokio::join!(
+        publisher,
+        expirer,
+        cleaner,
+        deleter,
+        catalog_ongoing,
+        catalog_popular,
+        catalog_details,
+        reporter
+    );
+    Ok(())
 }
 
 /// Для `worker healthcheck`: heartbeat должен быть свежим.

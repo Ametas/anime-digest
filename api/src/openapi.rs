@@ -7,7 +7,7 @@ use crate::{
     auth::{ON_BEHALF_OF_HEADER, SERVICE_TOKEN_HEADER},
     error::Problem,
     routes::system,
-    services::{admin as admin_svc, billing, bots, entitlements, referrals, users},
+    services::{admin as admin_svc, billing, bots, catalog, diary, entitlements, referrals, users},
 };
 
 #[derive(OpenApi)]
@@ -28,6 +28,7 @@ use crate::{
         crate::routes::payments::create_invoice, crate::routes::payments::pre_checkout, crate::routes::payments::successful,
         crate::routes::payments::refund, crate::routes::payments::by_charge, crate::routes::payments::subscription,
         crate::routes::payments::auto_renew,
+        crate::routes::titles::search, crate::routes::titles::title,
         crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke,
     ),
     components(schemas(
@@ -39,6 +40,7 @@ use crate::{
         billing::PlanInfo, billing::PlanFeature, billing::SubscriptionInfo, billing::InvoiceRequest, billing::Invoice,
         billing::PreCheckoutRequest, billing::PreCheckoutDecision, billing::SuccessfulPaymentRequest, billing::RecordedPayment,
         billing::RefundRequest, billing::RefundResult, billing::PaymentLookup, billing::PaymentSubscription, billing::AutoRenewRequest,
+        catalog::SearchItem, catalog::SearchPage, catalog::TitleCard, catalog::TitleDetails, diary::Status, diary::EntryData,
         admin_svc::GrantRequest, admin_svc::RevokeResult, admin_svc::AdminUserView, admin_svc::PaymentBrief,
     )),
     modifiers(&SecurityAddon),
@@ -49,6 +51,7 @@ use crate::{
         (name = "bots", description = "Реестр ботов"),
         (name = "billing", description = "Тарифы"),
         (name = "payments", description = "Платежи Telegram Stars (scope payments, только бот-хаб)"),
+        (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
         (name = "admin", description = "Заготовка админки (scope admin)"),
     )
 )]

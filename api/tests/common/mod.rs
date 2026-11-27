@@ -8,7 +8,10 @@ use anime_api::{
     config::Config,
     http::rate_limit::RateLimiter,
     routes,
-    services::payload::{InvoicePayload, Kind},
+    services::{
+        payload::{InvoicePayload, Kind},
+        shikimori::Shikimori,
+    },
     state::AppState,
 };
 use axum::{
@@ -22,6 +25,8 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+pub mod shiki;
+
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
 pub const TOK_DIARY: &str = "tok-diary";
 pub const TOK_SUBS: &str = "tok-subs";
@@ -33,6 +38,7 @@ pub struct TestApp {
     pub pool: PgPool,
     pub redis: ConnectionManager,
     pub config: Arc<Config>,
+    pub shiki: Arc<Shikimori>,
     /// Префикс доменных стримов этого теста.
     pub stream_prefix: String,
 }
@@ -74,6 +80,33 @@ impl TestApp {
         Self::with_vars(pool, &[]).await
     }
 
+    /// Приложение с настоящим клиентом Shikimori, направленным на мок; лимиты верхние из допустимых (тесты не ждут лимитер).
+    pub async fn with_shiki(pool: PgPool, mock: &shiki::MockShiki) -> Self {
+        Self::with_vars(
+            pool,
+            &[
+                ("SHIKIMORI_BASE_URL", mock.url.as_str()),
+                ("SHIKIMORI_RPS", "5"),
+                ("SHIKIMORI_RPM_WORKER", "90"),
+                ("SHIKIMORI_RPM_API", "90"),
+            ],
+        )
+        .await
+    }
+
+    /// Кладёт тайтл в каталог тем же кодом, что и воркер (маппинг + сохранение деталей). Возвращает id тайтла.
+    pub async fn seed(&self, f: &shiki::Fixture) -> i64 {
+        let anime: anime_api::services::shikimori::Anime =
+            serde_json::from_value(f.detail_json()).unwrap();
+        let cfg = self.shiki.config();
+        let row =
+            anime_api::services::catalog::sync::map_detail(&anime, &cfg.base_url, cfg.hide_r_plus)
+                .unwrap();
+        anime_api::services::catalog::sync::save_detail(&self.pool, &row)
+            .await
+            .unwrap()
+    }
+
     /// `extra` перекрывает переменные окружения (например, `BILLING_MODE`, `REFERRAL_REWARD_ENABLED`).
     pub async fn with_vars(pool: PgPool, extra: &[(&str, &str)]) -> Self {
         let unique = Uuid::new_v4().simple().to_string();
@@ -86,17 +119,27 @@ impl TestApp {
         let client = redis::Client::open(config.redis_url.as_str()).unwrap();
         let redis = ConnectionManager::new(client).await.unwrap();
         let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
+        let shiki = Arc::new(
+            Shikimori::new(
+                config.shiki.clone(),
+                redis.clone(),
+                config.rate.prefix.clone(),
+            )
+            .unwrap(),
+        );
         let state = AppState {
             db: pool.clone(),
             redis: redis.clone(),
             config: config.clone(),
             limiter,
+            shiki: shiki.clone(),
         };
         Self {
             router: routes::router(state),
             pool,
             redis,
             stream_prefix: config.stream_prefix.clone(),
+            shiki,
             config,
         }
     }

@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod me;
 pub mod payments;
 pub mod system;
+pub mod titles;
 
 use axum::{
     Router,
@@ -55,6 +56,8 @@ pub fn router(state: AppState) -> Router {
         .route("/bots", get(catalog::list_bots))
         .route("/bots/self", put(catalog::register_self))
         .route("/plans", get(catalog::list_plans))
+        .route("/catalog/search", get(titles::search))
+        .route("/catalog/titles/{id}", get(titles::title))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 
     // Платежи: только токен с scope payments (бот-хаб).

@@ -221,6 +221,94 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/catalog/search:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+        Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+        недоступность Shikimori на ответ не влияет.
+      operationId: search
+      parameters:
+      - name: q
+        in: query
+        description: Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Размер страницы, 1..20 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: offset
+        in: query
+        description: Смещение, 0..1000.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/catalog/titles/{id}:
+    get:
+      tags:
+      - catalog
+      summary: Карточка тайтла и запись дневника пользователя по нему (одним запросом).
+      operationId: title
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleCard'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Нет такого тайтла (или он скрыт, или 18+)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/events/test:
     post:
       tags:
@@ -962,6 +1050,44 @@ components:
             $ref: '#/components/schemas/FeatureState'
         plan:
           $ref: '#/components/schemas/PlanState'
+    EntryData:
+      type: object
+      description: 'Запись дневника пользователя (без тайтла: тайтл приходит рядом).'
+      required:
+      - status
+      - progress
+      - updated_at
+      properties:
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        note:
+          type:
+          - string
+          - 'null'
+          description: До 1000 символов.
+        progress:
+          type: integer
+          format: int32
+          description: На какой серии пользователь остановился.
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 1..10; `null`, если не оценено. У `planned` оценки не бывает.
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/Status'
+        updated_at:
+          type: string
+          format: date-time
     FeatureState:
       type: object
       required:
@@ -1532,6 +1658,80 @@ components:
           type: boolean
         plan:
           type: string
+    SearchItem:
+      type: object
+      required:
+      - id
+      - name
+      - name_orig
+      - release_status
+      - episodes_aired
+      properties:
+        episodes_aired:
+          type: integer
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        id:
+          type: integer
+          format: int64
+        in_diary:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи пользователя по этому тайтлу, если она есть.
+          - type: 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+          description: Русское название, а если его нет — оригинальное.
+        name_orig:
+          type: string
+        poster_url:
+          type:
+          - string
+          - 'null'
+          description: Ссылка на постер; бот обязан уметь показать карточку без картинки.
+        release_status:
+          type: string
+          description: '`anons`, `ongoing`, `released`.'
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    SearchPage:
+      type: object
+      required:
+      - items
+      - has_more
+      - from_shikimori
+      properties:
+        from_shikimori:
+          type: boolean
+          description: Результаты пополнены запросом к Shikimori.
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchItem'
+        next_offset:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Смещение следующей страницы.
     Settings:
       type: object
       required:
@@ -1552,6 +1752,15 @@ components:
           type:
           - string
           - 'null'
+    Status:
+      type: string
+      description: Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+      enum:
+      - planned
+      - watching
+      - completed
+      - on_hold
+      - dropped
     SubscriptionInfo:
       type: object
       required:
@@ -1635,6 +1844,93 @@ components:
         target:
           type: string
           description: Имя бота-получателя (`announcer`, `subs`, ...) или `*` для всех.
+    TitleCard:
+      type: object
+      required:
+      - title
+      properties:
+        entry:
+          oneOf:
+          - $ref: '#/components/schemas/EntryData'
+            description: Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleDetails'
+    TitleDetails:
+      type: object
+      required:
+      - id
+      - name
+      - name_orig
+      - release_status
+      - episodes_aired
+      - genres
+      properties:
+        age_rating:
+          type:
+          - string
+          - 'null'
+          description: Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
+        aired_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        description:
+          type:
+          - string
+          - 'null'
+        duration_min:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Длительность серии, минут.
+        episodes_aired:
+          type: integer
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        genres:
+          type: array
+          items:
+            type: string
+        id:
+          type: integer
+          format: int64
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        name_orig:
+          type: string
+        next_episode_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Когда выйдет следующая серия (только у идущих).
+        poster_url:
+          type:
+          - string
+          - 'null'
+        release_status:
+          type: string
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     UsageRequest:
       type: object
       properties:
@@ -1697,5 +1993,7 @@ tags:
   description: Тарифы
 - name: payments
   description: Платежи Telegram Stars (scope payments, только бот-хаб)
+- name: catalog
+  description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: admin
   description: Заготовка админки (scope admin)
