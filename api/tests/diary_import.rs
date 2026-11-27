@@ -322,13 +322,32 @@ async fn import_maps_statuses_skips_adult_never_overwrites_and_counts_honestly(p
                 .is_some_and(|u| u.starts_with("anime-hub-diary/"))
         );
     }
-    let detail_paths: Vec<String> = mock
+    // Недостающие тайтлы подгружаются пачками по `ids`: по запросу GraphQL на пачку, а не по запросу на тайтл.
+    let mut requested: Vec<i64> = mock
         .requests()
         .iter()
-        .filter(|r| r.path.starts_with("/api/animes/"))
-        .map(|r| r.path.clone())
+        .filter(|r| r.path == "/api/graphql")
+        .flat_map(|r| {
+            r.query
+                .get("ids")
+                .cloned()
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|i| i.parse().ok())
+                .collect::<Vec<i64>>()
+        })
         .collect();
-    assert_eq!(detail_paths.len(), 9, "{detail_paths:?}");
+    requested.sort();
+    assert_eq!(
+        requested,
+        [1, 2, 3, 4, 5, 6, 8, 9, 404],
+        "тайтл 10 уже в каталоге, 18+ (7) отсеян по censored-проходу"
+    );
+    assert_eq!(
+        mock.count("/api/graphql"),
+        4,
+        "пачки по 3 тайтла (batch = 3)"
+    );
 }
 
 #[sqlx::test]

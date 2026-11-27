@@ -93,3 +93,8 @@ required-features = ["db-tests"]
 name = "diary_perf"
 path = "tests/diary_perf.rs"
 required-features = ["db-tests"]
+
+[[test]]
+name = "shikimori_live"
+path = "tests/shikimori_live.rs"
+required-features = ["db-tests"]

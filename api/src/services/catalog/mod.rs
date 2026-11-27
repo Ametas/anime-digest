@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use super::{
     diary::{EntryData, Status},
-    shikimori::{Class, ListQuery, ShikiError},
+    shikimori::{Class, graphql::AnimeQuery},
 };
 use crate::{error::ApiError, state::AppState};
 
@@ -23,14 +23,14 @@ pub const MIN_QUERY_CHARS: usize = 2;
 pub const MAX_QUERY_CHARS: usize = 100;
 pub const MAX_PAGE_SIZE: i64 = 20;
 const MAX_OFFSET: i64 = 1000;
-/// Если на первой странице локальных результатов меньше, один раз спрашиваем Shikimori.
-const REMOTE_FALLBACK_BELOW: usize = 3;
 /// Жёсткий потолок на весь запасной поиск (список + детали).
 const REMOTE_BUDGET: Duration = Duration::from_secs(4);
 /// Сколько ждём слот лимитера в интерактивном запросе: дольше пользователь ждать не станет.
 const REMOTE_SLOT_WAIT: Duration = Duration::from_millis(1500);
-/// Один и тот же запрос к Shikimori не повторяем столько секунд (в том числе при пагинации и повторном вводе).
-const REMOTE_QUERY_TTL_SECS: u64 = 600;
+/// После удачного запроса к Shikimori тот же запрос не повторяем столько секунд (пагинация, повторный ввод).
+const REMOTE_QUERY_TTL_SECS: u64 = 1800;
+/// Пока запрос в полёте или завершился неудачей, повторяем не чаще, чем раз в столько секунд.
+const REMOTE_RETRY_SECS: u64 = 30;
 
 #[derive(Debug, Serialize, ToSchema, FromRow)]
 pub struct SearchItem {
@@ -133,10 +133,13 @@ async fn local_search(
     Ok(items)
 }
 
-/// Запасной поиск в Shikimori: список по запросу и детали новых тайтлов, всё с жёстким потолком по времени.
-/// Любая ошибка (в том числе 429, таймаут, недоступность) молча проглатывается: локальный поиск от неё не страдает.
+/// Запасной поиск в Shikimori: один запрос GraphQL возвращает тайтлы сразу с деталями (рейтинг, жанры, постер), поэтому 18+
+/// определяется без дополнительных обращений, а весь запрос укладывается в потолок по времени. Любая ошибка (в том числе 429,
+/// таймаут, недоступность) молча проглатывается: локальный поиск от неё не страдает.
+///
+/// Защита от повторов: на строку запроса не чаще раза в 30 секунд, а после **удачного** ответа — не чаще раза в 30 минут. Неудача
+/// не запирает запрос на долгий срок: пользователь, повторивший поиск через полминуты, получит новую попытку.
 async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
-    // Один запрос к сети на строку запроса за период: защита и от повторов, и от обхода «по буквам».
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(norm.as_bytes());
     let key = format!(
@@ -153,72 +156,54 @@ async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
         .arg(1)
         .arg("NX")
         .arg("EX")
-        .arg(REMOTE_QUERY_TTL_SECS)
+        .arg(REMOTE_RETRY_SECS)
         .query_async(&mut conn)
         .await;
     if !matches!(first, Ok(Some(_))) {
         return false;
     }
-    let work = async {
-        let list = state
-            .shiki
-            .list_animes(
-                Class::Api,
-                REMOTE_SLOT_WAIT,
-                &ListQuery {
-                    search: Some(raw_query.trim().to_string()),
-                    page: 1,
-                    limit: 10,
-                    // Shikimori сам отбрасывает hentai/yaoi/yuri; наша проверка по рейтингу и жанрам идёт всё равно (детали).
-                    censored: Some(true),
-                    ..ListQuery::default()
-                },
-            )
-            .await?;
-        let base = state.shiki.config().base_url.clone();
-        let hide = state.shiki.config().hide_r_plus;
-        let mut saved = 0;
-        for anime in list {
-            let Ok(row) = sync::map_list(&anime, &base) else {
-                continue;
-            };
-            let id = sync::save_list(&state.db, &row)
-                .await
-                .map_err(|e| ShikiError::Unavailable(format!("save list item: {e}")))?;
-            let verified: bool = sqlx::query_scalar(
-                "select synced_at is not null from catalog.titles where id = $1",
-            )
-            .bind(id)
-            .fetch_one(&state.db)
-            .await
-            .map_err(|e| ShikiError::Unavailable(e.to_string()))?;
-            if verified {
-                continue;
-            }
-            let detail = state
-                .shiki
-                .anime(Class::Api, REMOTE_SLOT_WAIT, anime.id)
-                .await?;
-            if let Ok(row) = sync::map_detail(&detail, &base, hide) {
-                sync::save_detail(&state.db, &row)
-                    .await
-                    .map_err(|e| ShikiError::Unavailable(format!("save detail: {e}")))?;
-                saved += 1;
-            }
-        }
-        Ok::<usize, ShikiError>(saved)
+    let query = AnimeQuery {
+        search: Some(raw_query.trim().to_string()),
+        page: 1,
+        limit: 10,
+        // Shikimori сам не отдаёт hentai/yaoi/yuri; наша проверка по рейтингу, жанрам и isCensored идёт всё равно.
+        censored: Some(true),
+        ..AnimeQuery::default()
     };
-    match tokio::time::timeout(REMOTE_BUDGET, work).await {
-        Ok(Ok(saved)) => saved > 0,
+    let work = state.shiki.animes(Class::Api, REMOTE_SLOT_WAIT, &query);
+    let list = match tokio::time::timeout(REMOTE_BUDGET, work).await {
+        Ok(Ok(list)) => list,
         Ok(Err(err)) => {
             tracing::warn!(error = %err, "shikimori fallback search failed, using local results only");
-            false
+            return false;
         }
         Err(_) => {
             tracing::warn!("shikimori fallback search timed out, using local results only");
-            false
+            return false;
+        }
+    };
+    // Удача: тот же запрос в сеть не повторяем 30 минут.
+    let _: redis::RedisResult<()> = redis::cmd("SET")
+        .arg(&key)
+        .arg(1)
+        .arg("EX")
+        .arg(REMOTE_QUERY_TTL_SECS)
+        .query_async(&mut conn)
+        .await;
+    let cfg = state.shiki.config();
+    let mut saved = 0;
+    for anime in &list {
+        let Ok(row) = sync::map_detail(anime, &cfg.base_url, cfg.hide_r_plus) else {
+            continue;
+        };
+        match sync::save_detail(&state.db, &row).await {
+            Ok(_) => saved += 1,
+            Err(err) => {
+                tracing::warn!(error = %err, "cannot save a title found by the fallback search")
+            }
         }
     }
+    saved > 0
 }
 
 pub async fn search(
@@ -244,8 +229,9 @@ pub async fn search(
     }
     let mut items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
     let mut from_shikimori = false;
+    // Первая страница не заполнена до конца (нет «следующей»): локальный каталог мог не знать часть тайтлов, спрашиваем Shikimori.
     if offset == 0
-        && items.len() < REMOTE_FALLBACK_BELOW
+        && items.len() as i64 <= limit
         && chars >= 3
         && remote_fill(state, query, &norm).await
     {

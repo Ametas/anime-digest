@@ -450,7 +450,11 @@ async fn remote_fallback_saves_verified_titles_once_and_sends_the_user_agent(poo
     let r = search(&app, "мастер муси").await;
     assert_eq!(names(&r), ["Мастер муси"], "{r}");
     assert!(r["from_shikimori"].as_bool().unwrap());
-    assert!(mock.count("/api/animes") >= 2, "список и детали");
+    assert_eq!(
+        mock.count("/api/graphql"),
+        1,
+        "один запрос GraphQL вместо списка и деталей по одному"
+    );
     for req in mock.requests() {
         let ua = req.user_agent.expect("User-Agent обязателен");
         assert!(ua.starts_with("anime-hub-diary/"), "{ua}");
@@ -462,7 +466,149 @@ async fn remote_fallback_saves_verified_titles_once_and_sends_the_user_agent(poo
     assert_eq!(mock.requests().len(), 0, "запрос уже спрашивали");
 }
 
-/// Даже если Shikimori «протечёт» 18+ в список (мы просим censored=true), детали (рейтинг, жанры) нас защитят.
+/// Сценарий из жизни: сайт Shikimori находит по «Поднятие уровня в одиночку» пять тайтлов, а у нас в каталоге был только один.
+/// Запасной поиск обязан добрать остальные одним запросом, даже если локальных результатов уже несколько.
+#[sqlx::test]
+async fn remote_fallback_completes_a_franchise_when_the_local_catalog_knows_only_part_of_it(
+    pool: PgPool,
+) {
+    let mock = MockShiki::start().await;
+    for (id, ru, orig, kind, status) in [
+        (
+            52299,
+            "Поднятие уровня в одиночку",
+            "Ore dake Level Up na Ken",
+            "tv",
+            "released",
+        ),
+        (
+            59841,
+            "Поднятие уровня в одиночку: Повторное пробуждение",
+            "Ore dake Level Up na Ken: ReAwakening",
+            "movie",
+            "released",
+        ),
+        (
+            64546,
+            "Поднятие уровня в одиночку: За гранью системы",
+            "Ore dake Level Up na Ken: Beyond the System",
+            "movie",
+            "anons",
+        ),
+        (
+            58567,
+            "Поднятие уровня в одиночку 2: Восстаньте из тени",
+            "Ore dake Level Up na Ken Season 2: Arise from the Shadow",
+            "tv",
+            "released",
+        ),
+        (
+            58224,
+            "Поднятие уровня в одиночку: Как стать сильнее",
+            "Ore dake Level Up na Ken: How to Get Stronger",
+            "tv_special",
+            "released",
+        ),
+    ] {
+        let mut f = Fixture::new(id, orig, ru, status).synonym("Solo Leveling");
+        f.kind = kind.into();
+        mock.add(f);
+    }
+    let app = TestApp::with_shiki(pool, &mock).await;
+    // локально известен только первый сезон (так и было у пользователя)
+    app.seed(
+        &Fixture::new(
+            52299,
+            "Ore dake Level Up na Ken",
+            "Поднятие уровня в одиночку",
+            "released",
+        )
+        .synonym("Solo Leveling"),
+    )
+    .await;
+    let before = names(&search(&app, "поднятие уровня в одиночку").await);
+    assert_eq!(
+        before.len(),
+        5,
+        "после запасного поиска найдены все пять: {before:?}"
+    );
+    assert!(
+        before.iter().any(|n| n.contains("За гранью системы"))
+            && before.iter().any(|n| n.contains("Восстаньте из тени"))
+    );
+
+    // английское название находит ту же франшизу
+    let en = names(&search(&app, "solo leveling").await);
+    assert_eq!(en.len(), 5, "{en:?}");
+    assert_eq!(
+        mock.count("/api/graphql"),
+        2,
+        "по одному запросу на каждую строку поиска"
+    );
+}
+
+/// Неудачная попытка не должна «запирать» запрос на долгий срок: пользователь повторит поиск и получит новую попытку.
+#[sqlx::test]
+async fn a_failed_remote_search_is_retried_soon_and_a_good_one_is_remembered_for_long(
+    pool: PgPool,
+) {
+    let mock = MockShiki::start().await;
+    mock.add(Fixture::new(
+        700,
+        "Bleach TYBW",
+        "Блич: Тысячелетняя кровавая война",
+        "released",
+    ));
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let pattern = format!("{}catalog:remote:*", app.config.rate.prefix);
+    let ttl = |app: &TestApp, pattern: String| {
+        let mut conn = app.redis.clone();
+        async move {
+            let keys: Vec<String> = redis::cmd("KEYS")
+                .arg(&pattern)
+                .query_async(&mut conn)
+                .await
+                .unwrap();
+            assert_eq!(keys.len(), 1, "{keys:?}");
+            redis::cmd("TTL")
+                .arg(&keys[0])
+                .query_async::<i64>(&mut conn)
+                .await
+                .unwrap()
+        }
+    };
+
+    mock.fail_next(1, 500, None);
+    assert!(names(&search(&app, "тысячелетняя кровавая").await).is_empty());
+    let short = ttl(&app, pattern.clone()).await;
+    assert!(
+        short > 0 && short <= 30,
+        "после неудачи запрос заперт максимум на 30 секунд: {short}"
+    );
+
+    // снимаем короткую блокировку (имитация «прошло 30 секунд») и повторяем: теперь получилось
+    let mut conn = app.redis.clone();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(&pattern)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    let _: () = redis::cmd("DEL")
+        .arg(&keys[0])
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(
+        names(&search(&app, "тысячелетняя кровавая").await),
+        ["Блич: Тысячелетняя кровавая война"]
+    );
+    let long = ttl(&app, pattern).await;
+    assert!(
+        long > 600,
+        "после удачи тот же запрос не повторяем долго: {long}"
+    );
+}
+
 #[sqlx::test]
 async fn remote_fallback_never_shows_adult_titles_even_if_shikimori_leaks_them(pool: PgPool) {
     let mock = MockShiki::start().await;
@@ -656,16 +802,18 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
     let n = sync_jobs::sync_ongoing(&app.pool, &app.shiki, &cfg())
         .await
         .unwrap();
-    assert!(n >= 3, "обработано {n}");
-    // released не трогаем, 18+ сервер не присылает (censored=true), остальное сохранено с деталями
+    assert_eq!(n, 3, "сохранено {n}");
+    assert_eq!(
+        mock.count("/api/graphql"),
+        2,
+        "онгоинги и анонсы: по одному запросу на 50 тайтлов, без запросов деталей"
+    );
+    // released не трогаем, 18+ сервер не присылает (censored=true), остальное сохранено сразу с деталями
     type Row = (i64, Option<i32>, i32, bool, bool, Option<String>);
-    let rows: Vec<Row> = sqlx::query_as(
-        "select shikimori_id, episodes_total, episodes_aired, is_adult, synced_at is not null, release_status
-         from catalog.titles order by shikimori_id",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let rows: Vec<Row> = sqlx::query_as("select shikimori_id, episodes_total, episodes_aired, is_adult, synced_at is not null, release_status from catalog.titles order by shikimori_id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     let ids: Vec<i64> = rows.iter().map(|r| r.0).collect();
     assert_eq!(ids, [1, 2, 3], "{rows:?}");
     assert!(
@@ -706,7 +854,7 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
         .unwrap();
     assert_eq!(counts(&app).await, before);
 
-    // вышла серия: число вышедших и время следующей обновляются, лишние детали не тянутся для неизменных
+    // вышла серия: число вышедших и время следующей обновляются тем же проходом
     mock.update(1, |f| {
         f.episodes_aired = 11;
         f.next_episode_at = Some("2026-12-12T20:00:00.000+03:00".into());
@@ -723,11 +871,7 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
     .unwrap();
     assert_eq!(aired, 11);
     assert_eq!(next.unwrap().to_rfc3339(), "2026-12-12T17:00:00+00:00");
-    assert_eq!(
-        mock.count("/api/animes/"),
-        1,
-        "детали запрошены только у изменившегося тайтла"
-    );
+    assert_eq!(mock.count("/api/graphql"), 2);
 }
 
 #[sqlx::test]
@@ -778,11 +922,14 @@ async fn sync_respects_the_rate_limit(pool: PgPool) {
         ],
     )
     .await;
-    sync_jobs::sync_ongoing(&app.pool, &app.shiki, &cfg())
-        .await
-        .unwrap();
+    // каждый вызов — один запрос; идут подряд, лимитер растягивает их во времени
+    for _ in 0..6 {
+        sync_jobs::sync_popular_page(&app.pool, &app.shiki, &cfg())
+            .await
+            .unwrap();
+    }
     let reqs = mock.requests();
-    assert!(reqs.len() >= 9, "список + 8 деталей: {}", reqs.len());
+    assert_eq!(reqs.len(), 6);
     for r in &reqs {
         let in_window = reqs
             .iter()
@@ -808,10 +955,9 @@ async fn sync_stops_quietly_on_429_and_errors_and_resumes_later(pool: PgPool) {
     assert_eq!(n, 0);
     assert_eq!(app.count("select count(*) from catalog.titles").await, 0);
 
-    // после карантина всё продолжается
+    // после карантина всё продолжается; ошибка источника (500) воркер тоже не роняет
     tokio::time::sleep(Duration::from_millis(1200)).await;
     mock.fail_next(1, 500, None);
-    // список упал, воркер не падает
     assert_eq!(
         sync_jobs::sync_ongoing(&app.pool, &app.shiki, &cfg())
             .await
@@ -827,18 +973,21 @@ async fn sync_stops_quietly_on_429_and_errors_and_resumes_later(pool: PgPool) {
         1
     );
 
-    // детали падают: тайтл остаётся непроверенным и невидимым, очередь деталей доделывает позже
-    mock.add(Fixture::new(2, "Show Two", "Шоу два", "ongoing"));
-    mock.state.lock().unwrap().detail_fail.insert(2, 1);
-    sync_jobs::sync_ongoing(&app.pool, &app.shiki, &cfg())
+    // ошибка GraphQL (HTTP 200 с errors) — тоже сбой источника, а не «пустой результат»: тайтлы не скрываются
+    sqlx::query("insert into catalog.titles (shikimori_id, name_orig, release_status) values (2, 'Show Two', 'ongoing')").execute(&pool).await.unwrap();
+    mock.fail_next(1, 500, None);
+    sync_jobs::sync_pending_details(&app.pool, &app.shiki, &cfg())
         .await
         .unwrap();
-    assert_eq!(
-        app.count(
-            "select count(*) from catalog.titles where shikimori_id = 2 and synced_at is null"
-        )
-        .await,
-        1
+    let (hidden, synced): (bool, bool) = sqlx::query_as(
+        "select is_hidden, synced_at is not null from catalog.titles where shikimori_id = 2",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !hidden && !synced,
+        "при сбое источника тайтл остаётся ждать, а не прячется"
     );
     let id: i64 = sqlx::query_scalar("select id from catalog.titles where shikimori_id = 2")
         .fetch_one(&pool)
@@ -851,14 +1000,13 @@ async fn sync_stops_quietly_on_429_and_errors_and_resumes_later(pool: PgPool) {
         StatusCode::NOT_FOUND,
         "непроверенный тайтл невидим"
     );
+    // источник ожил (но тайтла на нём нет): тайтл скрывается, а не запрашивается снова и снова
     sync_jobs::sync_pending_details(&app.pool, &app.shiki, &cfg())
         .await
         .unwrap();
     assert_eq!(
-        app.count(
-            "select count(*) from catalog.titles where shikimori_id = 2 and synced_at is not null"
-        )
-        .await,
+        app.count("select count(*) from catalog.titles where shikimori_id = 2 and is_hidden")
+            .await,
         1
     );
 }
@@ -896,7 +1044,6 @@ async fn popular_catalog_is_crawled_in_pages_with_a_persistent_cursor(pool: PgPo
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
     let cfg = CatalogConfig {
         popular_max_pages: 3,
-        details_per_run: 1000,
         ..cfg()
     };
 
@@ -926,11 +1073,16 @@ async fn popular_catalog_is_crawled_in_pages_with_a_persistent_cursor(pool: PgPo
         20
     );
     assert_eq!(app.count("select count(*) from catalog.titles").await, 120);
-    // страницы списка без деталей: невидимы, пока очередь деталей не отработала
+    // GraphQL отдаёт страницу сразу с деталями: все тайтлы проверены и видимы, отдельных запросов деталей нет
     assert_eq!(
         app.count("select count(*) from catalog.titles where synced_at is null")
             .await,
-        120
+        0
+    );
+    assert_eq!(
+        mock.count("/api/graphql"),
+        3,
+        "один запрос на страницу из 50 тайтлов"
     );
     let cursor: serde_json::Value =
         sqlx::query_scalar("select value from catalog.sync_state where key = 'popular_page'")
@@ -943,20 +1095,30 @@ async fn popular_catalog_is_crawled_in_pages_with_a_persistent_cursor(pool: PgPo
         .await
         .unwrap();
     assert_eq!(app.count("select count(*) from catalog.titles").await, 120);
+}
 
-    let cfg = CatalogConfig {
-        details_per_run: 25,
-        ..cfg
-    };
+/// Остатки прежних записей «из списка» (без деталей) догружаются пачкой по `ids` одним запросом.
+#[sqlx::test]
+async fn titles_without_details_are_completed_in_one_batched_request(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    for i in 1..=30 {
+        mock.add(Fixture::new(
+            i,
+            &format!("Raw {i}"),
+            &format!("Сырой {i}"),
+            "released",
+        ));
+    }
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    sqlx::query("insert into catalog.titles (shikimori_id, name_orig, release_status) select g, 'Raw ' || g, 'released' from generate_series(1, 30) g").execute(&pool).await.unwrap();
+    let done = sync_jobs::sync_pending_details(&app.pool, &app.shiki, &cfg())
+        .await
+        .unwrap();
+    assert_eq!(done, 30);
+    assert_eq!(mock.count("/api/graphql"), 1, "30 тайтлов — один запрос");
     assert_eq!(
-        sync_jobs::sync_pending_details(&app.pool, &app.shiki, &cfg)
-            .await
-            .unwrap(),
-        25
-    );
-    assert_eq!(
-        app.count("select count(*) from catalog.titles where synced_at is not null")
+        app.count("select count(*) from catalog.titles where synced_at is null")
             .await,
-        25
+        0
     );
 }
