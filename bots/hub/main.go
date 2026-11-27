@@ -70,6 +70,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		api:     api,
 		state:   redisState{c: rdb},
 		live:    spa.RedisStore{C: rdb, Prefix: "hub:"},
+		noRich:  !cfg.RichMessages,
 		pending: redisPending{c: rdb},
 		mw:      botmw.New(botmw.Config{API: api, BotCode: cfg.Name, Log: log}),
 		cfg:     cfg,
