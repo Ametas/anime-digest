@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -15,6 +16,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // HubAPI — то, что бот использует от клиента хаба. Реализация — *apiclient.Hub; в тестах подставляется заглушка.
@@ -85,112 +87,26 @@ func (b *Bot) dispatch(ctx context.Context, u *models.Update) {
 
 // ---------- показ экрана ----------
 
-// msgRef — сообщение, которое правим: id и является ли оно фото (фото и текст друг в друга не правятся).
-type msgRef struct {
-	ID    int
-	Photo bool
-}
+// msgRef — сообщение, которое правим (id и фото ли оно).
+type msgRef = spa.Ref
 
-func refOf(m *models.Message) msgRef {
-	if m == nil {
-		return msgRef{}
-	}
-	return msgRef{ID: m.ID, Photo: len(m.Photo) > 0}
-}
+func refOf(m *models.Message) msgRef { return spa.RefOf(m) }
 
-func isNotModified(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "message is not modified")
-}
+// screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
+func (b *Bot) screen() *spa.Screen { return &spa.Screen{TG: b.tg, Store: b.store, Log: b.log} }
 
-func (b *Bot) deleteMsg(ctx context.Context, chat int64, id int) {
-	if id == 0 {
-		return
-	}
-	if _, err := b.tg.DeleteMessage(ctx, &bot.DeleteMessageParams{ChatID: chat, MessageID: id}); err != nil {
-		b.log.Debug("delete message", "err", err)
-	}
-}
-
-func (b *Bot) sendText(ctx context.Context, s *botmw.Session, v View) msgRef {
-	p := &bot.SendMessageParams{ChatID: s.ChatID, Text: fitText(v.Text, maxText)}
-	if len(v.Rows) > 0 {
-		p.ReplyMarkup = v.Markup()
-	}
-	m, err := b.tg.SendMessage(ctx, p)
-	if err != nil {
-		b.log.Error("send message", "request_id", s.RequestID, "err", err)
-		return msgRef{}
-	}
-	return refOf(m)
-}
-
-// photoSource выбирает, что отправить как фото: закешированный file_id, иначе URL; пусто — без картинки.
-func (b *Bot) photoSource(ctx context.Context, v View) (src string, cached bool) {
-	if v.Poster == "" {
-		return "", false
-	}
-	if bad, _ := b.store.PosterBad(ctx, v.TitleID); bad {
-		return "", false
-	}
-	if id, _ := b.store.FileID(ctx, v.TitleID); id != "" {
-		return id, true
-	}
-	return v.Poster, false
-}
-
-// render показывает экран «живым» сообщением: в ответ на кнопку правит то же сообщение, а если тип сообщения меняется
-// (текст ↔ фото) или правка невозможна, удаляет старое и отправляет новое. Возвращает итоговое сообщение.
-// Постер, который Telegram не смог получить, заменяется текстовой карточкой и запоминается как плохой.
+// render показывает экран: правит cur (сообщение с нажатой кнопкой или живое сообщение чата), а при смене типа
+// (текст ↔ фото) или невозможной правке заменяет его, так что в чате остаётся один экран.
 func (b *Bot) render(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
-	src, cached := b.photoSource(ctx, v)
-	if src == "" {
-		v.Text = fitText(v.Text, maxText)
-		if cur.ID != 0 && !cur.Photo {
-			p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: cur.ID, Text: v.Text}
-			if len(v.Rows) > 0 {
-				p.ReplyMarkup = v.Markup()
-			}
-			m, err := b.tg.EditMessageText(ctx, p)
-			if err == nil {
-				return refOf(m)
-			}
-			if isNotModified(err) {
-				return cur
-			}
-			b.log.Warn("edit message failed, sending a new one", "request_id", s.RequestID, "err", err)
-		}
-		b.deleteMsg(ctx, s.ChatID, cur.ID)
-		return b.sendText(ctx, s, v)
-	}
+	return b.screen().Show(ctx, s.ChatID, cur, v)
+}
 
-	v.Text = fitText(v.Text, maxCaption)
-	if cur.ID != 0 && cur.Photo {
-		m, err := b.tg.EditMessageCaption(ctx, &bot.EditMessageCaptionParams{
-			ChatID: s.ChatID, MessageID: cur.ID, Caption: v.Text, ReplyMarkup: v.Markup(),
-		})
-		if err == nil {
-			return refOf(m)
-		}
-		if isNotModified(err) {
-			return cur
-		}
-		b.log.Warn("edit caption failed, sending a new one", "request_id", s.RequestID, "err", err)
+// liveOr — живое сообщение чата; если его нет, сообщение, запомненное в состоянии диалога.
+func (b *Bot) liveOr(ctx context.Context, s *botmw.Session, id int) msgRef {
+	if live := b.screen().Live(ctx, s.ChatID); live.ID != 0 {
+		return live
 	}
-	b.deleteMsg(ctx, s.ChatID, cur.ID)
-	m, err := b.tg.SendPhoto(ctx, &bot.SendPhotoParams{
-		ChatID: s.ChatID, Photo: &models.InputFileString{Data: src}, Caption: v.Text, ReplyMarkup: v.Markup(),
-	})
-	if err != nil {
-		// Telegram не смог получить картинку по ссылке (или file_id устарел): показываем текстовую карточку.
-		b.log.Warn("send photo failed, falling back to text", "request_id", s.RequestID, "title_id", v.TitleID, "err", err)
-		_ = b.store.MarkPosterBad(ctx, v.TitleID)
-		v.Text = fitText(v.Text, maxText)
-		return b.sendText(ctx, s, v)
-	}
-	if !cached && len(m.Photo) > 0 {
-		_ = b.store.SetFileID(ctx, v.TitleID, m.Photo[len(m.Photo)-1].FileID)
-	}
-	return refOf(m)
+	return msgRef{ID: id}
 }
 
 func (b *Bot) answer(ctx context.Context, id, text string) {
@@ -260,6 +176,7 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 	if strings.HasPrefix(text, "/") {
 		cmd, args, _ := strings.Cut(text, " ")
 		cmd, _, _ = strings.Cut(cmd, "@")
+		b.screen().Forget(ctx, s.ChatID, m.ID) // команда не остаётся в чате: экран правится на месте
 		b.onCommand(ctx, s, cmd, strings.TrimSpace(args))
 		return
 	}
@@ -274,33 +191,34 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 		b.startImport(ctx, s, m, fsm, text)
 	default:
 		// Ждём поиск или ничего не ждём: любой текст — это поиск по названию.
-		b.deleteMsg(ctx, s.ChatID, m.ID)
+		b.screen().Forget(ctx, s.ChatID, m.ID)
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
-		b.runSearch(ctx, s, msgRef{ID: fsm.MsgID}, text)
+		b.runSearch(ctx, s, b.liveOr(ctx, s, fsm.MsgID), text)
 	}
 }
 
 func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	cur := b.screen().Live(ctx, s.ChatID)
 	switch cmd {
 	case "/start", "/menu":
-		b.showMenu(ctx, s, msgRef{})
+		b.showMenu(ctx, s, cur)
 	case "/search":
 		if args != "" {
-			b.runSearch(ctx, s, msgRef{}, args)
+			b.runSearch(ctx, s, cur, args)
 			return
 		}
-		b.askSearch(ctx, s, msgRef{})
+		b.askSearch(ctx, s, cur)
 	case "/list":
-		b.showList(ctx, s, msgRef{}, "w", "r", 1)
+		b.showList(ctx, s, cur, "w", "r", 1)
 	case "/stats":
-		b.showStats(ctx, s, msgRef{}, "a")
+		b.showStats(ctx, s, cur, "a")
 	case "/import":
-		b.showImport(ctx, s, msgRef{})
+		b.showImport(ctx, s, cur)
 	case "/help":
-		b.render(ctx, s, msgRef{}, helpView(s.Lang))
+		b.render(ctx, s, cur, helpView(s.Lang))
 	default:
-		b.showMenu(ctx, s, msgRef{})
+		b.showMenu(ctx, s, cur)
 	}
 }
 
@@ -417,8 +335,15 @@ func (b *Bot) askSearch(ctx context.Context, s *botmw.Session, cur msgRef) {
 	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: ref.ID})
 }
 
+// runSearch начинает поиск: сначала экран ожидания «Ищу…» (поиск может уйти в Shikimori и занять несколько секунд — без него
+// бот выглядел бы зависшим), затем в том же сообщении результаты.
 func (b *Bot) runSearch(ctx context.Context, s *botmw.Session, cur msgRef, query string) {
 	_ = b.store.SetQuery(ctx, s.TelegramID, query)
+	if utf8.RuneCountInString(strings.TrimSpace(query)) >= minSearchRunes {
+		if ref := b.render(ctx, s, cur, searchWaitView(s.Lang, query)); ref.ID != 0 {
+			cur = ref
+		}
+	}
 	b.showSearchPage(ctx, s, cur, 1)
 }
 
@@ -607,18 +532,18 @@ func (b *Bot) saveNote(ctx context.Context, s *botmw.Session, m *models.Message,
 	e, err := b.api.DiaryPatch(ctx, fsm.TitleID, apiclient.EntryPatch{Note: apiclient.Value(text)})
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
-			b.deleteMsg(ctx, s.ChatID, m.ID)
-			b.render(ctx, s, msgRef{ID: fsm.MsgID}, simpleView(i18n.T(s.Lang, "diary.note_too_long"),
+			b.screen().Forget(ctx, s.ChatID, m.ID)
+			b.render(ctx, s, b.liveOr(ctx, s, fsm.MsgID), simpleView(i18n.T(s.Lang, "diary.note_too_long"),
 				row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actTitle, strconv.FormatInt(fsm.TitleID, 10), fsm.Back))))
 			return
 		}
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
-		b.entryFailed(ctx, s, msgRef{ID: fsm.MsgID}, err, fsm.Back)
+		b.entryFailed(ctx, s, b.liveOr(ctx, s, fsm.MsgID), err, fsm.Back)
 		return
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	b.deleteMsg(ctx, s.ChatID, m.ID)
-	b.render(ctx, s, msgRef{ID: fsm.MsgID}, b.entryView(s, e, fsm.Back))
+	b.screen().Forget(ctx, s.ChatID, m.ID)
+	b.render(ctx, s, b.liveOr(ctx, s, fsm.MsgID), b.entryView(s, e, fsm.Back))
 }
 
 func (b *Bot) askDelete(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) {
@@ -724,8 +649,8 @@ func (b *Bot) refreshImport(ctx context.Context, s *botmw.Session, cur msgRef, i
 
 // startImport: пришёл ник. Задача создаётся сразу (импорт идёт в воркере), прогресс обновляется в том же сообщении.
 func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, nick string) {
-	b.deleteMsg(ctx, s.ChatID, m.ID)
-	cur := msgRef{ID: fsm.MsgID}
+	b.screen().Forget(ctx, s.ChatID, m.ID)
+	cur := b.liveOr(ctx, s, fsm.MsgID)
 	job, err := b.api.ImportStart(ctx, nick)
 	if err != nil {
 		if ae, ok := apiclient.AsAPIError(err); ok {
@@ -821,11 +746,11 @@ func (b *Bot) watchImport(ctx context.Context, s *botmw.Session, ref msgRef, job
 
 // renderQuiet правит сообщение прогресса, но никогда не шлёт новое взамен потерянного: наблюдатель не должен спамить.
 func (b *Bot) renderQuiet(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
-	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: cur.ID, Text: fitText(v.Text, maxText)}
+	p := &bot.EditMessageTextParams{ChatID: s.ChatID, MessageID: cur.ID, Text: spa.FitText(v.Text, maxText)}
 	if len(v.Rows) > 0 {
 		p.ReplyMarkup = v.Markup()
 	}
-	if _, err := b.tg.EditMessageText(ctx, p); err != nil && !isNotModified(err) {
+	if _, err := b.tg.EditMessageText(ctx, p); err != nil && !strings.Contains(err.Error(), "message is not modified") {
 		b.log.Debug("progress edit failed", "err", err)
 		return msgRef{}
 	}

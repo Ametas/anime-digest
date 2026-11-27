@@ -40,6 +40,7 @@ type fakeAPI struct {
 	search     *apiclient.SearchPage
 	searchErr  error
 	searchQs   []string
+	onSearch   func() // вызывается в начале Search: проверить, что уже показано
 	card       *apiclient.TitleCard
 	cardErr    error
 	list       *apiclient.EntryPage
@@ -117,6 +118,9 @@ func (f *fakeAPI) DiarySummary(context.Context) (*apiclient.Summary, error) {
 }
 func (f *fakeAPI) Search(_ context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error) {
 	f.rec("Search")
+	if f.onSearch != nil {
+		f.onSearch()
+	}
 	f.mu.Lock()
 	f.searchQs = append(f.searchQs, q)
 	f.mu.Unlock()
@@ -413,4 +417,12 @@ func importJob(status string, total, processed int32) *apiclient.ImportJob {
 	_ = id.UnmarshalText([]byte("6e068cea-75fe-45e6-839d-ad5a05c20925"))
 	return &apiclient.ImportJob{Id: id, Source: "shikimori", Username: "morr", Status: status, Total: total, Processed: processed,
 		Added: processed, CreatedAt: time.Now()}
+}
+
+// shown — то, что человек увидит на экране: текст без разметки (для экранов с MarkdownV2 это Plain).
+func shown(v View) string {
+	if v.Markdown && v.Plain != "" {
+		return v.Plain
+	}
+	return v.Text
 }

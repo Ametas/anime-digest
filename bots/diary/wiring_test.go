@@ -73,7 +73,8 @@ func TestWiredStartGoesThroughTheMiddlewareAndShowsTheMenu(t *testing.T) {
 
 	tgs.mu.Lock()
 	defer tgs.mu.Unlock()
-	if len(tgs.calls) != 1 || tgs.calls[0] != "sendMessage" {
+	// команда пользователя убирается, меню приходит единственным живым сообщением
+	if len(tgs.calls) != 2 || tgs.calls[0] != "deleteMessage" || tgs.calls[1] != "sendMessage" {
 		t.Fatalf("вызовы Telegram: %v", tgs.calls)
 	}
 	if !strings.Contains(tgs.texts[0], "Дневник просмотра") {

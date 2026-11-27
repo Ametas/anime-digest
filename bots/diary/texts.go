@@ -29,6 +29,7 @@ func init() {
 		"diary.status_dropped":   "Брошено",
 		// виды и выход
 		"diary.kind_tv":         "ТВ-сериал",
+		"diary.kind_short_tv":   "ТВ",
 		"diary.kind_movie":      "Фильм",
 		"diary.kind_ova":        "OVA",
 		"diary.kind_ona":        "ONA",
@@ -40,6 +41,7 @@ func init() {
 		"diary.rel_released":    "вышел",
 		// поиск
 		"diary.search_prompt": "Введите название аниме (по-русски или по-японски, опечатки не страшны):",
+		"diary.search_wait":   "🔎 Ищу «{q}»…\n\nЕсли тайтла ещё нет в каталоге, поиск дойдёт до Shikimori — это может занять несколько секунд.",
 		"diary.search_title":  "Результаты по запросу «{q}»",
 		"diary.search_empty":  "По запросу «{q}» ничего не нашлось. Попробуйте другое написание или часть названия.",
 		"diary.search_stale":  "Поиск устарел. Введите название заново.",

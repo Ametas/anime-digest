@@ -40,8 +40,10 @@ func TestSearchFlowEditsTheSameMessageAndTidiesTheUsersText(t *testing.T) {
 	if len(b.tg.sent) != 0 {
 		t.Errorf("результаты правят то же сообщение, а не шлют новое: %+v", b.tg.sent)
 	}
-	if len(b.tg.edits) != 2 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "атака титонов") {
-		t.Fatalf("результаты: %+v", b.tg.edits)
+	// приглашение → «Ищу…» → результаты: всё правки одного сообщения
+	if len(b.tg.edits) != 3 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "Ищу «атака титонов»") ||
+		b.tg.edits[2].MessageID != 50 || !strings.Contains(b.tg.edits[2].Text, "Результаты по запросу «атака титонов»") {
+		t.Fatalf("экран ожидания и результаты: %+v", b.tg.edits)
 	}
 	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 7 {
 		t.Errorf("текст пользователя убирается: %v", b.tg.deleted)
@@ -688,4 +690,76 @@ func TestANewImportWatcherReplacesTheOldOne(t *testing.T) {
 		cancel()
 	}
 	b.wmu.Unlock()
+}
+
+func TestCommandsEditTheLiveScreenInsteadOfPostingNewMessages(t *testing.T) {
+	b := newTestBot()
+	b.say("/start") // сообщение пользователя с id 7 удаляется, меню становится живым экраном
+	if len(b.tg.sent) != 1 || len(b.tg.deleted) != 1 || b.tg.deleted[0] != 7 {
+		t.Fatalf("первый экран: sent=%d deleted=%v", len(b.tg.sent), b.tg.deleted)
+	}
+	live, _ := b.store.Live(context.Background(), testUser)
+	if live.ID == 0 {
+		t.Fatal("живое сообщение запомнено")
+	}
+
+	b.say("/help")
+	b.say("/menu")
+	if len(b.tg.sent) != 1 {
+		t.Errorf("повторные команды правят то же сообщение: sent=%d", len(b.tg.sent))
+	}
+	if len(b.tg.edits) != 2 || b.tg.edits[0].MessageID != live.ID || b.tg.edits[1].MessageID != live.ID {
+		t.Errorf("правки живого сообщения: %+v", b.tg.edits)
+	}
+}
+
+func TestButtonOnAnOldMessageRemovesTheStaleLiveScreen(t *testing.T) {
+	b := newTestBot()
+	b.say("/start")
+	live, _ := b.store.Live(context.Background(), testUser)
+	b.tg.deleted = nil
+	b.press("m", 5, false) // «Меню» на старом сообщении 5
+	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != live.ID {
+		t.Errorf("устаревший живой экран удалён: %v", b.tg.deleted)
+	}
+	if now, _ := b.store.Live(context.Background(), testUser); now.ID != 5 {
+		t.Errorf("живым стало сообщение с кнопкой: %+v", now)
+	}
+}
+
+func TestWaitingScreenIsShownBeforeTheSearchRequestStarts(t *testing.T) {
+	b := newTestBot()
+	b.api.search = &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 7, Name: "Solo Leveling", ReleaseStatus: "released"}}}
+	var atCall []string
+	b.api.onSearch = func() {
+		for _, e := range b.tg.edits {
+			atCall = append(atCall, e.Text)
+		}
+		for _, s := range b.tg.sent {
+			atCall = append(atCall, s.Text)
+		}
+	}
+	b.say("solo leveling")
+	if len(atCall) != 1 || !strings.Contains(atCall[0], "Ищу «solo leveling»") {
+		t.Fatalf("к моменту запроса в API на экране уже «Ищу…»: %q", atCall)
+	}
+	if last := b.tg.edits[len(b.tg.edits)-1]; !strings.Contains(last.Text, "Результаты") {
+		t.Errorf("затем результаты: %q", last.Text)
+	}
+}
+
+func TestTooShortQueryDoesNotFlashTheWaitingScreen(t *testing.T) {
+	b := newTestBot()
+	b.api.searchErr = problem("invalid_payload", 400, nil)
+	b.say("я")
+	for _, e := range b.tg.edits {
+		if strings.Contains(e.Text, "Ищу") {
+			t.Errorf("для слишком короткого запроса экрана ожидания нет: %q", e.Text)
+		}
+	}
+	for _, s := range b.tg.sent {
+		if strings.Contains(s.Text, "Ищу") {
+			t.Errorf("для слишком короткого запроса экрана ожидания нет: %q", s.Text)
+		}
+	}
 }

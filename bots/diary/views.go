@@ -4,50 +4,23 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf16"
-
-	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// Лимиты Telegram: подпись к фото — 1024, текст сообщения — 4096 (в UTF-16 кодовых единицах).
 const (
-	maxCaption = 1024
-	maxText    = 4096
+	maxCaption = spa.MaxCaption
+	maxText    = spa.MaxText
 	perPage    = 8
 )
 
-// Button — кнопка: либо Data (callback), либо URL.
-type Button struct{ Text, Data, URL string }
-
-// View — один экран: текст, ряды кнопок и необязательный постер. Слой чистый (данные → экран) и не знает про Telegram,
-// поэтому тестируется без него. Обработчик показывает его правкой одного сообщения.
-type View struct {
-	Text string
-	Rows [][]Button
-	// Poster — URL постера; пусто — текстовый экран. Решение «фото или текст» принимает обработчик (постер может не загрузиться).
-	Poster string
-	// TitleID — тайтл, к которому относится постер (ключ кеша file_id).
-	TitleID int64
-}
-
-func (v View) Markup() *models.InlineKeyboardMarkup {
-	m := &models.InlineKeyboardMarkup{}
-	for _, row := range v.Rows {
-		var out []models.InlineKeyboardButton
-		for _, b := range row {
-			if b.URL != "" {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL})
-			} else {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data})
-			}
-		}
-		m.InlineKeyboard = append(m.InlineKeyboard, out)
-	}
-	return m
-}
+// Button и View — общие типы экранов (libs/go/spa): слой экранов чистый (данные → экран) и не знает про Telegram.
+type (
+	Button = spa.Button
+	View   = spa.View
+)
 
 func btn(text, action string, args ...string) Button {
 	return Button{Text: text, Data: cbData(action, args...)}
@@ -57,41 +30,6 @@ func row(b ...Button) []Button { return b }
 func toMenu(lang string) []Button { return row(btn(i18n.T(lang, "diary.btn_menu"), actMenu)) }
 
 // ---------- вспомогательное ----------
-
-// truncate обрезает по числу рун с многоточием.
-func truncate(s string, max int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) <= max {
-		return string(r)
-	}
-	if max <= 1 {
-		return string(r[:max])
-	}
-	return strings.TrimSpace(string(r[:max-1])) + "…"
-}
-
-func utf16Len(s string) int { return len(utf16.Encode([]rune(s))) }
-
-// fitText ограничивает текст `max` UTF-16 единицами (так считает Telegram), обрезая по границе руны.
-func fitText(s string, max int) string {
-	if utf16Len(s) <= max {
-		return s
-	}
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		w := 1
-		if r > 0xFFFF {
-			w = 2
-		}
-		if n+w > max-1 {
-			break
-		}
-		b.WriteRune(r)
-		n += w
-	}
-	return strings.TrimSpace(b.String()) + "…"
-}
 
 func statusLabel(lang string, status apiclient.Status) string {
 	return i18n.T(lang, "diary.status_"+string(status))
@@ -175,40 +113,6 @@ func episodesLine(lang string, c cardData) string {
 	return ""
 }
 
-func cardText(lang string, c cardData) string {
-	var lines []string
-	lines = append(lines, truncate(c.Name, 200))
-	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
-		lines = append(lines, truncate(c.NameOrig, 200))
-	}
-	var facts []string
-	if k := kindLabel(lang, c.Kind); k != "" {
-		facts = append(facts, k)
-	}
-	if c.Year != nil {
-		facts = append(facts, strconv.Itoa(int(*c.Year)))
-	}
-	if e := episodesLine(lang, c); e != "" {
-		facts = append(facts, e)
-	}
-	facts = append(facts, i18n.T(lang, "diary.rel_"+c.ReleaseStatus))
-	lines = append(lines, strings.Join(facts, " · "))
-	if c.Score != nil {
-		lines = append(lines, i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score)))
-	}
-	if c.InDiary {
-		lines = append(lines, "", i18n.T(lang, "diary.card_status", "status", statusLabel(lang, c.Status)),
-			i18n.T(lang, "diary.card_progress", "bar", progressBar(c.Progress, c.EpisodesTotal)))
-		if c.Rating != nil {
-			lines = append(lines, i18n.T(lang, "diary.card_rating", "rating", *c.Rating))
-		}
-		if c.Note != nil && *c.Note != "" {
-			lines = append(lines, i18n.T(lang, "diary.card_note", "note", truncate(*c.Note, 200)))
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
 type cardOpts struct {
 	// JustCompleted — запись только что завершена: поздравление и сразу сетка оценки.
 	JustCompleted bool
@@ -217,20 +121,18 @@ type cardOpts struct {
 // cardView — карточка тайтла с кнопками. Для тайтла не из дневника — кнопки добавления.
 func cardView(lang string, c cardData, back string, o cardOpts) View {
 	id := strconv.FormatInt(c.ID, 10)
-	text := cardText(lang, c)
-	v := View{TitleID: c.ID}
-	if c.Poster != nil {
-		v.Poster = *c.Poster
+	head := ""
+	if o.JustCompleted && c.InDiary {
+		head = i18n.T(lang, "diary.completed")
 	}
+	v := cardScreen(lang, c, head)
 	backRow := row(btn(i18n.T(lang, "diary.btn_back"), "x"))
 	backRow[0].Data = backCallback(back)
 	if o.JustCompleted && c.InDiary {
-		v.Text = fitText(i18n.T(lang, "diary.completed")+"\n\n"+text, maxCaption)
 		v.Rows = ratingRows(lang, id, back, c.Rating != nil)
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
 		return v
 	}
-	v.Text = fitText(text, maxCaption)
 	if !c.InDiary {
 		v.Rows = [][]Button{
 			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
@@ -279,10 +181,7 @@ func ratingRows(lang, id, back string, hasRating bool) [][]Button {
 
 func ratingView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := View{TitleID: c.ID, Text: fitText(i18n.T(lang, "diary.rating_pick")+"\n\n"+cardText(lang, c), maxCaption)}
-	if c.Poster != nil {
-		v.Poster = *c.Poster
-	}
+	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"))
 	v.Rows = append(ratingRows(lang, id, back, c.Rating != nil), row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
 	return v
 }
@@ -291,10 +190,7 @@ var statusOrder = []apiclient.Status{apiclient.Watching, apiclient.Planned, apic
 
 func statusView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := View{TitleID: c.ID, Text: fitText(i18n.T(lang, "diary.status_pick")+"\n\n"+cardText(lang, c), maxCaption)}
-	if c.Poster != nil {
-		v.Poster = *c.Poster
-	}
+	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"))
 	for _, s := range statusOrder {
 		mark := ""
 		if s == c.Status {
@@ -308,7 +204,7 @@ func statusView(lang string, c cardData, back string) View {
 
 func confirmView(lang, textKey string, c cardData, yesLabelKey, yesAction, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := View{TitleID: c.ID, Text: fitText(i18n.T(lang, textKey, "name", truncate(c.Name, 100)), maxCaption)}
+	v := View{TitleID: c.ID, Text: spa.FitText(i18n.T(lang, textKey, "name", spa.Truncate(c.Name, 100)), maxCaption)}
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}
@@ -327,7 +223,7 @@ func notePromptView(lang string, c cardData, back string) View {
 	}
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_cancel"), actTitle, id, back)))
 	// Экран ввода текстовый: фото с подписью-приглашением ни к чему.
-	return View{Text: i18n.T(lang, "diary.note_prompt", "name", truncate(c.Name, 100)), Rows: rows}
+	return View{Text: i18n.T(lang, "diary.note_prompt", "name", spa.Truncate(c.Name, 100)), Rows: rows}
 }
 
 // ---------- меню, списки, поиск ----------
@@ -373,7 +269,7 @@ func searchPromptView(lang string) View {
 }
 
 func searchLine(lang string, it apiclient.SearchItem) string {
-	parts := []string{truncate(it.Name, 40)}
+	parts := []string{spa.Truncate(it.Name, 40)}
 	if k := kindLabel(lang, it.Kind); k != "" {
 		parts = append(parts, k)
 	}
@@ -387,12 +283,21 @@ func searchLine(lang string, it apiclient.SearchItem) string {
 	return mark + strings.Join(parts, " · ")
 }
 
+// minSearchRunes — короче запрос API отклоняет («нужно хотя бы 2 символа»), экран ожидания для него не нужен.
+const minSearchRunes = 2
+
+// searchWaitView — страница ожидания поиска. Кнопок нет: пока идёт запрос, экран не должен давать уйти в другое место и получить
+// результаты поверх чужого экрана.
+func searchWaitView(lang, query string) View {
+	return View{Text: i18n.T(lang, "diary.search_wait", "q", spa.Truncate(query, 60))}
+}
+
 func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) View {
 	if len(p.Items) == 0 {
-		return View{Text: fitText(i18n.T(lang, "diary.search_empty", "q", truncate(query, 60)), maxText),
+		return View{Text: spa.FitText(i18n.T(lang, "diary.search_empty", "q", spa.Truncate(query, 60)), maxText),
 			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk)), toMenu(lang)}}
 	}
-	v := View{Text: fitText(i18n.T(lang, "diary.search_title", "q", truncate(query, 60)), maxText)}
+	v := View{Text: spa.FitText(i18n.T(lang, "diary.search_title", "q", spa.Truncate(query, 60)), maxText)}
 	back := backSearch(pageNo)
 	for _, it := range p.Items {
 		v.Rows = append(v.Rows, row(btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)))
@@ -436,14 +341,14 @@ func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *
 	if len(p.Items) == 0 {
 		text += "\n\n" + i18n.T(lang, "diary.list_empty")
 	}
-	v.Text = fitText(text, maxText)
+	v.Text = spa.FitText(text, maxText)
 	code := statusCode(status)
 	if status == "" {
 		code = "a"
 	}
 	back := backList(status, sort, pageNo)
 	for _, e := range p.Items {
-		label := fmt.Sprintf("%s · %s", truncate(e.Title.Name, 36), shortProgress(e))
+		label := fmt.Sprintf("%s · %s", spa.Truncate(e.Title.Name, 36), shortProgress(e))
 		v.Rows = append(v.Rows, row(btn(label, actTitle, strconv.FormatInt(e.Title.Id, 10), back)))
 	}
 	if nav := pagerRow(lang, pageNo, p.NextCursor != nil, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }); nav != nil {
@@ -508,7 +413,7 @@ func tabsRow(lang, activeCode, sort string) [][]Button {
 }
 
 func simpleView(text string, rows ...[]Button) View {
-	return View{Text: fitText(text, maxText), Rows: rows}
+	return View{Text: spa.FitText(text, maxText), Rows: rows}
 }
 
 func helpView(lang string) View {
@@ -556,7 +461,7 @@ func statsView(lang string, st *apiclient.Stats) View {
 		if len(st.TopGenres) > 0 {
 			var g []string
 			for _, x := range st.TopGenres {
-				g = append(g, fmt.Sprintf("%s (%d)", truncate(x.Name, 30), x.Count))
+				g = append(g, fmt.Sprintf("%s (%d)", spa.Truncate(x.Name, 30), x.Count))
 			}
 			lines = append(lines, "", i18n.T(lang, "diary.stats_genres", "genres", strings.Join(g, ", ")))
 		}
@@ -569,7 +474,7 @@ func statsView(lang string, st *apiclient.Stats) View {
 		return btn(text, actStats, code)
 	}
 	return View{
-		Text: fitText(strings.Join(lines, "\n"), maxText),
+		Text: spa.FitText(strings.Join(lines, "\n"), maxText),
 		Rows: [][]Button{row(label("a", "diary.btn_period_all"), label("y", "diary.btn_period_year")), toMenu(lang)},
 	}
 }
@@ -630,7 +535,7 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string) View 
 		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))
 	}
 	rows = append(rows, toMenu(lang))
-	return View{Text: fitText(text, maxText), Rows: rows}
+	return View{Text: spa.FitText(text, maxText), Rows: rows}
 }
 
 // ---------- импорт ----------
@@ -658,14 +563,14 @@ func importFinished(j *apiclient.ImportJob) bool { return j.Status == "done" || 
 // importView — прогресс «120/340» и итоговый отчёт одной функцией: экран зависит только от состояния задачи.
 func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	id := j.Id.String()
-	nick := truncate(j.Username, 40)
+	nick := spa.Truncate(j.Username, 40)
 	if j.Status == "failed" {
 		key := "diary.import_err_" + derefStr(j.Error)
 		text := i18n.T(lang, key, "nick", nick)
 		if text == key {
 			text = i18n.T(lang, "diary.import_err_generic")
 		}
-		return View{Text: fitText(text, maxText), Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), actImportSrc)), toMenu(lang)}}
+		return View{Text: spa.FitText(text, maxText), Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), actImportSrc)), toMenu(lang)}}
 	}
 	var lines []string
 	if j.Status == "done" {
@@ -694,7 +599,7 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_refresh"), actImportRef, id)))
 	}
 	rows = append(rows, toMenu(lang))
-	return View{Text: fitText(strings.Join(lines, "\n"), maxText), Rows: rows}
+	return View{Text: spa.FitText(strings.Join(lines, "\n"), maxText), Rows: rows}
 }
 
 func derefStr(s *string) string {

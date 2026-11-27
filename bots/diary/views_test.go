@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // allButtons — все кнопки экрана.
@@ -39,8 +40,19 @@ func hasData(v View, data string) bool {
 // checkScreen: ограничения Telegram и отсутствие «сырых» ключей каталога текстов.
 func checkScreen(t *testing.T, name string, v View, limit int) {
 	t.Helper()
-	if utf16Len(v.Text) > limit {
-		t.Errorf("%s: текст %d > %d (UTF-16)", name, utf16Len(v.Text), limit)
+	if spa.UTF16Len(shown(v)) > limit {
+		t.Errorf("%s: текст %d > %d (UTF-16)", name, spa.UTF16Len(shown(v)), limit)
+	}
+	if v.Markdown {
+		if spa.UTF16Len(v.Text) > limit {
+			t.Errorf("%s: текст с разметкой %d > %d: его нельзя резать посреди разметки", name, spa.UTF16Len(v.Text), limit)
+		}
+		if v.Plain == "" {
+			t.Errorf("%s: у экрана с разметкой нет запасного текста без неё", name)
+		}
+		if bad := unescapedReserved(v.Text); bad != "" {
+			t.Errorf("%s: в MarkdownV2 не экранировано %q (Telegram отклонит разметку)", name, bad)
+		}
 	}
 	for _, b := range allButtons(v) {
 		if len(b.Data) > maxCallbackData {
@@ -58,8 +70,8 @@ func checkScreen(t *testing.T, name string, v View, limit int) {
 			}
 		}
 	}
-	if strings.Contains(v.Text, "diary.") {
-		t.Errorf("%s: в тексте сырой ключ: %q", name, v.Text)
+	if strings.Contains(shown(v), "diary.") {
+		t.Errorf("%s: в тексте сырой ключ: %q", name, shown(v))
 	}
 }
 
@@ -117,9 +129,9 @@ func TestCardOfAnEntryShowsStatusProgressRatingAndActions(t *testing.T) {
 	e.Note = p("очень понравилось")
 	v := cardView("ru", cardFromEntry(e), backList("watching", "r", 2), cardOpts{})
 	checkScreen(t, "card", v, maxCaption)
-	for _, want := range []string{"Врата Штейна", "(orig)", "ТВ-сериал", "2020", "24 эп.", "вышел", "★ 8.5", "Статус: Смотрю", "▰▰▰▰▰▰▱▱▱▱ 14 / 24", "Моя оценка: 8 / 10", "очень понравилось"} {
-		if !strings.Contains(v.Text, want) {
-			t.Errorf("в карточке нет %q:\n%s", want, v.Text)
+	for _, want := range []string{"Врата Штейна", "(orig)", "ТВ", "2020", "24 эп.", "вышел", "★ 8.5", "Статус: Смотрю", "▰▰▰▰▰▰▱▱▱▱ 14 / 24", "Моя оценка: 8 / 10", "очень понравилось"} {
+		if !strings.Contains(shown(v), want) {
+			t.Errorf("в карточке нет %q:\n%s", want, shown(v))
 		}
 	}
 	// «+1» несёт целевой прогресс (текущий + 1), а не «прибавь»
@@ -139,8 +151,8 @@ func TestCardOfAnEntryShowsStatusProgressRatingAndActions(t *testing.T) {
 func TestCardOfANewTitleOffersToAddAndHidesDiaryFields(t *testing.T) {
 	v := cardView("ru", cardFromTitle(cardFix(7, nil)), backSearch(1), cardOpts{})
 	checkScreen(t, "card-new", v, maxCaption)
-	if strings.Contains(v.Text, "Статус:") || strings.Contains(v.Text, "Прогресс") {
-		t.Errorf("у тайтла не из дневника нет статуса и прогресса:\n%s", v.Text)
+	if strings.Contains(shown(v), "Статус:") || strings.Contains(shown(v), "Прогресс") {
+		t.Errorf("у тайтла не из дневника нет статуса и прогресса:\n%s", shown(v))
 	}
 	if !hasData(v, "a:7:p:s.1") || !hasData(v, "a:7:w:s.1") || !hasData(v, "sp:1") {
 		t.Errorf("кнопки добавления и возврата к поиску: %v", allButtons(v))
@@ -154,8 +166,8 @@ func TestProgressUnknownTotalShowsQuestionMarkAndNoCap(t *testing.T) {
 	e := entryFix(9, apiclient.Watching, 1180, nil)
 	e.Title.ReleaseStatus, e.Title.EpisodesAired = "ongoing", 1180
 	v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
-	if !strings.Contains(v.Text, "1180 / ?") || !strings.Contains(v.Text, "вышло 1180") {
-		t.Errorf("%s", v.Text)
+	if !strings.Contains(shown(v), "1180 / ?") || !strings.Contains(shown(v), "вышло 1180") {
+		t.Errorf("%s", shown(v))
 	}
 	if !hasData(v, "p:9:1181:m") {
 		t.Error("для идущего без числа серий «+1» остаётся: потолок проверит API")
@@ -176,8 +188,8 @@ func TestCompletionScreenCongratulatesAndOffersTheRatingGrid(t *testing.T) {
 	e.CompletedNow = true
 	v := cardView("ru", cardFromEntry(e), "m", cardOpts{JustCompleted: true})
 	checkScreen(t, "completed", v, maxCaption)
-	if !strings.Contains(v.Text, "Досмотрели") {
-		t.Errorf("нет поздравления: %s", v.Text)
+	if !strings.Contains(shown(v), "Досмотрели") {
+		t.Errorf("нет поздравления: %s", shown(v))
 	}
 	for n := 1; n <= 10; n++ {
 		if !hasData(v, "rs:7:"+itoa(n)+":m") {
@@ -218,7 +230,7 @@ func TestExtremelyLongNamesAndNotesStayWithinTelegramLimits(t *testing.T) {
 			limit = maxText
 		}
 		checkScreen(t, name, v, limit)
-		if !utf8.ValidString(v.Text) {
+		if !utf8.ValidString(shown(v)) {
 			t.Errorf("%s: текст не валидный UTF-8 (обрезка посреди руны)", name)
 		}
 	}
@@ -242,7 +254,7 @@ func TestCardWithoutPosterIsStillAFullTextCard(t *testing.T) {
 	if v.Poster != "" {
 		t.Error("без постера Poster пуст: обработчик покажет текстовую карточку")
 	}
-	if !strings.Contains(v.Text, "Врата Штейна") || len(v.Rows) == 0 {
+	if !strings.Contains(shown(v), "Врата Штейна") || len(v.Rows) == 0 {
 		t.Error("текстовая карточка должна быть полной")
 	}
 }
@@ -332,18 +344,18 @@ func TestStatusPickerMarksTheCurrentStatusAndOffersAllFive(t *testing.T) {
 }
 
 func TestTruncateAndFitTextAreRuneAndUTF16Safe(t *testing.T) {
-	if got := truncate("абвгде", 4); got != "абв…" {
+	if got := spa.Truncate("абвгде", 4); got != "абв…" {
 		t.Errorf("%q", got)
 	}
-	if got := truncate("  коротко  ", 20); got != "коротко" {
+	if got := spa.Truncate("  коротко  ", 20); got != "коротко" {
 		t.Errorf("%q", got)
 	}
 	s := strings.Repeat("😀", 700) // 1400 UTF-16 единиц
-	got := fitText(s, 1024)
-	if utf16Len(got) > 1024 || !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
-		t.Errorf("fitText: %d единиц, valid=%v", utf16Len(got), utf8.ValidString(got))
+	got := spa.FitText(s, 1024)
+	if spa.UTF16Len(got) > 1024 || !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
+		t.Errorf("fitText: %d единиц, valid=%v", spa.UTF16Len(got), utf8.ValidString(got))
 	}
-	if fitText("коротко", 1024) != "коротко" {
+	if spa.FitText("коротко", 1024) != "коротко" {
 		t.Error("короткий текст не меняется")
 	}
 }
@@ -530,5 +542,77 @@ func TestImportFailureMessagesAreSpecificAndFriendly(t *testing.T) {
 		if !hasData(v, "ims") {
 			t.Errorf("%s: нужна кнопка «Повторить импорт»", code)
 		}
+	}
+}
+
+// unescapedReserved возвращает первый зарезервированный символ MarkdownV2 вне блоков кода, который не экранирован.
+func unescapedReserved(md string) string {
+	const reserved = "_*[]()~`>#+-=|{}.!"
+	inCode := false
+	rs := []rune(md)
+	for i := 0; i < len(rs); i++ {
+		if inCode {
+			switch {
+			case rs[i] == '\\':
+				i++ // в блоке кода экранируются только ` и \
+			case rs[i] == '`' && string(rs[i:min(i+3, len(rs))]) == "```":
+				inCode, i = false, i+2
+			}
+			continue
+		}
+		switch {
+		case rs[i] == '\\':
+			i++
+		case rs[i] == '`' && string(rs[i:min(i+3, len(rs))]) == "```":
+			inCode, i = true, i+2
+		case strings.ContainsRune(reserved, rs[i]):
+			return string(rs[i])
+		}
+	}
+	return ""
+}
+
+func TestCardTextSurvivesMarkdownV2WithHostileTitles(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Title.Name = "Re:Zero -Starting Life_in [Another] World- (2nd Season)! #1 ~`tilde`~ a\\b"
+	e.Title.NameOrig = "Re:ゼロから始める異世界生活 2nd Season | v1.0 > x"
+	e.Note = p("заметка: 1+1=2, [ссылка](http://x) * _ ~ ` > # + - = | { } . !")
+	for name, v := range map[string]View{
+		"card":   cardView("ru", cardFromEntry(e), "m", cardOpts{}),
+		"done":   cardView("ru", cardFromEntry(e), "m", cardOpts{JustCompleted: true}),
+		"rating": ratingView("ru", cardFromEntry(e), "m"),
+		"status": statusView("ru", cardFromEntry(e), "m"),
+	} {
+		checkScreen(t, name, v, maxCaption)
+		if !strings.Contains(v.Plain, "Re:Zero") {
+			t.Errorf("%s: %s", name, v.Plain)
+		}
+	}
+}
+
+func TestCardTableKeepsEveryLineTheSameWidthAndWrapsLongNames(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Title.Name = strings.Repeat("Очень длинное название тайтла ", 12)
+	e.Title.NameOrig = "進撃の巨人 The Final Season Part 2 Extended Edition Director's Cut"
+	table := cardTable("ru", cardFromEntry(e))
+	lines := strings.Split(table, "\n")
+	for i, l := range lines {
+		if spa.DisplayWidth(l) != 36 {
+			t.Errorf("строка %d шириной %d: %q", i, spa.DisplayWidth(l), l)
+		}
+	}
+	if n := len(lines); n > 16 {
+		t.Errorf("таблица раздулась до %d строк", n)
+	}
+	if !strings.Contains(table, "…") {
+		t.Error("слишком длинное название обрезается многоточием")
+	}
+}
+
+func TestSearchWaitScreenHasNoButtonsAndNamesTheQuery(t *testing.T) {
+	v := searchWaitView("ru", "атака титанов")
+	checkScreen(t, "wait", v, maxText)
+	if !strings.Contains(v.Text, "Ищу «атака титанов»") || len(v.Rows) != 0 {
+		t.Errorf("%+v", v)
 	}
 }
