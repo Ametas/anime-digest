@@ -13,6 +13,7 @@ type Config struct {
 	EventsStream string // EVENTS_STREAM
 	HealthAddr   string // HEALTH_ADDR
 	TelegramURL  string // TELEGRAM_API_URL — для тестов; пусто = api.telegram.org
+	RichMessages bool   // DIARY_RICH_MESSAGES — карточка настоящей таблицей Telegram (Rich Messages); false — моноширинная MarkdownV2-таблица
 }
 
 func loadConfig() (Config, error) {
@@ -26,6 +27,7 @@ func loadConfig() (Config, error) {
 		EventsStream: config.Get("EVENTS_STREAM", "events"),
 		HealthAddr:   config.Get("HEALTH_ADDR", ":8080"),
 		TelegramURL:  config.Get("TELEGRAM_API_URL", ""),
+		RichMessages: config.Get("DIARY_RICH_MESSAGES", "true") != "false",
 	}
 	return cfg, l.Err()
 }

@@ -9,8 +9,9 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// Карточка тайтла — таблица в блоке кода (Telegram не умеет таблиц, моноширинный блок MarkdownV2 — единственный способ
-// выровнять столбцы), под ней обычным текстом то, что относится к дневнику. Ширина таблицы — 36 знакомест: так она помещается
+// Карточка тайтла — таблица, под ней обычным текстом то, что относится к дневнику. Основной вид — настоящая таблица Telegram
+// (Rich Message, [cardRich]). Запасной — моноширинная таблица в блоке кода MarkdownV2 ([cardTable]): к ней бот переходит, если
+// Telegram не принял rich-сообщение или DIARY_RICH_MESSAGES=false. Ширина запасной таблицы — 36 знакомест: так она помещается
 // в блок кода на экране телефона без переноса строк.
 //
 //	┌──────────────────────────────────┐
@@ -83,7 +84,40 @@ func cardTail(lang string, c cardData) []string {
 	return lines
 }
 
-// cardScreen собирает экран карточки: заголовок head (может быть пустым), таблица, хвост дневника. Text — MarkdownV2 для Telegram,
+// cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам), под ней абзацы дневника.
+// Строки те же, что в моноширинной таблице; ячейки выровнены по центру.
+func cardRich(lang string, c cardData, head string) string {
+	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: 3, Bold: true}}}
+	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
+		rows = append(rows, []spa.RichCell{{Text: spa.Truncate(c.NameOrig, 200), Colspan: 3}})
+	}
+	year := "—"
+	if c.Year != nil {
+		year = strconv.Itoa(int(*c.Year))
+	}
+	facts := i18n.T(lang, "diary.rel_"+c.ReleaseStatus)
+	if e := episodesLine(lang, c); e != "" {
+		facts = e + " · " + facts
+	}
+	rows = append(rows, []spa.RichCell{{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: facts}})
+	score := "—"
+	if c.Score != nil {
+		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
+	}
+	rows = append(rows, []spa.RichCell{{Text: score, Colspan: 2}, {Text: cardSource}})
+
+	var b strings.Builder
+	if head != "" {
+		b.WriteString("<p><b>" + spa.HTMLEscape(head) + "</b></p>")
+	}
+	b.WriteString(spa.RichTable(rows...))
+	for _, l := range cardTail(lang, c) {
+		b.WriteString(spa.RichParagraph(l))
+	}
+	return b.String()
+}
+
+// cardScreen собирает экран карточки (Rich — для Telegram с Rich Messages, Text/Plain — запасной вариант): заголовок head (может быть пустым), таблица, хвост дневника. Text — MarkdownV2 для Telegram,
 // Plain — тот же экран без разметки на случай, если Telegram её отклонит. Вся длина укладывается в подпись к фото (1024):
 // названия ограничены по числу строк, заметка — 200 символов, поэтому текст не режется посреди разметки.
 func cardScreen(lang string, c cardData, head string) View {
@@ -100,7 +134,7 @@ func cardScreen(lang string, c cardData, head string) View {
 		md = spa.EscapeMarkdown(head) + "\n\n" + md
 		plain = head + "\n\n" + plain
 	}
-	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true}
+	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head)}
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}

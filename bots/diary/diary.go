@@ -44,6 +44,7 @@ type HubAPI interface {
 type Telegram interface {
 	SendMessage(ctx context.Context, p *bot.SendMessageParams) (*models.Message, error)
 	SendPhoto(ctx context.Context, p *bot.SendPhotoParams) (*models.Message, error)
+	SendRichMessage(ctx context.Context, p *bot.SendRichMessageParams) (*models.Message, error)
 	EditMessageText(ctx context.Context, p *bot.EditMessageTextParams) (*models.Message, error)
 	EditMessageCaption(ctx context.Context, p *bot.EditMessageCaptionParams) (*models.Message, error)
 	DeleteMessage(ctx context.Context, p *bot.DeleteMessageParams) (bool, error)
@@ -56,6 +57,10 @@ type Bot struct {
 	store Store
 	mw    *botmw.Middleware
 	log   *slog.Logger
+
+	// gate помнит отказы Rich Messages (общий на бота); noRich выключает их (RICH_MESSAGES=false): карточка идёт MarkdownV2-таблицей.
+	gate   spa.RichGate
+	noRich bool
 
 	// bg — контекст жизни бота для фоновых обновлений прогресса импорта; pollEvery — как часто их обновлять.
 	bg        context.Context
@@ -93,7 +98,9 @@ type msgRef = spa.Ref
 func refOf(m *models.Message) msgRef { return spa.RefOf(m) }
 
 // screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
-func (b *Bot) screen() *spa.Screen { return &spa.Screen{TG: b.tg, Store: b.store, Log: b.log} }
+func (b *Bot) screen() *spa.Screen {
+	return &spa.Screen{TG: b.tg, Store: b.store, Log: b.log, Gate: &b.gate, NoRich: b.noRich}
+}
 
 // render показывает экран: правит cur (сообщение с нажатой кнопкой или живое сообщение чата), а при смене типа
 // (текст ↔ фото) или невозможной правке заменяет его, так что в чате остаётся один экран.

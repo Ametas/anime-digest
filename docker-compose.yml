@@ -243,6 +243,7 @@ services:
       BOT_NAME: diary
       BOT_TOKEN: ${BOT_DIARY_TOKEN:?set BOT_DIARY_TOKEN in .env}
       SERVICE_TOKEN: ${SERVICE_TOKEN_DIARY:?set SERVICE_TOKEN_DIARY in .env}
+      DIARY_RICH_MESSAGES: ${DIARY_RICH_MESSAGES:-true}
 
   bot-whatanime:
     <<: *bot

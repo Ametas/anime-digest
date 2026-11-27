@@ -68,6 +68,8 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		mw:    botmw.New(botmw.Config{API: hub, BotCode: cfg.Name, Log: log}),
 		log:   log,
 		bg:    ctx,
+
+		noRich: !cfg.RichMessages,
 	}
 
 	var extra []bot.Option

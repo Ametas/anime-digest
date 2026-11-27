@@ -763,3 +763,106 @@ func TestTooShortQueryDoesNotFlashTheWaitingScreen(t *testing.T) {
 		}
 	}
 }
+
+// ---------- карточка настоящей таблицей Telegram (Rich Messages) ----------
+
+func newRichBot() *testBot {
+	b := newTestBot()
+	b.noRich = false
+	return b
+}
+
+func TestRichCardIsATelegramTableWithPosterAndKeyboard(t *testing.T) {
+	b := newRichBot()
+	b.api.card = cardFix(7, nil)
+	b.press("t:7:s.1", 50, false) // из текстового списка в карточку: старое сообщение убирается, приходит rich-сообщение
+	if len(b.tg.riches) != 1 || len(b.tg.photos) != 0 || len(b.tg.sent) != 0 {
+		t.Fatalf("карточка — одно rich-сообщение: rich=%d photos=%d sent=%d", len(b.tg.riches), len(b.tg.photos), len(b.tg.sent))
+	}
+	got := b.tg.riches[0]
+	html := got.RichMessage.HTML
+	for _, want := range []string{`<img src="https://img.example/sg.jpg"/>`, "<table bordered>", "Врата Штейна", "ТВ", "2011", "Shikimori", `align="center"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("в карточке нет %q:\n%s", want, html)
+		}
+	}
+	if strings.Index(html, "<img") > strings.Index(html, "<table") {
+		t.Error("постер идёт перед таблицей")
+	}
+	if mk, _ := got.ReplyMarkup.(*models.InlineKeyboardMarkup); mk == nil || len(mk.InlineKeyboard) == 0 {
+		t.Error("клавиатура приложена к rich-сообщению")
+	}
+	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 50 {
+		t.Errorf("старое сообщение убрано: %v", b.tg.deleted)
+	}
+	live, _ := b.store.Live(context.Background(), testUser)
+	if !live.Rich {
+		t.Errorf("живое сообщение помечено как rich: %+v", live)
+	}
+}
+
+func TestButtonsOnARichCardEditItInPlace(t *testing.T) {
+	b := newRichBot()
+	b.api.card = cardFix(7, nil)
+	e := entryFix(7, apiclient.Planned, 0, p(int32(24)))
+	b.api.addRes = &apiclient.CreateResult{Entry: *e, Created: true}
+	b.press("t:7:s.1", 50, false)
+	live, _ := b.store.Live(context.Background(), testUser)
+
+	b.dispatch(b.ctx(), richCbUpdate("a:7:p:s.1", live.ID))
+	if len(b.tg.riches) != 1 {
+		t.Fatalf("карточка записи правит то же сообщение, а не шлёт новое: rich=%d", len(b.tg.riches))
+	}
+	last := b.tg.edits[len(b.tg.edits)-1]
+	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "Статус: Запланировано") {
+		t.Errorf("правка rich: %+v", last)
+	}
+}
+
+func richCbUpdate(data string, msgID int) *models.Update {
+	u := cbUpdate(data, msgID, false)
+	u.CallbackQuery.Message.Message.RichMessage = &models.RichMessage{}
+	return u
+}
+
+func TestRichCardFallsBackToTheMonospaceTableWhenTelegramRejectsIt(t *testing.T) {
+	b := newRichBot()
+	b.api.card = cardFix(7, nil)
+	b.tg.richErr = errors.New("Bad Request: unsupported")
+	b.press("t:7:s.1", 50, false)
+	if len(b.tg.photos) != 1 || len(b.tg.riches) != 0 {
+		t.Fatalf("запасная карточка — фото с моноширинной таблицей: photos=%d rich=%d", len(b.tg.photos), len(b.tg.riches))
+	}
+	if cap := b.tg.photos[0].Caption; !strings.Contains(cap, "┌") || !strings.Contains(cap, "Врата Штейна") {
+		t.Errorf("подпись: %q", cap)
+	}
+}
+
+func TestRichCardEscapesHostileTitles(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Title.Name = `A <script> & "B"`
+	e.Note = p("1 < 2 && 3 > 2")
+	html := cardRich("ru", cardFromEntry(e), "заголовок <b>")
+	for _, bad := range []string{"<script>", "1 < 2", "&& 3 >"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("не экранировано %q:\n%s", bad, html)
+		}
+	}
+	for _, want := range []string{"A &lt;script&gt; &amp; &quot;B&quot;", "<p><b>заголовок &lt;b&gt;</b></p>", "Заметка: 1 &lt; 2 &amp;&amp; 3 &gt; 2"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("нет %q:\n%s", want, html)
+		}
+	}
+	if strings.Count(html, "<table") != 1 || strings.Count(html, "</table>") != 1 {
+		t.Error("таблица одна и закрыта")
+	}
+}
+
+func TestRichMessagesCanBeSwitchedOff(t *testing.T) {
+	b := newTestBot() // noRich: true
+	b.api.card = cardFix(7, nil)
+	b.press("t:7:s.1", 50, false)
+	if len(b.tg.riches) != 0 || len(b.tg.photos) != 1 {
+		t.Errorf("RICH_MESSAGES=false: rich=%d photos=%d", len(b.tg.riches), len(b.tg.photos))
+	}
+}
