@@ -370,3 +370,80 @@ func TestEveryTextKeyUsedByTheViewsExists(t *testing.T) {
 		checkScreen(t, name, v, maxText)
 	}
 }
+
+func statsFix() *apiclient.Stats {
+	return &apiclient.Stats{
+		Period: apiclient.All, Total: 6, Episodes: 25, Minutes: 520, MinutesIsEstimate: true, AvgRating: p(7.0),
+		ByStatus:           apiclient.StatusCounts{Planned: 1, Watching: 1, Completed: 2, OnHold: 1, Dropped: 1},
+		RatingDistribution: []int64{0, 0, 1, 0, 0, 0, 1, 0, 2, 0},
+		TopGenres:          []apiclient.GenreCount{{Name: "Драма", Count: 2}, {Name: "Комедия", Count: 2}, {Name: "Экшен", Count: 2}},
+	}
+}
+
+func TestStatsScreenShowsEveryFigureAndMarksTimeAsAnEstimate(t *testing.T) {
+	v := statsView("ru", statsFix())
+	checkScreen(t, "stats", v, maxText)
+	for _, want := range []string{
+		"за всё время", "Тайтлов: 6", "смотрю 1", "просмотрено 2", "Просмотрено серий: 25",
+		"≈ 8 ч 40 мин (оценка)", "Средняя оценка: 7.0", " 9 ▰▰▰▰▰▰▰▰▰▰ 2", " 3 ▰▰▰▰▰ 1", "Драма (2), Комедия (2), Экшен (2)",
+	} {
+		if !strings.Contains(v.Text, want) {
+			t.Errorf("нет %q:\n%s", want, v.Text)
+		}
+	}
+	if !hasData(v, "st:y") || !hasData(v, "st:a") {
+		t.Error("переключатель «за год / за всё время»")
+	}
+	if !strings.Contains(texts(v), "● За всё время") {
+		t.Error("активный период отмечен")
+	}
+	year := statsFix()
+	year.Period = apiclient.Year
+	if v := statsView("ru", year); !strings.Contains(v.Text, "за год") || !strings.Contains(texts(v), "● За год") {
+		t.Errorf("год: %s", v.Text)
+	}
+}
+
+func TestStatsOfAnEmptyDiaryExplainsAndHasNoNumbers(t *testing.T) {
+	v := statsView("ru", &apiclient.Stats{Period: apiclient.All, RatingDistribution: make([]int64, 10)})
+	if !strings.Contains(v.Text, "нечего считать") || strings.Contains(v.Text, "Средняя") {
+		t.Errorf("%s", v.Text)
+	}
+	// без оценок нет ни средней, ни распределения
+	st := statsFix()
+	st.AvgRating, st.RatingDistribution = nil, make([]int64, 10)
+	if v := statsView("ru", st); strings.Contains(v.Text, "Средняя оценка") || strings.Contains(v.Text, "Оценки:") {
+		t.Errorf("%s", v.Text)
+	}
+}
+
+func TestHumanTime(t *testing.T) {
+	cases := map[int64]string{0: "0 мин", 59: "59 мин", 60: "1 ч 0 мин", 520: "8 ч 40 мин", 1440: "1 д 0 ч", 4500: "3 д 3 ч"}
+	for m, want := range cases {
+		if got := humanTime("ru", m); got != want {
+			t.Errorf("humanTime(%d) = %q, want %q", m, got, want)
+		}
+	}
+}
+
+func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
+	v := settingsView("ru", &apiclient.DiarySettings{ListPublic: false, NotifyNewEpisodes: true}, "https://t.me/anime_hub_bot?start=from_diary")
+	checkScreen(t, "settings", v, maxText)
+	if !hasData(v, "sf:p:1") || !hasData(v, "sf:n:0") {
+		t.Errorf("кнопки несут целевое значение: %v", allButtons(v))
+	}
+	var link string
+	for _, b := range allButtons(v) {
+		link += b.URL
+	}
+	if link != "https://t.me/anime_hub_bot?start=from_diary" {
+		t.Errorf("ссылка на общие настройки в хабе: %q", link)
+	}
+	if !strings.Contains(v.Text, "Публичный список: выключено") || !strings.Contains(v.Text, "новых сериях: включено") || !strings.Contains(v.Text, "пока только сохраняются") {
+		t.Errorf("%s", v.Text)
+	}
+	// хаб ещё не зарегистрирован: экран без ссылки, но рабочий
+	if v := settingsView("ru", &apiclient.DiarySettings{}, ""); len(allButtons(v)) != 3 {
+		t.Errorf("без ссылки: %v", allButtons(v))
+	}
+}

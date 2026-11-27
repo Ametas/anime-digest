@@ -29,6 +29,9 @@ type HubAPI interface {
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
 	DiaryDelete(ctx context.Context, titleID int64) error
+	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)
+	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)
+	DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*apiclient.DiarySettings, error)
 }
 
 // Telegram — методы Bot API, которые использует бот (их реализует *bot.Bot).
@@ -278,6 +281,8 @@ func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string)
 		b.askSearch(ctx, s, msgRef{})
 	case "/list":
 		b.showList(ctx, s, msgRef{}, "w", "r", 1)
+	case "/stats":
+		b.showStats(ctx, s, msgRef{}, "a")
 	case "/help":
 		b.render(ctx, s, msgRef{}, helpView(s.Lang))
 	default:
@@ -356,6 +361,18 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.askDelete(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actDelYes:
 		return b.deleteEntry(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actStats:
+		if cb.Arg(0) != "a" && cb.Arg(0) != "y" {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		b.showStats(ctx, s, cur, cb.Arg(0))
+	case actSettings:
+		b.showSettings(ctx, s, cur)
+	case actSetFlag:
+		if (cb.Arg(0) != "p" && cb.Arg(0) != "n") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		b.setFlag(ctx, s, cur, cb.Arg(0), cb.Arg(1) == "1")
 	}
 	return ""
 }
@@ -605,6 +622,49 @@ func (b *Bot) deleteEntry(ctx context.Context, s *botmw.Session, cur msgRef, id 
 	return i18n.T(s.Lang, "diary.removed_toast")
 }
 
+func (b *Bot) showStats(ctx context.Context, s *botmw.Session, cur msgRef, period string) {
+	p := apiclient.All
+	if period == "y" {
+		p = apiclient.Year
+	}
+	st, err := b.api.DiaryStats(ctx, p)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	b.render(ctx, s, cur, statsView(s.Lang, st))
+}
+
+func (b *Bot) showSettings(ctx context.Context, s *botmw.Session, cur msgRef) {
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"})))
+}
+
+// setFlag выставляет один флаг в абсолютное значение; второй сохраняется как есть.
+func (b *Bot) setFlag(ctx context.Context, s *botmw.Session, cur msgRef, which string, on bool) {
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	public, notify := st.ListPublic, st.NotifyNewEpisodes
+	if which == "p" {
+		public = on
+	} else {
+		notify = on
+	}
+	st, err = b.api.DiarySetSettings(ctx, public, notify)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"})))
+}
+
 // ---------- события и регистрация ----------
 
 // handleEvent получает адресные события API. Пока только логирует тип (содержимое не пишем: оно может быть персональным).
@@ -642,6 +702,7 @@ func (b *Bot) setCommands(ctx context.Context, tg *bot.Bot) {
 		{Command: "menu", Description: "Главное меню"},
 		{Command: "search", Description: "Найти аниме"},
 		{Command: "list", Description: "Мои списки"},
+		{Command: "stats", Description: "Статистика"},
 		{Command: "help", Description: "Справка"},
 	}
 	if _, err := tg.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: cmds}); err != nil {

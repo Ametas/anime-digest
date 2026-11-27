@@ -55,6 +55,13 @@ type fakeAPI struct {
 	delErr   error
 	deleted  []int64
 	bots     []apiclient.BotInfo
+
+	stats       *apiclient.Stats
+	statsErr    error
+	statsPeriod []apiclient.Period
+	settings    apiclient.DiarySettings
+	settingsErr error
+	setCalls    [][2]bool
 }
 
 type listCall struct {
@@ -145,6 +152,31 @@ func (f *fakeAPI) DiaryDelete(_ context.Context, id int64) error {
 	f.deleted = append(f.deleted, id)
 	f.mu.Unlock()
 	return f.delErr
+}
+
+func (f *fakeAPI) DiaryStats(_ context.Context, period apiclient.Period) (*apiclient.Stats, error) {
+	f.rec("DiaryStats")
+	f.mu.Lock()
+	f.statsPeriod = append(f.statsPeriod, period)
+	f.mu.Unlock()
+	return f.stats, f.statsErr
+}
+func (f *fakeAPI) DiarySettings(context.Context) (*apiclient.DiarySettings, error) {
+	f.rec("DiarySettings")
+	st := f.settings
+	return &st, f.settingsErr
+}
+func (f *fakeAPI) DiarySetSettings(_ context.Context, pub, notify bool) (*apiclient.DiarySettings, error) {
+	f.rec("DiarySetSettings")
+	f.mu.Lock()
+	f.setCalls = append(f.setCalls, [2]bool{pub, notify})
+	f.mu.Unlock()
+	if f.settingsErr != nil {
+		return nil, f.settingsErr
+	}
+	f.settings = apiclient.DiarySettings{ListPublic: pub, NotifyNewEpisodes: notify}
+	st := f.settings
+	return &st, nil
 }
 
 // fakeTG — заглушка Telegram: запись всего показанного и настраиваемые отказы.

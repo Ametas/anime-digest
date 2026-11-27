@@ -475,3 +475,62 @@ func TestCommandsClearAnyPendingState(t *testing.T) {
 		t.Error("неизвестная команда ведёт в меню")
 	}
 }
+
+// ---------- статистика и настройки ----------
+
+func TestStatsCommandAndPeriodButtonsAskTheApiForTheRightPeriod(t *testing.T) {
+	b := newTestBot()
+	b.api.stats = statsFix()
+	b.say("/stats")
+	b.press("st:y", 50, false)
+	b.press("st:a", 50, false)
+	if len(b.api.statsPeriod) != 3 || b.api.statsPeriod[0] != apiclient.All || b.api.statsPeriod[1] != apiclient.Year || b.api.statsPeriod[2] != apiclient.All {
+		t.Fatalf("периоды: %v", b.api.statsPeriod)
+	}
+	if len(b.tg.sent) != 1 || len(b.tg.edits) != 2 {
+		t.Errorf("команда шлёт экран, кнопки правят его: sent=%d edits=%d", len(b.tg.sent), len(b.tg.edits))
+	}
+	b.press("st:x", 50, false) // испорченный период
+	if b.api.called("DiaryStats") != 3 {
+		t.Error("мусорный период не доходит до API")
+	}
+}
+
+func TestStatsFailureIsFriendly(t *testing.T) {
+	b := newTestBot()
+	b.api.statsErr = errNet
+	b.press("st:a", 50, false)
+	if got := b.tg.shownText(); !strings.Contains(got, "Не получилось") || strings.Contains(got, "10.0.0.1") {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestSettingsFlagsAreSetToAbsoluteValuesAndTheOtherFlagIsKept(t *testing.T) {
+	b := newTestBot()
+	b.api.settings = apiclient.DiarySettings{ListPublic: false, NotifyNewEpisodes: true}
+	b.press("se", 50, false)
+	b.press("sf:p:1", 50, false)
+	b.press("sf:p:1", 50, false) // повтор того же нажатия
+	b.press("sf:n:0", 50, false)
+	want := [][2]bool{{true, true}, {true, true}, {true, false}}
+	if len(b.api.setCalls) != 3 {
+		t.Fatalf("%v", b.api.setCalls)
+	}
+	for i, w := range want {
+		if b.api.setCalls[i] != w {
+			t.Errorf("вызов %d: %v, ожидали %v", i, b.api.setCalls[i], w)
+		}
+	}
+	if !strings.Contains(b.tg.shownText(), "Публичный список: включено") {
+		t.Errorf("%q", b.tg.shownText())
+	}
+	b.press("sf:z:1", 50, false)
+	b.press("sf:p:2", 50, false)
+	if len(b.api.setCalls) != 3 {
+		t.Error("испорченные кнопки не доходят до API")
+	}
+	// ссылка на хаб берётся из реестра ботов
+	if !strings.Contains(sprintMarkup(b.tg.edits[0].ReplyMarkup), "https://t.me/anime_hub_bot?start=from_diary") {
+		t.Errorf("ссылка на общие настройки: %v", b.tg.edits[0].ReplyMarkup)
+	}
+}

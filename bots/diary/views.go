@@ -361,7 +361,10 @@ func menuView(lang string, s *apiclient.Summary) View {
 			rows = append(rows, line)
 		}
 	}
-	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk)))
+	rows = append(rows,
+		row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_stats"), actStats, "a")),
+		row(btn(i18n.T(lang, "diary.btn_settings"), actSettings)),
+	)
 	return View{Text: text, Rows: rows}
 }
 
@@ -510,4 +513,122 @@ func simpleView(text string, rows ...[]Button) View {
 
 func helpView(lang string) View {
 	return simpleView(i18n.T(lang, "diary.help"), toMenu(lang))
+}
+
+// humanTime — «3 д 5 ч», «4 ч 20 мин» или «35 мин».
+func humanTime(lang string, minutes int64) string {
+	switch {
+	case minutes >= 24*60:
+		return i18n.T(lang, "diary.time_dh", "days", minutes/(24*60), "hours", (minutes%(24*60))/60)
+	case minutes >= 60:
+		return i18n.T(lang, "diary.time_h", "hours", minutes/60, "minutes", minutes%60)
+	}
+	return i18n.T(lang, "diary.time_m", "minutes", minutes)
+}
+
+// statsView — статистика за период; переключатель периода и меню.
+func statsView(lang string, st *apiclient.Stats) View {
+	period, titleKey := "a", "diary.stats_title_all"
+	if st.Period == apiclient.Year {
+		period, titleKey = "y", "diary.stats_title_year"
+	}
+	lines := []string{i18n.T(lang, titleKey)}
+	if st.Total == 0 {
+		lines = append(lines, "", i18n.T(lang, "diary.stats_empty"))
+	} else {
+		var parts []string
+		for _, s := range statusOrder {
+			if n := countFor(&apiclient.Summary{Counts: st.ByStatus}, s); n > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(statusLabel(lang, s)), n))
+			}
+		}
+		lines = append(lines, "",
+			i18n.T(lang, "diary.stats_titles", "total", st.Total, "statuses", strings.Join(parts, " · ")),
+			i18n.T(lang, "diary.stats_episodes", "episodes", st.Episodes),
+			i18n.T(lang, "diary.stats_time", "time", humanTime(lang, st.Minutes)))
+		if st.AvgRating != nil {
+			lines = append(lines, i18n.T(lang, "diary.stats_avg", "avg", fmt.Sprintf("%.1f", *st.AvgRating)))
+		}
+		if bars := ratingBars(st.RatingDistribution); len(bars) > 0 {
+			lines = append(lines, "", i18n.T(lang, "diary.stats_ratings"))
+			lines = append(lines, bars...)
+		}
+		if len(st.TopGenres) > 0 {
+			var g []string
+			for _, x := range st.TopGenres {
+				g = append(g, fmt.Sprintf("%s (%d)", truncate(x.Name, 30), x.Count))
+			}
+			lines = append(lines, "", i18n.T(lang, "diary.stats_genres", "genres", strings.Join(g, ", ")))
+		}
+	}
+	label := func(code, key string) Button {
+		text := i18n.T(lang, key)
+		if code == period {
+			text = "● " + text
+		}
+		return btn(text, actStats, code)
+	}
+	return View{
+		Text: fitText(strings.Join(lines, "\n"), maxText),
+		Rows: [][]Button{row(label("a", "diary.btn_period_all"), label("y", "diary.btn_period_year")), toMenu(lang)},
+	}
+}
+
+// ratingBars — столбики распределения оценок (только непустые, от высокой к низкой), длина пропорциональна максимуму.
+func ratingBars(dist []int64) []string {
+	var max int64
+	for _, n := range dist {
+		if n > max {
+			max = n
+		}
+	}
+	var out []string
+	for i := len(dist) - 1; i >= 0; i-- {
+		n := dist[i]
+		if n == 0 {
+			continue
+		}
+		width := int((n*10 + max - 1) / max)
+		out = append(out, fmt.Sprintf("%2d %s %d", i+1, strings.Repeat("▰", width), n))
+	}
+	return out
+}
+
+// settingsView — флаги модуля и ссылка на общие настройки в боте-хабе. Кнопки несут целевое значение флага.
+func settingsView(lang string, st *apiclient.DiarySettings, hubURL string) View {
+	state := func(on bool) string {
+		if on {
+			return i18n.T(lang, "diary.on")
+		}
+		return i18n.T(lang, "diary.off")
+	}
+	b2i := func(on bool) string {
+		if on {
+			return "1"
+		}
+		return "0"
+	}
+	pubKey, notifyKey := "diary.btn_public_on", "diary.btn_notify_on"
+	if st.ListPublic {
+		pubKey = "diary.btn_public_off"
+	}
+	if st.NotifyNewEpisodes {
+		notifyKey = "diary.btn_notify_off"
+	}
+	text := strings.Join([]string{
+		i18n.T(lang, "diary.settings_title"), "",
+		i18n.T(lang, "diary.settings_public", "state", state(st.ListPublic)),
+		i18n.T(lang, "diary.settings_notify", "state", state(st.NotifyNewEpisodes)), "",
+		i18n.T(lang, "diary.settings_note"),
+		i18n.T(lang, "diary.settings_general"),
+	}, "\n")
+	rows := [][]Button{
+		row(btn(i18n.T(lang, pubKey), actSetFlag, "p", b2i(!st.ListPublic))),
+		row(btn(i18n.T(lang, notifyKey), actSetFlag, "n", b2i(!st.NotifyNewEpisodes))),
+	}
+	if hubURL != "" {
+		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))
+	}
+	rows = append(rows, toMenu(lang))
+	return View{Text: fitText(text, maxText), Rows: rows}
 }

@@ -28,6 +28,9 @@ const (
 	actNoteClear  = "nx" // nx:<тайтл>:<назад>
 	actDelAsk     = "dl" // dl:<тайтл>:<назад>
 	actDelYes     = "dy" // dy:<тайтл>:<назад>
+	actStats      = "st" // st:<a|y> — статистика за всё время / за год
+	actSettings   = "se" // настройки модуля
+	actSetFlag    = "sf" // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
 	actHelp       = "help"
 )
 
@@ -82,7 +85,7 @@ func (c callback) Int(i int) (int, bool) {
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 1, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
-	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actHelp: 0,
+	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actHelp: 0,
 }
 
 // parseCallback разбирает данные кнопки; неизвестное действие или неверное число аргументов — ok=false.
