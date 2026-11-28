@@ -1366,7 +1366,7 @@ async fn integrity_indexes_prevent_double_auto_renew_and_double_referral_reward(
 
 // ---------- 8. миграция 0010 на заполненной базе ----------
 
-/// Применяет миграции `до` (не включая) и `0010`, как это происходит на живой базе: сначала состояние 0009 с данными, потом 0010.
+/// Применяет миграции до 0010 (не включая): состояние 0009, в которое потом накатывается 0010 (и следующие), как на живой базе.
 async fn db_at_0009(admin: &PgPool, opts: &PgConnectOptions, name: &str) -> PgPool {
     create_empty_db(admin, name, None).await;
     let pool = PgPoolOptions::new()
@@ -1375,9 +1375,10 @@ async fn db_at_0009(admin: &PgPool, opts: &PgConnectOptions, name: &str) -> PgPo
         .await
         .unwrap();
     for file in migration_files() {
+        // имена файлов начинаются с номера из четырёх цифр: всё, что не меньше «0010», в состояние 0009 не входит
         if file
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("0010_"))
+            .is_some_and(|n| n.to_string_lossy().as_ref() >= "0010")
         {
             continue;
         }
@@ -1697,4 +1698,41 @@ async fn catalog_providers_migration_timing_on_300k_titles(
     );
     pool.close().await;
     exec(&admin, "drop database if exists mig_300k with (force)").await;
+}
+
+/// Миграция 0011: происхождение соответствия расширено значением `diary_add` (тайтл добавлен из результата живого поиска), прочее по-прежнему отвергается.
+#[sqlx::test]
+async fn external_id_origin_accepts_diary_add_and_rejects_unknown_values(pool: PgPool) {
+    exec(&pool, "insert into catalog.titles (shikimori_id, name_orig, release_status) values (null, 'Origin Test', 'anons')").await;
+    let t = scalar_i64(
+        &pool,
+        "select id from catalog.titles where name_orig = 'Origin Test'",
+    )
+    .await;
+    for origin in ["provider", "crossref", "manual", "legacy", "diary_add"] {
+        exec(
+            &pool,
+            &format!("insert into catalog.title_external_ids (title_id, provider, external_id, origin) values ({t}, 'anilist', 'o-{origin}', '{origin}') on conflict do nothing"),
+        )
+        .await;
+    }
+    // уникально «один id на провайдера у тайтла», поэтому проверяем именно ограничение значения на отдельном тайтле
+    exec(&pool, "insert into catalog.titles (shikimori_id, name_orig, release_status) values (null, 'Origin Test 2', 'anons')").await;
+    let t2 = scalar_i64(
+        &pool,
+        "select id from catalog.titles where name_orig = 'Origin Test 2'",
+    )
+    .await;
+    let res = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "insert into catalog.title_external_ids (title_id, provider, external_id, origin) values ({t2}, 'anilist', 'bogus', 'bogus')"
+    )))
+    .execute(&pool)
+    .await;
+    assert_eq!(code(res), CHECK_VIOLATION, "неизвестное происхождение");
+    let ok = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "insert into catalog.title_external_ids (title_id, provider, external_id, origin) values ({t2}, 'anilist', 'added', 'diary_add')"
+    )))
+    .execute(&pool)
+    .await;
+    assert!(ok.is_ok(), "diary_add допустим");
 }

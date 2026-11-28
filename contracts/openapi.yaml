@@ -530,6 +530,56 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/catalog/source-titles/{source}/{external_id}:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+        `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+      operationId: get_source_title
+      parameters:
+      - name: source
+        in: path
+        description: код источника из `GET /v1/catalog/sources`
+        required: true
+        schema:
+          type: string
+      - name: external_id
+        in: path
+        description: идентификатор тайтла у источника
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceCard'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/catalog/sources:
     get:
       tags:
@@ -803,6 +853,66 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '429':
           description: Лимит записей тарифа (limit_exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/entries/from-source:
+    post:
+      tags:
+      - diary
+      summary: |-
+        Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+        добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+        Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+      operationId: create_diary_entry_from_source
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddFromSource'
+        required: true
+      responses:
+        '200':
+          description: Запись уже была
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateResult'
+        '201':
+          description: Запись создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Источник не допущен, тайтла нет у источника, он скрыт или 18+
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: 'Добавить нельзя: источник не разрешает хранить тайтл или не создаёт тайтлы без перекрёстного идентификатора'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Лимит записей тарифа (limit_exceeded) или квота запросов к источникам (rate_limited)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Источник недоступен, запрос можно повторить позже
           content:
             application/problem+json:
               schema:
@@ -1563,6 +1673,38 @@ components:
           - $ref: '#/components/schemas/ImportJob'
             description: Активная (`queued` или `running`) задача пользователя; `null`, если её нет.
           - type: 'null'
+    AddFromSource:
+      type: object
+      required:
+      - source
+      - external_id
+      properties:
+        external_id:
+          type: string
+          description: Идентификатор тайтла у источника (из результата поиска).
+        note:
+          type:
+          - string
+          - 'null'
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        source:
+          type: string
+          description: Код источника из `GET /v1/catalog/sources`.
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: По умолчанию `planned`.
+          - type: 'null'
+      additionalProperties: false
     AdminUserView:
       type: object
       required:
@@ -2428,7 +2570,7 @@ components:
           type: string
           description: |-
             Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-            `limit_exceeded`, `rate_limited`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+            `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
         detail:
           type: string
         extra:
@@ -2909,6 +3051,115 @@ components:
       enum:
       - recent
       - name
+    SourceCard:
+      type: object
+      required:
+      - source
+      - source_name
+      - external_id
+      - display_name
+      - names
+      - genres
+      - can_add
+      - dub_subscription_available
+      properties:
+        age_rating:
+          type:
+          - string
+          - 'null'
+        attribution:
+          oneOf:
+          - $ref: '#/components/schemas/Attribution'
+          - type: 'null'
+        can_add:
+          type: boolean
+        can_add_reason:
+          type:
+          - string
+          - 'null'
+          description: '`store_on_add_disabled` или `no_creatable_id`.'
+        description:
+          type:
+          - string
+          - 'null'
+        display_name:
+          type: string
+          description: 'Название для показа: язык профиля → ромадзи → оригинал → любое.'
+        dub_subscription_available:
+          type: boolean
+        duration_min:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        episodes_aired:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        external_id:
+          type: string
+        genres:
+          type: array
+          items:
+            type: string
+          description: Жанры на языке пользователя, если источник их даёт.
+        group_key:
+          type:
+          - string
+          - 'null'
+        image_url:
+          type:
+          - string
+          - 'null'
+          description: Адрес изображения источника, только если политика разрешает показ.
+        in_diary:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+          - type: 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/HitName'
+        release_status:
+          type:
+          - string
+          - 'null'
+          description: '`anons`, `ongoing`, `released` (если источник сообщил).'
+        score:
+          type:
+          - number
+          - 'null'
+          format: double
+        source:
+          type: string
+        source_name:
+          type: string
+          description: Официальное название источника (данные, а не оформление).
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        url:
+          type:
+          - string
+          - 'null'
+          description: Страница тайтла у источника (нейтральная ссылка, не на просмотр).
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     SourceHit:
       type: object
       required:
@@ -2917,6 +3168,7 @@ components:
       - display_name
       - names
       - can_add
+      - dub_subscription_available
       properties:
         age_rating:
           type:
@@ -2934,6 +3186,9 @@ components:
         display_name:
           type: string
           description: 'Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере).'
+        dub_subscription_available:
+          type: boolean
+          description: 'Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания озвучки допущен и у тайтла он есть.'
         episodes_total:
           type:
           - integer

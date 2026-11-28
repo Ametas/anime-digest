@@ -7,6 +7,7 @@
 pub mod admin;
 pub mod ingest;
 pub mod merge;
+pub mod source_add;
 pub mod source_search;
 pub mod visibility;
 

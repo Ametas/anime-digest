@@ -113,6 +113,24 @@ func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, err
 	return decode[CreateResult](r.Body, r.StatusCode())
 }
 
+// SourceTitle — карточка результата живого поиска (в БД ничего не пишется).
+func (h *Hub) SourceTitle(ctx context.Context, source, externalID string) (*SourceCard, error) {
+	r, err := h.c.GetSourceTitleWithResponse(ctx, source, externalID)
+	if err != nil {
+		return nil, err
+	}
+	return decode[SourceCard](r.Body, r.StatusCode())
+}
+
+// DiaryAddFromSource добавляет в дневник результат живого поиска: тайтл сопоставляется с каталогом без дублей или создаётся из данных источника.
+func (h *Hub) DiaryAddFromSource(ctx context.Context, req AddFromSource) (*CreateResult, error) {
+	r, err := h.c.CreateDiaryEntryFromSourceWithResponse(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return decode[CreateResult](r.Body, r.StatusCode())
+}
+
 func (h *Hub) DiaryEntry(ctx context.Context, titleID int64) (*Entry, error) {
 	r, err := h.c.GetDiaryEntryWithResponse(ctx, titleID)
 	if err != nil {

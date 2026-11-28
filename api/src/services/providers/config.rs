@@ -175,6 +175,8 @@ pub struct ProvidersConfig {
     pub default_search_source: Option<String>,
     /// Квота живых запросов к источникам на пользователя в минуту (считаются только промахи кеша).
     pub search_quota_per_min: u32,
+    /// Подписка на выход русской озвучки (`DUB_SUBSCRIPTIONS_ENABLED`, по умолчанию выключена). Нужен допущенный источник расписания озвучки (AniLiberty).
+    pub dub_subscriptions: bool,
 }
 
 impl ProvidersConfig {
@@ -478,6 +480,7 @@ impl ProvidersConfig {
             remote_fill: flag("CATALOG_REMOTE_FILL", false)?,
             default_search_source: var("SEARCH_DEFAULT_SOURCE").map(|v| v.trim().to_lowercase()),
             search_quota_per_min: num("SOURCE_SEARCH_PER_USER_PER_MIN", 6)?.max(1),
+            dub_subscriptions: flag("DUB_SUBSCRIPTIONS_ENABLED", false)?,
         })
     }
 }

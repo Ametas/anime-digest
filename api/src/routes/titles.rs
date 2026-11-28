@@ -10,6 +10,7 @@ use crate::{
     http::extract::{ApiPath, ApiQuery},
     services::catalog::{
         self, SearchPage, TitleCard,
+        source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
     },
     state::AppState,
@@ -141,5 +142,35 @@ pub async fn source_search(
             },
         )
         .await?,
+    ))
+}
+
+/// Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+/// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/source-titles/{source}/{external_id}",
+    operation_id = "get_source_title",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(
+        ("source" = String, Path, description = "код источника из `GET /v1/catalog/sources`"),
+        ("external_id" = String, Path, description = "идентификатор тайтла у источника"),
+    ),
+    responses(
+        (status = 200, body = SourceCard),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+        (status = 503, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn source_title(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath((source, external_id)): ApiPath<(String, String)>,
+) -> Result<Json<SourceCard>, ApiError> {
+    Ok(Json(
+        source_add::card(&state, ctx.user_id, &source, &external_id).await?,
     ))
 }

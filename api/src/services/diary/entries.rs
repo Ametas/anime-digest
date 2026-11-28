@@ -320,6 +320,17 @@ async fn journal_changes(
 
 /// Создаёт запись (лимит тарифа проверяется в этой же транзакции). Если запись уже есть, возвращает её (`created = false`).
 pub async fn create(db: &PgPool, user_id: i64, req: CreateEntry) -> Result<CreateResult, ApiError> {
+    create_with(db, user_id, req, None).await
+}
+
+/// То же; `provider` — источник данных, если запись добавлена из результата живого поиска: он попадает в журнал и в событие `diary.entry_added`
+/// отдельным полем `provider` (поле `source` занято: `api` или `import`).
+pub async fn create_with(
+    db: &PgPool,
+    user_id: i64,
+    req: CreateEntry,
+    provider: Option<&str>,
+) -> Result<CreateResult, ApiError> {
     let mut tx = db.begin().await?;
     let facts = visibility::require_visible(&mut tx, req.title_id).await?;
     let patch = Patch {
@@ -361,14 +372,25 @@ pub async fn create(db: &PgPool, user_id: i64, req: CreateEntry) -> Result<Creat
         user_id,
         facts.id,
         "added",
-        json!({"status": s.status, "progress": s.progress, "rating": s.rating}),
+        match provider {
+            Some(p) => json!({"status": s.status, "progress": s.progress, "rating": s.rating, "provider": p}),
+            None => json!({"status": s.status, "progress": s.progress, "rating": s.rating}),
+        },
     )
     .await?;
     events::emit(
         &mut tx,
         topic::DIARY_ENTRY_ADDED,
         Some(user_id),
-        event_data(entry_id, facts.id, s, json!({"source": "api"})),
+        event_data(
+            entry_id,
+            facts.id,
+            s,
+            match provider {
+                Some(p) => json!({"source": "api", "provider": p}),
+                None => json!({"source": "api"}),
+            },
+        ),
     )
     .await?;
     if out.completed_now {

@@ -8,6 +8,7 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::catalog::source_add::{self, AddFromSource},
     services::diary::{
         Status,
         entries::{self, CreateEntry, CreateResult, Entry, EntryPage, PatchEntry, Sort, Summary},
@@ -102,6 +103,40 @@ pub async fn create(
     ApiJson(body): ApiJson<CreateEntry>,
 ) -> Result<(StatusCode, Json<CreateResult>), ApiError> {
     let result = entries::create(&state.db, ctx.user_id, body).await?;
+    let code = if result.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((code, Json(result)))
+}
+
+/// Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+/// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+/// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/entries/from-source",
+    operation_id = "create_diary_entry_from_source",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = AddFromSource,
+    responses(
+        (status = 201, description = "Запись создана", body = CreateResult),
+        (status = 200, description = "Запись уже была", body = CreateResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Источник не допущен, тайтла нет у источника, он скрыт или 18+", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Добавить нельзя: источник не разрешает хранить тайтл или не создаёт тайтлы без перекрёстного идентификатора", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Лимит записей тарифа (limit_exceeded) или квота запросов к источникам (rate_limited)", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Источник недоступен, запрос можно повторить позже", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn create_from_source(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<AddFromSource>,
+) -> Result<(StatusCode, Json<CreateResult>), ApiError> {
+    let result = source_add::add(&state, ctx.user_id, body).await?;
     let code = if result.created {
         StatusCode::CREATED
     } else {

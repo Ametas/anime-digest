@@ -36,7 +36,7 @@ pub const MAX_PAGE: i64 = 10;
 const FLIGHT_WAIT: Duration = Duration::from_secs(3);
 const FLIGHT_LOCK_MS: u64 = 8_000;
 
-fn official_name(code: &str) -> &'static str {
+pub(super) fn official_name(code: &str) -> &'static str {
     match code {
         "shikimori" => "Shikimori",
         "anilist" => "AniList",
@@ -153,6 +153,8 @@ pub struct SourceHit {
     pub can_add: bool,
     /// Причина отказа при `can_add = false`: `store_on_add_disabled` или `no_creatable_id`.
     pub can_add_reason: Option<String>,
+    /// Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания озвучки допущен и у тайтла он есть.
+    pub dub_subscription_available: bool,
     /// Зарезервировано под группировку по франшизам.
     pub group_key: Option<String>,
 }
@@ -371,6 +373,10 @@ pub async fn search(
                         let _: Result<(), _> = conn
                             .set_ex::<_, _, ()>(&key, raw, ttl.as_secs().max(1))
                             .await;
+                        // каждая запись отдельно: карточка и добавление не ходят в источник, пока кеш жив
+                        for t in &c.items {
+                            cache_record(state, settings, t).await;
+                        }
                     }
                     found = Some(c);
                 }
@@ -434,11 +440,12 @@ struct Mapped {
     is_adult: bool,
     is_hidden: bool,
     verified: bool,
+    has_dub: bool,
     status: Option<Status>,
 }
 
 /// Результаты → единый формат: скрытие 18+, сопоставление с каталогом и дневником, `can_add`, название для показа.
-async fn decorate(
+pub(super) async fn decorate(
     state: &AppState,
     cfg: &ProvidersConfig,
     settings: &ProviderSettings,
@@ -456,7 +463,9 @@ async fn decorate(
     let pairs: Vec<(String, String)> = items.iter().flat_map(identity_pairs).collect();
     let (providers, ids): (Vec<String>, Vec<String>) = pairs.into_iter().unzip();
     let mapped: Vec<Mapped> = sqlx::query_as(
-        "select e.provider, e.external_id, e.title_id, t.is_adult, t.is_hidden, (t.synced_at is not null) as verified, d.status
+        "select e.provider, e.external_id, e.title_id, t.is_adult, t.is_hidden, (t.synced_at is not null) as verified,
+                exists (select 1 from catalog.title_external_ids a where a.title_id = e.title_id and a.provider = 'anilibria') as has_dub,
+                d.status
          from catalog.title_external_ids e
          join catalog.titles t on t.id = e.title_id
          left join diary.entries d on d.user_id = $3 and d.title_id = e.title_id
@@ -510,6 +519,11 @@ async fn decorate(
             in_diary: found.and_then(|m| m.status),
             can_add,
             can_add_reason: reason.map(str::to_string),
+            dub_subscription_available: dub_available(
+                cfg,
+                &t.provider,
+                known.is_some_and(|m| m.has_dub),
+            ),
             group_key: None,
         });
     }
@@ -517,7 +531,7 @@ async fn decorate(
 }
 
 /// Можно ли добавить результат в дневник и если нет — почему. Тайтл, который уже есть в каталоге, добавляется всегда.
-fn can_add(
+pub(super) fn can_add(
     state: &AppState,
     settings: &ProviderSettings,
     t: &SourceTitle,
@@ -544,4 +558,102 @@ fn can_add(
     } else {
         (false, Some("no_creatable_id"))
     }
+}
+
+/// Подписка на озвучку предлагается, только если функция включена, источник расписания озвучки (AniLiberty) допущен и он знает этот тайтл.
+fn dub_available(cfg: &ProvidersConfig, source: &str, mapped_has_dub: bool) -> bool {
+    cfg.dub_subscriptions
+        && cfg.settings("anilibria").is_some_and(|s| s.enabled)
+        && (source == "anilibria" || mapped_has_dub)
+}
+
+// ---------- записи источника по одной: карточка и добавление ----------
+
+fn record_key(prefix: &str, source: &str, external_id: &str) -> String {
+    format!("{prefix}srcrec:{source}:{external_id}")
+}
+
+pub(super) async fn cache_record(state: &AppState, settings: &ProviderSettings, t: &SourceTitle) {
+    if settings.cache_ttl.is_zero() {
+        return;
+    }
+    if let Ok(raw) = serde_json::to_string(t) {
+        let mut conn = state.redis.clone();
+        let key = record_key(&state.config.rate.prefix, settings.code, &t.external_id);
+        let _: Result<(), _> = conn
+            .set_ex::<_, _, ()>(&key, raw, settings.cache_ttl.as_secs().max(1))
+            .await;
+    }
+}
+
+fn provider_error(err: &ProviderError) -> ApiError {
+    match err {
+        ProviderError::NotFound => ApiError::NotFound("title not found at the source".into()),
+        ProviderError::RateLimited(d) => ApiError::RateLimited {
+            retry_after_secs: d.as_secs().max(1),
+        },
+        ProviderError::Busy(_) => ApiError::RateLimited {
+            retry_after_secs: 2,
+        },
+        other => ApiError::SourceUnavailable(format!("source is unavailable: {}", short(other))),
+    }
+}
+
+fn short(err: &ProviderError) -> &'static str {
+    match err {
+        ProviderError::BreakerOpen(_) => "temporarily switched off after repeated failures",
+        ProviderError::Unavailable(_) => "no valid response",
+        ProviderError::BadResponse(_) => "unexpected response",
+        _ => "request failed",
+    }
+}
+
+/// Запись тайтла у источника: из кеша (его наполняет поиск) или запросом по идентификатору. Запрос в источник тратит квоту пользователя.
+pub(super) async fn load_record(
+    state: &AppState,
+    user_id: i64,
+    settings: &ProviderSettings,
+    external_id: &str,
+) -> Result<SourceTitle, ApiError> {
+    let ext = external_id.trim();
+    if ext.is_empty() || ext.len() > 64 {
+        return Err(ApiError::invalid(
+            "external_id is required (1..64 characters)",
+        ));
+    }
+    if !settings.cache_ttl.is_zero() {
+        let mut conn = state.redis.clone();
+        let key = record_key(&state.config.rate.prefix, settings.code, ext);
+        let raw: Option<String> = conn.get(&key).await.ok().flatten();
+        if let Some(t) = raw.and_then(|r| serde_json::from_str::<SourceTitle>(&r).ok()) {
+            return Ok(t);
+        }
+    }
+    let provider = state
+        .providers
+        .get(settings.code)
+        .filter(|p| p.capabilities().batch_get)
+        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", settings.code)))?;
+    if let Err(wait) = take_quota(
+        state,
+        user_id,
+        state.providers.config().search_quota_per_min,
+    )
+    .await
+    {
+        return Err(ApiError::RateLimited {
+            retry_after_secs: wait,
+        });
+    }
+    let page = provider
+        .get_many(Call::api(), &[ext.to_string()])
+        .await
+        .map_err(|e| provider_error(&e))?;
+    let record = page
+        .items
+        .into_iter()
+        .find(|t| t.external_id == ext)
+        .ok_or_else(|| ApiError::NotFound("title not found at the source".into()))?;
+    cache_record(state, settings, &record).await;
+    Ok(record)
 }

@@ -68,12 +68,20 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/diary/entries", get(diary::list).post(diary::create))
         .route(
+            "/me/diary/entries/from-source",
+            post(diary::create_from_source),
+        )
+        .route(
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
         .route("/catalog/search", get(titles::search))
         .route("/catalog/sources", get(titles::sources))
         .route("/catalog/source-search", get(titles::source_search))
+        .route(
+            "/catalog/source-titles/{source}/{external_id}",
+            get(titles::source_title),
+        )
         .route("/catalog/titles/{id}", get(titles::title))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 

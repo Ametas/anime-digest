@@ -22,7 +22,7 @@ pub struct Problem {
     pub title: String,
     pub status: u16,
     /// Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-    /// `limit_exceeded`, `rate_limited`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+    /// `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
     pub code: String,
     pub detail: String,
     pub request_id: Option<String>,
@@ -55,6 +55,9 @@ pub enum ApiError {
     },
     #[error("too many requests")]
     RateLimited { retry_after_secs: u64 },
+    /// Внешний источник данных сейчас недоступен (сеть, выключатель, ошибка ответа); запрос можно повторить позже.
+    #[error("{0}")]
+    SourceUnavailable(String),
     #[error("{0}")]
     PaymentInvalid(String),
     #[error("internal error")]
@@ -81,6 +84,7 @@ impl ApiError {
             ApiError::FeatureDisabled { .. } => "feature_disabled",
             ApiError::LimitExceeded { .. } => "limit_exceeded",
             ApiError::RateLimited { .. } => "rate_limited",
+            ApiError::SourceUnavailable(_) => "source_unavailable",
             ApiError::PaymentInvalid(_) => "payment_invalid",
             ApiError::Internal(_) => "internal",
         }
@@ -97,6 +101,7 @@ impl ApiError {
                 StatusCode::TOO_MANY_REQUESTS
             }
             ApiError::PaymentInvalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ApiError::SourceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -112,6 +117,7 @@ impl ApiError {
             ApiError::FeatureDisabled { .. } => "Feature is not available on the plan",
             ApiError::LimitExceeded { .. } => "Limit exceeded",
             ApiError::RateLimited { .. } => "Rate limited",
+            ApiError::SourceUnavailable(_) => "Source is unavailable",
             ApiError::PaymentInvalid(_) => "Payment cannot be processed",
             ApiError::Internal(_) => "Internal error",
         }

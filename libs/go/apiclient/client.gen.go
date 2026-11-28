@@ -183,6 +183,19 @@ type ActiveImport struct {
 	Job *ImportJob `json:"job"`
 }
 
+// AddFromSource defines model for AddFromSource.
+type AddFromSource struct {
+	// ExternalId Идентификатор тайтла у источника (из результата поиска).
+	ExternalId string  `json:"external_id"`
+	Note       *string `json:"note"`
+	Progress   *int32  `json:"progress"`
+	Rating     *int32  `json:"rating"`
+
+	// Source Код источника из `GET /v1/catalog/sources`.
+	Source string  `json:"source"`
+	Status *Status `json:"status"`
+}
+
 // AdminUserView defines model for AdminUserView.
 type AdminUserView struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -604,7 +617,7 @@ type PreCheckoutRequest struct {
 // Problem Тело ошибки.
 type Problem struct {
 	// Code Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-	// `limit_exceeded`, `rate_limited`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+	// `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
 	Code   string `json:"code"`
 	Detail string `json:"detail"`
 
@@ -851,6 +864,48 @@ type Settings struct {
 // Sort defines model for Sort.
 type Sort string
 
+// SourceCard defines model for SourceCard.
+type SourceCard struct {
+	AgeRating   *string      `json:"age_rating"`
+	Attribution *Attribution `json:"attribution"`
+	CanAdd      bool         `json:"can_add"`
+
+	// CanAddReason `store_on_add_disabled` или `no_creatable_id`.
+	CanAddReason *string `json:"can_add_reason"`
+	Description  *string `json:"description"`
+
+	// DisplayName Название для показа: язык профиля → ромадзи → оригинал → любое.
+	DisplayName              string `json:"display_name"`
+	DubSubscriptionAvailable bool   `json:"dub_subscription_available"`
+	DurationMin              *int32 `json:"duration_min"`
+	EpisodesAired            *int32 `json:"episodes_aired"`
+	EpisodesTotal            *int32 `json:"episodes_total"`
+	ExternalId               string `json:"external_id"`
+
+	// Genres Жанры на языке пользователя, если источник их даёт.
+	Genres   []string `json:"genres"`
+	GroupKey *string  `json:"group_key"`
+
+	// ImageUrl Адрес изображения источника, только если политика разрешает показ.
+	ImageUrl *string   `json:"image_url"`
+	InDiary  *Status   `json:"in_diary"`
+	Kind     *string   `json:"kind"`
+	Names    []HitName `json:"names"`
+
+	// ReleaseStatus `anons`, `ongoing`, `released` (если источник сообщил).
+	ReleaseStatus *string  `json:"release_status"`
+	Score         *float64 `json:"score"`
+	Source        string   `json:"source"`
+
+	// SourceName Официальное название источника (данные, а не оформление).
+	SourceName string `json:"source_name"`
+	TitleId    *int64 `json:"title_id"`
+
+	// Url Страница тайтла у источника (нейтральная ссылка, не на просмотр).
+	Url  *string `json:"url"`
+	Year *int32  `json:"year"`
+}
+
 // SourceHit defines model for SourceHit.
 type SourceHit struct {
 	// AgeRating Возрастной признак источника как есть (`pg_13`, `R16_PLUS`, ...); 18+ в результатах не бывает.
@@ -863,8 +918,11 @@ type SourceHit struct {
 	CanAddReason *string `json:"can_add_reason"`
 
 	// DisplayName Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере).
-	DisplayName   string `json:"display_name"`
-	EpisodesTotal *int32 `json:"episodes_total"`
+	DisplayName string `json:"display_name"`
+
+	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания озвучки допущен и у тайтла он есть.
+	DubSubscriptionAvailable bool   `json:"dub_subscription_available"`
+	EpisodesTotal            *int32 `json:"episodes_total"`
 
 	// ExternalId Идентификатор тайтла у источника.
 	ExternalId string `json:"external_id"`
@@ -1213,6 +1271,9 @@ type BotStateJSONRequestBody = BotStateRequest
 // CreateDiaryEntryJSONRequestBody defines body for CreateDiaryEntry for application/json ContentType.
 type CreateDiaryEntryJSONRequestBody = CreateEntry
 
+// CreateDiaryEntryFromSourceJSONRequestBody defines body for CreateDiaryEntryFromSource for application/json ContentType.
+type CreateDiaryEntryFromSourceJSONRequestBody = AddFromSource
+
 // PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
 type PatchDiaryEntryJSONRequestBody = PatchEntry
 
@@ -1443,6 +1504,12 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
 	SearchSource(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSourceTitle Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+	// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+	//
+	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
+	GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
 	//
@@ -1521,6 +1588,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
 	CreateDiaryEntry(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDiaryEntryFromSourceWithBody Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+	// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+	// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+	CreateDiaryEntryFromSourceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDiaryEntryFromSource Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+	// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+	// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+	CreateDiaryEntryFromSource(ctx context.Context, body CreateDiaryEntryFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteDiaryEntry Убрать тайтл из дневника (место на тарифе освобождается).
 	//
@@ -2070,6 +2155,22 @@ func (c *Client) SearchSource(ctx context.Context, params *SearchSourceParams, r
 	return c.Client.Do(req)
 }
 
+// GetSourceTitle Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+//
+// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
+func (c *Client) GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSourceTitleRequest(c.Server, source, externalId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 // Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
 //
@@ -2259,6 +2360,44 @@ func (c *Client) CreateDiaryEntryWithBody(ctx context.Context, contentType strin
 // Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
 func (c *Client) CreateDiaryEntry(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateDiaryEntryRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDiaryEntryFromSourceWithBody Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+func (c *Client) CreateDiaryEntryFromSourceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDiaryEntryFromSourceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDiaryEntryFromSource Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+func (c *Client) CreateDiaryEntryFromSource(ctx context.Context, body CreateDiaryEntryFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDiaryEntryFromSourceRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3488,6 +3627,47 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 	return req, nil
 }
 
+// NewGetSourceTitleRequest constructs an http.Request for the GetSourceTitle method
+func NewGetSourceTitleRequest(server string, source string, externalId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "source", source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "external_id", externalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/source-titles/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSearchSourcesRequest constructs an http.Request for the ListSearchSources method
 func NewListSearchSourcesRequest(server string) (*http.Request, error) {
 	var err error
@@ -3807,6 +3987,46 @@ func NewCreateDiaryEntryRequestWithBody(server string, contentType string, body 
 	}
 
 	operationPath := "/v1/me/diary/entries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateDiaryEntryFromSourceRequest calls the generic CreateDiaryEntryFromSource builder with application/json body
+func NewCreateDiaryEntryFromSourceRequest(server string, body CreateDiaryEntryFromSourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDiaryEntryFromSourceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateDiaryEntryFromSourceRequestWithBody constructs an http.Request for the CreateDiaryEntryFromSource method, with any body, and a specified content type
+func NewCreateDiaryEntryFromSourceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/from-source"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4870,6 +5090,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
 	SearchSourceWithResponse(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*SearchSourceResponse, error)
 
+	// GetSourceTitleWithResponse Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+	// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
+	GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error)
+
 	// ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
 	//
@@ -4956,6 +5184,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/diary/entries (the `CreateDiaryEntry` operationId).
 	CreateDiaryEntryWithResponse(ctx context.Context, body CreateDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDiaryEntryResponse, error)
+
+	// CreateDiaryEntryFromSourceWithBodyWithResponse Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+	// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+	// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+	CreateDiaryEntryFromSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDiaryEntryFromSourceResponse, error)
+
+	// CreateDiaryEntryFromSourceWithResponse Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+	// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+	// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+	CreateDiaryEntryFromSourceWithResponse(ctx context.Context, body CreateDiaryEntryFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDiaryEntryFromSourceResponse, error)
 
 	// DeleteDiaryEntryWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
 	//
@@ -6046,6 +6292,75 @@ func (r SearchSourceResponse) ContentType() string {
 	return ""
 }
 
+type GetSourceTitleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SourceCard
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSourceTitleResponse) GetJSON200() *SourceCard {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetSourceTitleResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSourceTitleResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetSourceTitleResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetSourceTitleResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSourceTitleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSourceTitleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSourceTitleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSourceTitleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListSearchSourcesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6501,6 +6816,89 @@ func (r CreateDiaryEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateDiaryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateDiaryEntryFromSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CreateResult
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CreateResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateDiaryEntryFromSourceResponse) GetJSON200() *CreateResult {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDiaryEntryFromSourceResponse) GetJSON201() *CreateResult {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateDiaryEntryFromSourceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateDiaryEntryFromSourceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateDiaryEntryFromSourceResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateDiaryEntryFromSourceResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateDiaryEntryFromSourceResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDiaryEntryFromSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDiaryEntryFromSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDiaryEntryFromSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDiaryEntryFromSourceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8100,6 +8498,20 @@ func (c *ClientWithResponses) SearchSourceWithResponse(ctx context.Context, para
 	return ParseSearchSourceResponse(rsp)
 }
 
+// GetSourceTitleWithResponse Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
+func (c *ClientWithResponses) GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error) {
+	rsp, err := c.GetSourceTitle(ctx, source, externalId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSourceTitleResponse(rsp)
+}
+
 // ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 // Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
 //
@@ -8257,6 +8669,36 @@ func (c *ClientWithResponses) CreateDiaryEntryWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseCreateDiaryEntryResponse(rsp)
+}
+
+// CreateDiaryEntryFromSourceWithBodyWithResponse Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+func (c *ClientWithResponses) CreateDiaryEntryFromSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDiaryEntryFromSourceResponse, error) {
+	rsp, err := c.CreateDiaryEntryFromSourceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDiaryEntryFromSourceResponse(rsp)
+}
+
+// CreateDiaryEntryFromSourceWithResponse Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+// добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+// Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/entries/from-source (the `CreateDiaryEntryFromSource` operationId).
+func (c *ClientWithResponses) CreateDiaryEntryFromSourceWithResponse(ctx context.Context, body CreateDiaryEntryFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDiaryEntryFromSourceResponse, error) {
+	rsp, err := c.CreateDiaryEntryFromSource(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDiaryEntryFromSourceResponse(rsp)
 }
 
 // DeleteDiaryEntryWithResponse Убрать тайтл из дневника (место на тарифе освобождается).
@@ -9332,6 +9774,60 @@ func ParseSearchSourceResponse(rsp *http.Response) (*SearchSourceResponse, error
 	return response, nil
 }
 
+// ParseGetSourceTitleResponse parses an HTTP response from a GetSourceTitleWithResponse call
+func ParseGetSourceTitleResponse(rsp *http.Response) (*GetSourceTitleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSourceTitleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SourceCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListSearchSourcesResponse parses an HTTP response from a ListSearchSourcesWithResponse call
 func ParseListSearchSourcesResponse(rsp *http.Response) (*ListSearchSourcesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -9667,6 +10163,74 @@ func ParseCreateDiaryEntryResponse(rsp *http.Response) (*CreateDiaryEntryRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDiaryEntryFromSourceResponse parses an HTTP response from a CreateDiaryEntryFromSourceWithResponse call
+func ParseCreateDiaryEntryFromSourceResponse(rsp *http.Response) (*CreateDiaryEntryFromSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDiaryEntryFromSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CreateResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 
