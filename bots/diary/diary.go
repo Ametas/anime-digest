@@ -457,8 +457,13 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk)), toMenu(s.Lang)))
 			return
 		}
-		b.render(ctx, s, cur, b.failView(s, err, ""))
-		return
+		if _, isAPI := apiclient.AsAPIError(err); isAPI {
+			b.render(ctx, s, cur, b.failView(s, err, ""))
+			return
+		}
+		// Ответа от API нет вовсе (таймаут, обрыв): для человека это «источник сейчас недоступен, можно повторить», а не общая ошибка.
+		b.log.Warn("source search got no answer", "source", active, "request_id", s.RequestID)
+		res = &apiclient.SourceSearchPage{Source: active, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
 	}
 	b.render(ctx, s, cur, searchScreenView(searchScreen{
 		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Page: page, Result: res,

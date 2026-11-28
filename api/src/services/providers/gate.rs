@@ -43,6 +43,9 @@ pub struct GateConfig {
     /// Повторы фоновых запросов при 5xx и сетевых сбоях (не считая первой попытки).
     pub retries: u32,
     pub timeout: Duration,
+    /// Потолок на запрос, который ждёт человек (интерактивный класс): меньше таймаута клиента бота, чтобы ответ «источник недоступен»
+    /// успевал дойти до пользователя, а не обрывался таймаутом на стороне бота. Не больше `timeout`.
+    pub api_timeout: Duration,
     /// Пауза после 429 без `Retry-After`.
     pub default_quarantine: Duration,
 }
@@ -54,6 +57,7 @@ impl GateConfig {
             breaker: BreakerConfig::default(),
             retries: 2,
             timeout: Duration::from_secs(10),
+            api_timeout: Duration::from_secs(6),
             default_quarantine: Duration::from_secs(30),
         }
     }
@@ -220,7 +224,12 @@ impl Gate {
                 .acquire(class, wait)
                 .await
                 .map_err(ProviderError::Busy)?;
-            match build().timeout(self.cfg.timeout).send().await {
+            let timeout = if class == Class::Api {
+                self.cfg.timeout.min(self.cfg.api_timeout)
+            } else {
+                self.cfg.timeout
+            };
+            match build().timeout(timeout).send().await {
                 Err(e) => {
                     last = e.without_url().to_string();
                     self.report_failure(&last).await;

@@ -911,3 +911,40 @@ async fn adding_an_annict_result_creates_the_title_through_shikimori_and_links_a
         .await;
     assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{:?}", hidden.body);
 }
+
+#[sqlx::test]
+async fn a_slow_source_is_cut_off_before_the_bots_own_timeout_and_reported_as_unavailable(
+    pool: PgPool,
+) {
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::json(SHIKI).slow(Duration::from_secs(4))],
+    );
+    let app = app(pool, &m, &[("PROVIDER_API_TIMEOUT_SECS", "1")]).await;
+    app.user_id(USER).await;
+    let started = std::time::Instant::now();
+    let b = ok(&app, "shikimori", "solo").await;
+    let took = started.elapsed();
+    assert_eq!(
+        (b["status"].as_str(), b["retryable"].as_bool()),
+        (Some("unavailable"), Some(true)),
+        "{b}"
+    );
+    assert!(
+        took < Duration::from_secs(3),
+        "ответ не ждёт медленный источник: {took:?}"
+    );
+    // без настройки потолок для человека — 6 секунд, меньше таймаута клиента бота (10 с)
+    let default = TestApp::with_vars(app.pool.clone(), &[]).await;
+    assert!(
+        default
+            .providers
+            .config()
+            .settings("shikimori")
+            .unwrap()
+            .gate
+            .api_timeout
+            <= Duration::from_secs(6)
+    );
+}

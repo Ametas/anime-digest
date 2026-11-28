@@ -271,6 +271,9 @@ impl ProvidersConfig {
             open_for: Duration::from_secs(num("PROVIDER_BREAKER_OPEN_SECS", 60)?.max(1) as u64),
         };
         let retries = num("PROVIDER_RETRIES", 2)?.min(5);
+        // Запрос, который ждёт человек, не дольше 6 секунд (клиент бота ждёт 10): иначе пользователь видит общую ошибку вместо «источник недоступен».
+        let api_timeout =
+            Duration::from_secs(num("PROVIDER_API_TIMEOUT_SECS", 6)?.clamp(1, 9) as u64);
         let user_agent_default = format!("anime-hub-catalog/{}", env!("CARGO_PKG_VERSION"));
         let common_ua = var("CATALOG_USER_AGENT").unwrap_or(user_agent_default);
 
@@ -407,6 +410,7 @@ impl ProvidersConfig {
             let mut gate = GateConfig::new(rates);
             gate.breaker = breaker;
             gate.retries = retries;
+            gate.api_timeout = api_timeout;
             gate.timeout =
                 Duration::from_secs(num(&format!("{p}_TIMEOUT_SECS"), d.timeout)?.max(1) as u64);
             let status = match var(&format!("{p}_STATUS")) {
@@ -744,6 +748,7 @@ mod tests {
             ("CATALOG_USER_AGENT", "custom/1"),
             ("PROVIDER_BREAKER_FAILURES", "3"),
             ("PROVIDER_RETRIES", "9"),
+            ("PROVIDER_API_TIMEOUT_SECS", "4"),
         ])
         .unwrap();
         assert_eq!(
@@ -762,6 +767,25 @@ mod tests {
             c.settings("anilist").unwrap().gate.retries,
             5,
             "повторы ограничены сверху"
+        );
+        assert_eq!(
+            c.settings("shikimori").unwrap().gate.api_timeout,
+            Duration::from_secs(4)
+        );
+        // по умолчанию запрос, который ждёт человек, короче таймаута клиента бота (10 с)
+        let d = cfg(&[]).unwrap();
+        assert_eq!(
+            d.settings("shikimori").unwrap().gate.api_timeout,
+            Duration::from_secs(6)
+        );
+        assert!(
+            cfg(&[("PROVIDER_API_TIMEOUT_SECS", "60")])
+                .unwrap()
+                .settings("shikimori")
+                .unwrap()
+                .gate
+                .api_timeout
+                < Duration::from_secs(10)
         );
     }
 

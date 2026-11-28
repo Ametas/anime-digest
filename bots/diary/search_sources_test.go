@@ -445,3 +445,23 @@ func TestSourceAddAndCardErrorsAreTreatedByTheirKind(t *testing.T) {
 		t.Errorf("источник недоступен: %q", b3.tg.shownText())
 	}
 }
+
+func TestNoAnswerFromTheApiShowsSourceUnavailableWithRetryNotAGenericError(t *testing.T) {
+	b := twoSources()
+	b.api.sourceErr = errNet // таймаут или обрыв: ответа от API нет
+	b.say("solo")
+	text, kb := b.tg.shownText(), sprintMarkup(b.tg.sentOrEdited())
+	if !strings.Contains(text, "сейчас недоступен") || strings.Contains(text, "Не получилось выполнить действие") {
+		t.Errorf("экран «источник недоступен»: %q", text)
+	}
+	st := searchState(b)
+	if !strings.Contains(kb, "sp:"+st.ID+":1") || !strings.Contains(kb, "sx:"+st.ID+":anilist") {
+		t.Errorf("есть повтор и можно переключить источник: %s", kb)
+	}
+	// после восстановления тот же повтор возвращает результаты
+	b.api.sourceErr = nil
+	b.press("sp:"+st.ID+":1", 50, false)
+	if !strings.Contains(sprintMarkup(b.tg.sentOrEdited()), "Поднятие уровня") || !strings.Contains(b.tg.shownText(), "Результаты по запросу") {
+		t.Errorf("после восстановления: %q", b.tg.shownText())
+	}
+}
