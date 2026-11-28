@@ -1,0 +1,67 @@
+{
+    "data": {
+        "searchWorks": {
+            "nodes": [
+                {
+                    "annictId": 5056,
+                    "seriesList": {
+                        "nodes": [
+                            {
+                                "annictId": 444,
+                                "name": "幼女戦記",
+                                "nameEn": "Youjo Senki",
+                                "nameRo": "Youjo Senki",
+                                "works": {
+                                    "edges": [
+                                        {
+                                            "summary": "TV",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 5056
+                                            }
+                                        },
+                                        {
+                                            "summary": "短編アニメ",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 5118
+                                            }
+                                        },
+                                        {
+                                            "summary": "劇場版",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 5674
+                                            }
+                                        },
+                                        {
+                                            "summary": "閑話 (劇場版前日譚)",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 8645
+                                            }
+                                        },
+                                        {
+                                            "summary": "短編アニメ",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 17643
+                                            }
+                                        },
+                                        {
+                                            "summary": "TV 2期",
+                                            "summaryEn": "",
+                                            "item": {
+                                                "annictId": 8632
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}

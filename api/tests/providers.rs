@@ -948,8 +948,8 @@ async fn annict_failures_are_unavailable_and_a_revoked_token_does_not_leak() {
 const SHIKI_FRANCHISE: &str = include_str!("fixtures/providers/shikimori_franchise.json");
 
 #[tokio::test]
-async fn shikimori_and_anilibria_declare_franchises_and_shikimori_returns_members_in_release_order()
-{
+async fn shikimori_anilibria_and_annict_declare_franchises_and_shikimori_returns_members_in_release_order()
+ {
     let mock = Mock::start().await;
     mock.on(
         "GET /api/animes/52299/franchise",
@@ -965,7 +965,7 @@ async fn shikimori_and_anilibria_declare_franchises_and_shikimori_returns_member
     for p in reg.all() {
         assert_eq!(
             p.capabilities().franchises,
-            matches!(p.code(), "shikimori" | "anilibria"),
+            matches!(p.code(), "shikimori" | "anilibria" | "annict"),
             "{}",
             p.code()
         );
@@ -976,7 +976,7 @@ async fn shikimori_and_anilibria_declare_franchises_and_shikimori_returns_member
             "{}",
             p.code()
         );
-        if !matches!(p.code(), "shikimori" | "anilibria") {
+        if !matches!(p.code(), "shikimori" | "anilibria" | "annict") {
             let err = p.franchise(call(), "1").await.unwrap_err();
             assert!(
                 matches!(err, ProviderError::Unsupported(_)),
@@ -1076,4 +1076,81 @@ async fn anilibria_franchise_comes_in_watch_order_with_full_records_and_the_fran
     ));
     let text = serde_json::to_string(&fr.records).unwrap().to_lowercase();
     assert!(!text.contains("hls") && !text.contains("torrent") && !text.contains("player"));
+}
+
+const ANNICT_FRANCHISE: &str = include_str!("fixtures/providers/annict_franchise.json");
+
+#[tokio::test]
+async fn annict_franchise_is_read_from_graphql_series_with_the_token_and_the_working_edge_field() {
+    let mock = Mock::start().await;
+    mock.on("POST /graphql", vec![Reply::json(ANNICT_FRANCHISE)]);
+    let reg = registry(&mock, "annict", &[], &prefix()).await;
+    let p = reg.get("annict").unwrap();
+    let fr = p.franchise(call(), "5056").await.unwrap();
+    // порядок сезонов из ответа живого API; название серии — английское
+    let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
+    assert_eq!(ids, ["5056", "5118", "5674", "8645", "17643", "8632"]);
+    assert_eq!(fr.name.as_deref(), Some("Youjo Senki"));
+    assert!(fr.records.is_empty(), "записи берёт пакет REST, не GraphQL");
+    // запрос: токен, граф серий, поле ребра `item` (документированное `node` у живого API отвечает 500), идентификатор из цифр
+    let seen = mock.seen();
+    let req = seen.iter().find(|s| s.path == "/graphql").unwrap();
+    assert_eq!(
+        req.headers
+            .iter()
+            .find(|(k, _)| k == "authorization")
+            .map(|(_, v)| v.as_str()),
+        Some("Bearer test-annict-token")
+    );
+    let body = req.body.clone();
+    assert!(
+        body.contains("seriesList")
+            && body.contains("item {")
+            && body.contains("annictIds: [5056]")
+            && !body.contains("node {"),
+        "{body}"
+    );
+    assert!(
+        !body.contains("variables"),
+        "с переменными живой сервер отвечает 500"
+    );
+}
+
+#[tokio::test]
+async fn annict_franchise_edge_cases_and_failures() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /graphql",
+        vec![
+            Reply::json(
+                r#"{"data":{"searchWorks":{"nodes":[{"annictId":1,"seriesList":{"nodes":[]}}]}}}"#,
+            ),
+            Reply::json(r#"{"data":{"searchWorks":{"nodes":[]}}}"#),
+            Reply::json(r#"{"errors":[{"message":"boom"}]}"#),
+            Reply::status(500),
+        ],
+    );
+    let reg = registry(&mock, "annict", &[], &prefix()).await;
+    let p = reg.get("annict").unwrap();
+    // у работы нет серии: пустой состав, не ошибка
+    assert!(p.franchise(call(), "1").await.unwrap().members.is_empty());
+    // работы нет у источника — «франшизы нет»; ошибки GraphQL — сбой ответа; 500 — недоступность источника
+    assert!(matches!(
+        p.franchise(call(), "2").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        p.franchise(call(), "3").await,
+        Err(ProviderError::BadResponse(_))
+    ));
+    assert!(matches!(
+        p.franchise(call(), "4").await,
+        Err(ProviderError::Unavailable(_))
+    ));
+    // идентификатор не из цифр до источника не доходит
+    assert!(matches!(
+        p.franchise(call(), "1) { x } #").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert_eq!(mock.seen().len(), 4);
 }

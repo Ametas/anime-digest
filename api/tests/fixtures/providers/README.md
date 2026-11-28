@@ -12,6 +12,8 @@
 
 Файлы можно перезаписать живыми ответами (`make providers-smoke` с `RECORD=1`), если источник изменил формат.
 
+`annict_franchise.json` и `annict_works_series.json` — **живые ответы Annict от 28.11.2026**: GraphQL `searchWorks`/`seriesList` для работы 5056 («Youjo Senki», серия 444, шесть работ) и REST `GET /v1/works?filter_ids=…` для этих шести работ (токена в ответах нет). Они же показали, что поле ребра `node` у живого сервера даёт 500, а `item` работает.
+
 `annict_works.json` — **составлен вручную по документации REST API v1** (`GET /v1/works`, поля `title`, `title_kana`, `title_en`, `media`, `released_on`, `mal_anime_id`,
 `episodes_count`, `watchers_count`, `no_episodes`; <https://wikino.app/s/annict/pages/364>), а не записан с живого ответа: токен Annict у владельца ещё не получен.
 Идентификаторы MAL подобраны так, чтобы пересекаться с фикстурой Shikimori (52299, 59841); 9002 без id MAL, 9003 — id, которого у Shikimori нет.

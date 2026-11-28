@@ -1227,3 +1227,114 @@ async fn anilibria_franchise_needs_no_second_request_and_search_results_can_open
         "{sh}"
     );
 }
+
+const ANNICT_SERIES: &str = include_str!("fixtures/providers/annict_franchise.json");
+const ANNICT_SERIES_WORKS: &str = include_str!("fixtures/providers/annict_works_series.json");
+
+/// Ответ Shikimori на проверку возраста: каждому id MAL из `mal_ids` — тайтл без признаков 18+ (копия первой записи фикстуры).
+fn shiki_for_mal(mal_ids: &[&str]) -> String {
+    let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
+    let first = doc["data"]["animes"][0].clone();
+    let animes: Vec<Value> = mal_ids
+        .iter()
+        .map(|id| {
+            let mut a = first.clone();
+            a["id"] = json!(id);
+            a["malId"] = json!(id);
+            a
+        })
+        .collect();
+    doc["data"]["animes"] = json!(animes);
+    doc.to_string()
+}
+
+#[sqlx::test]
+async fn annict_franchise_is_the_graphql_series_with_records_from_rest_and_age_checked_through_mal(
+    pool: PgPool,
+) {
+    let m = Mock::start().await;
+    m.on("POST /graphql", vec![Reply::json(ANNICT_SERIES)])
+        .on("GET /v1/works", vec![Reply::json(ANNICT_SERIES_WORKS)])
+        .on(
+            "POST /api/graphql",
+            vec![Reply::json(&shiki_for_mal(&[
+                "32615", "34742", "37055", "49236", "64577", "49233",
+            ]))],
+        );
+    let app = with_annict(pool, &m, &[]).await;
+    app.user_id(USER).await;
+    let r = franchise(&app, "annict", "5056", "").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body;
+    // порядок серии Annict (по сезонам), название — английское название серии, записи — как в поиске Annict
+    assert_eq!(
+        ids(b),
+        ["5056", "5118", "5674", "8645", "17643", "8632"],
+        "{b}"
+    );
+    assert_eq!(
+        (b["name"].as_str(), b["total"].as_i64()),
+        (Some("Youjo Senki"), Some(6)),
+        "{b}"
+    );
+    assert!(
+        b["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["source"] == "annict" && i["image_url"].is_null())
+    );
+    // один запрос GraphQL за составом и один пакет REST за записями; повтор — из кеша
+    franchise(&app, "annict", "5056", "").await;
+    assert_eq!(source_requests(&m, "/graphql"), 1);
+    assert_eq!(source_requests(&m, "/v1/works"), 1);
+    assert_eq!(app.count("select count(*) from catalog.titles").await, 0);
+}
+
+#[sqlx::test]
+async fn annict_franchise_members_without_a_confirmed_age_stay_hidden(pool: PgPool) {
+    // Shikimori подтверждает не всех: остальные скрыты осторожным правилом и не входят в total
+    let m = Mock::start().await;
+    m.on("POST /graphql", vec![Reply::json(ANNICT_SERIES)])
+        .on("GET /v1/works", vec![Reply::json(ANNICT_SERIES_WORKS)])
+        .on(
+            "POST /api/graphql",
+            vec![Reply::json(&shiki_for_mal(&["32615", "37055"]))],
+        );
+    let app = with_annict(pool, &m, &[]).await;
+    app.user_id(USER).await;
+    let b = franchise(&app, "annict", "5056", "").await.body;
+    assert_eq!(ids(&b), ["5056", "5674"], "{b}");
+    assert_eq!(b["total"], 2);
+}
+
+#[sqlx::test]
+async fn annict_has_no_franchise_key_in_search_so_groups_open_on_demand(pool: PgPool) {
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool, &m, &[]).await;
+    app.user_id(USER).await;
+    let b = ok(&app, "annict", "solo leveling").await;
+    let groups = b["franchises"].as_array().unwrap();
+    assert!(
+        !groups.is_empty()
+            && groups
+                .iter()
+                .all(|g| g["group_key"].is_null() && g["lookup"] == true),
+        "{b}"
+    );
+    // у работы нет серии: пустой ответ, а не сбой
+    let m2 = Mock::start().await;
+    m2.on(
+        "POST /graphql",
+        vec![Reply::json(
+            r#"{"data":{"searchWorks":{"nodes":[{"annictId":1,"seriesList":{"nodes":[]}}]}}}"#,
+        )],
+    );
+    let app2 = with_annict(app.pool.clone(), &m2, &[]).await;
+    let none = franchise(&app2, "annict", "1", "").await.body;
+    assert_eq!(
+        (none["status"].as_str(), none["retryable"].as_bool()),
+        (Some("empty"), Some(false)),
+        "{none}"
+    );
+}

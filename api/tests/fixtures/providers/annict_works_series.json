@@ -1,0 +1,217 @@
+{
+    "works": [
+        {
+            "id": 5056,
+            "title": "幼女戦記",
+            "title_kana": "ようじょせんき",
+            "title_en": "Youjo Senki",
+            "media": "tv",
+            "media_text": "TV",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "https://youjo-senki.jp/tv/",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/%E5%B9%BC%E5%A5%B3%E6%88%A6%E8%A8%98",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "4426",
+            "mal_anime_id": "32615",
+            "images": {
+                "recommended_url": "http://youjo-senki.jp/og-image.jpg",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260328.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 12,
+            "watchers_count": 10954,
+            "reviews_count": 31,
+            "no_episodes": false,
+            "season_name": "2017-winter",
+            "season_name_text": "2017年冬"
+        },
+        {
+            "id": 5118,
+            "title": "ようじょしぇんき",
+            "title_kana": "ようじょしぇんき",
+            "title_en": "Youjo Shenki",
+            "media": "web",
+            "media_text": "Web",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "http://youjo-senki.jp/",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/%E5%B9%BC%E5%A5%B3%E6%88%A6%E8%A8%98",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "",
+            "mal_anime_id": "34742",
+            "images": {
+                "recommended_url": "http://youjo-senki.jp/og-image.jpg",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260609.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 13,
+            "watchers_count": 633,
+            "reviews_count": 2,
+            "no_episodes": false,
+            "season_name": "2017-winter",
+            "season_name_text": "2017年冬"
+        },
+        {
+            "id": 5674,
+            "title": "劇場版 幼女戦記",
+            "title_kana": "げきじょうばんようじょせんき",
+            "title_en": "Youjo Senki Movie",
+            "media": "movie",
+            "media_text": "映画",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "http://youjo-senki.jp/",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/幼女戦記",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "5564",
+            "mal_anime_id": "37055",
+            "images": {
+                "recommended_url": "http://youjo-senki.jp/og-image.jpg",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260609.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 0,
+            "watchers_count": 5330,
+            "reviews_count": 42,
+            "no_episodes": true,
+            "season_name": "2019-winter",
+            "season_name_text": "2019年冬"
+        },
+        {
+            "id": 8632,
+            "title": "幼女戦記Ⅱ",
+            "title_kana": "ようじょせんき",
+            "title_en": "Youjo Senki II",
+            "media": "tv",
+            "media_text": "TV",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "https://youjo-senki.jp/",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/幼女戦記",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "7890",
+            "mal_anime_id": "49233",
+            "images": {
+                "recommended_url": "http://youjo-senki.jp/og-image.jpg",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260609.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 12,
+            "watchers_count": 3293,
+            "reviews_count": 31,
+            "no_episodes": false,
+            "season_name": "2026-summer",
+            "season_name_text": "2026年夏"
+        },
+        {
+            "id": 8645,
+            "title": " 幼女戦記 砂漠のパスタ大作戦",
+            "title_kana": "ようじょせんきさばくのぱすただいさくせん",
+            "title_en": "Youjo Senki: Sabaku no Pasta Daisakusen",
+            "media": "web",
+            "media_text": "Web",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "http://youjo-senki.jp",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/%E5%B9%BC%E5%A5%B3%E6%88%A6%E8%A8%98",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "",
+            "mal_anime_id": "49236",
+            "images": {
+                "recommended_url": "http://youjo-senki.jp/og-image.jpg",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260609.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 0,
+            "watchers_count": 1615,
+            "reviews_count": 14,
+            "no_episodes": true,
+            "season_name": "2021-spring",
+            "season_name_text": "2021年春"
+        },
+        {
+            "id": 17643,
+            "title": "ようじょしぇんき2",
+            "title_kana": "",
+            "title_en": "Youjo Shenki 2",
+            "media": "web",
+            "media_text": "Web",
+            "released_on": "",
+            "released_on_about": "",
+            "official_site_url": "https://youjo-senki.jp/",
+            "wikipedia_url": "https://ja.wikipedia.org/wiki/幼女戦記",
+            "twitter_username": "youjosenki",
+            "twitter_hashtag": "youjosenki",
+            "syobocal_tid": "",
+            "mal_anime_id": "64577",
+            "images": {
+                "recommended_url": "",
+                "facebook": {
+                    "og_image_url": "https://youjo-senki.jp/og-image-260609.jpg"
+                },
+                "twitter": {
+                    "mini_avatar_url": "https://twitter.com/youjosenki/profile_image?size=mini",
+                    "normal_avatar_url": "https://twitter.com/youjosenki/profile_image?size=normal",
+                    "bigger_avatar_url": "https://twitter.com/youjosenki/profile_image?size=bigger",
+                    "original_avatar_url": "https://twitter.com/youjosenki/profile_image?size=original",
+                    "image_url": ""
+                }
+            },
+            "episodes_count": 12,
+            "watchers_count": 157,
+            "reviews_count": 1,
+            "no_episodes": false,
+            "season_name": "2026-summer",
+            "season_name_text": "2026年夏"
+        }
+    ],
+    "total_count": 6,
+    "next_page": null,
+    "prev_page": null
+}

@@ -8,14 +8,19 @@
 //! Что даёт источник: `title` (японское), `title_en` (английское), `title_kana`, `media`, `released_on`, `episodes_count`, `mal_anime_id`, `watchers_count`.
 //! Чего не даёт: флага 18+, статуса выхода, описания, оценки. Поэтому запись без проверки «не 18+» в живом поиске скрывается (осторожное правило), а
 //! проверка идёт по идентификатору MAL через источник с флагом (см. `catalog::source_search::verify_adult`); тайтлы Annict сами в каталог не создаются.
+//!
+//! Франшизы — серии Annict, их отдаёт только GraphQL (`POST /graphql`, тот же токен): `Work.seriesList` → `Series.works(orderBy: SEASON)`. Проверено на живом API:
+//! поле ребра `node`, описанное в документации, отвечает 500, рабочее — `item`. GraphQL берётся только за составом серии (идентификаторы в порядке сезонов);
+//! полные записи участников отдаёт обычный пакет REST (`get_many`), поэтому формат тот же, что у результатов поиска. Один запрос GraphQL — одна единица квоты.
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use serde_json::Value;
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Gate, NameEntry, NameKind, Page, Provider,
-    ProviderError, SourceTitle, config::ProviderSettings, read_json, types::canonical_kind,
+    BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, NameEntry, NameKind,
+    Page, Provider, ProviderError, SourceTitle, config::ProviderSettings, read_json,
+    types::canonical_kind,
 };
 
 const PAGE: u32 = 50;
@@ -64,6 +69,30 @@ impl AnnictProvider {
     }
 }
 
+impl AnnictProvider {
+    /// Запрос GraphQL (JSON `{"query": …}` без `variables`: с переменными живой сервер отвечает 500). Ответ с `errors` обрабатывает разбор.
+    async fn graphql(&self, call: Call, query: &str) -> Result<Value, ProviderError> {
+        let url = format!("{}/graphql", self.settings.base_url);
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || {
+                self.http
+                    .post(&url)
+                    .bearer_auth(&self.token)
+                    .json(&serde_json::json!({ "query": query }))
+            })
+            .await?;
+        match response.status().as_u16() {
+            s if !(200..300).contains(&s) => {
+                let msg = format!("graphql status {s}");
+                self.gate.report_failure(&msg).await;
+                Err(ProviderError::Unavailable(msg))
+            }
+            _ => read_json(&self.gate, response).await,
+        }
+    }
+}
+
 #[async_trait]
 impl Provider for AnnictProvider {
     fn code(&self) -> &'static str {
@@ -83,7 +112,7 @@ impl Provider for AnnictProvider {
             images: false,
             adult_flag: false,
             cross_ids: true,
-            franchises: false,
+            franchises: true,
             franchise_in_search: false,
         }
     }
@@ -111,6 +140,25 @@ impl Provider for AnnictProvider {
             )
             .await?;
         parse_works_page(&json)
+    }
+
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        // идентификатор подставляется в текст запроса: только цифры
+        if external_id.is_empty()
+            || external_id.len() > 12
+            || !external_id.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(ProviderError::NotFound);
+        }
+        let json = self.graphql(call, &franchise_query(external_id)).await?;
+        match parse_franchise(&json) {
+            Ok(Some(f)) => Ok(f),
+            Ok(None) => Err(ProviderError::NotFound),
+            Err(e) => {
+                self.gate.report_failure(&e).await;
+                Err(ProviderError::BadResponse(e))
+            }
+        }
     }
 
     async fn get_many(
@@ -145,6 +193,66 @@ fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|x| !x.is_empty())
+}
+
+/// Запрос состава серии по id работы. Порядок — по сезону; id участников и подписи (`summary`: «TV», «劇場版»…). Рабочее поле ребра — `item` (не `node`).
+fn franchise_query(id: &str) -> String {
+    format!(
+        "{{ searchWorks(annictIds: [{id}], first: 1) {{ nodes {{ annictId seriesList(first: 5) {{ nodes {{ annictId name nameEn \
+         works(first: {PAGE}, orderBy: {{field: SEASON, direction: ASC}}) {{ edges {{ summary item {{ annictId }} }} }} }} }} }} }} }}"
+    )
+}
+
+/// Ответ GraphQL на [`franchise_query`]. `None` — такой работы у источника нет; у работы нет серии — пустой состав.
+/// Серий может быть несколько (редко): берётся первая. Название франшизы — английское название серии, если оно есть, иначе японское.
+pub fn parse_franchise(json: &Value) -> Result<Option<Franchise>, String> {
+    if json.get("errors").is_some_and(|e| !e.is_null()) {
+        return Err("annict: graphql errors".into());
+    }
+    let nodes = json
+        .pointer("/data/searchWorks/nodes")
+        .and_then(Value::as_array)
+        .ok_or("annict: no searchWorks in response")?;
+    let Some(work) = nodes.first() else {
+        return Ok(None);
+    };
+    let series = work
+        .pointer("/seriesList/nodes")
+        .and_then(Value::as_array)
+        .and_then(|s| s.first());
+    let Some(series) = series else {
+        return Ok(Some(Franchise::default()));
+    };
+    let name = ["nameEn", "name"]
+        .iter()
+        .filter_map(|k| s(series, k))
+        .next()
+        .map(str::to_string);
+    let edges = series
+        .pointer("/works/edges")
+        .and_then(Value::as_array)
+        .ok_or("annict: series without works")?;
+    let members = edges
+        .iter()
+        .enumerate()
+        .filter_map(|(n, e)| {
+            let id = e
+                .pointer("/item/annictId")
+                .and_then(Value::as_i64)
+                .filter(|i| *i > 0)?;
+            Some(FranchiseMember {
+                external_id: id.to_string(),
+                // главной работы у Annict нет: вес убывает по порядку сезонов, название франшизы берётся у серии
+                weight: -(n as i64),
+                at: None,
+            })
+        })
+        .collect();
+    Ok(Some(Franchise {
+        name,
+        members,
+        ..Franchise::default()
+    }))
 }
 
 /// Одна работа из `works[]`.

@@ -130,6 +130,7 @@ async fn check_provider(p: &dyn Provider, query: &str) -> Vec<Row> {
         });
     }
 
+    let search_id = first_id.clone();
     // пакет по id: id из поиска, иначе известный id MAL (Shikimori и MAL используют общую нумерацию)
     if caps.batch_get {
         let id = first_id.unwrap_or_else(|| "1".to_string());
@@ -140,6 +141,36 @@ async fn check_provider(p: &dyn Provider, query: &str) -> Vec<Row> {
             .unwrap_or_default();
         rows.push(Row {
             check: "get_many",
+            outcome: verdict(&r),
+            took,
+            detail,
+        });
+    }
+
+    // франшиза первого результата поиска (только у источников, которые её отдают)
+    if caps.franchises
+        && let Some(id) = search_id
+    {
+        let (r, took) = timed(p.franchise(Call::api(), &id)).await;
+        let detail = r
+            .as_ref()
+            .map(|f| {
+                let ids: Vec<&str> = f
+                    .members
+                    .iter()
+                    .take(8)
+                    .map(|m| m.external_id.as_str())
+                    .collect();
+                format!(
+                    "id {id}: участников {}, записей в ответе {}, название {:?}, первые: {ids:?}",
+                    f.members.len(),
+                    f.records.len(),
+                    f.name
+                )
+            })
+            .unwrap_or_default();
+        rows.push(Row {
+            check: "franchise",
             outcome: verdict(&r),
             took,
             detail,
