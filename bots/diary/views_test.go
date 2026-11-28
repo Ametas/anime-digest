@@ -317,7 +317,7 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *test
 	v := searchResultsView("ru", "атака", page, 1)
 	checkScreen(t, "search", v, maxText)
 	got := texts(v)
-	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "Атака титанов: Финал · Фильм", "«атака»"} {
+	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "Атака титанов: Финал · Фильм", "атака"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("нет %q:\n%s", want, got)
 		}

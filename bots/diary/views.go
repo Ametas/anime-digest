@@ -319,8 +319,8 @@ func searchLine(lang string, it apiclient.SearchItem) string {
 // minSearchRunes — короче запрос API отклоняет («нужно хотя бы 2 символа»), экран ожидания для него не нужен.
 const minSearchRunes = 2
 
-// searchWaitView — страница ожидания поиска. Кнопок нет: пока идёт запрос, экран не должен давать уйти в другое место и получить
-// результаты поверх чужого экрана.
+// searchWaitView — страница ожидания поиска по локальному каталогу (источников нет, переключать нечего). Для поиска по источникам
+// ожидание рисует searchScreenView с Waiting: таблица с «Ищу…», кнопки источников и режима остаются на месте.
 func searchWaitView(lang, query string) View {
 	return View{Text: i18n.T(lang, "diary.search_wait", "q", spa.Truncate(query, 60))}
 }
@@ -330,19 +330,22 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 		return View{Text: spa.FitText(i18n.T(lang, "diary.search_empty", "q", spa.Truncate(query, 60)), maxText),
 			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk)), toMenu(lang)}}
 	}
-	v := View{Text: spa.FitText(i18n.T(lang, "diary.search_title", "q", spa.Truncate(query, 60)), maxText)}
+	head := spa.Truncate(query, 60)
 	back := backSearch(pageNo)
+	var cells []spa.RichCell
+	var classic [][]Button
 	for _, it := range p.Items {
 		b := btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)
 		if it.InDiary != nil {
 			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
 		}
-		v.Rows = append(v.Rows, row(b))
+		cells = append(cells, buttonCell(b))
+		classic = append(classic, row(b))
 	}
-	if nav := pagerRow(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) }); nav != nil {
-		v.Rows = append(v.Rows, nav)
-	}
-	v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_menu"), actMenu)))
+	pager := pager3(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) })
+	v := View{Text: head, Rich: resultsTable(head, cells) + spa.RichButtons("center", pager...)}
+	v.ClassicOnly = append(classic, pager)
+	v.Rows = [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
 	return v
 }
 

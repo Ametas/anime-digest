@@ -29,6 +29,7 @@ type HubAPI interface {
 	Search(ctx context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error)
 	SearchSources(ctx context.Context) (*apiclient.SourceList, error)
 	SearchSource(ctx context.Context, source, q string, page, limit int64) (*apiclient.SourceSearchPage, error)
+	SourceFranchise(ctx context.Context, source, externalID string, page, limit int64) (*apiclient.FranchisePage, error)
 	SourceTitle(ctx context.Context, source, externalID string) (*apiclient.SourceCard, error)
 	DiaryAddFromSource(ctx context.Context, req apiclient.AddFromSource) (*apiclient.CreateResult, error)
 	DubSubscriptions(ctx context.Context) (*apiclient.DubSubscriptions, error)
@@ -285,6 +286,17 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showSearchPage(ctx, s, cur, cb.Arg(0), max(page, 1))
 	case actSourceSw:
 		return b.switchSource(ctx, s, cur, cb.Arg(0), cb.Arg(1))
+	case actSearchMode:
+		return b.switchMode(ctx, s, cur, cb.Arg(0), cb.Arg(1))
+	case actFranchise:
+		page, ok1 := cb.Int(2)
+		searchPage, ok2 := cb.Int(3)
+		if !ok1 || !ok2 {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.showFranchise(ctx, s, cur, cb.Arg(0), cb.Arg(1), page, searchPage)
+	case actNop:
+		// крайняя стрелка страниц: ничего не делаем
 	case actDubSet:
 		on := cb.Arg(1) == "1"
 		if cb.TitleID(0) == 0 || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
@@ -414,13 +426,38 @@ func hasSource(list []apiclient.SourceInfo, code string) bool {
 // сообщении результаты. Новый запрос получает новый sid и страницы с первой; выбранный источник сохраняется.
 func (b *Bot) runSearch(ctx context.Context, s *botmw.Session, cur msgRef, query string) {
 	prev, _, _ := b.store.Search(ctx, s.TelegramID)
-	_ = b.store.SetSearch(ctx, s.TelegramID, SearchState{ID: newSID(), Query: query, Source: prev.Source})
+	st := SearchState{ID: newSID(), Query: query, Source: prev.Source, Mode: prev.Mode}
+	_ = b.store.SetSearch(ctx, s.TelegramID, st)
 	if utf8.RuneCountInString(strings.TrimSpace(query)) >= minSearchRunes {
-		if ref := b.render(ctx, s, cur, searchWaitView(s.Lang, query)); ref.ID != 0 {
+		sources, def := b.sources(ctx)
+		if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, def)); ref.ID != 0 {
 			cur = ref
 		}
 	}
 	b.showSearchPage(ctx, s, cur, "", 0)
+}
+
+// activeSource — источник, в котором идёт поиск: выбранный пользователем, если он ещё допущен, иначе источник по умолчанию от API.
+func activeSource(sources []apiclient.SourceInfo, def, want string) string {
+	if hasSource(sources, want) {
+		return want
+	}
+	if hasSource(sources, def) {
+		return def
+	}
+	return sources[0].Code
+}
+
+// waitView — экран ожидания поиска: таблица с запросом и «Ищу…», кнопки источников и режима остаются (их не убираем, пока идёт запрос).
+// Без источников (поиск по локальному каталогу) переключать нечего: обычная страница ожидания.
+func (b *Bot) waitView(s *botmw.Session, st SearchState, sources []apiclient.SourceInfo, def string) View {
+	if len(sources) == 0 {
+		return searchWaitView(s.Lang, st.Query)
+	}
+	active := activeSource(sources, def, st.Source)
+	return searchScreenView(searchScreen{
+		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Mode: st.Mode, Page: st.Page(active), Waiting: true,
+	})
 }
 
 // showSearchPage показывает страницу текущего поиска. sid — из кнопки (пустой у кнопок прежних экранов): если поиск уже другой,
@@ -437,13 +474,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 		b.showLocalSearchPage(ctx, s, cur, st.Query, max(page, 1))
 		return
 	}
-	active := st.Source
-	if !hasSource(sources, active) {
-		active = def // источник вышел из допуска или не выбран: берём тот, что назвал API
-		if !hasSource(sources, active) {
-			active = sources[0].Code
-		}
-	}
+	active := activeSource(sources, def, st.Source) // источник вышел из допуска или не выбран: берём тот, что назвал API
 	if page <= 0 {
 		page = st.Page(active)
 	}
@@ -465,8 +496,13 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 		b.log.Warn("source search got no answer", "source", active, "request_id", s.RequestID)
 		res = &apiclient.SourceSearchPage{Source: active, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
 	}
+	// Пока шёл запрос, пользователь мог нажать другой источник, режим или страницу (кнопки на экране ожидания остаются): устаревший ответ
+	// не должен затереть более свежий экран.
+	if now, ok, _ := b.store.Search(ctx, s.TelegramID); ok && (now.ID != st.ID || now.Source != active || now.Mode != st.Mode || now.Page(active) != page) {
+		return
+	}
 	b.render(ctx, s, cur, searchScreenView(searchScreen{
-		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Page: page, Result: res,
+		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Mode: st.Mode, Page: page, Result: res,
 	}))
 }
 
@@ -484,10 +520,62 @@ func (b *Bot) switchSource(ctx context.Context, s *botmw.Session, cur msgRef, si
 	}
 	st.Source = code
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	if ref := b.render(ctx, s, cur, searchWaitView(s.Lang, st.Query)); ref.ID != 0 {
+	if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, code)); ref.ID != 0 {
 		cur = ref
 	}
 	b.showSearchPage(ctx, s, cur, sid, 0)
+	return ""
+}
+
+// switchMode переключает режим выдачи «по тайтлам / по франшизам»: запрос, источник и страница сохраняются.
+func (b *Bot) switchMode(ctx context.Context, s *botmw.Session, cur msgRef, sid, mode string) string {
+	st, ok, _ := b.store.Search(ctx, s.TelegramID)
+	if !ok || sid != st.ID {
+		b.render(ctx, s, cur, searchExpiredView(s.Lang))
+		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
+		return ""
+	}
+	sources, def := b.sources(ctx)
+	active := ""
+	if len(sources) > 0 {
+		active = activeSource(sources, def, st.Source)
+	}
+	if (mode != modeTitles && mode != modeFranchises) || (mode == modeFranchises && !supportsFranchises(sources, active)) {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	if effectiveMode(sources, active, st.Mode) == mode {
+		return "" // уже выбран: перерисовывать нечего
+	}
+	st.Mode = mode
+	_ = b.store.SetSearch(ctx, s.TelegramID, st)
+	if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, def)); ref.ID != 0 {
+		cur = ref
+	}
+	b.showSearchPage(ctx, s, cur, sid, 0)
+	return ""
+}
+
+// showFranchise показывает состав франшизы: страницу участников в порядке выхода. searchPage — страница поиска, откуда пришли.
+func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, source, ext string, page, searchPage int) string {
+	if !isSourceCode(source) || !isDigits(ext) || page < 1 || searchPage < 1 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	if ref := b.render(ctx, s, cur, franchiseWaitView(s.Lang, searchPage)); ref.ID != 0 {
+		cur = ref
+	}
+	sources, _ := b.sources(ctx)
+	res, err := b.api.SourceFranchise(ctx, source, ext, int64(page), perPage)
+	if err != nil {
+		if _, isAPI := apiclient.AsAPIError(err); isAPI {
+			b.render(ctx, s, cur, b.failView(s, err, backSearch(searchPage)))
+			return ""
+		}
+		b.log.Warn("source franchise got no answer", "source", source, "request_id", s.RequestID)
+		res = &apiclient.FranchisePage{Source: source, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
+	}
+	b.render(ctx, s, cur, franchiseView(franchiseScreen{
+		Lang: s.Lang, Source: source, SourceName: sourceName(sources, source), ExternalID: ext, Page: page, SearchPage: searchPage, Result: res,
+	}))
 	return ""
 }
 

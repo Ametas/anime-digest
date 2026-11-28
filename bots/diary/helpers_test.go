@@ -47,6 +47,11 @@ type fakeAPI struct {
 	sourceRes   map[string]*apiclient.SourceSearchPage
 	sourceErr   error
 	sourceCalls []sourceCall
+	onSource    func() // вызывается внутри SearchSource (имитация медленного ответа)
+	// состав франшизы: ответы по ключу "источник:id", вызовы и ошибка
+	franchiseRes   map[string]*apiclient.FranchisePage
+	franchiseErr   error
+	franchiseCalls []sourceCall
 	// карточка источника и добавление из источника
 	srcCard     *apiclient.SourceCard
 	srcCardErr  error
@@ -162,6 +167,11 @@ func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int6
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sourceCalls = append(f.sourceCalls, sourceCall{source, q, page})
+	if f.onSource != nil {
+		f.mu.Unlock()
+		f.onSource()
+		f.mu.Lock()
+	}
 	if f.sourceErr != nil {
 		return nil, f.sourceErr
 	}
@@ -169,6 +179,19 @@ func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int6
 		return r, nil
 	}
 	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.Empty, Page: page}, nil
+}
+func (f *fakeAPI) SourceFranchise(_ context.Context, source, id string, page, _ int64) (*apiclient.FranchisePage, error) {
+	f.rec("SourceFranchise")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.franchiseCalls = append(f.franchiseCalls, sourceCall{source, id, page})
+	if f.franchiseErr != nil {
+		return nil, f.franchiseErr
+	}
+	if r := f.franchiseRes[source+":"+id]; r != nil {
+		return r, nil
+	}
+	return &apiclient.FranchisePage{Source: source, Status: apiclient.Empty, Page: page}, nil
 }
 func (f *fakeAPI) SourceTitle(_ context.Context, source, id string) (*apiclient.SourceCard, error) {
 	f.rec("SourceTitle")

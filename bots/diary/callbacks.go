@@ -17,6 +17,9 @@ const (
 	actSearchAsk  = "sq"  // ждём текст поиска
 	actSearchPg   = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
 	actSourceSw   = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
+	actSearchMode = "sg"  // sg:<sid>:<t|f> — режим выдачи: по тайтлам (t) или по франшизам (f)
+	actFranchise  = "fr"  // fr:<источник>:<id у источника>:<страница состава>:<страница поиска> — состав франшизы
+	actNop        = "nop" // «пустая» кнопка (крайняя стрелка страниц): ничего не делает
 	actSourceItem = "ts"  // ts:<источник>:<id у источника>:<назад> — карточка результата, которого ещё нет в каталоге
 	actSourceAdd  = "as"  // as:<источник>:<id у источника>:<p|w>:<назад> — добавить результат из источника в дневник
 	actDubSet     = "bd"  // bd:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода русской озвучки (целевое значение)
@@ -92,7 +95,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
@@ -116,7 +119,7 @@ func parseCallback(data string) (callback, bool) {
 
 // ---------- токен «назад» ----------
 
-// back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>` или `s.<стр>`.
+// back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>`, `s.<стр>` или `f.<источник>.<id>.<стр состава>.<стр поиска>`.
 func backList(status, sort string, page int) string {
 	return "l." + statusCode(status) + "." + sort + "." + strconv.Itoa(page)
 }
@@ -131,6 +134,8 @@ func backCallback(token string) string {
 		return cbData(actList, p[1], p[2], p[3])
 	case len(p) == 1 && p[0] == "d":
 		return actDubList
+	case len(p) == 5 && p[0] == "f" && isSourceCode(p[1]) && isDigits(p[2]) && isPositive(p[3]) && isPositive(p[4]):
+		return cbData(actFranchise, p[1], p[2], p[3], p[4])
 	case len(p) == 2 && p[0] == "s" && isPositive(p[1]):
 		return actSearchPg + ":" + p[1] // без sid: «назад» ведёт к текущему поиску пользователя
 	}
@@ -140,6 +145,32 @@ func backCallback(token string) string {
 func validListArgs(st, sort, page string) bool {
 	_, ok := statusCodes[st]
 	return ok && (sort == "r" || sort == "n") && isPositive(page)
+}
+
+// isSourceCode — код источника в кнопке: строчные латинские буквы, не длиннее 16 символов.
+func isSourceCode(s string) bool {
+	if s == "" || len(s) > 16 {
+		return false
+	}
+	for _, r := range s {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// isDigits — идентификатор у источника в кнопке: от 1 до 12 цифр.
+func isDigits(s string) bool {
+	if s == "" || len(s) > 12 {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func isPositive(s string) bool {

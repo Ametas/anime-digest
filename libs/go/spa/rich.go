@@ -191,6 +191,11 @@ func RichButtons(align string, buttons ...Button) string {
 	return b.String()
 }
 
+// RichDivider — горизонтальный разделитель между блоками Rich Message (например, перед кнопками в самом сообщении).
+// Тег `<hr>` взят по аналогии с HTML-разметкой Telegraph и пока не проверен на живом Telegram; если он не принят, меняется только эта константа
+// (в библиотеке моделей есть блок `divider`, то есть сам разделитель Rich Messages поддерживает).
+const RichDivider = "<hr>"
+
 // RichParagraph — абзац обычного текста.
 func RichParagraph(text string) string { return "<p>" + HTMLEscape(text) + "</p>" }
 

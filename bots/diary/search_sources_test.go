@@ -242,7 +242,7 @@ func screen(res *apiclient.SourceSearchPage) searchScreen {
 
 func screenButtons(v View) []Button {
 	var out []Button
-	for _, rows := range [][][]Button{v.Inline, v.Rows} {
+	for _, rows := range [][][]Button{v.Inline, v.ClassicOnly, v.Rows} {
 		for _, r := range rows {
 			out = append(out, r...)
 		}
@@ -261,7 +261,7 @@ func TestSearchScreenStatesAndCallbackLimits(t *testing.T) {
 		retry bool
 		items int
 	}{
-		"results":                   {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Ok, HasMore: true, Page: 1, Items: []apiclient.SourceHit{long}}, "Результаты по запросу", false, 1},
+		"results":                   {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Ok, HasMore: true, Page: 1, Items: []apiclient.SourceHit{long}}, "solo", false, 1},
 		"empty":                     {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Empty, Page: 1}, "ничего не нашлось", false, 0},
 		"unavailable":               {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Unavailable, Retryable: true, Page: 1}, "недоступен", true, 0},
 		"unavailable not retryable": {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Unavailable, Page: 1}, "недоступен", false, 0},
@@ -308,8 +308,8 @@ func TestSearchScreenStatesAndCallbackLimits(t *testing.T) {
 	// один источник — выбирать не из чего: ряда источников нет
 	one := screen(cases["results"].res)
 	one.Sources = one.Sources[:1]
-	if v := searchScreenView(one); len(v.Inline) != 0 || strings.Contains(v.Rich, "tg-button-row") {
-		t.Errorf("ряд источников при одном источнике: %+v", v.Inline)
+	if v := searchScreenView(one); len(v.Inline) != 0 || strings.Contains(v.Rich, "sx:") || strings.Contains(v.Rich, "<hr>") {
+		t.Errorf("ряд источников (и разделитель перед ним) при одном источнике: %+v %s", v.Inline, v.Rich)
 	}
 	// истёкший запрос
 	if v := searchExpiredView("ru"); !strings.Contains(v.Text, "Поиск устарел") || len(v.Rows) == 0 {
@@ -461,7 +461,287 @@ func TestNoAnswerFromTheApiShowsSourceUnavailableWithRetryNotAGenericError(t *te
 	// после восстановления тот же повтор возвращает результаты
 	b.api.sourceErr = nil
 	b.press("sp:"+st.ID+":1", 50, false)
-	if !strings.Contains(sprintMarkup(b.tg.sentOrEdited()), "Поднятие уровня") || !strings.Contains(b.tg.shownText(), "Результаты по запросу") {
+	if !strings.Contains(sprintMarkup(b.tg.sentOrEdited()), "Поднятие уровня") || !strings.Contains(b.tg.shownText(), "solo") {
 		t.Errorf("после восстановления: %q", b.tg.shownText())
+	}
+}
+
+// ---------- раскладка: таблица, кнопки внутри сообщения, страницы ----------
+
+func franchiseSource(code, name string) apiclient.SourceInfo {
+	s := src(code, name)
+	s.Capabilities.Franchises = true
+	return s
+}
+
+// franchiseBot — бот, у которого Shikimori отдаёт франшизы, а AniList нет.
+func franchiseBot() *testBot {
+	b := twoSources()
+	b.api.sources.Sources[0] = franchiseSource("shikimori", "Shikimori")
+	key := "shikimori:franchise-a"
+	sa1, sa2 := hit("shikimori", "52299", "Поднятие уровня в одиночку"), hit("shikimori", "58567", "Поднятие уровня 2")
+	sa1.GroupKey, sa2.GroupKey = &key, &key
+	single := hit("shikimori", "777", "Одиночка")
+	res := okPage("shikimori", 1, false, sa1, sa2, single)
+	res.Franchises = []apiclient.FranchiseGroup{
+		{GroupKey: &key, Name: "Поднятие уровня в одиночку", Titles: 2, Source: "shikimori", ExternalId: "52299"},
+		{Name: "Одиночка", Titles: 1, Source: "shikimori", ExternalId: "777"},
+	}
+	b.api.sourceRes["shikimori"] = res
+	b.api.franchiseRes = map[string]*apiclient.FranchisePage{
+		"shikimori:52299": {
+			Source: "shikimori", Status: apiclient.Ok, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3,
+			Items: []apiclient.SourceHit{hit("shikimori", "52299", "Сезон 1"), hit("shikimori", "58567", "Сезон 2"), hit("shikimori", "64546", "Фильм")},
+		},
+	}
+	return b
+}
+
+func TestResultsAreATableWithTheQueryInTheHeaderAndButtonsInCellsAndAThreeButtonPager(t *testing.T) {
+	res := okPage("shikimori", 1, false, hit("shikimori", "52299", "Поднятие уровня"), hit("shikimori", "58567", "Поднятие уровня 2"))
+	v := searchScreenView(screen(res))
+	if strings.Contains(v.Rich, "Результаты") || strings.Contains(v.Text, "Результаты") {
+		t.Errorf("строки «Результаты поиска» нет: %s", v.Rich)
+	}
+	if !strings.Contains(v.Rich, "<table bordered><tr><th>solo</th></tr>") {
+		t.Errorf("запрос — в шапке таблицы, как у заметки: %s", v.Rich)
+	}
+	table := v.Rich[:strings.Index(v.Rich, "</table>")]
+	if strings.Count(table, "<tg-button") != 2 || !strings.Contains(table, `<td align="center"><tg-button type="callback_data" data="ts:shikimori:52299:s.1">`) {
+		t.Errorf("варианты — кнопки в ячейках таблицы: %s", v.Rich)
+	}
+	// варианты не дублируются клавиатурой под сообщением: там только «Поиск» и «Меню»
+	for _, r := range v.Rows {
+		for _, bt := range r {
+			if strings.HasPrefix(bt.Data, "ts:") {
+				t.Errorf("результат продублирован в клавиатуре: %+v", bt)
+			}
+		}
+	}
+	// страницы под таблицей: всегда три кнопки, стрелки по краям, цифра посередине; крайние — «пустые»
+	after := v.Rich[strings.Index(v.Rich, "</table>"):]
+	wantPager := `<tg-button-row align="center"><tg-button type="callback_data" data="nop">◀</tg-button><tg-button type="callback_data" data="sp:ab12c:1">1</tg-button><tg-button type="callback_data" data="nop">▶</tg-button></tg-button-row>`
+	if !strings.HasPrefix(after, "</table>"+wantPager) {
+		t.Errorf("страницы сразу под таблицей, три кнопки, без соседей:\n%s", after)
+	}
+	// разделитель — после страниц и перед кнопками источников
+	if strings.Index(v.Rich, "<hr>") < strings.Index(v.Rich, wantPager) || strings.Index(v.Rich, "<hr>") > strings.Index(v.Rich, "sx:ab12c:shikimori") {
+		t.Errorf("разделитель перед кнопками в сообщении: %s", v.Rich)
+	}
+	// посередине страницы: обе стрелки рабочие
+	mid := screen(okPage("shikimori", 3, true, hit("shikimori", "1", "X")))
+	mid.Page = 3
+	r := searchScreenView(mid).Rich
+	if !strings.Contains(r, `data="sp:ab12c:2">◀`) || !strings.Contains(r, `data="sp:ab12c:3">3`) || !strings.Contains(r, `data="sp:ab12c:4">▶`) {
+		t.Errorf("стрелки и номер: %s", r)
+	}
+	// без Rich те же варианты и страницы — обычной клавиатурой, источники сверху
+	if len(v.Inline) != 1 || len(v.ClassicOnly) != 3 || len(v.ClassicOnly[2]) != 3 {
+		t.Errorf("запасная клавиатура: inline %d, classic %d", len(v.Inline), len(v.ClassicOnly))
+	}
+}
+
+func TestWaitingScreenKeepsTheButtonsInsideTheBubble(t *testing.T) {
+	sc := screen(nil)
+	sc.Waiting = true
+	v := searchScreenView(sc)
+	for _, want := range []string{"<th>solo</th>", "Ищу", "<hr>", "sx:ab12c:shikimori", "sx:ab12c:anilist"} {
+		if !strings.Contains(v.Rich, want) {
+			t.Errorf("на экране ожидания нет %q: %s", want, v.Rich)
+		}
+	}
+	if strings.Contains(v.Rich, "data=\"sp:") || strings.Contains(v.Rich, "data=\"nop\"") {
+		t.Errorf("страниц на экране ожидания нет: %s", v.Rich)
+	}
+	// в живом потоке: на момент запроса к источнику экран уже «Ищу…» с теми же кнопками источников
+	b := twoSources()
+	var atCall []any
+	b.api.onSource = func() { atCall = append(atCall, b.tg.sentOrEdited()) }
+	b.say("solo")
+	if len(atCall) != 1 || !strings.Contains(sprintMarkup(atCall[0]), "sx:") || !strings.Contains(b.tg.shownText(), "Ищу") {
+		t.Errorf("кнопки источников остаются, пока идёт запрос: %v", atCall)
+	}
+}
+
+func TestPagerIsThreeButtonsEvenOnASinglePageAndInTheLocalSearch(t *testing.T) {
+	v := searchScreenView(screen(okPage("shikimori", 1, false, hit("shikimori", "1", "X"))))
+	last := v.ClassicOnly[len(v.ClassicOnly)-1]
+	if len(last) != 3 || last[0].Data != "nop" || last[2].Data != "nop" || last[1].Text != "1" {
+		t.Errorf("одна страница: %+v", last)
+	}
+	local := searchResultsView("ru", "атака", &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 1, Name: "Атака", ReleaseStatus: "released"}}}, 2)
+	lp := local.ClassicOnly[len(local.ClassicOnly)-1]
+	if len(lp) != 3 || lp[0].Data != "sp:1" || lp[1].Text != "2" || lp[2].Data != "nop" {
+		t.Errorf("локальный поиск, последняя страница: %+v", lp)
+	}
+	if !strings.Contains(local.Rich, "<th>атака</th>") || strings.Contains(local.Rich, "Результаты") {
+		t.Errorf("локальный поиск тоже таблицей с запросом в шапке: %s", local.Rich)
+	}
+}
+
+func TestNopButtonDoesNothing(t *testing.T) {
+	b := twoSources()
+	b.say("solo")
+	calls, edits := len(b.api.calls), len(b.tg.edits)
+	b.press("nop", 50, false)
+	if len(b.api.calls) != calls || len(b.tg.edits) != edits {
+		t.Errorf("крайняя стрелка ничего не меняет: API %d→%d, правок %d→%d", calls, len(b.api.calls), edits, len(b.tg.edits))
+	}
+}
+
+// lastKB — клавиатура последнего показанного экрана строкой «текст|данные|стиль» на кнопку.
+func lastKB(b *testBot) string {
+	var out []string
+	for _, r := range lastKeyboard(b) {
+		for _, bt := range r {
+			out = append(out, bt.Text+"|"+bt.CallbackData+"|"+bt.Style)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// ---------- франшизы ----------
+
+func TestModeButtonsAppearOnlyForSourcesWithFranchisesAndSwitchTheTable(t *testing.T) {
+	b := franchiseBot()
+	b.say("solo")
+	st := searchState(b)
+	kb := lastKB(b)
+	if !strings.Contains(kb, "По франшизам|sg:"+st.ID+":f|") || !strings.Contains(kb, "По тайтлам|sg:"+st.ID+":t|primary") {
+		t.Fatalf("выбор «по франшизам / по тайтлам», по умолчанию — по тайтлам: %s", kb)
+	}
+	// режим «по франшизам»: строки — франшизы; единственный тайтл без франшизы открывается как обычный результат
+	b.press("sg:"+st.ID+":f", 50, false)
+	if searchState(b).Mode != "f" {
+		t.Fatalf("режим сохранён в состоянии: %+v", searchState(b))
+	}
+	kb = lastKB(b)
+	if !strings.Contains(kb, "Поднятие уровня в одиночку · франшиза|fr:shikimori:52299:1:1|") || !strings.Contains(kb, "Одиночка|ts:shikimori:777:s.1|") {
+		t.Errorf("таблица по франшизам: %s", kb)
+	}
+	if strings.Contains(kb, "Поднятие уровня 2") {
+		t.Errorf("второй сезон не отдельной строкой — он внутри франшизы: %s", kb)
+	}
+	if !strings.Contains(kb, "По франшизам|sg:"+st.ID+":f|primary") {
+		t.Errorf("активный режим подсвечен: %s", kb)
+	}
+	// запрос в API при переключении режима тот же (ответ уже содержит группы): страница и источник сохранились
+	if last := b.api.sourceCalls[len(b.api.sourceCalls)-1]; last != (sourceCall{"shikimori", "solo", 1}) {
+		t.Errorf("запрос: %+v", last)
+	}
+	// режим переживает новый запрос; повторное нажатие на выбранный режим ничего не перерисовывает
+	b.say("naruto")
+	if searchState(b).Mode != "f" {
+		t.Errorf("режим сохраняется между запросами: %+v", searchState(b))
+	}
+	n := len(b.api.sourceCalls)
+	b.press("sg:"+searchState(b).ID+":f", 50, false)
+	if len(b.api.sourceCalls) != n {
+		t.Error("режим уже выбран: запроса нет")
+	}
+	// источник без франшиз: ряда нет и режим «по франшизам» не действует
+	b.press("sx:"+searchState(b).ID+":anilist", 50, false)
+	kb = lastKB(b)
+	if strings.Contains(kb, "sg:") || !strings.Contains(kb, "Ore dake Level Up na Ken|ts:anilist:151807:s.1|") {
+		t.Errorf("у AniList франшиз нет: обычные тайтлы без выбора режима: %s", kb)
+	}
+	b.press("sg:"+searchState(b).ID+":f", 50, false)
+	if kb := lastKB(b); strings.Contains(kb, "sg:") || !strings.Contains(kb, "ts:anilist:151807") {
+		t.Errorf("режим «по франшизам» у источника без франшиз не действует: %s", kb)
+	}
+	// устаревший экран и испорченный режим
+	b.press("sg:zzzzz:t", 50, false)
+	if !strings.Contains(b.tg.shownText(), "Поиск устарел") {
+		t.Errorf("устаревшая кнопка режима: %q", b.tg.shownText())
+	}
+}
+
+func TestFranchiseViewListsMembersWithBackToTheSearchPage(t *testing.T) {
+	b := franchiseBot()
+	b.say("solo")
+	st := searchState(b)
+	b.press("sp:"+st.ID+":2", 50, false) // уйти на страницу 2: «Назад» вернёт именно на неё
+	b.press("fr:shikimori:52299:1:2", 50, false)
+	if got := b.api.franchiseCalls; len(got) != 1 || got[0] != (sourceCall{"shikimori", "52299", 1}) {
+		t.Fatalf("запрос состава: %+v", got)
+	}
+	kb := lastKB(b)
+	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "◀|nop|", "1|fr:shikimori:52299:1:2|", "▶|nop|", "Назад|sp:2|"} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет %q в %s", want, kb)
+		}
+	}
+	if text := b.tg.shownText(); !strings.Contains(text, "Поднятие уровня в одиночку") {
+		t.Errorf("название франшизы в шапке: %q", text)
+	}
+	// «Назад» из карточки участника ведёт в состав франшизы на ту же страницу
+	if got := backCallback("f.shikimori.52299.1.2"); got != "fr:shikimori:52299:1:2" {
+		t.Errorf("токен возврата в состав: %q", got)
+	}
+}
+
+func TestFranchiseViewStatesAndBrokenButtons(t *testing.T) {
+	b := franchiseBot()
+	b.api.franchiseErr = errNet
+	b.press("fr:shikimori:52299:1:1", 50, false)
+	if text, kb := b.tg.shownText(), lastKB(b); !strings.Contains(text, "сейчас недоступен") || !strings.Contains(kb, "Повторить|fr:shikimori:52299:1:1|") {
+		t.Errorf("нет ответа от API: источник недоступен с повтором: %q %s", text, kb)
+	}
+	b2 := franchiseBot()
+	b2.press("fr:shikimori:1:1:1", 50, false) // франшизы нет
+	if !strings.Contains(b2.tg.shownText(), "Состав франшизы получить не удалось") {
+		t.Errorf("пустой состав: %q", b2.tg.shownText())
+	}
+	b3 := franchiseBot()
+	b3.api.franchiseErr = problem("not_found", 404, nil)
+	b3.press("fr:shikimori:52299:1:1", 50, false)
+	if kb := lastKB(b3); !strings.Contains(kb, "Назад|sp:1|") {
+		t.Errorf("ошибка API: из экрана можно вернуться к поиску: %s", kb)
+	}
+	for _, bad := range []string{"fr:Shiki:1:1:1", "fr:shikimori:abc:1:1", "fr:shikimori:1:0:1", "fr:shikimori:1:1:x", "fr:shikimori:1:1"} {
+		bb := franchiseBot()
+		bb.press(bad, 50, false)
+		if len(bb.api.franchiseCalls) != 0 {
+			t.Errorf("испорченная кнопка %q не доходит до API", bad)
+		}
+	}
+	// токен возврата с мусором ведёт в меню, а не в чужой экран
+	for _, bad := range []string{"f.Shiki.1.1.1", "f.shikimori.x.1.1", "f.shikimori.1.0.1", "f.shikimori.1.1", "f.shikimori.1.1.1.1"} {
+		if got := backCallback(bad); got != actMenu {
+			t.Errorf("токен %q: %q", bad, got)
+		}
+	}
+}
+
+func TestAnEarlierSlowAnswerDoesNotOverwriteTheNewerScreen(t *testing.T) {
+	b := twoSources()
+	b.say("solo")
+	st := searchState(b)
+	// пока идёт запрос к Shikimori, пользователь переключает источник (кнопки на экране ожидания остаются)
+	b.api.onSource = func() {
+		b.api.onSource = nil
+		next := searchState(b)
+		next.Source = "anilist"
+		_ = b.store.SetSearch(context.Background(), testUser, next)
+	}
+	edits := len(b.tg.edits)
+	b.press("sp:"+st.ID+":1", 50, false)
+	if len(b.tg.edits) != edits {
+		t.Errorf("устаревший ответ не рисуется поверх нового экрана: %v", b.tg.edits[edits:])
+	}
+}
+
+func TestCallbackDataOfNewButtonsFitsTheLimitForTheLongestSources(t *testing.T) {
+	key := "anilibria:x"
+	g := apiclient.FranchiseGroup{GroupKey: &key, Name: "Длинное название франшизы", Titles: 1, Source: "anilibria", ExternalId: "999999999999"}
+	for _, bt := range []Button{groupButton("ru", g, 10), hitButton("ru", hit("anilibria", "999999999999", "X"), backFranchise("anilibria", "999999999999", 10, 10))} {
+		if len(bt.Data) > maxCallbackData || bt.Data == actMenu {
+			t.Errorf("callback_data %d байт: %q", len(bt.Data), bt.Data)
+		}
+	}
+	for _, data := range []string{"sg:ab12c:f", "fr:anilibria:999999999999:10:10", "nop"} {
+		if _, ok := parseCallback(data); !ok {
+			t.Errorf("не разобрана: %q", data)
+		}
 	}
 }

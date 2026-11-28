@@ -43,7 +43,7 @@ func TestSearchFlowEditsTheSameMessageAndTidiesTheUsersText(t *testing.T) {
 	}
 	// приглашение → «Ищу…» → результаты: всё правки одного сообщения
 	if len(b.tg.edits) != 3 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "Ищу «атака титонов»") ||
-		b.tg.edits[2].MessageID != 50 || !strings.Contains(b.tg.edits[2].Text, "Результаты по запросу «атака титонов»") {
+		b.tg.edits[2].MessageID != 50 || !strings.Contains(b.tg.edits[2].Text, "атака титонов") || strings.Contains(b.tg.edits[2].Text, "Результаты") {
 		t.Fatalf("экран ожидания и результаты: %+v", b.tg.edits)
 	}
 	if len(b.tg.deleted) != 1 || b.tg.deleted[0] != 7 {
@@ -744,8 +744,8 @@ func TestWaitingScreenIsShownBeforeTheSearchRequestStarts(t *testing.T) {
 	if len(atCall) != 1 || !strings.Contains(atCall[0], "Ищу «solo leveling»") {
 		t.Fatalf("к моменту запроса в API на экране уже «Ищу…»: %q", atCall)
 	}
-	if last := b.tg.edits[len(b.tg.edits)-1]; !strings.Contains(last.Text, "Результаты") {
-		t.Errorf("затем результаты: %q", last.Text)
+	if last := b.tg.edits[len(b.tg.edits)-1]; !strings.Contains(last.Text, "solo leveling") || strings.Contains(last.Text, "Ищу") {
+		t.Errorf("затем результаты (запрос в шапке, строки «Результаты…» нет): %q", last.Text)
 	}
 }
 

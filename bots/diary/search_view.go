@@ -1,15 +1,16 @@
 package main
 
-// ВРЕМЕННАЯ ЗАГЛУШКА ОТОБРАЖЕНИЯ (TEMPORARY): экран поиска по источникам собран без оформления, чтобы функция работала.
-// Расположение и подписи кнопок, маркеры, формат строк результатов, сокращение названий и тексты придумывает и заменяет владелец проекта;
-// логика (состояние, API, callback_data) от этого не зависит: этот файл — единственное место, которое меняется.
+// Отображение поиска по источникам: единственное место, где решается раскладка экрана; логика (состояние, API, callback_data) от неё не зависит.
+// Раскладка (Rich Message): таблица — в шапке запрос, в каждой строке кнопка результата (или франшизы); под таблицей страницы «◀ N ▶»
+// (всегда три кнопки); затем разделитель и кнопки внутри сообщения — источники и режим «по тайтлам / по франшизам». Эти кнопки остаются
+// и на экране ожидания. Без Rich Messages то же самое идёт обычной клавиатурой (Inline, ClassicOnly, Rows).
 //
 // Контракт данных слоя: на вход [searchScreen], на выход [View]. Чистая функция: ничего не читает и не отправляет.
 // Поля, приходящие от API для каждого результата: source, external_id, display_name, names[], kind, year, episodes_total, age_rating,
 // image_url, title_id, in_diary, can_add, can_add_reason, group_key; для страницы: status (ok, empty, unavailable, rate_limited),
 // retryable, retry_after_secs, has_more, cached, attribution. Состояния экрана: результаты, пусто, источник недоступен, лимит,
 // истёкший запрос ([searchExpiredView]), «уже в дневнике» (InDiary), «нельзя добавить» (CanAdd/CanAddReason), требование атрибуции.
-// Уже сделано по указаниям владельца: источники — кнопки внутри сообщения, активный — цветом (primary); тайтл в дневнике — зелёным (success).
+// По указаниям владельца: активный источник и режим — цветом (primary); тайтл в дневнике — зелёным (success); строки «Результаты поиска» нет.
 
 import (
 	"hash/fnv"
@@ -21,6 +22,12 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
+// Режимы выдачи: по тайтлам (каждая строка таблицы — тайтл) и по франшизам (строка — франшиза, внутри — её состав).
+const (
+	modeTitles     = "t"
+	modeFranchises = "f"
+)
+
 // searchScreen — всё, что нужно экрану результатов поиска по источнику.
 type searchScreen struct {
 	Lang    string
@@ -28,8 +35,10 @@ type searchScreen struct {
 	SID     string
 	Sources []apiclient.SourceInfo
 	Active  string // код активного источника
+	Mode    string // modeTitles или modeFranchises (действует, только если источник отдаёт франшизы)
 	Page    int
-	Result  *apiclient.SourceSearchPage
+	Result  *apiclient.SourceSearchPage // nil: результатов ещё нет (идёт запрос или экран ожидания)
+	Waiting bool                        // экран ожидания: в таблице «Ищу…», кнопки источников и режима остаются на месте
 }
 
 func sourceName(sources []apiclient.SourceInfo, code string) string {
@@ -39,6 +48,24 @@ func sourceName(sources []apiclient.SourceInfo, code string) string {
 		}
 	}
 	return code
+}
+
+// supportsFranchises — отдаёт ли источник франшизы (по заявленным возможностям из списка источников).
+func supportsFranchises(sources []apiclient.SourceInfo, code string) bool {
+	for _, s := range sources {
+		if s.Code == code {
+			return s.Capabilities.Franchises
+		}
+	}
+	return false
+}
+
+// effectiveMode — режим выдачи с учётом возможностей источника: без франшиз у источника всегда «по тайтлам».
+func effectiveMode(sources []apiclient.SourceInfo, code, mode string) string {
+	if mode == modeFranchises && supportsFranchises(sources, code) {
+		return modeFranchises
+	}
+	return modeTitles
 }
 
 // sourceButtons — ряд источников; активный выделен цветом. Для одного источника выбирать не из чего, ряда нет.
@@ -55,6 +82,21 @@ func sourceButtons(sc searchScreen) []Button {
 		out = append(out, b)
 	}
 	return out
+}
+
+// modeButtons — выбор «по франшизам / по тайтлам»; активный выделен цветом. Ряда нет, если источник франшиз не отдаёт.
+func modeButtons(sc searchScreen) []Button {
+	if !supportsFranchises(sc.Sources, sc.Active) {
+		return nil
+	}
+	mk := func(key, label string) Button {
+		b := Button{Text: i18n.T(sc.Lang, label), Data: cbData(actSearchMode, sc.SID, key)}
+		if effectiveMode(sc.Sources, sc.Active, sc.Mode) == key {
+			b.Style = stylePrimary
+		}
+		return b
+	}
+	return []Button{mk(modeTitles, "diary.mode_titles"), mk(modeFranchises, "diary.mode_franchises")}
 }
 
 // hitLine — подпись кнопки результата: данные те же, что и в локальном поиске (название для показа, вид, год).
@@ -83,6 +125,25 @@ func hitButton(lang string, h apiclient.SourceHit, back string) Button {
 	return b
 }
 
+// groupButton — кнопка франшизы в режиме «по франшизам». Франшиза открывает свой состав; тайтл без франшизы — как обычный результат.
+// Зелёным выделена группа, все тайтлы которой (из показанных) уже в дневнике.
+func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button {
+	var b Button
+	switch {
+	case g.GroupKey != nil:
+		name := i18n.T(lang, "diary.franchise_group", "name", spa.Truncate(g.Name, 40))
+		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
+	case g.TitleId != nil:
+		b = btn(spa.Truncate(g.Name, 40), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
+	default:
+		b = btn(spa.Truncate(g.Name, 40), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
+	}
+	if g.InDiary > 0 && g.InDiary >= g.Titles {
+		b.Style = styleSuccess
+	}
+	return b
+}
+
 func attributionText(a *apiclient.Attribution) string {
 	if a == nil || a.Text == nil {
 		return ""
@@ -90,53 +151,215 @@ func attributionText(a *apiclient.Attribution) string {
 	return strings.TrimSpace(*a.Text)
 }
 
+// pager3 — страницы под таблицей: всегда три кнопки «◀ N ▶». Стрелка, в сторону которой идти некуда, остаётся на месте, но ничего не делает
+// (`nop`): ряд не прыгает между экранами и не меняет число кнопок. Номер в середине — повторный показ этой же страницы.
+func pager3(lang string, page int, hasNext bool, data func(int) string) []Button {
+	prev := Button{Text: "◀", Data: actNop}
+	if page > 1 {
+		prev.Data = data(page - 1)
+	}
+	next := Button{Text: "▶", Data: actNop}
+	if hasNext {
+		next.Data = data(page + 1)
+	}
+	return []Button{prev, {Text: strconv.Itoa(page), Data: data(page)}, next}
+}
+
+// resultsTable — таблица результатов: в шапке запрос (как заголовок таблицы заметки), в каждой строке одна ячейка — кнопка или текст.
+func resultsTable(head string, cells []spa.RichCell) string {
+	rows := [][]spa.RichCell{{{Text: head, Header: true}}}
+	for _, c := range cells {
+		rows = append(rows, []spa.RichCell{c})
+	}
+	return spa.RichTable(rows...)
+}
+
+func buttonCell(b Button) spa.RichCell { return spa.RichCell{HTML: spa.RichInlineButton(b)} }
+
+func textCell(t string) spa.RichCell { return spa.RichCell{Text: t} }
+
+// bubbleButtons — кнопки в самом сообщении под таблицей: разделитель, затем источники и режим выдачи. Они остаются и на экране ожидания.
+func bubbleButtons(rowsOf ...[]Button) string {
+	var b strings.Builder
+	for _, r := range rowsOf {
+		b.WriteString(spa.RichButtons("center", r...))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return spa.RichDivider + b.String()
+}
+
 func searchScreenView(sc searchScreen) View {
 	name := sourceName(sc.Sources, sc.Active)
 	res := sc.Result
-	var text string
+	mode := effectiveMode(sc.Sources, sc.Active, sc.Mode)
+	head := spa.Truncate(sc.Query, 60)
+
+	var cells []spa.RichCell
+	var classicResults [][]Button
+	var message string // что вместо результатов: ожидание, пусто, сбой
+	var pager []Button
+	back := backSearch(sc.Page)
 	switch {
+	case sc.Waiting:
+		message = i18n.T(sc.Lang, "diary.search_wait_short")
 	case res == nil || res.Status == apiclient.Empty:
-		text = i18n.T(sc.Lang, "diary.search_empty", "q", spa.Truncate(sc.Query, 60))
+		message = i18n.T(sc.Lang, "diary.search_empty", "q", head)
 	case res.Status == apiclient.Unavailable:
-		text = i18n.T(sc.Lang, "diary.source_unavailable", "source", name)
+		message = i18n.T(sc.Lang, "diary.source_unavailable", "source", name)
 	case res.Status == apiclient.RateLimited:
 		secs := int64(10)
 		if res.RetryAfterSecs != nil {
 			secs = *res.RetryAfterSecs
 		}
-		text = i18n.T(sc.Lang, "diary.source_rate_limited", "source", name, "secs", secs)
+		message = i18n.T(sc.Lang, "diary.source_rate_limited", "source", name, "secs", secs)
+	case mode == modeFranchises:
+		for _, g := range res.Franchises {
+			b := groupButton(sc.Lang, g, sc.Page)
+			cells = append(cells, buttonCell(b))
+			classicResults = append(classicResults, row(b))
+		}
 	default:
-		text = i18n.T(sc.Lang, "diary.search_title_src", "q", spa.Truncate(sc.Query, 60), "source", name)
-	}
-	if res != nil {
-		if a := attributionText(res.Attribution); a != "" {
-			text += "\n\n" + a
-		}
-	}
-	text = spa.FitText(text, maxText)
-
-	v := View{Text: text, Rich: spa.RichFromText(text)}
-	if srcs := sourceButtons(sc); len(srcs) > 0 {
-		v.Inline = [][]Button{srcs}
-		v.Rich += spa.RichButtons("center", srcs...)
-	}
-	if res != nil && res.Status == apiclient.Ok {
-		back := backSearch(sc.Page)
 		for _, h := range res.Items {
-			v.Rows = append(v.Rows, row(hitButton(sc.Lang, h, back)))
-		}
-		if nav := pagerRow(sc.Lang, sc.Page, res.HasMore, func(n int) string { return cbData(actSearchPg, sc.SID, strconv.Itoa(n)) }); nav != nil {
-			v.Rows = append(v.Rows, nav)
+			b := hitButton(sc.Lang, h, back)
+			cells = append(cells, buttonCell(b))
+			classicResults = append(classicResults, row(b))
 		}
 	}
-	if res != nil && (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
-		v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_retry"), actSearchPg, sc.SID, strconv.Itoa(sc.Page))))
+	if message != "" {
+		cells = []spa.RichCell{textCell(message)}
 	}
-	if res != nil && res.Attribution != nil && res.Attribution.Url != nil && res.Attribution.Text != nil && *res.Attribution.Url != "" {
-		v.Rows = append(v.Rows, row(Button{Text: *res.Attribution.Text, URL: *res.Attribution.Url}))
+	if res != nil && !sc.Waiting && res.Status == apiclient.Ok {
+		pager = pager3(sc.Lang, sc.Page, res.HasMore, func(n int) string { return cbData(actSearchPg, sc.SID, strconv.Itoa(n)) })
+	}
+
+	attribution := ""
+	if res != nil && !sc.Waiting {
+		attribution = attributionText(res.Attribution)
+	}
+	srcs, modes := sourceButtons(sc), modeButtons(sc)
+
+	text := head
+	if message != "" {
+		text += "\n\n" + message
+	}
+	if attribution != "" {
+		text += "\n\n" + attribution
+	}
+	v := View{Text: spa.FitText(text, maxText)}
+	var rich strings.Builder
+	rich.WriteString(resultsTable(head, cells))
+	if len(pager) > 0 {
+		rich.WriteString(spa.RichButtons("center", pager...))
+	}
+	if attribution != "" {
+		rich.WriteString(spa.RichParagraph(attribution))
+	}
+	rich.WriteString(bubbleButtons(srcs, modes))
+	v.Rich = rich.String()
+
+	// Без Rich Messages: те же кнопки обычной клавиатурой — источники и режим, затем результаты и страницы.
+	for _, r := range [][]Button{srcs, modes} {
+		if len(r) > 0 {
+			v.Inline = append(v.Inline, r)
+		}
+	}
+	v.ClassicOnly = classicResults
+	if len(pager) > 0 {
+		v.ClassicOnly = append(v.ClassicOnly, pager)
+	}
+
+	if res != nil && !sc.Waiting {
+		if (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
+			v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_retry"), actSearchPg, sc.SID, strconv.Itoa(sc.Page))))
+		}
+		if res.Attribution != nil && res.Attribution.Url != nil && res.Attribution.Text != nil && *res.Attribution.Url != "" {
+			v.Rows = append(v.Rows, row(Button{Text: *res.Attribution.Text, URL: *res.Attribution.Url}))
+		}
 	}
 	v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(sc.Lang, "diary.btn_menu"), actMenu)))
 	return v
+}
+
+// franchiseScreen — состав франшизы: страница участников и откуда пришли (страница поиска, на которую вернёт «Назад»).
+type franchiseScreen struct {
+	Lang       string
+	Source     string
+	SourceName string
+	ExternalID string
+	Page       int // страница состава
+	SearchPage int // страница поиска, с которой открыли
+	Result     *apiclient.FranchisePage
+}
+
+// backFranchise — токен «назад» из карточки участника в состав франшизы: `f.<источник>.<id>.<страница состава>.<страница поиска>`.
+func backFranchise(source, ext string, page, searchPage int) string {
+	return strings.Join([]string{"f", source, ext, strconv.Itoa(page), strconv.Itoa(searchPage)}, ".")
+}
+
+func franchiseView(fs franchiseScreen) View {
+	res := fs.Result
+	head := fs.SourceName
+	if res != nil && res.Name != nil && *res.Name != "" {
+		head = spa.Truncate(*res.Name, 60)
+	}
+	var cells []spa.RichCell
+	var classic [][]Button
+	var message string
+	var pager []Button
+	back := backFranchise(fs.Source, fs.ExternalID, fs.Page, fs.SearchPage)
+	switch {
+	case res == nil || res.Status == apiclient.Empty:
+		message = i18n.T(fs.Lang, "diary.franchise_empty")
+	case res.Status == apiclient.Unavailable:
+		message = i18n.T(fs.Lang, "diary.source_unavailable", "source", fs.SourceName)
+	case res.Status == apiclient.RateLimited:
+		secs := int64(10)
+		if res.RetryAfterSecs != nil {
+			secs = *res.RetryAfterSecs
+		}
+		message = i18n.T(fs.Lang, "diary.source_rate_limited", "source", fs.SourceName, "secs", secs)
+	default:
+		for _, h := range res.Items {
+			b := hitButton(fs.Lang, h, back)
+			cells = append(cells, buttonCell(b))
+			classic = append(classic, row(b))
+		}
+		pager = pager3(fs.Lang, fs.Page, res.HasMore, func(n int) string {
+			return cbData(actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(n), strconv.Itoa(fs.SearchPage))
+		})
+	}
+	if message != "" {
+		cells = []spa.RichCell{textCell(message)}
+	}
+	text := head
+	if message != "" {
+		text += "\n\n" + message
+	}
+	v := View{Text: spa.FitText(text, maxText)}
+	rich := resultsTable(head, cells)
+	if len(pager) > 0 {
+		rich += spa.RichButtons("center", pager...)
+	}
+	v.Rich = rich
+	v.ClassicOnly = classic
+	if len(pager) > 0 {
+		v.ClassicOnly = append(v.ClassicOnly, pager)
+	}
+	if res != nil && (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
+		v.Rows = append(v.Rows, row(btn(i18n.T(fs.Lang, "diary.btn_retry"), actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage))))
+	}
+	v.Rows = append(v.Rows, row(backButton(fs.Lang, backSearch(fs.SearchPage)), btn(i18n.T(fs.Lang, "diary.btn_menu"), actMenu)))
+	return v
+}
+
+// franchiseWaitView — «Ищу…» на время запроса состава франшизы; выйти назад можно и сейчас.
+func franchiseWaitView(lang string, searchPage int) View {
+	return View{
+		Text: i18n.T(lang, "diary.search_wait_short"),
+		Rows: [][]Button{row(backButton(lang, backSearch(searchPage)), btn(i18n.T(lang, "diary.btn_menu"), actMenu))},
+	}
 }
 
 // searchExpiredView — состояние поиска истекло или экран устарел: просим повторить запрос.
