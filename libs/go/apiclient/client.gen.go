@@ -269,8 +269,11 @@ type Capabilities struct {
 	BatchGet  bool `json:"batch_get"`
 
 	// BulkCrawl Постраничный обход каталога (разрешён условиями использования не у всех источников).
-	BulkCrawl     bool `json:"bulk_crawl"`
-	CrossIds      bool `json:"cross_ids"`
+	BulkCrawl bool `json:"bulk_crawl"`
+	CrossIds  bool `json:"cross_ids"`
+
+	// Franchises Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
+	Franchises    bool `json:"franchises"`
 	Images        bool `json:"images"`
 	ListOngoing   bool `json:"list_ongoing"`
 	RussianTitles bool `json:"russian_titles"`
@@ -405,6 +408,50 @@ type FeatureState struct {
 
 	// Used Израсходовано в текущем периоде (только у лимитных).
 	Used *int64 `json:"used"`
+}
+
+// FranchiseGroup Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
+// тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
+type FranchiseGroup struct {
+	ExternalId string  `json:"external_id"`
+	GroupKey   *string `json:"group_key"`
+
+	// InDiary Сколько из них уже в дневнике.
+	InDiary int64 `json:"in_diary"`
+
+	// Name Название группы: название для показа первого (самого подходящего) тайтла группы.
+	Name string `json:"name"`
+
+	// Source Источник и идентификатор тайтла, по которому открывать франшизу (`GET /v1/catalog/source-franchise`).
+	Source string `json:"source"`
+
+	// TitleId id тайтла в каталоге, если он там уже есть.
+	TitleId *int64 `json:"title_id"`
+
+	// Titles Сколько тайтлов страницы вошло в группу.
+	Titles int64 `json:"titles"`
+}
+
+// FranchisePage defines model for FranchisePage.
+type FranchisePage struct {
+	Attribution *Attribution `json:"attribution"`
+	HasMore     bool         `json:"has_more"`
+
+	// Items Участники страницы в порядке выхода, в том же формате, что и результаты поиска.
+	Items []SourceHit `json:"items"`
+
+	// Name Название франшизы: название для показа главного (самого «тяжёлого») участника.
+	Name           *string `json:"name"`
+	Page           int64   `json:"page"`
+	RetryAfterSecs *int64  `json:"retry_after_secs"`
+	Retryable      bool    `json:"retryable"`
+	Source         string  `json:"source"`
+
+	// Status Итог: `ok`, `empty` (франшизы нет или все участники скрыты), `unavailable`, `rate_limited`.
+	Status SearchStatus `json:"status"`
+
+	// Total Сколько участников показывается всего (без скрытых 18+).
+	Total int64 `json:"total"`
 }
 
 // GenreCount defines model for GenreCount.
@@ -952,7 +999,8 @@ type SourceHit struct {
 	// ExternalId Идентификатор тайтла у источника.
 	ExternalId string `json:"external_id"`
 
-	// GroupKey Зарезервировано под группировку по франшизам.
+	// GroupKey Франшиза, к которой источник относит тайтл (`<источник>:<ключ>`); `null`, если источник франшизы не сообщил.
+	// Тайтлы с одинаковым ключом — одна франшиза.
 	GroupKey *string `json:"group_key"`
 
 	// ImageUrl Адрес изображения источника, только если политика разрешает показ (`images`).
@@ -1007,10 +1055,13 @@ type SourceSearchPage struct {
 	Attribution *Attribution `json:"attribution"`
 
 	// Cached Ответ взят из кеша (источник не запрашивался).
-	Cached  bool        `json:"cached"`
-	HasMore bool        `json:"has_more"`
-	Items   []SourceHit `json:"items"`
-	Page    int64       `json:"page"`
+	Cached bool `json:"cached"`
+
+	// Franchises Те же результаты, сгруппированные по франшизам (для режима «по франшизам»).
+	Franchises []FranchiseGroup `json:"franchises"`
+	HasMore    bool             `json:"has_more"`
+	Items      []SourceHit      `json:"items"`
+	Page       int64            `json:"page"`
 
 	// RetryAfterSecs Через сколько секунд повторять (`null`, если неизвестно).
 	RetryAfterSecs *int64 `json:"retry_after_secs"`
@@ -1236,6 +1287,21 @@ type SearchCatalogParams struct {
 
 	// Offset Смещение, 0..1000.
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetSourceFranchiseParams defines parameters for GetSourceFranchise.
+type GetSourceFranchiseParams struct {
+	// Source Код источника из `GET /v1/catalog/sources`; франшизы отдают не все (сейчас Shikimori).
+	Source string `form:"source" json:"source"`
+
+	// ExternalId Идентификатор любого тайтла франшизы у источника.
+	ExternalId string `form:"external_id" json:"external_id"`
+
+	// Page Страница с 1 (по умолчанию 1, не больше 10).
+	Page *int64 `form:"page,omitempty" json:"page,omitempty"`
+
+	// Limit Размер страницы, 1..20 (по умолчанию 8).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // SearchSourceParams defines parameters for SearchSource.
@@ -1526,6 +1592,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSourceFranchise Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+	// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+	//
+	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
+	GetSourceFranchise(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
@@ -2173,6 +2245,22 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 // Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 func (c *Client) SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSearchCatalogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSourceFranchise Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+//
+// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
+func (c *Client) GetSourceFranchise(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSourceFranchiseRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3612,6 +3700,88 @@ func NewSearchCatalogRequest(server string, params *SearchCatalogParams) (*http.
 		if params.Offset != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetSourceFranchiseRequest constructs an http.Request for the GetSourceFranchise method
+func NewGetSourceFranchiseRequest(server string, params *GetSourceFranchiseParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/source-franchise"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "external_id", params.ExternalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -5266,6 +5436,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalogWithResponse(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*SearchCatalogResponse, error)
 
+	// GetSourceFranchiseWithResponse Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+	// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
+	GetSourceFranchiseWithResponse(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*GetSourceFranchiseResponse, error)
+
 	// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
@@ -6430,6 +6608,68 @@ func (r SearchCatalogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SearchCatalogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSourceFranchiseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FranchisePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSourceFranchiseResponse) GetJSON200() *FranchisePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetSourceFranchiseResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetSourceFranchiseResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSourceFranchiseResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSourceFranchiseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSourceFranchiseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSourceFranchiseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSourceFranchiseResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8847,6 +9087,20 @@ func (c *ClientWithResponses) SearchCatalogWithResponse(ctx context.Context, par
 	return ParseSearchCatalogResponse(rsp)
 }
 
+// GetSourceFranchiseWithResponse Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
+func (c *ClientWithResponses) GetSourceFranchiseWithResponse(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*GetSourceFranchiseResponse, error) {
+	rsp, err := c.GetSourceFranchise(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSourceFranchiseResponse(rsp)
+}
+
 // SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 // Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 // `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
@@ -10124,6 +10378,53 @@ func ParseSearchCatalogResponse(rsp *http.Response) (*SearchCatalogResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSourceFranchiseResponse parses an HTTP response from a GetSourceFranchiseWithResponse call
+func ParseGetSourceFranchiseResponse(rsp *http.Response) (*GetSourceFranchiseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSourceFranchiseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FranchisePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

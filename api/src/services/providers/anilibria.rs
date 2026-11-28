@@ -107,6 +107,7 @@ impl Provider for AniLibertyProvider {
             images: true,
             adult_flag: true,
             cross_ids: true,
+            franchises: false,
         }
     }
 

@@ -470,6 +470,65 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/catalog/source-franchise:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+        Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+      operationId: get_source_franchise
+      parameters:
+      - name: source
+        in: query
+        description: Код источника из `GET /v1/catalog/sources`; франшизы отдают не все (сейчас Shikimori).
+        required: true
+        schema:
+          type: string
+      - name: external_id
+        in: query
+        description: Идентификатор любого тайтла франшизы у источника.
+        required: true
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Страница с 1 (по умолчанию 1, не больше 10).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: Размер страницы, 1..20 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FranchisePage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/catalog/source-search:
     get:
       tags:
@@ -1954,6 +2013,7 @@ components:
       - images
       - adult_flag
       - cross_ids
+      - franchises
       properties:
         adult_flag:
           type: boolean
@@ -1964,6 +2024,9 @@ components:
           description: Постраничный обход каталога (разрешён условиями использования не у всех источников).
         cross_ids:
           type: boolean
+        franchises:
+          type: boolean
+          description: Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
         images:
           type: boolean
         list_ongoing:
@@ -2231,6 +2294,91 @@ components:
           - 'null'
           format: int64
           description: Израсходовано в текущем периоде (только у лимитных).
+    FranchiseGroup:
+      type: object
+      description: |-
+        Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
+        тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
+      required:
+      - name
+      - titles
+      - in_diary
+      - source
+      - external_id
+      properties:
+        external_id:
+          type: string
+        group_key:
+          type:
+          - string
+          - 'null'
+        in_diary:
+          type: integer
+          format: int64
+          description: Сколько из них уже в дневнике.
+        name:
+          type: string
+          description: 'Название группы: название для показа первого (самого подходящего) тайтла группы.'
+        source:
+          type: string
+          description: Источник и идентификатор тайтла, по которому открывать франшизу (`GET /v1/catalog/source-franchise`).
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: id тайтла в каталоге, если он там уже есть.
+        titles:
+          type: integer
+          format: int64
+          description: Сколько тайтлов страницы вошло в группу.
+    FranchisePage:
+      type: object
+      required:
+      - source
+      - status
+      - retryable
+      - total
+      - page
+      - has_more
+      - items
+      properties:
+        attribution:
+          oneOf:
+          - $ref: '#/components/schemas/Attribution'
+          - type: 'null'
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceHit'
+          description: Участники страницы в порядке выхода, в том же формате, что и результаты поиска.
+        name:
+          type:
+          - string
+          - 'null'
+          description: 'Название франшизы: название для показа главного (самого «тяжёлого») участника.'
+        page:
+          type: integer
+          format: int64
+        retry_after_secs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+        retryable:
+          type: boolean
+        source:
+          type: string
+        status:
+          $ref: '#/components/schemas/SearchStatus'
+          description: 'Итог: `ok`, `empty` (франшизы нет или все участники скрыты), `unavailable`, `rate_limited`.'
+        total:
+          type: integer
+          format: int64
+          description: Сколько участников показывается всего (без скрытых 18+).
     GenreCount:
       type: object
       required:
@@ -3341,7 +3489,9 @@ components:
           type:
           - string
           - 'null'
-          description: Зарезервировано под группировку по франшизам.
+          description: |-
+            Франшиза, к которой источник относит тайтл (`<источник>:<ключ>`); `null`, если источник франшизы не сообщил.
+            Тайтлы с одинаковым ключом — одна франшиза.
         image_url:
           type:
           - string
@@ -3435,6 +3585,7 @@ components:
       - has_more
       - cached
       - items
+      - franchises
       properties:
         attribution:
           oneOf:
@@ -3443,6 +3594,11 @@ components:
         cached:
           type: boolean
           description: Ответ взят из кеша (источник не запрашивался).
+        franchises:
+          type: array
+          items:
+            $ref: '#/components/schemas/FranchiseGroup'
+          description: Те же результаты, сгруппированные по франшизам (для режима «по франшизам»).
         has_more:
           type: boolean
         items:

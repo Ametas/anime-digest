@@ -75,6 +75,15 @@ func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit in
 	return decode[SourceSearchPage](r.Body, r.StatusCode())
 }
 
+// SourceFranchise — состав франшизы тайтла источника (сезоны, фильмы, спешлы в порядке выхода). Сбой источника приходит как `200` со статусом в теле.
+func (h *Hub) SourceFranchise(ctx context.Context, source, externalID string, page, limit int64) (*FranchisePage, error) {
+	r, err := h.c.GetSourceFranchiseWithResponse(ctx, &GetSourceFranchiseParams{Source: source, ExternalId: externalID, Page: &page, Limit: &limit})
+	if err != nil {
+		return nil, err
+	}
+	return decode[FranchisePage](r.Body, r.StatusCode())
+}
+
 func (h *Hub) Title(ctx context.Context, id int64) (*TitleCard, error) {
 	r, err := h.c.GetTitleWithResponse(ctx, id)
 	if err != nil {

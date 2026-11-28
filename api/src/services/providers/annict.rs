@@ -83,6 +83,7 @@ impl Provider for AnnictProvider {
             images: false,
             adult_flag: false,
             cross_ids: true,
+            franchises: false,
         }
     }
 

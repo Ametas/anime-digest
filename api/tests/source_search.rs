@@ -273,7 +273,8 @@ async fn every_source_returns_the_same_format_and_nothing_is_stored(pool: PgPool
             assert!(!it["display_name"].as_str().unwrap().is_empty());
             assert!(!it["names"].as_array().unwrap().is_empty());
             assert_eq!(it["in_diary"], Value::Null);
-            assert!(it["group_key"].is_null());
+            // ключ группы есть только у источника, который отдаёт франшизы
+            assert_eq!(it["group_key"].is_null(), src != "shikimori", "{src}: {it}");
         }
         // ни потоковых ссылок, ни торрентов в формате нет
         let text = b.to_string().to_lowercase();
@@ -947,4 +948,225 @@ async fn a_slow_source_is_cut_off_before_the_bots_own_timeout_and_reported_as_un
             .api_timeout
             <= Duration::from_secs(6)
     );
+}
+
+// ---------- франшизы ----------
+
+const FRANCHISE: &str = include_str!("fixtures/providers/shikimori_franchise.json");
+
+async fn franchise_mock() -> Mock {
+    let m = mock().await;
+    m.on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE)],
+    );
+    m
+}
+
+async fn franchise(app: &TestApp, source: &str, id: &str, extra: &str) -> common::Resp {
+    app.get(
+        &format!("/v1/catalog/source-franchise?source={source}&external_id={id}{extra}"),
+        TOK_DIARY,
+        USER,
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn search_results_carry_the_franchise_key_and_the_page_grouped_by_franchise(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    let b = ok(&app, "shikimori", "solo leveling").await;
+    let items = b["items"].as_array().unwrap();
+    assert!(items.len() >= 2, "{b}");
+    // ключ группы — франшиза источника (с кодом источника: у разных источников свои ключи)
+    assert!(
+        items
+            .iter()
+            .all(|i| i["group_key"] == "shikimori:solo_leveling"),
+        "{b}"
+    );
+    let groups = b["franchises"].as_array().unwrap();
+    assert_eq!(
+        groups.len(),
+        1,
+        "три тайтла одной франшизы — одна группа: {b}"
+    );
+    let g = &groups[0];
+    assert_eq!(g["group_key"], "shikimori:solo_leveling");
+    assert_eq!(g["titles"].as_i64(), Some(items.len() as i64));
+    assert_eq!(g["source"], "shikimori");
+    assert_eq!(
+        g["external_id"], items[0]["external_id"],
+        "открывать по первому тайтлу группы"
+    );
+    assert_eq!(g["name"], items[0]["display_name"]);
+    // источники без франшиз: каждый тайтл — своя группа без ключа
+    let al = ok(&app, "anilist", "solo leveling").await;
+    let n = al["items"].as_array().unwrap().len();
+    assert_eq!(al["franchises"].as_array().unwrap().len(), n, "{al}");
+    assert!(
+        al["franchises"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["group_key"].is_null())
+    );
+}
+
+#[sqlx::test]
+async fn the_franchise_lists_its_members_in_release_order_and_pages(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    let r = franchise(&app, "shikimori", "52299", "").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body;
+    assert_eq!(b["status"], "ok", "{b}");
+    assert_eq!(
+        (b["page"].as_i64(), b["has_more"].as_bool()),
+        (Some(1), Some(false))
+    );
+    // участники из записанного ответа источника: порядок выхода (по дате), общий формат результатов
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["52299", "59841", "64546"], "{b}");
+    assert_eq!(b["total"], 3);
+    assert!(b["name"].as_str().is_some_and(|n| !n.is_empty()), "{b}");
+    for it in b["items"].as_array().unwrap() {
+        for k in ITEM_KEYS {
+            assert!(it.get(k).is_some(), "нет поля {k}: {it}");
+        }
+    }
+    // страницы
+    let p1 = franchise(&app, "shikimori", "52299", "&limit=2").await.body;
+    assert_eq!(
+        (
+            p1["items"].as_array().unwrap().len(),
+            p1["has_more"].as_bool()
+        ),
+        (2, Some(true)),
+        "{p1}"
+    );
+    let p2 = franchise(&app, "shikimori", "52299", "&limit=2&page=2")
+        .await
+        .body;
+    assert_eq!(
+        (
+            p2["items"].as_array().unwrap().len(),
+            p2["has_more"].as_bool()
+        ),
+        (1, Some(false)),
+        "{p2}"
+    );
+    assert_eq!(p2["items"][0]["external_id"], "64546");
+    // каталог не пополняется
+    assert_eq!(count(&app, "select count(*) from catalog.titles").await, 0);
+}
+
+#[sqlx::test]
+async fn the_franchise_is_cached_and_does_not_hit_the_source_twice(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    for _ in 0..3 {
+        assert_eq!(
+            franchise(&app, "shikimori", "52299", "").await.status,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        source_requests(&m, "/api/animes/52299/franchise"),
+        1,
+        "состав берётся один раз"
+    );
+    assert_eq!(
+        source_requests(&m, "/api/graphql"),
+        1,
+        "записи участников — одним пакетом"
+    );
+}
+
+#[sqlx::test]
+async fn the_franchise_hides_adult_members_and_does_not_count_them(pool: PgPool) {
+    // участник франшизы с рейтингом 18+ у источника не показывается и не входит в total
+    let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
+    doc["data"]["animes"][1]["rating"] = json!("rx");
+    let m = Mock::start().await;
+    m.on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE)],
+    )
+    .on("POST /api/graphql", vec![Reply::json(&doc.to_string())]);
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    let b = franchise(&app, "shikimori", "52299", "").await.body;
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["52299", "64546"], "18+ скрыт: {b}");
+    assert_eq!(b["total"], 2, "скрытые не считаются");
+}
+
+#[sqlx::test]
+async fn franchise_errors_are_explicit(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    // источник без франшиз, неизвестный и недопущенный — 404; плохой запрос — 400
+    for src in ["anilist", "anilibria", "nope"] {
+        let r = franchise(&app, src, "1", "").await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{src}: {:?}", r.body);
+    }
+    for (id, extra) in [
+        ("abc", ""),
+        ("", ""),
+        ("52299", "&page=0"),
+        ("52299", "&limit=99"),
+    ] {
+        let r = franchise(&app, "shikimori", id, extra).await;
+        assert_eq!(
+            r.status,
+            StatusCode::BAD_REQUEST,
+            "{id}{extra}: {:?}",
+            r.body
+        );
+    }
+    // у источника нет такого тайтла: пустой ответ, а не сбой источника
+    let none = franchise(&app, "shikimori", "1", "").await;
+    assert_eq!(none.status, StatusCode::OK, "{:?}", none.body);
+    assert_eq!(
+        (
+            none.body["status"].as_str(),
+            none.body["retryable"].as_bool()
+        ),
+        (Some("empty"), Some(false)),
+        "{:?}",
+        none.body
+    );
+}
+
+#[sqlx::test]
+async fn a_failing_source_gives_unavailable_with_retry_not_an_error(pool: PgPool) {
+    let m = mock().await;
+    m.on("GET /api/animes/52299/franchise", vec![Reply::status(500)]);
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    let r = franchise(&app, "shikimori", "52299", "").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["status"].as_str(), r.body["retryable"].as_bool()),
+        (Some("unavailable"), Some(true)),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(r.body["items"].as_array().unwrap().len(), 0);
 }

@@ -259,6 +259,24 @@ pub struct Capabilities {
     pub images: bool,
     pub adult_flag: bool,
     pub cross_ids: bool,
+    /// Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
+    pub franchises: bool,
+}
+
+/// Состав франшизы по одному из её тайтлов: идентификаторы участников в порядке выхода.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Franchise {
+    pub members: Vec<FranchiseMember>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FranchiseMember {
+    /// Идентификатор тайтла у источника.
+    pub external_id: String,
+    /// Вес участника во франшизе у источника (главная работа тяжелее): по нему выбирается название франшизы.
+    pub weight: i64,
+    /// Время выхода, секунды Unix (для порядка).
+    pub at: Option<i64>,
 }
 
 /// Канонический вид из строки источника (после приведения к нижнему регистру); неизвестное — `None`.

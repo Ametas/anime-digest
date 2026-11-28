@@ -98,6 +98,7 @@ impl Provider for MalProvider {
             images: false,
             adult_flag: true,
             cross_ids: false,
+            franchises: false,
         }
     }
 

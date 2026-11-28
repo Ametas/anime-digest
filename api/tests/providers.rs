@@ -942,3 +942,82 @@ async fn annict_failures_are_unavailable_and_a_revoked_token_does_not_leak() {
         ProviderError::RateLimited(d) if d.as_secs() == 11
     ));
 }
+
+// ---------- франшизы ----------
+
+const SHIKI_FRANCHISE: &str = include_str!("fixtures/providers/shikimori_franchise.json");
+
+#[tokio::test]
+async fn only_shikimori_declares_franchises_and_returns_members_in_release_order() {
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(SHIKI_FRANCHISE)],
+    );
+    let reg = registry(
+        &mock,
+        "shikimori,anilist,mal,anilibria,annict",
+        &[],
+        &prefix(),
+    )
+    .await;
+    for p in reg.all() {
+        assert_eq!(
+            p.capabilities().franchises,
+            p.code() == "shikimori",
+            "{}",
+            p.code()
+        );
+        if p.code() != "shikimori" {
+            let err = p.franchise(call(), "1").await.unwrap_err();
+            assert!(
+                matches!(err, ProviderError::Unsupported(_)),
+                "{}: {err}",
+                p.code()
+            );
+        }
+    }
+    let shiki = reg.get("shikimori").unwrap();
+    let fr = shiki.franchise(call(), "52299").await.unwrap();
+    let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
+    assert_eq!(ids, ["51321", "52299", "58224", "59841", "58567", "64546"]);
+    // «вес» источника: у основной серии он самый большой
+    let main = fr.members.iter().max_by_key(|m| m.weight).unwrap();
+    assert_eq!(main.external_id, "52299");
+    assert!(
+        mock.seen()
+            .iter()
+            .any(|s| s.path == "/api/animes/52299/franchise")
+    );
+}
+
+#[tokio::test]
+async fn a_franchise_of_an_unknown_title_is_not_found_and_garbage_is_a_bad_response() {
+    let mock = Mock::start().await;
+    mock.on("GET /api/animes/1/franchise", vec![Reply::status(404)])
+        .on(
+            "GET /api/animes/2/franchise",
+            vec![Reply::json(r#"{"unexpected": true}"#)],
+        )
+        .on("GET /api/animes/3/franchise", vec![Reply::status(503)]);
+    let reg = registry(&mock, "shikimori", &[], &prefix()).await;
+    let p = reg.get("shikimori").unwrap();
+    assert!(matches!(
+        p.franchise(call(), "1").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        p.franchise(call(), "2").await,
+        Err(ProviderError::BadResponse(_))
+    ));
+    assert!(matches!(
+        p.franchise(call(), "3").await,
+        Err(ProviderError::Unavailable(_))
+    ));
+    // идентификатор не из цифр до источника не доходит
+    assert!(p.franchise(call(), "../x").await.is_err());
+    assert!(
+        !mock.seen().iter().any(|s| s.path.contains("..")),
+        "мусорный идентификатор не уходит в запрос"
+    );
+}

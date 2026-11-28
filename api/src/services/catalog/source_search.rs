@@ -156,8 +156,27 @@ pub struct SourceHit {
     pub can_add_reason: Option<String>,
     /// Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания озвучки допущен и у тайтла он есть.
     pub dub_subscription_available: bool,
-    /// Зарезервировано под группировку по франшизам.
+    /// Франшиза, к которой источник относит тайтл (`<источник>:<ключ>`); `null`, если источник франшизы не сообщил.
+    /// Тайтлы с одинаковым ключом — одна франшиза.
     pub group_key: Option<String>,
+}
+
+/// Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
+/// тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FranchiseGroup {
+    pub group_key: Option<String>,
+    /// Название группы: название для показа первого (самого подходящего) тайтла группы.
+    pub name: String,
+    /// Сколько тайтлов страницы вошло в группу.
+    pub titles: i64,
+    /// Сколько из них уже в дневнике.
+    pub in_diary: i64,
+    /// Источник и идентификатор тайтла, по которому открывать франшизу (`GET /v1/catalog/source-franchise`).
+    pub source: String,
+    pub external_id: String,
+    /// id тайтла в каталоге, если он там уже есть.
+    pub title_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -174,6 +193,34 @@ pub struct SourceSearchPage {
     pub cached: bool,
     pub attribution: Option<Attribution>,
     pub items: Vec<SourceHit>,
+    /// Те же результаты, сгруппированные по франшизам (для режима «по франшизам»).
+    pub franchises: Vec<FranchiseGroup>,
+}
+
+pub(super) fn group_by_franchise(items: &[SourceHit]) -> Vec<FranchiseGroup> {
+    let mut groups: Vec<FranchiseGroup> = Vec::new();
+    for h in items {
+        let found = h
+            .group_key
+            .as_ref()
+            .and_then(|k| groups.iter_mut().find(|g| g.group_key.as_ref() == Some(k)));
+        match found {
+            Some(g) => {
+                g.titles += 1;
+                g.in_diary += i64::from(h.in_diary.is_some());
+            }
+            None => groups.push(FranchiseGroup {
+                group_key: h.group_key.clone(),
+                name: h.display_name.clone(),
+                titles: 1,
+                in_diary: i64::from(h.in_diary.is_some()),
+                source: h.source.clone(),
+                external_id: h.external_id.clone(),
+                title_id: h.title_id,
+            }),
+        }
+    }
+    groups
 }
 
 fn empty_page(
@@ -193,6 +240,7 @@ fn empty_page(
         cached: false,
         attribution: settings.attribution.clone(),
         items: Vec::new(),
+        franchises: Vec::new(),
     }
 }
 
@@ -217,7 +265,7 @@ async fn read_cache(state: &AppState, key: &str) -> Option<Cached> {
 }
 
 /// Квота живых запросов пользователя в минуту: атомарный счётчик с окном. `Err(секунды)` — квота исчерпана.
-async fn take_quota(state: &AppState, user_id: i64, limit: u32) -> Result<(), u64> {
+pub(super) async fn take_quota(state: &AppState, user_id: i64, limit: u32) -> Result<(), u64> {
     const SCRIPT: &str = "local n = redis.call('INCR', KEYS[1])
         if n == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
         return {n, redis.call('TTL', KEYS[1])}";
@@ -235,7 +283,7 @@ async fn take_quota(state: &AppState, user_id: i64, limit: u32) -> Result<(), u6
     }
 }
 
-fn map_error(err: &ProviderError) -> (SearchStatus, bool, Option<u64>) {
+pub(super) fn map_error(err: &ProviderError) -> (SearchStatus, bool, Option<u64>) {
     match err {
         ProviderError::RateLimited(d) => {
             (SearchStatus::RateLimited, true, Some(d.as_secs().max(1)))
@@ -408,11 +456,12 @@ pub async fn search(
         has_more,
         cached: cached_hit,
         attribution: settings.attribution.clone(),
+        franchises: group_by_franchise(&hits),
         items: hits,
     })
 }
 
-async fn user_language(db: &PgPool, user_id: i64) -> String {
+pub(super) async fn user_language(db: &PgPool, user_id: i64) -> String {
     sqlx::query_scalar::<_, String>("select language from hub.users where id = $1")
         .bind(user_id)
         .fetch_optional(db)
@@ -526,7 +575,7 @@ pub(super) async fn decorate(
                 &t.provider,
                 known.is_some_and(|m| m.has_dub),
             ),
-            group_key: None,
+            group_key: t.franchise.as_ref().map(|f| format!("{}:{f}", t.provider)),
         });
     }
     Ok(out)

@@ -10,6 +10,7 @@ use crate::{
     http::extract::{ApiPath, ApiQuery},
     services::catalog::{
         self, SearchPage, TitleCard,
+        franchise::{self, FranchisePage},
         source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
     },
@@ -137,6 +138,55 @@ pub async fn source_search(
             source_search::Request {
                 source: &p.source,
                 query: &p.q,
+                page: p.page,
+                limit: p.limit,
+            },
+        )
+        .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SourceFranchiseParams {
+    /// Код источника из `GET /v1/catalog/sources`; франшизы отдают не все (сейчас Shikimori).
+    pub source: String,
+    /// Идентификатор любого тайтла франшизы у источника.
+    pub external_id: String,
+    /// Страница с 1 (по умолчанию 1, не больше 10).
+    pub page: Option<i64>,
+    /// Размер страницы, 1..20 (по умолчанию 8).
+    pub limit: Option<i64>,
+}
+
+/// Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+/// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/source-franchise",
+    operation_id = "get_source_franchise",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(SourceFranchiseParams),
+    responses(
+        (status = 200, body = FranchisePage),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn source_franchise(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<SourceFranchiseParams>,
+) -> Result<Json<FranchisePage>, ApiError> {
+    Ok(Json(
+        franchise::franchise(
+            &state,
+            ctx.user_id,
+            franchise::Request {
+                source: &p.source,
+                external_id: &p.external_id,
                 page: p.page,
                 limit: p.limit,
             },

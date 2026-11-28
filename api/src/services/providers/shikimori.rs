@@ -6,9 +6,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Gate, GenreEntry, ListEntry, ListStatus, NameEntry,
-    NameKind, Page, Provider, ProviderError, ProviderSettings, ReleaseStatus, SourceTitle,
-    read_json, text::clean_description, types::canonical_kind,
+    BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
+    ListEntry, ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
+    ReleaseStatus, SourceTitle, read_json, text::clean_description, types::canonical_kind,
 };
 
 const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
@@ -100,6 +100,32 @@ fn gql_string(s: &str) -> String {
 }
 
 /// Идентификаторы Shikimori: цифры, у части записей без аналога в MAL — с буквенным префиксом. Остальное отбрасывается.
+/// Ответ `GET /api/animes/{id}/franchise`: `nodes[]` с `id`, `weight`, `date`; участники в порядке выхода (по дате, затем по идентификатору).
+pub fn parse_franchise(json: &Value) -> Result<Franchise, String> {
+    let nodes = json
+        .get("nodes")
+        .and_then(Value::as_array)
+        .ok_or("shikimori: no nodes in franchise")?;
+    let mut members: Vec<FranchiseMember> = nodes
+        .iter()
+        .filter_map(|n| {
+            let id = n.get("id").and_then(Value::as_i64).filter(|i| *i > 0)?;
+            Some(FranchiseMember {
+                external_id: id.to_string(),
+                weight: n.get("weight").and_then(Value::as_i64).unwrap_or(0),
+                at: n.get("date").and_then(Value::as_i64),
+            })
+        })
+        .collect();
+    members.sort_by_key(|m| {
+        (
+            m.at.unwrap_or(i64::MAX),
+            m.external_id.parse::<i64>().unwrap_or(0),
+        )
+    });
+    Ok(Franchise { members })
+}
+
 fn clean_ids(ids: &[String]) -> Vec<String> {
     ids.iter()
         .filter(|i| !i.is_empty() && i.len() <= 16 && i.bytes().all(|b| b.is_ascii_alphanumeric()))
@@ -126,6 +152,7 @@ impl Provider for ShikimoriProvider {
             images: true,
             adult_flag: true,
             cross_ids: true,
+            franchises: true,
         }
     }
 
@@ -150,6 +177,33 @@ impl Provider for ShikimoriProvider {
         // GraphQL Shikimori не сообщает о следующей странице: полная страница значит, что она, вероятно, есть.
         p.has_more = p.items.len() + p.bad.len() >= limit as usize;
         Ok(p)
+    }
+
+    /// Состав франшизы: REST `GET /api/animes/{id}/franchise` (граф связей нам не нужен, берём узлы). Участников дальше запрашивают пакетом `get_many`.
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        let ids = clean_ids(&[external_id.to_string()]);
+        let Some(id) = ids
+            .first()
+            .filter(|i| i.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            return Err(ProviderError::NotFound);
+        };
+        let url = format!("{}/api/animes/{id}/franchise", self.settings.base_url);
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || self.http.get(&url))
+            .await?;
+        match response.status().as_u16() {
+            404 => return Err(ProviderError::NotFound),
+            s if !(200..300).contains(&s) => {
+                let msg = format!("status {s}");
+                self.gate.report_failure(&msg).await;
+                return Err(ProviderError::Unavailable(msg));
+            }
+            _ => {}
+        }
+        let json = read_json(&self.gate, response).await?;
+        parse_franchise(&json).map_err(ProviderError::BadResponse)
     }
 
     async fn get_many(

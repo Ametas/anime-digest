@@ -1,0 +1,65 @@
+{
+ "nodes": [
+  {
+   "id": 64546,
+   "date": 1795868122,
+   "name": "Поднятие уровня в одиночку: За гранью системы",
+   "image_url": "https://shikimori.io/assets/globals/missing_x96.jpg",
+   "url": "/animes/64546-ore-dake-level-up-na-ken-beyond-the-system",
+   "year": null,
+   "kind": "Фильм",
+   "weight": 1
+  },
+  {
+   "id": 58567,
+   "date": 1736024400,
+   "name": "Поднятие уровня в одиночку 2: Восстаньте из тени",
+   "image_url": "https://shikimori.io/system/animes/x96/58567.jpg?1711833968",
+   "url": "/animes/58567-ore-dake-level-up-na-ken-season-2-arise-from-the-shadow",
+   "year": 2025,
+   "kind": "TV Сериал",
+   "weight": 2
+  },
+  {
+   "id": 59841,
+   "date": 1732827600,
+   "name": "Поднятие уровня в одиночку: Повторное пробуждение",
+   "image_url": "https://shikimori.io/assets/globals/missing_x96.jpg",
+   "url": "/animes/59841-ore-dake-level-up-na-ken-reawakening",
+   "year": 2024,
+   "kind": "Фильм",
+   "weight": 1
+  },
+  {
+   "id": 58224,
+   "date": 1708808400,
+   "name": "Поднятие уровня в одиночку: Как стать сильнее",
+   "image_url": "https://shikimori.io/system/animes/x96/58224.jpg?1716653501",
+   "url": "/animes/58224-ore-dake-level-up-na-ken-how-to-get-stronger",
+   "year": 2024,
+   "kind": "TV Спецвыпуск",
+   "weight": 1
+  },
+  {
+   "id": 52299,
+   "date": 1704574800,
+   "name": "Поднятие уровня в одиночку",
+   "image_url": "https://shikimori.io/system/animes/x96/52299.jpg?1710732907",
+   "url": "/animes/52299-ore-dake-level-up-na-ken",
+   "year": 2024,
+   "kind": "TV Сериал",
+   "weight": 4
+  },
+  {
+   "id": 51321,
+   "date": 1646168400,
+   "name": "Эхо",
+   "image_url": "https://shikimori.io/system/animes/x96/51321.jpg?1716776074",
+   "url": "/animes/51321-echo",
+   "year": 2022,
+   "kind": "Проморолик",
+   "weight": 1
+  }
+ ],
+ "current_id": 52299
+}

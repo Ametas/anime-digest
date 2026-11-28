@@ -32,8 +32,9 @@ pub use config::{Priorities, ProviderSettings, ProvidersConfig};
 pub use gate::{BreakerConfig, BreakerState, Gate, GateConfig, ProviderHealth};
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
-    BadRecord, Capabilities, CrossId, GenreEntry, ListEntry, ListStatus, NameEntry, NameKind, Page,
-    ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision,
+    BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
+    ListStatus, NameEntry, NameKind, Page, ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle,
+    TimePrecision,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -153,6 +154,11 @@ pub trait Provider: Send + Sync {
     /// События выхода серий (недельное расписание, ближайшие эфиры).
     async fn schedule(&self, _call: Call) -> Result<Vec<ScheduleEvent>, ProviderError> {
         Err(ProviderError::Unsupported("schedule"))
+    }
+
+    /// Состав франшизы, к которой принадлежит тайтл `external_id` (только если `Capabilities::franchises`).
+    async fn franchise(&self, _call: Call, _external_id: &str) -> Result<Franchise, ProviderError> {
+        Err(ProviderError::Unsupported("franchises"))
     }
 
     /// Публичный список пользователя целиком.

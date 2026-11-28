@@ -86,6 +86,7 @@ pub fn router(state: AppState) -> Router {
         .route("/catalog/search", get(titles::search))
         .route("/catalog/sources", get(titles::sources))
         .route("/catalog/source-search", get(titles::source_search))
+        .route("/catalog/source-franchise", get(titles::source_franchise))
         .route(
             "/catalog/source-titles/{source}/{external_id}",
             get(titles::source_title),
