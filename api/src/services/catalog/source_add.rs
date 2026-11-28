@@ -310,14 +310,14 @@ async fn create_through_creatable(
     record: &SourceTitle,
 ) -> Result<(), ApiError> {
     let cfg = state.providers.config();
-    for c in &record.cross_ids {
+    for (provider, id) in source_search::creation_candidates(record) {
         let Some(s) = cfg
-            .settings(&c.provider)
+            .settings(&provider)
             .filter(|s| s.enabled && s.can_create_titles && s.store_on_add)
         else {
             continue;
         };
-        match load_record(state, user_id, s, &c.id).await {
+        match load_record(state, user_id, s, &id).await {
             Ok(other) if !merge::hidden_in_live_search(&other, cfg) => {
                 cache_record(state, s, &other).await;
                 ingest_one(state, &other).await?;

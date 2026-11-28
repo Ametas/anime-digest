@@ -11,7 +11,7 @@ use super::{
 };
 
 /// Известные источники (порядок — приоритет по умолчанию).
-pub const KNOWN: [&str; 4] = ["shikimori", "anilist", "mal", "anilibria"];
+pub const KNOWN: [&str; 5] = ["shikimori", "anilist", "mal", "anilibria", "annict"];
 
 /// Группы полей, для которых задаётся свой список приоритета.
 pub const GROUPS: [&str; 13] = [
@@ -110,6 +110,8 @@ pub struct ProviderSettings {
     pub gate: GateConfig,
     /// Учётные данные (MAL: `X-MAL-CLIENT-ID`).
     pub client_id: Option<Secret>,
+    /// Токен доступа (Annict: `Authorization: Bearer`, только чтение).
+    pub token: Option<Secret>,
     /// Разрешён ли постраничный обход каталога (условия AniList и MAL его запрещают, поэтому по умолчанию выключен).
     pub bulk_crawl: bool,
     /// Может ли провайдер создавать новые тайтлы в каталоге (иначе неопознанное уходит в карантин).
@@ -351,6 +353,23 @@ impl ProvidersConfig {
                 status: PolicyStatus::Unknown,
                 images: ImagePolicy::Hotlink,
             },
+            // Annict: условия API прочитаны и разрешают наш сценарий (confirmed); нужен токен. Изображения по умолчанию не отдаём: Annict
+            // не вправе разрешать их использование и запрещает их перераспределять и менять. Тайтлы сам не создаёт: статуса выхода у него нет.
+            Def {
+                code: "annict",
+                prefix: "ANNICT",
+                base: "https://api.annict.com",
+                rps: 2,
+                rpm_worker: 30,
+                rpm_api: 120,
+                ceil_rps: 5,
+                ceil_rpm: 600,
+                bulk: false,
+                create: false,
+                timeout: 10,
+                status: PolicyStatus::Confirmed,
+                images: ImagePolicy::None,
+            },
         ];
 
         // Только для разработки и тестов: источники без допуска политики. В продакшене не задаётся.
@@ -432,6 +451,11 @@ impl ProvidersConfig {
                 } else {
                     None
                 },
+                token: if d.code == "annict" {
+                    var("ANNICT_TOKEN").map(Secret)
+                } else {
+                    None
+                },
                 bulk_crawl: flag(&format!("{p}_BULK_CRAWL"), d.bulk)?,
                 can_create_titles: flag(&format!("{p}_CAN_CREATE"), d.create)?,
             });
@@ -441,6 +465,12 @@ impl ProvidersConfig {
             && mal.client_id.is_none()
         {
             bail!("MAL_CLIENT_ID is required when mal is enabled in CATALOG_PROVIDERS");
+        }
+        if let Some(annict) = providers.iter().find(|s| s.code == "annict")
+            && annict.enabled
+            && annict.token.is_none()
+        {
+            bail!("ANNICT_TOKEN is required when annict is enabled in CATALOG_PROVIDERS");
         }
 
         let default_order = match list("CATALOG_PRIORITY") {
@@ -463,7 +493,7 @@ impl ProvidersConfig {
                 known("CATALOG_LINK_PRIORITY", &l)?;
                 l
             }
-            None => ["anilist", "mal", "shikimori", "anilibria"]
+            None => ["anilist", "mal", "shikimori", "anilibria", "annict"]
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
@@ -503,7 +533,7 @@ mod tests {
     fn by_default_only_shikimori_is_enabled() {
         let c = cfg(&[]).unwrap();
         assert_eq!(c.enabled_codes(), vec!["shikimori"]);
-        assert_eq!(c.providers.len(), 4);
+        assert_eq!(c.providers.len(), 5);
         assert!(c.settings("shikimori").unwrap().bulk_crawl);
         assert!(
             !c.settings("anilist").unwrap().bulk_crawl,
@@ -589,6 +619,55 @@ mod tests {
         let c = cfg(&[("SHIKIMORI_STATUS", "forbidden")]).unwrap();
         assert!(c.enabled_codes().is_empty() && c.default_search().is_none());
         assert!(cfg(&[("SHIKIMORI_STATUS", "maybe")]).is_err());
+    }
+
+    #[test]
+    fn annict_is_confirmed_by_the_terms_but_needs_a_token_and_never_becomes_the_default_search() {
+        let c = cfg(&[]).unwrap();
+        let a = c.settings("annict").unwrap();
+        assert_eq!(
+            a.status,
+            PolicyStatus::Confirmed,
+            "условия API Annict разрешают сценарий"
+        );
+        assert!(
+            !a.enabled,
+            "пока не перечислен в CATALOG_PROVIDERS, он выключен"
+        );
+        assert_eq!(
+            a.images,
+            ImagePolicy::None,
+            "изображения Annict по умолчанию не отдаются"
+        );
+        assert!(!a.can_create_titles && !a.bulk_crawl);
+        // перечислен без токена: включить нельзя (как MAL без Client ID)
+        assert!(cfg(&[("CATALOG_PROVIDERS", "shikimori,annict")]).is_err());
+        // с токеном включается конфигом, без правки кода и без флага разработки
+        let c = cfg(&[
+            ("CATALOG_PROVIDERS", "shikimori,annict"),
+            ("ANNICT_TOKEN", "secret-token"),
+        ])
+        .unwrap();
+        assert_eq!(c.enabled_codes(), vec!["shikimori", "annict"]);
+        assert!(
+            !format!("{c:?}").contains("secret-token"),
+            "токен в логи не попадает"
+        );
+        // поиск по умолчанию остаётся у Shikimori, Annict выбирается пользователем
+        assert_eq!(c.default_search().unwrap().code, "shikimori");
+        assert_eq!(
+            c.searchable().iter().map(|s| s.code).collect::<Vec<_>>(),
+            vec!["shikimori", "annict"]
+        );
+        // лимиты выше предела документации не принимаются (600 в минуту)
+        assert!(
+            cfg(&[
+                ("CATALOG_PROVIDERS", "annict"),
+                ("ANNICT_TOKEN", "t"),
+                ("ANNICT_RPM_API", "601")
+            ])
+            .is_err()
+        );
     }
 
     #[test]

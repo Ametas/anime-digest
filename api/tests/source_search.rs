@@ -18,6 +18,7 @@ use sqlx::PgPool;
 const SHIKI: &str = include_str!("fixtures/providers/shikimori_search.json");
 const ANILIST: &str = include_str!("fixtures/providers/anilist_search.json");
 const LIBERTY: &str = include_str!("fixtures/providers/anilibria_search.json");
+const ANNICT: &str = include_str!("fixtures/providers/annict_works.json");
 
 const USER: i64 = 7701;
 const ALL: &str = "shikimori,anilist,anilibria";
@@ -698,4 +699,215 @@ async fn the_old_remote_fill_is_off_by_default(pool: PgPool) {
     assert_eq!(r.body["from_remote"], false);
     assert_eq!(m.seen().len(), 0, "поиск по каталогу источники не трогает");
     assert_eq!(count(&app, "select count(*) from catalog.titles").await, 0);
+}
+
+// ---------- Annict ----------
+
+/// Приложение с Annict: условия API подтверждены, поэтому он включается токеном и перечислением в `CATALOG_PROVIDERS` без флага разработки.
+async fn with_annict(pool: PgPool, m: &Mock, extra: &[(&str, &str)]) -> TestApp {
+    let mut vars: Vec<(&str, &str)> = vec![
+        ("CATALOG_PROVIDERS", "shikimori,annict"),
+        ("ANNICT_TOKEN", "test-annict-token"),
+        ("ANNICT_BASE_URL", m.url.as_str()),
+        ("ANNICT_RPS", "5"),
+        ("ANNICT_RPM_API", "600"),
+    ];
+    vars.extend_from_slice(extra);
+    app(pool, m, &vars).await
+}
+
+async fn annict_mock(shikimori: &str) -> Mock {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(shikimori)])
+        .on("GET /v1/works", vec![Reply::json(ANNICT)]);
+    m
+}
+
+fn ids(b: &Value) -> Vec<String> {
+    b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[sqlx::test]
+async fn annict_is_the_fifth_source_but_the_first_search_stays_with_shikimori(pool: PgPool) {
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool, &m, &[]).await;
+    let r = app.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    let codes: Vec<&str> = r.body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["shikimori", "annict"]);
+    assert_eq!(
+        r.body["default_source"], "shikimori",
+        "первоначальный поиск — по Shikimori"
+    );
+    let annict = &r.body["sources"][1];
+    assert_eq!(
+        (
+            annict["name"].as_str(),
+            annict["policy"].as_str(),
+            annict["images"].as_bool()
+        ),
+        (Some("Annict"), Some("confirmed"), Some(false))
+    );
+    assert_eq!(annict["capabilities"]["adult_flag"], false);
+    // без токена и без перечисления Annict недоступен
+    let off = TestApp::with_vars(app.pool.clone(), &[("ANNICT_BASE_URL", m.url.as_str())]).await;
+    assert_eq!(
+        search(&off, "annict", "solo", "").await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
+async fn annict_results_need_a_confirmed_age_flag_from_another_source_and_keep_both_names(
+    pool: PgPool,
+) {
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool, &m, &[]).await;
+    app.user_id(USER).await;
+    let b = ok(&app, "annict", "solo leveling").await;
+    // 9001 и 9004 подтверждены Shikimori (id MAL 52299 и 59841), 9002 без id MAL и 9003, которого Shikimori не знает, скрыты осторожным правилом
+    assert_eq!(ids(&b), ["9001", "9004"], "{b}");
+    let first = &b["items"][0];
+    let names = first["names"].as_array().unwrap();
+    assert!(
+        names
+            .iter()
+            .any(|n| n["name"] == "Solo Leveling" && n["lang"] == "en"),
+        "английское название: {names:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|n| n["name"] == "俺だけレベルアップな件" && n["lang"] == "ja")
+    );
+    assert!(
+        first["image_url"].is_null(),
+        "изображения Annict не отдаются"
+    );
+    assert_eq!(
+        first["can_add"], true,
+        "создать тайтл можно через Shikimori по id MAL"
+    );
+    // язык профиля: английский и японский берутся из названий Annict
+    let uid = app.user_id(USER).await;
+    for (lang, want) in [("en", "Solo Leveling"), ("ja", "俺だけレベルアップな件")] {
+        sqlx::query("update hub.users set language = $1 where id = $2")
+            .bind(lang)
+            .bind(uid)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let b = ok(&app, "annict", &format!("solo {lang}")).await;
+        assert_eq!(b["items"][0]["display_name"], want, "язык {lang}");
+    }
+    // проверка возраста попала в кеш вместе с записью: повторные показы Shikimori не трогают
+    let before = source_requests(&m, "/api/graphql");
+    let again = ok(&app, "annict", "solo leveling").await;
+    assert_eq!(
+        (again["cached"].clone(), ids(&again)),
+        (json!(true), vec!["9001".to_string(), "9004".to_string()])
+    );
+    assert_eq!(source_requests(&m, "/api/graphql"), before);
+    assert_eq!(
+        app.count("select count(*) from catalog.titles").await,
+        0,
+        "каталог поиск не пополняет"
+    );
+}
+
+#[sqlx::test]
+async fn annict_results_stay_hidden_when_the_check_says_adult_or_cannot_be_made(pool: PgPool) {
+    // Shikimori считает 52299 взрослым: запись Annict скрыта
+    let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
+    doc["data"]["animes"][0]["rating"] = json!("rx");
+    let m = annict_mock(&doc.to_string()).await;
+    let app = with_annict(pool.clone(), &m, &[]).await;
+    assert_eq!(ids(&ok(&app, "annict", "solo leveling").await), ["9004"]);
+    // Shikimori недоступен: проверить нечем, скрыто всё (а не показано без проверки)
+    let down = Mock::start().await;
+    down.on("POST /api/graphql", vec![Reply::status(500)])
+        .on("GET /v1/works", vec![Reply::json(ANNICT)]);
+    let app2 = with_annict(pool.clone(), &down, &[]).await;
+    let b = ok(&app2, "annict", "solo leveling").await;
+    assert_eq!(
+        (b["status"].as_str(), ids(&b).len()),
+        (Some("empty"), 0),
+        "{b}"
+    );
+    // каталог уже знает тайтл и он 18+: скрыт без запроса к Shikimori
+    let m3 = annict_mock(SHIKI).await;
+    let app3 = with_annict(pool, &m3, &[]).await;
+    app3.seed(&Fixture::new(52299, "Known", "Известный", "released").rating("rx"))
+        .await;
+    let before = source_requests(&m3, "/api/graphql");
+    assert_eq!(ids(&ok(&app3, "annict", "solo leveling").await), ["9004"]);
+    assert!(
+        source_requests(&m3, "/api/graphql") <= before + 1,
+        "для 52299 вердикт даёт каталог, спрашивается только 59841"
+    );
+}
+
+#[sqlx::test]
+async fn adding_an_annict_result_creates_the_title_through_shikimori_and_links_annict(
+    pool: PgPool,
+) {
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool.clone(), &m, &[]).await;
+    app.user_id(USER).await;
+    let r = app
+        .post(
+            "/v1/me/diary/entries/from-source",
+            TOK_DIARY,
+            USER,
+            json!({"source": "annict", "external_id": "9001", "status": "planned"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let title = r.body["entry"]["title"]["id"].as_i64().unwrap();
+    assert_eq!(
+        r.body["entry"]["title"]["name"], "Поднятие уровня в одиночку",
+        "данные берутся у Shikimori: у Annict нет ни статуса выхода, ни русских названий"
+    );
+    let providers: Vec<(String, String)> = sqlx::query_as("select provider, origin from catalog.title_external_ids where title_id = $1 order by provider")
+        .bind(title)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        providers,
+        vec![
+            ("annict".to_string(), "diary_add".to_string()),
+            ("mal".to_string(), "crossref".to_string()),
+            ("shikimori".to_string(), "diary_add".to_string())
+        ]
+    );
+    assert_eq!(app.count("select count(*) from catalog.titles").await, 1);
+    // японские и английские названия Annict сохранены и находятся в локальном поиске
+    let r = app
+        .get(
+            "/v1/catalog/search?q=%E4%BF%BA%E3%81%A0%E3%81%91%E3%83%AC%E3%83%99%E3%83%AB",
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert_eq!(r.body["items"].as_array().unwrap().len(), 1, "{:?}", r.body);
+    // скрытая проверкой запись (без id MAL) не добавляется
+    let hidden = app
+        .post(
+            "/v1/me/diary/entries/from-source",
+            TOK_DIARY,
+            USER,
+            json!({"source": "annict", "external_id": "9002"}),
+        )
+        .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{:?}", hidden.body);
 }

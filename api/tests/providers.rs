@@ -23,6 +23,7 @@ const ANILIST_AIRING: &str = include_str!("fixtures/providers/anilist_airing.jso
 const MAL_SEARCH: &str = include_str!("fixtures/providers/mal_search.json");
 const MAL_LIST: &str = include_str!("fixtures/providers/mal_user_list.json");
 const LIBERTY_SEARCH: &str = include_str!("fixtures/providers/anilibria_search.json");
+const ANNICT_WORKS: &str = include_str!("fixtures/providers/annict_works.json");
 const LIBERTY_LATEST: &str = include_str!("fixtures/providers/anilibria_latest.json");
 
 // ---------- окружение ----------
@@ -48,6 +49,11 @@ fn config(mock: &Mock, enabled: &str, extra: &[(&str, &str)]) -> ProvidersConfig
         ("MAL_BASE_URL".into(), mock.url.clone()),
         ("ANILIBRIA_BASE_URL".into(), mock.url.clone()),
         ("MAL_CLIENT_ID".into(), "test-client-id".into()),
+        ("ANNICT_BASE_URL".into(), mock.url.clone()),
+        ("ANNICT_TOKEN".into(), "test-annict-token".into()),
+        ("ANNICT_RPS".into(), "5".into()),
+        ("ANNICT_RPM_WORKER".into(), "600".into()),
+        ("ANNICT_RPM_API".into(), "600".into()),
         ("SHIKIMORI_RPS".into(), "5".into()),
         ("SHIKIMORI_RPM_WORKER".into(), "90".into()),
         ("SHIKIMORI_RPM_API".into(), "90".into()),
@@ -723,8 +729,9 @@ async fn registry_works_with_every_subset_of_sources_including_none() {
             "GET /app/search/releases",
             vec![Reply::json(LIBERTY_SEARCH)],
         );
-    let all = ["shikimori", "anilist", "mal", "anilibria"];
-    for mask in 0..16u32 {
+    mock.on("GET /v1/works", vec![Reply::json(ANNICT_WORKS)]);
+    let all = ["shikimori", "anilist", "mal", "anilibria", "annict"];
+    for mask in 0..32u32 {
         let subset: Vec<&str> = all
             .iter()
             .enumerate()
@@ -763,14 +770,20 @@ async fn registry_works_with_every_subset_of_sources_including_none() {
     assert!(empty.all().is_empty() && empty.get("shikimori").is_none());
     assert!(empty.with(|c| c.search).is_empty());
     let health = empty.health().await;
-    assert_eq!(health.len(), 4);
+    assert_eq!(health.len(), 5);
     assert!(health.iter().all(|h| !h.enabled && h.health.is_none()));
 }
 
 #[tokio::test]
 async fn unsupported_capabilities_are_reported_not_guessed() {
     let mock = Mock::start().await;
-    let reg = registry(&mock, "shikimori,anilist,mal,anilibria", &[], &prefix()).await;
+    let reg = registry(
+        &mock,
+        "shikimori,anilist,mal,anilibria,annict",
+        &[],
+        &prefix(),
+    )
+    .await;
     // AniList и MAL по умолчанию без массового обхода (условия использования); Shikimori с ним
     assert!(matches!(
         reg.get("anilist")
@@ -833,4 +846,99 @@ async fn health_is_visible_and_free_of_secrets() {
         }),
     );
     assert_eq!(gate.health().await.ok_count, 0);
+}
+
+// ---------- Annict ----------
+
+#[tokio::test]
+async fn annict_sends_the_token_and_the_right_query_and_parses_english_and_japanese_names() {
+    let mock = Mock::start().await;
+    mock.on("GET /v1/works", vec![Reply::json(ANNICT_WORKS)]);
+    let reg = registry(&mock, "annict", &[], &prefix()).await;
+    let p = reg.get("annict").unwrap();
+    let page = p.search_page(call(), "solo leveling", 2, 8).await.unwrap();
+    assert_eq!(
+        (page.items.len(), page.bad.len(), page.has_more),
+        (4, 0, false)
+    );
+    let seen = mock.seen();
+    let req = seen.iter().find(|s| s.path == "/v1/works").unwrap();
+    assert!(
+        req.query.contains("filter_title=solo+leveling")
+            || req.query.contains("filter_title=solo%20leveling"),
+        "{}",
+        req.query
+    );
+    assert!(
+        req.query.contains("per_page=8")
+            && req.query.contains("page=2")
+            && req.query.contains("sort_watchers_count=desc"),
+        "{}",
+        req.query
+    );
+    let auth = req
+        .headers
+        .iter()
+        .find(|(k, _)| k == "authorization")
+        .map(|(_, v)| v.as_str());
+    assert_eq!(auth, Some("Bearer test-annict-token"));
+    let solo = &page.items[0];
+    assert_eq!(solo.external_id, "9001");
+    assert!(
+        solo.names
+            .iter()
+            .any(|n| n.name == "Solo Leveling" && n.lang.as_deref() == Some("en")),
+        "английское название есть: {:?}",
+        solo.names
+    );
+    assert!(
+        solo.names
+            .iter()
+            .any(|n| n.name == "俺だけレベルアップな件" && n.lang.as_deref() == Some("ja"))
+    );
+    assert_eq!(solo.cross_id("mal"), Some("52299"));
+    assert!(
+        solo.poster_url.is_none(),
+        "изображения Annict не используются"
+    );
+    // пакет по идентификаторам
+    p.get_many(call(), &["9001".into(), "x".into(), "9004".into()])
+        .await
+        .unwrap();
+    let seen = mock.seen();
+    let last = seen.last().unwrap();
+    assert!(
+        last.query.contains("filter_ids=9001%2C9004")
+            || last.query.contains("filter_ids=9001,9004"),
+        "{}",
+        last.query
+    );
+    // пустой список идентификаторов источник не трогает
+    let before = mock.seen().len();
+    assert!(
+        p.get_many(call(), &["abc".into()])
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    assert_eq!(mock.seen().len(), before);
+}
+
+#[tokio::test]
+async fn annict_failures_are_unavailable_and_a_revoked_token_does_not_leak() {
+    let mock = Mock::start().await;
+    mock.on("GET /v1/works", vec![Reply::status(401)]);
+    let reg = registry(&mock, "annict", &[], &prefix()).await;
+    let p = reg.get("annict").unwrap();
+    let err = p.search(call(), "x", 3).await.unwrap_err();
+    assert!(matches!(err, ProviderError::Unavailable(_)), "{err:?}");
+    assert!(!format!("{err:?}").contains("test-annict-token"));
+    let rl = Mock::start().await;
+    rl.on("GET /v1/works", vec![Reply::too_many(11)]);
+    let reg = registry(&rl, "annict", &[], &prefix()).await;
+    assert!(matches!(
+        reg.get("annict").unwrap().search(call(), "x", 3).await.unwrap_err(),
+        ProviderError::RateLimited(d) if d.as_secs() == 11
+    ));
 }

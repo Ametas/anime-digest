@@ -218,6 +218,9 @@ async fn main() -> ExitCode {
             if env("MAL_CLIENT_ID").is_some() {
                 list.push_str(",mal");
             }
+            if env("ANNICT_TOKEN").is_some() {
+                list.push_str(",annict");
+            }
             return Some(list);
         }
         if key == "CATALOG_ALLOW_UNCONFIRMED" {

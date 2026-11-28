@@ -1,0 +1,15 @@
+{
+  "works": [
+    {"id": 9001, "title": "俺だけレベルアップな件", "title_kana": "おれだけれべるあっぷなけん", "title_en": "Solo Leveling", "media": "tv", "media_text": "TV",
+     "released_on": "2024-01-07", "released_on_about": "", "official_site_url": "https://sololeveling-anime.net", "twitter_username": "anime_sololv", "syobocal_tid": "7000",
+     "mal_anime_id": "52299", "images": {"recommended_url": "https://example.test/solo.jpg"}, "episodes_count": 12, "watchers_count": 5000, "reviews_count": 10, "no_episodes": false,
+     "season_name": "2024-winter", "season_name_text": "2024年冬"},
+    {"id": 9004, "title": "俺だけレベルアップな件 ReAwakening", "title_kana": "", "title_en": "Solo Leveling -ReAwakening-", "media": "movie", "media_text": "映画",
+     "released_on": "2024-11-28", "mal_anime_id": "59841", "episodes_count": 0, "watchers_count": 900, "no_episodes": true},
+    {"id": 9002, "title": "アニクトだけの作品", "title_kana": "あにくとだけのさくひん", "title_en": "Annict Only Show", "media": "ova", "mal_anime_id": "", "episodes_count": 2, "watchers_count": 20},
+    {"id": 9003, "title": "シコビリ不明", "title_en": "Unknown To Shikimori", "media": "web", "mal_anime_id": "999999", "episodes_count": 1, "watchers_count": 5}
+  ],
+  "total_count": 4,
+  "next_page": null,
+  "prev_page": null
+}

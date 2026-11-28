@@ -12,6 +12,7 @@
 
 pub mod anilibria;
 pub mod anilist;
+pub mod annict;
 pub mod config;
 pub mod gate;
 pub mod limiter;
@@ -189,6 +190,7 @@ impl Registry {
                 "anilibria" => {
                     Arc::new(anilibria::AniLibertyProvider::new(settings.clone(), gate)?)
                 }
+                "annict" => Arc::new(annict::AnnictProvider::new(settings.clone(), gate)?),
                 other => anyhow::bail!("unknown provider {other}"),
             };
             providers.push(provider);

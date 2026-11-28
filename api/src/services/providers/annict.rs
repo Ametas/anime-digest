@@ -1,0 +1,313 @@
+//! Annict (REST API v1, `https://api.annict.com`): японская база аниме с английскими названиями и идентификатором MyAnimeList.
+//!
+//! Условия API (<https://annict.com/terms/api>, проверены): коммерческое использование разрешено без отдельного разрешения, хранение и кеш данных
+//! в нужной приложению мере разрешены, изображения нельзя перераспределять и менять (поэтому по умолчанию адрес изображения не отдаётся), атрибуция по желанию.
+//! Нужен токен доступа (`Authorization: Bearer`): один личный токен на все запросы допустим, только если приложение читает общие данные (без данных пользователей),
+//! токен «только чтение» и его можно заменить. Лимиты: 600 запросов в минуту с токеном (токен + IP), у 429 есть `Retry-After`, его игнорировать нельзя.
+//!
+//! Что даёт источник: `title` (японское), `title_en` (английское), `title_kana`, `media`, `released_on`, `episodes_count`, `mal_anime_id`, `watchers_count`.
+//! Чего не даёт: флага 18+, статуса выхода, описания, оценки. Поэтому запись без проверки «не 18+» в живом поиске скрывается (осторожное правило), а
+//! проверка идёт по идентификатору MAL через источник с флагом (см. `catalog::source_search::verify_adult`); тайтлы Annict сами в каталог не создаются.
+
+use async_trait::async_trait;
+use chrono::NaiveDate;
+use serde_json::Value;
+
+use super::{
+    BadRecord, Call, Capabilities, CrossId, Gate, NameEntry, NameKind, Page, Provider,
+    ProviderError, SourceTitle, config::ProviderSettings, read_json, types::canonical_kind,
+};
+
+const PAGE: u32 = 50;
+
+pub struct AnnictProvider {
+    settings: ProviderSettings,
+    gate: Gate,
+    http: reqwest::Client,
+    token: String,
+}
+
+impl AnnictProvider {
+    pub fn new(settings: ProviderSettings, gate: Gate) -> anyhow::Result<Self> {
+        let token = settings
+            .token
+            .as_ref()
+            .map(|s| s.0.clone())
+            .ok_or_else(|| anyhow::anyhow!("ANNICT_TOKEN is required for the annict provider"))?;
+        let http = super::http_client(&settings)?;
+        Ok(Self {
+            settings,
+            gate,
+            http,
+            token,
+        })
+    }
+
+    async fn get(&self, call: Call, query: &[(&str, String)]) -> Result<Value, ProviderError> {
+        let url = format!("{}/v1/works", self.settings.base_url);
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || {
+                self.http.get(&url).bearer_auth(&self.token).query(query)
+            })
+            .await?;
+        match response.status().as_u16() {
+            404 => Err(ProviderError::NotFound),
+            // 401/403 — токен отозван или не годится: для пользователя это недоступность источника, для владельца — повод заменить токен
+            s if !(200..300).contains(&s) => {
+                let msg = format!("status {s}");
+                self.gate.report_failure(&msg).await;
+                Err(ProviderError::Unavailable(msg))
+            }
+            _ => read_json(&self.gate, response).await,
+        }
+    }
+}
+
+#[async_trait]
+impl Provider for AnnictProvider {
+    fn code(&self) -> &'static str {
+        "annict"
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            search: true,
+            batch_get: true,
+            list_ongoing: false,
+            bulk_crawl: false,
+            schedule_jp: false,
+            schedule_ru_dub: false,
+            user_lists: false,
+            russian_titles: false,
+            images: false,
+            adult_flag: false,
+            cross_ids: true,
+        }
+    }
+
+    fn gate(&self) -> &Gate {
+        &self.gate
+    }
+
+    async fn search_page(
+        &self,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let json = self
+            .get(
+                call,
+                &[
+                    ("filter_title", query.to_string()),
+                    ("per_page", limit.clamp(1, PAGE).to_string()),
+                    ("page", page.max(1).to_string()),
+                    ("sort_watchers_count", "desc".to_string()),
+                ],
+            )
+            .await?;
+        parse_works_page(&json)
+    }
+
+    async fn get_many(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let ids: Vec<&str> = ids
+            .iter()
+            .map(String::as_str)
+            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+            .take(PAGE as usize)
+            .collect();
+        if ids.is_empty() {
+            return Ok(Page::default());
+        }
+        let json = self
+            .get(
+                call,
+                &[
+                    ("filter_ids", ids.join(",")),
+                    ("per_page", PAGE.to_string()),
+                ],
+            )
+            .await?;
+        parse_works_page(&json)
+    }
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+}
+
+/// Одна работа из `works[]`.
+pub fn parse_work(w: &Value) -> Result<SourceTitle, String> {
+    let id = w
+        .get("id")
+        .and_then(Value::as_i64)
+        .filter(|i| *i > 0)
+        .ok_or("work without id")?;
+    let ja = s(w, "title");
+    let en = s(w, "title_en").filter(|e| Some(*e) != ja);
+    let kana = s(w, "title_kana").filter(|k| Some(*k) != ja);
+    let mut names = Vec::new();
+    match (en, ja) {
+        // английское — «оригинальное» латиницей (как ромадзи у других источников), японское — синоним с языком
+        (Some(en), Some(ja)) => {
+            names.push(NameEntry {
+                name: en.into(),
+                kind: NameKind::Orig,
+                lang: Some("en".into()),
+            });
+            names.push(NameEntry {
+                name: ja.into(),
+                kind: NameKind::Synonym,
+                lang: Some("ja".into()),
+            });
+        }
+        (Some(en), None) => names.push(NameEntry {
+            name: en.into(),
+            kind: NameKind::Orig,
+            lang: Some("en".into()),
+        }),
+        (None, Some(ja)) => names.push(NameEntry {
+            name: ja.into(),
+            kind: NameKind::Orig,
+            lang: None,
+        }),
+        (None, None) => return Err(format!("work {id} without title")),
+    }
+    if let Some(k) = kana {
+        names.push(NameEntry {
+            name: k.into(),
+            kind: NameKind::Synonym,
+            lang: Some("ja".into()),
+        });
+    }
+    let no_episodes = w.get("no_episodes").and_then(Value::as_bool) == Some(true);
+    let mal = s(w, "mal_anime_id").filter(|m| m.bytes().all(|b| b.is_ascii_digit()) && *m != "0");
+    Ok(SourceTitle {
+        provider: "annict".into(),
+        external_id: id.to_string(),
+        names,
+        kind: s(w, "media").and_then(canonical_kind),
+        release_status: None,
+        episodes_total: w
+            .get("episodes_count")
+            .and_then(Value::as_i64)
+            .filter(|n| *n > 0 && !no_episodes)
+            .and_then(|n| i32::try_from(n).ok()),
+        episodes_aired: None,
+        duration_min: None,
+        aired_on: s(w, "released_on").and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()),
+        next_episode_at: None,
+        next_episode: None,
+        score: None,
+        description: None,
+        poster_url: None,
+        age_rating: None,
+        adult: None,
+        genres: Vec::new(),
+        popularity: w
+            .get("watchers_count")
+            .and_then(Value::as_i64)
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|n| *n > 0),
+        cross_ids: mal
+            .map(|m| {
+                vec![CrossId {
+                    provider: "mal".into(),
+                    id: m.to_string(),
+                }]
+            })
+            .unwrap_or_default(),
+        franchise: None,
+        url: Some(format!("https://annict.com/works/{id}")),
+    })
+}
+
+/// Ответ `GET /v1/works`: `works[]`, `next_page`; битые записи уходят в `bad`.
+pub fn parse_works_page(json: &Value) -> Result<Page<SourceTitle>, ProviderError> {
+    let list = json
+        .get("works")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProviderError::BadResponse("annict: no works in response".into()))?;
+    let mut page = Page {
+        has_more: json.get("next_page").is_some_and(|n| !n.is_null()),
+        ..Page::default()
+    };
+    for w in list {
+        match parse_work(w) {
+            Ok(t) => page.items.push(t),
+            Err(error) => page.bad.push(BadRecord {
+                external_id: w.get("id").map(|v| v.to_string()),
+                error,
+                payload: w.clone(),
+            }),
+        }
+    }
+    Ok(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_work_has_english_and_japanese_names_a_kana_synonym_and_the_mal_cross_id() {
+        let t = parse_work(&json!({
+            "id": 4168, "title": "SHIROBAKO", "title_kana": "しろばこ", "title_en": "SHIROBAKO Anime",
+            "media": "tv", "released_on": "2014-10-09", "mal_anime_id": "25835", "episodes_count": 24,
+            "watchers_count": 1254, "no_episodes": false
+        }))
+        .unwrap();
+        assert_eq!(t.names[0].name, "SHIROBAKO Anime");
+        assert_eq!(
+            (t.names[0].kind, t.names[0].lang.as_deref()),
+            (NameKind::Orig, Some("en"))
+        );
+        assert!(
+            t.names
+                .iter()
+                .any(|n| n.name == "SHIROBAKO" && n.lang.as_deref() == Some("ja"))
+        );
+        assert!(t.names.iter().any(|n| n.name == "しろばこ"));
+        assert_eq!(t.cross_id("mal"), Some("25835"));
+        assert_eq!(
+            (t.kind.as_deref(), t.episodes_total, t.popularity),
+            (Some("tv"), Some(24), Some(1254))
+        );
+        assert_eq!(t.aired_on, NaiveDate::from_ymd_opt(2014, 10, 9));
+        assert_eq!(t.adult, None, "у Annict флага 18+ нет");
+        assert!(t.release_status.is_none() && t.poster_url.is_none());
+    }
+
+    #[test]
+    fn missing_english_title_falls_back_to_the_japanese_one_and_empty_values_are_ignored() {
+        let t = parse_work(&json!({"id": 1, "title": "進撃の巨人", "title_en": "", "mal_anime_id": "", "media": "other", "episodes_count": 0}))
+            .unwrap();
+        assert_eq!(t.names.len(), 1);
+        assert_eq!(t.names[0].name, "進撃の巨人");
+        assert!(t.cross_ids.is_empty() && t.kind.is_none() && t.episodes_total.is_none());
+        // фильм без эпизодов не получает число серий
+        let m = parse_work(&json!({"id": 2, "title": "Movie", "media": "movie", "episodes_count": 3, "no_episodes": true})).unwrap();
+        assert!(m.episodes_total.is_none());
+        assert!(parse_work(&json!({"id": 3})).is_err());
+        assert!(parse_work(&json!({"title": "x"})).is_err());
+    }
+
+    #[test]
+    fn pages_report_the_next_page_and_keep_broken_records_apart() {
+        let p = parse_works_page(&json!({"works": [{"id": 1, "title": "A"}, {"id": 2}, "junk"], "total_count": 9, "next_page": 2, "prev_page": null})).unwrap();
+        assert_eq!((p.items.len(), p.bad.len(), p.has_more), (1, 2, true));
+        let last = parse_works_page(&json!({"works": [], "next_page": null})).unwrap();
+        assert!(!last.has_more && last.items.is_empty());
+        assert!(parse_works_page(&json!({"errors": []})).is_err());
+    }
+}

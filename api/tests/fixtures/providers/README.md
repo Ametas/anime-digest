@@ -10,3 +10,8 @@
 | `mal_*.json` | **составлены по публичной схеме MAL API v2, живой проверки не было** (нужен Client ID): набор полей и значения (`nsfw`, `media_type`, статусы) проверить `make providers-smoke` до включения источника |
 
 Файлы можно перезаписать живыми ответами (`make providers-smoke` с `RECORD=1`), если источник изменил формат.
+
+`annict_works.json` — **составлен вручную по документации REST API v1** (`GET /v1/works`, поля `title`, `title_kana`, `title_en`, `media`, `released_on`, `mal_anime_id`,
+`episodes_count`, `watchers_count`, `no_episodes`; <https://wikino.app/s/annict/pages/364>), а не записан с живого ответа: токен Annict у владельца ещё не получен.
+Идентификаторы MAL подобраны так, чтобы пересекаться с фикстурой Shikimori (52299, 59841); 9002 без id MAL, 9003 — id, которого у Shikimori нет.
+
