@@ -129,6 +129,13 @@ title_id=$(printf '%s' "$search" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' | he
 if [[ -n "$title_id" ]]; then ok "поиск находит тестовый тайтл (id $title_id)"; else bad "поиск: $search"; title_id=0; fi
 add=$(dc exec -T bot-diary sh -c "wget -q -O - --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"title_id\":$title_id}' http://api:8080/v1/me/diary/entries" 2>&1)
 if printf '%s' "$add" | grep -q '"created":true'; then ok "запись добавлена в дневник"; else bad "добавление: $add"; fi
+# допуск источников: пользователю доступен только допущенный Shikimori; заблокированные политикой и «все сразу» недоступны
+srcs=$(api_body diary /v1/catalog/sources "--header 'X-On-Behalf-Of: $diary_uid'")
+if printf '%s' "$srcs" | grep -q '"code":"shikimori"' && ! printf '%s' "$srcs" | grep -q '"code":"anilist"'; then ok "поиск: доступен только допущенный источник (shikimori)"; else bad "список источников: $srcs"; fi
+st=$(api_status diary "/v1/catalog/source-search?source=anilist\&q=solo" "--header 'X-On-Behalf-Of: $diary_uid'")
+[[ "$st" == "404" ]] && ok "поиск по недопущенному источнику (anilist) → 404" || bad "поиск по anilist: $st"
+st=$(api_status diary "/v1/catalog/source-search?source=all\&q=solo" "--header 'X-On-Behalf-Of: $diary_uid'")
+[[ "$st" == "400" ]] && ok "source=all зарезервирован → 400" || bad "source=all: $st"
 summary=$(api_body diary /v1/me/diary/summary "--header 'X-On-Behalf-Of: $diary_uid'")
 if printf '%s' "$summary" | grep -q '"total":1'; then ok "сводка: одна запись"; else bad "сводка: $summary"; fi
 # события дневника доходят до Redis (отдельный стрим домена diary)
