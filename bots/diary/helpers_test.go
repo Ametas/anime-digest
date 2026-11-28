@@ -47,6 +47,13 @@ type fakeAPI struct {
 	sourceRes   map[string]*apiclient.SourceSearchPage
 	sourceErr   error
 	sourceCalls []sourceCall
+	// карточка источника и добавление из источника
+	srcCard     *apiclient.SourceCard
+	srcCardErr  error
+	srcCardReqs [][2]string
+	srcAddRes   *apiclient.CreateResult
+	srcAddErr   error
+	srcAddReqs  []apiclient.AddFromSource
 	card        *apiclient.TitleCard
 	cardErr     error
 	list        *apiclient.EntryPage
@@ -156,6 +163,20 @@ func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int6
 		return r, nil
 	}
 	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.Empty, Page: page}, nil
+}
+func (f *fakeAPI) SourceTitle(_ context.Context, source, id string) (*apiclient.SourceCard, error) {
+	f.rec("SourceTitle")
+	f.mu.Lock()
+	f.srcCardReqs = append(f.srcCardReqs, [2]string{source, id})
+	f.mu.Unlock()
+	return f.srcCard, f.srcCardErr
+}
+func (f *fakeAPI) DiaryAddFromSource(_ context.Context, req apiclient.AddFromSource) (*apiclient.CreateResult, error) {
+	f.rec("DiaryAddFromSource")
+	f.mu.Lock()
+	f.srcAddReqs = append(f.srcAddReqs, req)
+	f.mu.Unlock()
+	return f.srcAddRes, f.srcAddErr
 }
 func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")
@@ -467,4 +488,33 @@ func shown(v View) string {
 		return v.Plain
 	}
 	return v.Text
+}
+
+// sentOrEdited — клавиатуры всех показанных экранов одной строкой (callback_data, подписи, стили) для поиска подстрокой.
+func (t *fakeTG) sentOrEdited() any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []string
+	dump := func(m any) {
+		if kb, ok := m.(*models.InlineKeyboardMarkup); ok && kb != nil {
+			for _, row := range kb.InlineKeyboard {
+				for _, b := range row {
+					out = append(out, b.Text+"|"+b.CallbackData+"|"+b.Style)
+				}
+			}
+		}
+	}
+	for _, m := range t.sent {
+		dump(m.ReplyMarkup)
+	}
+	for _, m := range t.edits {
+		dump(m.ReplyMarkup)
+	}
+	for _, m := range t.photos {
+		dump(m.ReplyMarkup)
+	}
+	for _, m := range t.captions {
+		dump(m.ReplyMarkup)
+	}
+	return strings.Join(out, "\n")
 }

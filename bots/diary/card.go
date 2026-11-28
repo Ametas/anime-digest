@@ -27,6 +27,22 @@ var cardCols = []int{8, 4, 14}
 
 const cardSource = "Shikimori" // откуда данные каталога
 
+// releaseLabel — статус выхода; у результата поиска источник может его не сообщить, тогда прочерк (а не ключ перевода).
+func releaseLabel(lang, status string) string {
+	if status == "" {
+		return "—"
+	}
+	return i18n.T(lang, "diary.rel_"+status)
+}
+
+// sourceLabel — подпись источника в таблице карточки: у карточки результата поиска свой источник, у остальных прежний.
+func sourceLabel(c cardData) string {
+	if c.SourceName != "" {
+		return c.SourceName
+	}
+	return cardSource
+}
+
 // cardTable рисует таблицу карточки.
 func cardTable(lang string, c cardData) string {
 	rows := [][]spa.Cell{{{Text: c.Name, Span: 3, MaxLines: 3}}}
@@ -39,7 +55,7 @@ func cardTable(lang string, c cardData) string {
 		year = strconv.Itoa(int(*c.Year))
 	}
 	kind := kindShort(lang, c.Kind)
-	status := i18n.T(lang, "diary.rel_"+c.ReleaseStatus)
+	status := releaseLabel(lang, c.ReleaseStatus)
 	facts := status
 	if e := episodesLine(lang, c); e != "" {
 		facts = e + " · " + status
@@ -53,7 +69,7 @@ func cardTable(lang string, c cardData) string {
 	if c.Score != nil {
 		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
 	}
-	rows = append(rows, []spa.Cell{{Text: score, Span: 2}, spa.C(cardSource)})
+	rows = append(rows, []spa.Cell{{Text: score, Span: 2}, spa.C(sourceLabel(c))})
 	return spa.Table(cardCols, rows...)
 }
 
@@ -106,14 +122,14 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 		episodes = "—"
 	}
 	rows = append(rows, []spa.RichCell{
-		{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: episodes}, {Text: i18n.T(lang, "diary.rel_"+c.ReleaseStatus)},
+		{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: episodes}, {Text: releaseLabel(lang, c.ReleaseStatus)},
 	})
 	// Оценка прижата вправо в одну колонку, источник занимает остальное.
 	score := "—"
 	if c.Score != nil {
 		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
 	}
-	rows = append(rows, []spa.RichCell{{Text: i18n.T(lang, "diary.card_source", "source", cardSource), Colspan: cols - 1}, {Text: score}})
+	rows = append(rows, []spa.RichCell{{Text: i18n.T(lang, "diary.card_source", "source", sourceLabel(c)), Colspan: cols - 1}, {Text: score}})
 
 	var b strings.Builder
 	if head != "" {

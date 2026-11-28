@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ type HubAPI interface {
 	Search(ctx context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error)
 	SearchSources(ctx context.Context) (*apiclient.SourceList, error)
 	SearchSource(ctx context.Context, source, q string, page, limit int64) (*apiclient.SourceSearchPage, error)
+	SourceTitle(ctx context.Context, source, externalID string) (*apiclient.SourceCard, error)
+	DiaryAddFromSource(ctx context.Context, req apiclient.AddFromSource) (*apiclient.CreateResult, error)
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
@@ -274,8 +277,9 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 	case actSourceSw:
 		return b.switchSource(ctx, s, cur, cb.Arg(0), cb.Arg(1))
 	case actSourceItem:
-		// ВРЕМЕННО: карточка и добавление из источника — веха M2.
-		return i18n.T(s.Lang, "diary.source_item_soon")
+		return b.showSourceCard(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2))
+	case actSourceAdd:
+		return b.addFromSource(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3))
 	case actTitle:
 		return b.showCard(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cardOpts{})
 	case actAdd:
@@ -565,6 +569,71 @@ func (b *Bot) addEntry(ctx context.Context, s *botmw.Session, cur msgRef, id int
 	}
 	b.render(ctx, s, cur, b.entryView(s, &res.Entry, back))
 	return i18n.T(s.Lang, "diary.added_toast")
+}
+
+// showSourceCard — карточка результата поиска, которого нет в каталоге (данные из источника, в БД ничего не пишется).
+func (b *Bot) showSourceCard(ctx context.Context, s *botmw.Session, cur msgRef, source, externalID, back string) string {
+	if source == "" || externalID == "" {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	card, err := b.api.SourceTitle(ctx, source, externalID)
+	if err != nil || card == nil {
+		if err == nil {
+			err = errors.New("empty source card")
+		}
+		b.sourceFailed(ctx, s, cur, err, back)
+		return ""
+	}
+	// Тайтл уже в каталоге (например, добавлен из другого источника): обычная карточка со всеми действиями.
+	if card.TitleId != nil {
+		return b.showCard(ctx, s, cur, *card.TitleId, back, cardOpts{})
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.render(ctx, s, cur, sourceCardView(s.Lang, card, back))
+	return ""
+}
+
+// addFromSource добавляет результат поиска в дневник и показывает обычную карточку уже добавленного тайтла.
+func (b *Bot) addFromSource(ctx context.Context, s *botmw.Session, cur msgRef, source, externalID, st, back string) string {
+	status := statusCodes[st]
+	if source == "" || externalID == "" || (st != "p" && st != "w") {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	status2 := apiclient.Status(status)
+	res, err := b.api.DiaryAddFromSource(ctx, apiclient.AddFromSource{Source: source, ExternalId: externalID, Status: &status2})
+	if err != nil {
+		return b.sourceAddFailed(ctx, s, cur, err, back)
+	}
+	b.render(ctx, s, cur, b.entryView(s, &res.Entry, back))
+	return i18n.T(s.Lang, "diary.added_toast")
+}
+
+// sourceFailed — ошибка чтения карточки источника: лимит запросов и недоступность источника говорят по-своему, остальное — общий экран ошибки.
+func (b *Bot) sourceFailed(ctx context.Context, s *botmw.Session, cur msgRef, err error, back string) {
+	if ae, ok := apiclient.AsAPIError(err); ok {
+		switch ae.Code {
+		case "not_found":
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_title_gone"), row(backButton(s.Lang, back)), toMenu(s.Lang)))
+			return
+		case "rate_limited", "source_unavailable":
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_busy"), row(backButton(s.Lang, back)), toMenu(s.Lang)))
+			return
+		}
+	}
+	b.render(ctx, s, cur, b.failView(s, err, back))
+}
+
+// sourceAddFailed — ошибка добавления из источника; возвращает подсказку-тост, если экран менять не нужно.
+func (b *Bot) sourceAddFailed(ctx context.Context, s *botmw.Session, cur msgRef, err error, back string) string {
+	if ae, ok := apiclient.AsAPIError(err); ok {
+		switch ae.Code {
+		case "conflict":
+			return i18n.T(s.Lang, "diary.source_cannot_add")
+		case "rate_limited", "source_unavailable":
+			return i18n.T(s.Lang, "diary.source_busy")
+		}
+	}
+	return b.entryFailed(ctx, s, cur, err, back)
 }
 
 func (b *Bot) patchAndShow(ctx context.Context, s *botmw.Session, cur msgRef, id int64, p apiclient.EntryPatch, back, toast string) string {

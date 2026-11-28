@@ -17,7 +17,8 @@ const (
 	actSearchAsk  = "sq"  // ждём текст поиска
 	actSearchPg   = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
 	actSourceSw   = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
-	actSourceItem = "ts"  // ts:<источник>:<id у источника>:<назад> — результат, которого ещё нет в каталоге
+	actSourceItem = "ts"  // ts:<источник>:<id у источника>:<назад> — карточка результата, которого ещё нет в каталоге
+	actSourceAdd  = "as"  // as:<источник>:<id у источника>:<p|w>:<назад> — добавить результат из источника в дневник
 	actTitle      = "t"   // t:<тайтл>:<назад>
 	actAdd        = "a"   // a:<тайтл>:<p|w>:<назад>
 	actProgress   = "p"   // p:<тайтл>:<серия>:<назад>
@@ -89,7 +90,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSourceItem: 3, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSourceItem: 3, actSourceAdd: 4, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }

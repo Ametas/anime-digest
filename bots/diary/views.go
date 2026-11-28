@@ -84,6 +84,8 @@ type cardData struct {
 	ReleaseStatus string
 	Score         *float64
 	Poster        *string
+	// SourceName — название источника для карточки результата поиска (пусто — прежняя подпись карточки каталога).
+	SourceName string
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -174,6 +176,11 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v.Rows = [][]Button{row(remove), backRow}
 	return v
+}
+
+// backButton — кнопка «назад» по токену возврата.
+func backButton(lang, back string) Button {
+	return Button{Text: i18n.T(lang, "diary.btn_back"), Data: backCallback(back)}
 }
 
 // nextEpisode — целевой прогресс для «+1»: текущий + 1 (а не «прибавь»). Кнопки нет, когда известное число серий
