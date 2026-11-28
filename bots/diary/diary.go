@@ -573,6 +573,18 @@ func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, s
 		b.log.Warn("source franchise got no answer", "source", source, "request_id", s.RequestID)
 		res = &apiclient.FranchisePage{Source: source, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
 	}
+	// Франшизы нет (источник знает тайтл, но состава не дал) или в ней один тайтл: пустой «состав» не нужен, открываем сам тайтл.
+	if res.Status == apiclient.Empty || (res.Status == apiclient.Ok && page == 1 && !res.HasMore && len(res.Items) == 1) {
+		back := backSearch(searchPage)
+		if res.Status == apiclient.Ok {
+			h := res.Items[0]
+			if h.TitleId != nil {
+				return b.showCard(ctx, s, cur, *h.TitleId, back, cardOpts{})
+			}
+			return b.showSourceCard(ctx, s, cur, h.Source, h.ExternalId, back)
+		}
+		return b.showSourceCard(ctx, s, cur, source, ext, back)
+	}
 	b.render(ctx, s, cur, franchiseView(franchiseScreen{
 		Lang: s.Lang, Source: source, SourceName: sourceName(sources, source), ExternalID: ext, Page: page, SearchPage: searchPage, Result: res,
 	}))

@@ -688,9 +688,13 @@ func TestFranchiseViewStatesAndBrokenButtons(t *testing.T) {
 		t.Errorf("нет ответа от API: источник недоступен с повтором: %q %s", text, kb)
 	}
 	b2 := franchiseBot()
-	b2.press("fr:shikimori:1:1:1", 50, false) // франшизы нет
-	if !strings.Contains(b2.tg.shownText(), "Состав франшизы получить не удалось") {
-		t.Errorf("пустой состав: %q", b2.tg.shownText())
+	b2.api.srcCard = sourceCard(true, nil)
+	b2.press("fr:shikimori:777:1:3", 50, false) // франшизы нет: вместо пустого состава открывается сам тайтл, «Назад» ведёт к поиску
+	if got := b2.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "777"} {
+		t.Errorf("пустой состав: открыта карточка самого тайтла: %+v", got)
+	}
+	if kb := lastKB(b2); !strings.Contains(kb, "sp:3|") {
+		t.Errorf("из карточки можно вернуться на страницу поиска: %s", kb)
 	}
 	b3 := franchiseBot()
 	b3.api.franchiseErr = problem("not_found", 404, nil)
@@ -743,5 +747,38 @@ func TestCallbackDataOfNewButtonsFitsTheLimitForTheLongestSources(t *testing.T) 
 		if _, ok := parseCallback(data); !ok {
 			t.Errorf("не разобрана: %q", data)
 		}
+	}
+}
+
+func TestLookupGroupsOpenTheFranchiseOnDemandAndASingleMemberOpensTheCard(t *testing.T) {
+	// AniLiberty не кладёт ключ франшизы в результаты поиска: группа помечена Lookup, кнопка ведёт в состав, подпись «франшиза» не ставится
+	g := apiclient.FranchiseGroup{Name: "Истории монстров", Titles: 1, Source: "anilibria", ExternalId: "9000", Lookup: true}
+	if bt := groupButton("ru", g, 2); bt.Data != "fr:anilibria:9000:1:2" || bt.Text != "Истории монстров" {
+		t.Errorf("кнопка группы с запросом по требованию: %+v", bt)
+	}
+	// без ключа и без Lookup (Shikimori: франшизы у тайтла нет) — обычный результат
+	g.Lookup = false
+	if bt := groupButton("ru", g, 2); !strings.HasPrefix(bt.Data, "ts:anilibria:9000:") {
+		t.Errorf("тайтл без франшизы: %+v", bt)
+	}
+	// во франшизе один тайтл: сразу карточка, без «состава» из одной строки
+	b := franchiseBot()
+	b.api.srcCard = sourceCard(true, nil)
+	b.api.franchiseRes["shikimori:5"] = &apiclient.FranchisePage{
+		Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")},
+	}
+	b.press("fr:shikimori:5:1:1", 50, false)
+	if got := b.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "5"} {
+		t.Errorf("единственный участник открывается карточкой: %+v", got)
+	}
+	// тайтл уже в каталоге — обычная карточка
+	known := hit("shikimori", "6", "Известный")
+	known.TitleId = p(int64(7))
+	b2 := franchiseBot()
+	b2.api.card = cardFix(7, nil)
+	b2.api.franchiseRes["shikimori:6"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{known}}
+	b2.press("fr:shikimori:6:1:1", 50, false)
+	if len(b2.api.srcCardReqs) != 0 || b2.api.called("Title") == 0 {
+		t.Errorf("тайтл из каталога открывается обычной карточкой: %v", b2.api.calls)
 	}
 }

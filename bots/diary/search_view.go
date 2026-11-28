@@ -126,12 +126,17 @@ func hitButton(lang string, h apiclient.SourceHit, back string) Button {
 }
 
 // groupButton — кнопка франшизы в режиме «по франшизам». Франшиза открывает свой состав; тайтл без франшизы — как обычный результат.
+// Если источник не говорит о франшизе в результатах поиска (Lookup, AniLiberty), открывается состав по запросу: у тайтла без франшизы
+// вместо пустого состава откроется его карточка (см. showFranchise).
 // Зелёным выделена группа, все тайтлы которой (из показанных) уже в дневнике.
 func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button {
 	var b Button
 	switch {
-	case g.GroupKey != nil:
-		name := i18n.T(lang, "diary.franchise_group", "name", spa.Truncate(g.Name, 40))
+	case g.GroupKey != nil || g.Lookup:
+		name := spa.Truncate(g.Name, 40)
+		if g.GroupKey != nil {
+			name = i18n.T(lang, "diary.franchise_group", "name", name)
+		}
 		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
 	case g.TitleId != nil:
 		b = btn(spa.Truncate(g.Name, 40), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
