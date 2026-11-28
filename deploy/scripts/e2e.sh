@@ -136,6 +136,9 @@ st=$(api_status diary "/v1/catalog/source-search?source=anilist\&q=solo" "--head
 [[ "$st" == "404" ]] && ok "поиск по недопущенному источнику (anilist) → 404" || bad "поиск по anilist: $st"
 st=$(api_status diary "/v1/catalog/source-search?source=all\&q=solo" "--header 'X-On-Behalf-Of: $diary_uid'")
 [[ "$st" == "400" ]] && ok "source=all зарезервирован → 400" || bad "source=all: $st"
+# подписка на озвучку по умолчанию выключена (флаг и допуск AniLiberty): функции для пользователя нет
+st=$(api_status diary /v1/me/diary/dub-subscriptions "--header 'X-On-Behalf-Of: $diary_uid'")
+[[ "$st" == "404" ]] && ok "подписка на озвучку выключена по умолчанию → 404" || bad "подписка на озвучку: $st"
 summary=$(api_body diary /v1/me/diary/summary "--header 'X-On-Behalf-Of: $diary_uid'")
 if printf '%s' "$summary" | grep -q '"total":1'; then ok "сводка: одна запись"; else bad "сводка: $summary"; fi
 # события дневника доходят до Redis (отдельный стрим домена diary)
