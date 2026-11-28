@@ -23,6 +23,8 @@ pub mod topic {
     pub const DIARY_ENTRY_UPDATED: &str = "diary.entry_updated";
     pub const DIARY_ENTRY_COMPLETED: &str = "diary.entry_completed";
     pub const DIARY_ENTRY_REMOVED: &str = "diary.entry_removed";
+    /// Вышла серия с русской озвучкой у тайтла, на который подписан пользователь (адресное событие: `chat_id` в данных).
+    pub const DIARY_DUB_RELEASED: &str = "diary.dub_released";
 }
 
 pub async fn emit(

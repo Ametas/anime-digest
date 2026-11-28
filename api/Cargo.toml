@@ -80,6 +80,11 @@ path = "tests/ingest.rs"
 required-features = ["db-tests"]
 
 [[test]]
+name = "dub"
+path = "tests/dub.rs"
+required-features = ["db-tests"]
+
+[[test]]
 name = "source_add"
 path = "tests/source_add.rs"
 required-features = ["db-tests"]

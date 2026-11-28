@@ -763,6 +763,100 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/dub-subscriptions:
+    get:
+      tags:
+      - diary
+      summary: Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
+      operationId: list_dub_subscriptions
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DubSubscriptions'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/dub-subscriptions/{title_id}:
+    put:
+      tags:
+      - diary
+      summary: Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
+      operationId: subscribe_dub
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Подписка уже была
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DubSubscribeResult'
+        '201':
+          description: Подписка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DubSubscribeResult'
+        '404':
+          description: Функция выключена, тайтла нет, он скрыт или 18+
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: У тайтла нет русской озвучки (dub_unavailable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Лимит подписок тарифа (limit_exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - diary
+      summary: Отписаться от выхода русской озвучки тайтла (идемпотентно).
+      operationId: unsubscribe_dub
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Подписки больше нет
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/entries:
     get:
       tags:
@@ -1940,6 +2034,52 @@ components:
           - string
           - 'null'
           format: date-time
+    DubSubscribeResult:
+      type: object
+      required:
+      - created
+      - subscription
+      properties:
+        created:
+          type: boolean
+          description: '`true` — подписка создана сейчас, `false` — уже была.'
+        subscription:
+          $ref: '#/components/schemas/DubSubscription'
+    DubSubscription:
+      type: object
+      required:
+      - title
+      - subscribed_at
+      properties:
+        subscribed_at:
+          type: string
+          format: date-time
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    DubSubscriptions:
+      type: object
+      required:
+      - items
+      - used
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DubSubscription'
+        limit:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предел подписок по тарифу; пусто — без предела.
+        remaining:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        used:
+          type: integer
+          format: int64
     Entitlements:
       type: object
       required:
@@ -3581,7 +3721,15 @@ components:
       type: object
       required:
       - title
+      - dub_subscription_available
+      - dub_subscribed
       properties:
+        dub_subscribed:
+          type: boolean
+          description: Пользователь уже подписан на озвучку этого тайтла.
+        dub_subscription_available:
+          type: boolean
+          description: 'Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.'
         entry:
           oneOf:
           - $ref: '#/components/schemas/EntryData'

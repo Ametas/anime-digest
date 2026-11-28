@@ -314,6 +314,10 @@ pub struct TitleCard {
     pub title: TitleDetails,
     /// Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
     pub entry: Option<EntryData>,
+    /// Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
+    pub dub_subscription_available: bool,
+    /// Пользователь уже подписан на озвучку этого тайтла.
+    pub dub_subscribed: bool,
 }
 
 #[derive(FromRow)]
@@ -400,6 +404,15 @@ pub async fn card(
             .unwrap_or(usize::MAX)
     });
     let url = links.first().map(|l| l.url.clone());
+    let (dub_subscription_available, dub_subscribed) =
+        if crate::services::diary::dub::is_enabled(providers) {
+            let available = crate::services::diary::dub::title_has_dub(db, r.id).await?;
+            let subscribed =
+                available && crate::services::diary::dub::is_subscribed(db, user_id, r.id).await?;
+            (available, subscribed)
+        } else {
+            (false, false)
+        };
     Ok(TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -422,5 +435,7 @@ pub async fn card(
             url,
         },
         entry,
+        dub_subscription_available,
+        dub_subscribed,
     })
 }

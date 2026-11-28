@@ -9,6 +9,7 @@
 pub mod catalog;
 pub mod cleanup;
 pub mod deletion;
+pub mod dub;
 pub mod expire;
 pub mod import;
 pub mod outbox;
@@ -60,6 +61,9 @@ pub struct WorkerConfig {
     pub catalog_details_interval: Duration,
     pub catalog_schedule_interval: Duration,
     pub catalog_quarantine_interval: Duration,
+    /// Рассылка уведомлений о выходе озвучки (за флагом `DUB_SUBSCRIPTIONS_ENABLED`): как часто и сколько уведомлений за прогон.
+    pub dub_interval: Duration,
+    pub dub_batch: i64,
     pub import: import::ImportConfig,
     pub import_interval: Duration,
 }
@@ -125,6 +129,8 @@ impl WorkerConfig {
                 "CATALOG_QUARANTINE_INTERVAL_SECS",
                 600,
             )?),
+            dub_interval: Duration::from_secs(num("DUB_NOTIFY_INTERVAL_SECS", 60)?.max(5)),
+            dub_batch: num("DUB_NOTIFY_BATCH", 100)?.clamp(1, 1000) as i64,
             import: import::ImportConfig {
                 batch: num("IMPORT_BATCH", 50)? as usize,
                 ..import::ImportConfig::default()
@@ -409,6 +415,20 @@ pub async fn run(
             .await
         }
     };
+    let dub_notifier = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "dub_notifications",
+                cfg.dub_interval,
+                shutdown,
+                stats,
+                &AtomicU64::new(0),
+                || dub::run(&db, &cfg.providers, cfg.dub_batch),
+            )
+            .await
+        }
+    };
     let importer = {
         let (db, shutdown) = (db.clone(), shutdown.clone());
         async move {
@@ -459,6 +479,7 @@ pub async fn run(
         catalog_details,
         catalog_schedule,
         catalog_quarantine,
+        dub_notifier,
         importer,
         reporter
     );

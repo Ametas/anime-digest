@@ -306,6 +306,31 @@ type DiarySettings struct {
 	UpdatedAt         *time.Time `json:"updated_at"`
 }
 
+// DubSubscribeResult defines model for DubSubscribeResult.
+type DubSubscribeResult struct {
+	// Created `true` — подписка создана сейчас, `false` — уже была.
+	Created      bool            `json:"created"`
+	Subscription DubSubscription `json:"subscription"`
+}
+
+// DubSubscription defines model for DubSubscription.
+type DubSubscription struct {
+	SubscribedAt time.Time `json:"subscribed_at"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// DubSubscriptions defines model for DubSubscriptions.
+type DubSubscriptions struct {
+	Items []DubSubscription `json:"items"`
+
+	// Limit Предел подписок по тарифу; пусто — без предела.
+	Limit     *int64 `json:"limit"`
+	Remaining *int64 `json:"remaining"`
+	Used      int64  `json:"used"`
+}
+
 // Entitlements defines model for Entitlements.
 type Entitlements struct {
 	Features []FeatureState `json:"features"`
@@ -1117,8 +1142,13 @@ type TitleBrief struct {
 
 // TitleCard defines model for TitleCard.
 type TitleCard struct {
-	Entry *EntryData   `json:"entry"`
-	Title TitleDetails `json:"title"`
+	// DubSubscribed Пользователь уже подписан на озвучку этого тайтла.
+	DubSubscribed bool `json:"dub_subscribed"`
+
+	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
+	DubSubscriptionAvailable bool         `json:"dub_subscription_available"`
+	Entry                    *EntryData   `json:"entry"`
+	Title                    TitleDetails `json:"title"`
 }
 
 // TitleDetails defines model for TitleDetails.
@@ -1567,6 +1597,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDubSubscriptions Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
+	//
+	// Corresponds with GET /v1/me/diary/dub-subscriptions (the `ListDubSubscriptions` operationId).
+	ListDubSubscriptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnsubscribeDub Отписаться от выхода русской озвучки тайтла (идемпотентно).
+	//
+	// Corresponds with DELETE /v1/me/diary/dub-subscriptions/{title_id} (the `UnsubscribeDub` operationId).
+	UnsubscribeDub(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubscribeDub Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
+	//
+	// Corresponds with PUT /v1/me/diary/dub-subscriptions/{title_id} (the `SubscribeDub` operationId).
+	SubscribeDub(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDiaryEntries Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 	//
@@ -2309,6 +2354,51 @@ func (c *Client) BotStateWithBody(ctx context.Context, contentType string, body 
 // Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 func (c *Client) BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBotStateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListDubSubscriptions Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
+//
+// Corresponds with GET /v1/me/diary/dub-subscriptions (the `ListDubSubscriptions` operationId).
+func (c *Client) ListDubSubscriptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDubSubscriptionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnsubscribeDub Отписаться от выхода русской озвучки тайтла (идемпотентно).
+//
+// Corresponds with DELETE /v1/me/diary/dub-subscriptions/{title_id} (the `UnsubscribeDub` operationId).
+func (c *Client) UnsubscribeDub(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnsubscribeDubRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubscribeDub Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
+//
+// Corresponds with PUT /v1/me/diary/dub-subscriptions/{title_id} (the `SubscribeDub` operationId).
+func (c *Client) SubscribeDub(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubscribeDubRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -3876,6 +3966,101 @@ func NewBotStateRequestWithBody(server string, contentType string, body io.Reade
 	return req, nil
 }
 
+// NewListDubSubscriptionsRequest constructs an http.Request for the ListDubSubscriptions method
+func NewListDubSubscriptionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/dub-subscriptions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnsubscribeDubRequest constructs an http.Request for the UnsubscribeDub method
+func NewUnsubscribeDubRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/dub-subscriptions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSubscribeDubRequest constructs an http.Request for the SubscribeDub method
+func NewSubscribeDubRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/dub-subscriptions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListDiaryEntriesRequest constructs an http.Request for the ListDiaryEntries method
 func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (*http.Request, error) {
 	var err error
@@ -5161,6 +5346,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotStateWithResponse(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*BotStateResponse, error)
+
+	// ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/dub-subscriptions (the `ListDubSubscriptions` operationId).
+	ListDubSubscriptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDubSubscriptionsResponse, error)
+
+	// UnsubscribeDubWithResponse Отписаться от выхода русской озвучки тайтла (идемпотентно).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/diary/dub-subscriptions/{title_id} (the `UnsubscribeDub` operationId).
+	UnsubscribeDubWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*UnsubscribeDubResponse, error)
+
+	// SubscribeDubWithResponse Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/dub-subscriptions/{title_id} (the `SubscribeDub` operationId).
+	SubscribeDubWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*SubscribeDubResponse, error)
 
 	// ListDiaryEntriesWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 	//
@@ -6692,6 +6898,164 @@ func (r BotStateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BotStateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListDubSubscriptionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DubSubscriptions
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDubSubscriptionsResponse) GetJSON200() *DubSubscriptions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListDubSubscriptionsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDubSubscriptionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDubSubscriptionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDubSubscriptionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDubSubscriptionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnsubscribeDubResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnsubscribeDubResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UnsubscribeDubResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnsubscribeDubResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnsubscribeDubResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnsubscribeDubResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubscribeDubResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DubSubscribeResult
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DubSubscribeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SubscribeDubResponse) GetJSON200() *DubSubscribeResult {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SubscribeDubResponse) GetJSON201() *DubSubscribeResult {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SubscribeDubResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SubscribeDubResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SubscribeDubResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SubscribeDubResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubscribeDubResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubscribeDubResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubscribeDubResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8630,6 +8994,45 @@ func (c *ClientWithResponses) BotStateWithResponse(ctx context.Context, body Bot
 	return ParseBotStateResponse(rsp)
 }
 
+// ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/dub-subscriptions (the `ListDubSubscriptions` operationId).
+func (c *ClientWithResponses) ListDubSubscriptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDubSubscriptionsResponse, error) {
+	rsp, err := c.ListDubSubscriptions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDubSubscriptionsResponse(rsp)
+}
+
+// UnsubscribeDubWithResponse Отписаться от выхода русской озвучки тайтла (идемпотентно).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/diary/dub-subscriptions/{title_id} (the `UnsubscribeDub` operationId).
+func (c *ClientWithResponses) UnsubscribeDubWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*UnsubscribeDubResponse, error) {
+	rsp, err := c.UnsubscribeDub(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnsubscribeDubResponse(rsp)
+}
+
+// SubscribeDubWithResponse Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/dub-subscriptions/{title_id} (the `SubscribeDub` operationId).
+func (c *ClientWithResponses) SubscribeDubWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*SubscribeDubResponse, error) {
+	rsp, err := c.SubscribeDub(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubscribeDubResponse(rsp)
+}
+
 // ListDiaryEntriesWithResponse Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -10069,6 +10472,122 @@ func ParseBotStateResponse(rsp *http.Response) (*BotStateResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDubSubscriptionsResponse parses an HTTP response from a ListDubSubscriptionsWithResponse call
+func ParseListDubSubscriptionsResponse(rsp *http.Response) (*ListDubSubscriptionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDubSubscriptionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DubSubscriptions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnsubscribeDubResponse parses an HTTP response from a UnsubscribeDubWithResponse call
+func ParseUnsubscribeDubResponse(rsp *http.Response) (*UnsubscribeDubResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnsubscribeDubResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubscribeDubResponse parses an HTTP response from a SubscribeDubWithResponse call
+func ParseSubscribeDubResponse(rsp *http.Response) (*SubscribeDubResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubscribeDubResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DubSubscribeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DubSubscribeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

@@ -131,6 +131,36 @@ func (h *Hub) DiaryAddFromSource(ctx context.Context, req AddFromSource) (*Creat
 	return decode[CreateResult](r.Body, r.StatusCode())
 }
 
+// DubSubscriptions — мои подписки на выход русской озвучки. Функция выключена — ошибка с кодом `not_found`.
+func (h *Hub) DubSubscriptions(ctx context.Context) (*DubSubscriptions, error) {
+	r, err := h.c.ListDubSubscriptionsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DubSubscriptions](r.Body, r.StatusCode())
+}
+
+// DubSubscribe подписывает на озвучку тайтла (идемпотентно). Лимит тарифа: IsCode(err, "limit_exceeded"); у тайтла нет озвучки: IsCode(err, "conflict").
+func (h *Hub) DubSubscribe(ctx context.Context, titleID int64) (*DubSubscribeResult, error) {
+	r, err := h.c.SubscribeDubWithResponse(ctx, titleID)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DubSubscribeResult](r.Body, r.StatusCode())
+}
+
+// DubUnsubscribe отписывает от озвучки тайтла (идемпотентно).
+func (h *Hub) DubUnsubscribe(ctx context.Context, titleID int64) error {
+	r, err := h.c.UnsubscribeDubWithResponse(ctx, titleID)
+	if err != nil {
+		return err
+	}
+	if s := r.StatusCode(); s < 200 || s > 299 {
+		return parseProblem(s, r.Body)
+	}
+	return nil
+}
+
 func (h *Hub) DiaryEntry(ctx context.Context, titleID int64) (*Entry, error) {
 	r, err := h.c.GetDiaryEntryWithResponse(ctx, titleID)
 	if err != nil {
