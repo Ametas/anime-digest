@@ -16,6 +16,7 @@ pub mod config;
 pub mod gate;
 pub mod limiter;
 pub mod mal;
+pub mod names;
 pub mod shikimori;
 pub mod text;
 pub mod types;
@@ -100,11 +101,22 @@ pub trait Provider: Send + Sync {
     fn capabilities(&self) -> Capabilities;
     fn gate(&self) -> &Gate;
 
-    /// Поиск по названию.
+    /// Поиск по названию, первая страница.
     async fn search(
+        &self,
+        call: Call,
+        query: &str,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        self.search_page(call, query, 1, limit).await
+    }
+
+    /// Поиск по названию, страница `page` (с 1) по `limit` записей. `Page::has_more` — есть ли следующая страница.
+    async fn search_page(
         &self,
         _call: Call,
         _query: &str,
+        _page: u32,
         _limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
         Err(ProviderError::Unsupported("search"))
@@ -245,12 +257,16 @@ impl Registry {
                 Some(p) => out.push(ProviderStatus {
                     provider: settings.code.to_string(),
                     enabled: true,
+                    policy: settings.status,
+                    blocked_by_policy: false,
                     capabilities: Some(p.capabilities()),
                     health: Some(p.gate().health().await),
                 }),
                 None => out.push(ProviderStatus {
                     provider: settings.code.to_string(),
                     enabled: false,
+                    policy: settings.status,
+                    blocked_by_policy: settings.blocked_by_policy,
                     capabilities: None,
                     health: None,
                 }),
@@ -265,6 +281,10 @@ impl Registry {
 pub struct ProviderStatus {
     pub provider: String,
     pub enabled: bool,
+    /// Статус допуска из политики источников.
+    pub policy: config::PolicyStatus,
+    /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
+    pub blocked_by_policy: bool,
     pub capabilities: Option<Capabilities>,
     pub health: Option<ProviderHealth>,
 }

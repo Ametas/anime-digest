@@ -133,18 +133,23 @@ impl Provider for ShikimoriProvider {
         &self.gate
     }
 
-    async fn search(
+    async fn search_page(
         &self,
         call: Call,
         query: &str,
+        page: u32,
         limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
+        let limit = limit.clamp(1, PAGE);
         let args = format!(
-            "search: {}, page: 1, limit: {}, censored: true",
+            "search: {}, page: {}, limit: {limit}, censored: true",
             gql_string(query),
-            limit.clamp(1, PAGE)
+            page.clamp(1, 100)
         );
-        self.graphql(call, &args).await
+        let mut p = self.graphql(call, &args).await?;
+        // GraphQL Shikimori не сообщает о следующей странице: полная страница значит, что она, вероятно, есть.
+        p.has_more = p.items.len() + p.bad.len() >= limit as usize;
+        Ok(p)
     }
 
     async fn get_many(

@@ -192,6 +192,7 @@ async fn app_for(pool: PgPool, url: &str) -> TestApp {
         pool,
         &[
             ("CATALOG_PROVIDERS", "shikimori,anilist,mal"),
+            ("CATALOG_ALLOW_UNCONFIRMED", "true"),
             ("MAL_CLIENT_ID", "test-client-id"),
             ("ANILIST_BASE_URL", url),
             ("ANILIST_RPS", "2"),

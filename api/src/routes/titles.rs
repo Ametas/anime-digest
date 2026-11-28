@@ -8,7 +8,10 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::{ApiPath, ApiQuery},
-    services::catalog::{self, SearchPage, TitleCard},
+    services::catalog::{
+        self, SearchPage, TitleCard,
+        source_search::{self, SourceList, SourceSearchPage},
+    },
     state::AppState,
 };
 
@@ -71,5 +74,72 @@ pub async fn title(
 ) -> Result<Json<TitleCard>, ApiError> {
     Ok(Json(
         catalog::card(&state.db, state.providers.config(), ctx.user_id, id).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SourceSearchParams {
+    /// Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
+    pub source: String,
+    /// Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
+    pub q: String,
+    /// Страница с 1 (по умолчанию 1, не больше 10).
+    pub page: Option<i64>,
+    /// Размер страницы, 1..20 (по умолчанию 8).
+    pub limit: Option<i64>,
+}
+
+/// Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+/// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/sources",
+    operation_id = "list_search_sources",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = SourceList),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn sources(State(state): State<AppState>, _ctx: AuthContext) -> Json<SourceList> {
+    Json(source_search::sources(&state))
+}
+
+/// Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+/// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+/// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/source-search",
+    operation_id = "search_source",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(SourceSearchParams),
+    responses(
+        (status = 200, body = SourceSearchPage),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn source_search(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<SourceSearchParams>,
+) -> Result<Json<SourceSearchPage>, ApiError> {
+    Ok(Json(
+        source_search::search(
+            &state,
+            ctx.user_id,
+            source_search::Request {
+                source: &p.source,
+                query: &p.q,
+                page: p.page,
+                limit: p.limit,
+            },
+        )
+        .await?,
     ))
 }

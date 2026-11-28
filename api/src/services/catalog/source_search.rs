@@ -1,0 +1,547 @@
+//! Живой поиск по выбранному источнику (`GET /v1/catalog/source-search`) и список допущенных источников (`GET /v1/catalog/sources`).
+//!
+//! Запрос пользователя уходит в источник в реальном времени и **не пополняет каталог**: в Postgres ничего не пишется. Результаты
+//! кешируются только в Redis (нормализованные записи, без сырых ответов) на срок из политики источника. Порядок обработки:
+//! допуск источника → кеш → квота пользователя → объединение одинаковых запросов → источник. Сбой одного источника описывается в его
+//! `status` и не затрагивает остальные. 18+ скрывается одним осторожным правилом (`merge::hidden_in_live_search`).
+
+use std::time::Duration;
+
+use redis::AsyncCommands;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use super::{MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS, merge};
+use crate::{
+    error::ApiError,
+    services::{
+        diary::Status,
+        providers::{
+            Call, Capabilities, NameEntry, Page, ProviderError, ProvidersConfig, SourceTitle,
+            config::{Attribution, ImagePolicy, PolicyStatus, ProviderSettings},
+            names::display_name,
+            text::normalize,
+        },
+    },
+    state::AppState,
+};
+
+/// Размер страницы живого поиска по умолчанию.
+pub const DEFAULT_PAGE_SIZE: i64 = 8;
+/// Глубже этой страницы не листаем: дальше только нагрузка на чужой API.
+pub const MAX_PAGE: i64 = 10;
+/// Сколько ждём результат параллельного такого же запроса, прежде чем спросить источник самим.
+const FLIGHT_WAIT: Duration = Duration::from_secs(3);
+const FLIGHT_LOCK_MS: u64 = 8_000;
+
+fn official_name(code: &str) -> &'static str {
+    match code {
+        "shikimori" => "Shikimori",
+        "anilist" => "AniList",
+        "mal" => "MyAnimeList",
+        "anilibria" => "AniLiberty",
+        _ => "",
+    }
+}
+
+// ---------- список источников ----------
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SourceInfo {
+    /// Код источника для `source` в запросах: `shikimori`, `anilist`, `mal`, `anilibria`.
+    pub code: String,
+    /// Официальное название источника (данные, а не оформление).
+    pub name: String,
+    /// Статус допуска из политики: `confirmed` или `owner_accepted` (остальные не попадают в список).
+    pub policy: PolicyStatus,
+    pub capabilities: Capabilities,
+    /// Обязательная атрибуция из условий источника; оформление — на слое отображения.
+    pub attribution: Option<Attribution>,
+    /// Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
+    pub images: bool,
+    /// Можно ли сохранять тайтл из этого источника при добавлении в дневник.
+    pub store_on_add: bool,
+    /// Размер страницы по умолчанию.
+    pub page_size: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SourceList {
+    /// Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
+    pub sources: Vec<SourceInfo>,
+    /// Источник по умолчанию (`null`, если список пуст).
+    pub default_source: Option<String>,
+}
+
+pub fn sources(state: &AppState) -> SourceList {
+    let cfg = state.providers.config();
+    let sources: Vec<SourceInfo> = cfg
+        .searchable()
+        .into_iter()
+        .filter_map(|s| {
+            let p = state.providers.get(s.code)?;
+            let capabilities = p.capabilities();
+            capabilities.search.then(|| SourceInfo {
+                code: s.code.to_string(),
+                name: official_name(s.code).to_string(),
+                policy: s.status,
+                capabilities,
+                attribution: s.attribution.clone(),
+                images: s.images == ImagePolicy::Hotlink,
+                store_on_add: s.store_on_add,
+                page_size: DEFAULT_PAGE_SIZE,
+            })
+        })
+        .collect();
+    let default_source = cfg
+        .default_search()
+        .filter(|d| sources.iter().any(|s| s.code == d.code))
+        .map(|d| d.code.to_string())
+        .or_else(|| sources.first().map(|s| s.code.clone()));
+    SourceList {
+        sources,
+        default_source,
+    }
+}
+
+// ---------- результат ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchStatus {
+    /// Есть результаты.
+    Ok,
+    /// Источник ответил, результатов нет (или все скрыты правилом 18+).
+    Empty,
+    /// Источник сейчас недоступен (сеть, выключатель, ошибка ответа).
+    Unavailable,
+    /// Лимит: общий лимитер источника, пауза после 429 или квота пользователя.
+    RateLimited,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HitName {
+    pub name: String,
+    /// Код языка (`ru`, `en`, `ja`), если источник его указал.
+    pub lang: Option<String>,
+    /// `main` — основное на языке источника, `orig` — оригинальное (ромадзи), `synonym`.
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SourceHit {
+    pub source: String,
+    /// Идентификатор тайтла у источника.
+    pub external_id: String,
+    /// Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере).
+    pub display_name: String,
+    pub names: Vec<HitName>,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+    pub episodes_total: Option<i32>,
+    /// Возрастной признак источника как есть (`pg_13`, `R16_PLUS`, ...); 18+ в результатах не бывает.
+    pub age_rating: Option<String>,
+    /// Адрес изображения источника, только если политика разрешает показ (`images`).
+    pub image_url: Option<String>,
+    /// Тайтл уже есть в каталоге (определено по идентификаторам: своему и перекрёстным), иначе `null`.
+    pub title_id: Option<i64>,
+    /// Статус записи пользователя по этому тайтлу (по идентификаторам, не по названию).
+    pub in_diary: Option<Status>,
+    /// Можно ли добавить результат в дневник. Известно заранее, чтобы слой отображения не предлагал невозможное.
+    pub can_add: bool,
+    /// Причина отказа при `can_add = false`: `store_on_add_disabled` или `no_creatable_id`.
+    pub can_add_reason: Option<String>,
+    /// Зарезервировано под группировку по франшизам.
+    pub group_key: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SourceSearchPage {
+    pub source: String,
+    pub status: SearchStatus,
+    /// Стоит ли повторить запрос позже.
+    pub retryable: bool,
+    /// Через сколько секунд повторять (`null`, если неизвестно).
+    pub retry_after_secs: Option<u64>,
+    pub page: i64,
+    pub has_more: bool,
+    /// Ответ взят из кеша (источник не запрашивался).
+    pub cached: bool,
+    pub attribution: Option<Attribution>,
+    pub items: Vec<SourceHit>,
+}
+
+fn empty_page(
+    settings: &ProviderSettings,
+    page: i64,
+    status: SearchStatus,
+    retryable: bool,
+    retry_after: Option<u64>,
+) -> SourceSearchPage {
+    SourceSearchPage {
+        source: settings.code.to_string(),
+        status,
+        retryable,
+        retry_after_secs: retry_after,
+        page,
+        has_more: false,
+        cached: false,
+        attribution: settings.attribution.clone(),
+        items: Vec::new(),
+    }
+}
+
+// ---------- кеш, квота, объединение запросов ----------
+
+#[derive(Serialize, Deserialize)]
+struct Cached {
+    items: Vec<SourceTitle>,
+    has_more: bool,
+}
+
+fn cache_key(prefix: &str, source: &str, norm: &str, page: i64, limit: i64) -> String {
+    let digest = Sha256::digest(norm.as_bytes());
+    let hash: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}srcsearch:{source}:{limit}:{page}:{hash}")
+}
+
+async fn read_cache(state: &AppState, key: &str) -> Option<Cached> {
+    let mut conn = state.redis.clone();
+    let raw: Option<String> = conn.get(key).await.ok().flatten();
+    raw.and_then(|r| serde_json::from_str(&r).ok())
+}
+
+/// Квота живых запросов пользователя в минуту: атомарный счётчик с окном. `Err(секунды)` — квота исчерпана.
+async fn take_quota(state: &AppState, user_id: i64, limit: u32) -> Result<(), u64> {
+    const SCRIPT: &str = "local n = redis.call('INCR', KEYS[1])
+        if n == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
+        return {n, redis.call('TTL', KEYS[1])}";
+    let key = format!("{}srcquota:{user_id}", state.config.rate.prefix);
+    let mut conn = state.redis.clone();
+    let res: Result<(i64, i64), _> = redis::Script::new(SCRIPT)
+        .key(&key)
+        .arg(60)
+        .invoke_async(&mut conn)
+        .await;
+    match res {
+        Ok((n, ttl)) if n > i64::from(limit) => Err(ttl.max(1) as u64),
+        // Redis недоступен: квота не должна ронять поиск, лимитер источника всё равно защищает чужой API.
+        _ => Ok(()),
+    }
+}
+
+fn map_error(err: &ProviderError) -> (SearchStatus, bool, Option<u64>) {
+    match err {
+        ProviderError::RateLimited(d) => {
+            (SearchStatus::RateLimited, true, Some(d.as_secs().max(1)))
+        }
+        ProviderError::Busy(_) => (SearchStatus::RateLimited, true, Some(2)),
+        ProviderError::BreakerOpen(d) => {
+            (SearchStatus::Unavailable, true, Some(d.as_secs().max(1)))
+        }
+        ProviderError::Unavailable(_) => (SearchStatus::Unavailable, true, None),
+        ProviderError::BadResponse(_)
+        | ProviderError::NotFound
+        | ProviderError::Forbidden
+        | ProviderError::Unsupported(_) => (SearchStatus::Unavailable, false, None),
+    }
+}
+
+// ---------- поиск ----------
+
+pub struct Request<'a> {
+    pub source: &'a str,
+    pub query: &'a str,
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
+}
+
+pub async fn search(
+    state: &AppState,
+    user_id: i64,
+    req: Request<'_>,
+) -> Result<SourceSearchPage, ApiError> {
+    let cfg = state.providers.config();
+    if req.source == "all" {
+        return Err(ApiError::invalid(
+            "source=all is reserved and not available yet",
+        ));
+    }
+    // Допуск: недопущенный, выключенный и неизвестный источники неотличимы — их нет.
+    let settings = cfg
+        .searchable()
+        .into_iter()
+        .find(|s| s.code == req.source)
+        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", req.source)))?;
+    let provider = state
+        .providers
+        .get(settings.code)
+        .filter(|p| p.capabilities().search)
+        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", req.source)))?;
+
+    let norm = normalize(req.query);
+    let chars = norm.chars().count();
+    if !(MIN_QUERY_CHARS..=MAX_QUERY_CHARS).contains(&chars) {
+        return Err(ApiError::invalid(format!(
+            "query must be {MIN_QUERY_CHARS}..{MAX_QUERY_CHARS} characters"
+        )));
+    }
+    let page = req.page.unwrap_or(1);
+    let limit = req.limit.unwrap_or(DEFAULT_PAGE_SIZE);
+    if !(1..=MAX_PAGE).contains(&page) || !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        return Err(ApiError::invalid(format!(
+            "page must be 1..{MAX_PAGE} and limit 1..{MAX_PAGE_SIZE}"
+        )));
+    }
+
+    let ttl = settings.cache_ttl;
+    let key = cache_key(&state.config.rate.prefix, settings.code, &norm, page, limit);
+    let mut cached_hit = false;
+    let mut found: Option<Cached> = None;
+    if !ttl.is_zero() {
+        found = read_cache(state, &key).await;
+        cached_hit = found.is_some();
+    }
+
+    if found.is_none() {
+        // квота: только промахи кеша бьют в чужой API
+        if let Err(wait) = take_quota(state, user_id, cfg.search_quota_per_min).await {
+            return Ok(empty_page(
+                settings,
+                page,
+                SearchStatus::RateLimited,
+                true,
+                Some(wait),
+            ));
+        }
+        // одинаковые одновременные запросы: один идёт в источник, остальные ждут его результат из кеша
+        let lock_key = format!("{key}:lock");
+        let mut conn = state.redis.clone();
+        let locked: bool = !ttl.is_zero()
+            && redis::cmd("SET")
+                .arg(&lock_key)
+                .arg(1)
+                .arg("NX")
+                .arg("PX")
+                .arg(FLIGHT_LOCK_MS)
+                .query_async::<Option<String>>(&mut conn)
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+        if !ttl.is_zero() && !locked {
+            let deadline = tokio::time::Instant::now() + FLIGHT_WAIT;
+            while tokio::time::Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                if let Some(c) = read_cache(state, &key).await {
+                    found = Some(c);
+                    cached_hit = true;
+                    break;
+                }
+            }
+        }
+        if found.is_none() {
+            let fetched = provider
+                .search_page(Call::api(), req.query, page as u32, limit as u32)
+                .await;
+            if locked {
+                let _: Result<(), _> = conn.del::<_, ()>(&lock_key).await;
+            }
+            match fetched {
+                Ok(Page {
+                    items,
+                    has_more,
+                    bad,
+                }) => {
+                    if !bad.is_empty() {
+                        // Запись, которую не удалось разобрать, пропускаем; в карантин живой поиск не пишет (каталог не пополняется).
+                        tracing::warn!(
+                            source = settings.code,
+                            bad = bad.len(),
+                            "live search: records skipped (cannot parse)"
+                        );
+                    }
+                    let c = Cached { items, has_more };
+                    if !ttl.is_zero()
+                        && let Ok(raw) = serde_json::to_string(&c)
+                    {
+                        let mut conn = state.redis.clone();
+                        let _: Result<(), _> = conn
+                            .set_ex::<_, _, ()>(&key, raw, ttl.as_secs().max(1))
+                            .await;
+                    }
+                    found = Some(c);
+                }
+                Err(err) => {
+                    tracing::warn!(source = settings.code, error = %err, "live search failed");
+                    let (status, retryable, retry_after) = map_error(&err);
+                    return Ok(empty_page(settings, page, status, retryable, retry_after));
+                }
+            }
+        }
+    }
+
+    let Cached { items, has_more } = found.expect("set above");
+    let lang = user_language(&state.db, user_id).await;
+    let hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    let status = if hits.is_empty() {
+        SearchStatus::Empty
+    } else {
+        SearchStatus::Ok
+    };
+    Ok(SourceSearchPage {
+        source: settings.code.to_string(),
+        status,
+        retryable: false,
+        retry_after_secs: None,
+        page,
+        has_more,
+        cached: cached_hit,
+        attribution: settings.attribution.clone(),
+        items: hits,
+    })
+}
+
+async fn user_language(db: &PgPool, user_id: i64) -> String {
+    sqlx::query_scalar::<_, String>("select language from hub.users where id = $1")
+        .bind(user_id)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Собственный и перекрёстные идентификаторы записи: пары (источник, id) для сопоставления с каталогом.
+fn identity_pairs(t: &SourceTitle) -> Vec<(String, String)> {
+    let mut pairs = vec![(t.provider.clone(), t.external_id.clone())];
+    for c in &t.cross_ids {
+        let p = (c.provider.clone(), c.id.clone());
+        if !pairs.contains(&p) {
+            pairs.push(p);
+        }
+    }
+    pairs
+}
+
+#[derive(sqlx::FromRow)]
+struct Mapped {
+    provider: String,
+    external_id: String,
+    title_id: i64,
+    is_adult: bool,
+    is_hidden: bool,
+    verified: bool,
+    status: Option<Status>,
+}
+
+/// Результаты → единый формат: скрытие 18+, сопоставление с каталогом и дневником, `can_add`, название для показа.
+async fn decorate(
+    state: &AppState,
+    cfg: &ProvidersConfig,
+    settings: &ProviderSettings,
+    user_id: i64,
+    lang: &str,
+    items: Vec<SourceTitle>,
+) -> Result<Vec<SourceHit>, ApiError> {
+    let items: Vec<SourceTitle> = items
+        .into_iter()
+        .filter(|t| !t.names.is_empty() && !merge::hidden_in_live_search(t, cfg))
+        .collect();
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pairs: Vec<(String, String)> = items.iter().flat_map(identity_pairs).collect();
+    let (providers, ids): (Vec<String>, Vec<String>) = pairs.into_iter().unzip();
+    let mapped: Vec<Mapped> = sqlx::query_as(
+        "select e.provider, e.external_id, e.title_id, t.is_adult, t.is_hidden, (t.synced_at is not null) as verified, d.status
+         from catalog.title_external_ids e
+         join catalog.titles t on t.id = e.title_id
+         left join diary.entries d on d.user_id = $3 and d.title_id = e.title_id
+         where e.media_type = 'anime'
+           and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))",
+    )
+    .bind(&providers)
+    .bind(&ids)
+    .bind(user_id)
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut out = Vec::with_capacity(items.len());
+    for t in items {
+        let pairs = identity_pairs(&t);
+        // свой идентификатор важнее перекрёстного; порядок пар уже такой
+        let found = pairs.iter().find_map(|(p, id)| {
+            mapped
+                .iter()
+                .find(|m| &m.provider == p && &m.external_id == id)
+        });
+        // тайтл каталога 18+ или скрыт: в результатах его нет
+        if found.is_some_and(|m| m.is_adult || m.is_hidden) {
+            continue;
+        }
+        let known = found.filter(|m| m.verified);
+        let (can_add, reason) = can_add(state, settings, &t, known.is_some());
+        let names: Vec<HitName> = t
+            .names
+            .iter()
+            .map(|n: &NameEntry| HitName {
+                name: n.name.clone(),
+                lang: n.lang.clone(),
+                kind: n.kind.as_str().to_string(),
+            })
+            .collect();
+        let shown = display_name(&t.names, lang).unwrap_or_default().to_string();
+        out.push(SourceHit {
+            source: t.provider.clone(),
+            external_id: t.external_id.clone(),
+            display_name: shown,
+            names,
+            kind: t.kind.clone(),
+            year: t.aired_on.map(|d| chrono::Datelike::year(&d)),
+            episodes_total: t.episodes_total,
+            age_rating: t.age_rating.clone(),
+            image_url: (settings.images == ImagePolicy::Hotlink)
+                .then(|| t.poster_url.clone())
+                .flatten(),
+            title_id: found.map(|m| m.title_id).filter(|_| known.is_some()),
+            in_diary: found.and_then(|m| m.status),
+            can_add,
+            can_add_reason: reason.map(str::to_string),
+            group_key: None,
+        });
+    }
+    Ok(out)
+}
+
+/// Можно ли добавить результат в дневник и если нет — почему. Тайтл, который уже есть в каталоге, добавляется всегда.
+fn can_add(
+    state: &AppState,
+    settings: &ProviderSettings,
+    t: &SourceTitle,
+    in_catalog: bool,
+) -> (bool, Option<&'static str>) {
+    if in_catalog {
+        return (true, None);
+    }
+    if !settings.store_on_add {
+        return (false, Some("store_on_add_disabled"));
+    }
+    if settings.can_create_titles {
+        return (true, None);
+    }
+    // источник сам тайтлы не создаёт: нужен перекрёстный идентификатор у источника, которому можно и который доступен
+    let cfg = state.providers.config();
+    let resolvable = t.cross_ids.iter().any(|c| {
+        cfg.settings(&c.provider)
+            .is_some_and(|s| s.enabled && s.can_create_titles && s.store_on_add)
+            && state.providers.get(&c.provider).is_some()
+    });
+    if resolvable {
+        (true, None)
+    } else {
+        (false, Some("no_creatable_id"))
+    }
+}

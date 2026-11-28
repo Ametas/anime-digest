@@ -82,6 +82,57 @@ func (e Period) Valid() bool {
 	}
 }
 
+// Defines values for PolicyStatus.
+const (
+	Confirmed       PolicyStatus = "confirmed"
+	Forbidden       PolicyStatus = "forbidden"
+	NeedsPermission PolicyStatus = "needs_permission"
+	OwnerAccepted   PolicyStatus = "owner_accepted"
+	Unknown         PolicyStatus = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the PolicyStatus enum.
+func (e PolicyStatus) Valid() bool {
+	switch e {
+	case Confirmed:
+		return true
+	case Forbidden:
+		return true
+	case NeedsPermission:
+		return true
+	case OwnerAccepted:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchStatus.
+const (
+	Empty       SearchStatus = "empty"
+	Ok          SearchStatus = "ok"
+	RateLimited SearchStatus = "rate_limited"
+	Unavailable SearchStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the SearchStatus enum.
+func (e SearchStatus) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case Ok:
+		return true
+	case RateLimited:
+		return true
+	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Sort.
 const (
 	Name   Sort = "name"
@@ -146,6 +197,12 @@ type AdminUserView struct {
 	Timezone      string             `json:"timezone"`
 	UserId        int64              `json:"user_id"`
 	Username      *string            `json:"username"`
+}
+
+// Attribution Атрибуция, обязательная по условиям источника: данные для слоя отображения.
+type Attribution struct {
+	Text *string `json:"text"`
+	Url  *string `json:"url"`
 }
 
 // AutoRenewRequest defines model for AutoRenewRequest.
@@ -334,6 +391,16 @@ type Health struct {
 	Status string `json:"status"`
 }
 
+// HitName defines model for HitName.
+type HitName struct {
+	// Kind `main` — основное на языке источника, `orig` — оригинальное (ромадзи), `synonym`.
+	Kind string `json:"kind"`
+
+	// Lang Код языка (`ru`, `en`, `ja`), если источник его указал.
+	Lang *string `json:"lang"`
+	Name string  `json:"name"`
+}
+
 // ImportJob defines model for ImportJob.
 type ImportJob struct {
 	Added     int32     `json:"added"`
@@ -501,6 +568,9 @@ type PlanState struct {
 	SubscriptionId *int64  `json:"subscription_id"`
 }
 
+// PolicyStatus Статус допуска источника из политики (`docs/sources-policy.md`). Доступ дают только `Confirmed` и `OwnerAccepted`.
+type PolicyStatus string
+
 // Pong defines model for Pong.
 type Pong struct {
 	Pong bool `json:"pong"`
@@ -586,10 +656,15 @@ type ProviderHealth struct {
 
 // ProviderStatus Строка эндпоинта здоровья: действующая конфигурация и состояние источника.
 type ProviderStatus struct {
-	Capabilities *Capabilities   `json:"capabilities"`
-	Enabled      bool            `json:"enabled"`
-	Health       *ProviderHealth `json:"health"`
-	Provider     string          `json:"provider"`
+	// BlockedByPolicy Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
+	BlockedByPolicy bool            `json:"blocked_by_policy"`
+	Capabilities    *Capabilities   `json:"capabilities"`
+	Enabled         bool            `json:"enabled"`
+	Health          *ProviderHealth `json:"health"`
+
+	// Policy Статус допуска из политики источников.
+	Policy   PolicyStatus `json:"policy"`
+	Provider string       `json:"provider"`
 }
 
 // ProvidersHealth defines model for ProvidersHealth.
@@ -759,6 +834,9 @@ type SearchPage struct {
 	NextOffset *int64 `json:"next_offset"`
 }
 
+// SearchStatus defines model for SearchStatus.
+type SearchStatus string
+
 // Settings defines model for Settings.
 type Settings struct {
 	// DigestTime Время ежедневного дайджеста `HH:MM` в часовом поясе пользователя.
@@ -772,6 +850,93 @@ type Settings struct {
 
 // Sort defines model for Sort.
 type Sort string
+
+// SourceHit defines model for SourceHit.
+type SourceHit struct {
+	// AgeRating Возрастной признак источника как есть (`pg_13`, `R16_PLUS`, ...); 18+ в результатах не бывает.
+	AgeRating *string `json:"age_rating"`
+
+	// CanAdd Можно ли добавить результат в дневник. Известно заранее, чтобы слой отображения не предлагал невозможное.
+	CanAdd bool `json:"can_add"`
+
+	// CanAddReason Причина отказа при `can_add = false`: `store_on_add_disabled` или `no_creatable_id`.
+	CanAddReason *string `json:"can_add_reason"`
+
+	// DisplayName Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере).
+	DisplayName   string `json:"display_name"`
+	EpisodesTotal *int32 `json:"episodes_total"`
+
+	// ExternalId Идентификатор тайтла у источника.
+	ExternalId string `json:"external_id"`
+
+	// GroupKey Зарезервировано под группировку по франшизам.
+	GroupKey *string `json:"group_key"`
+
+	// ImageUrl Адрес изображения источника, только если политика разрешает показ (`images`).
+	ImageUrl *string   `json:"image_url"`
+	InDiary  *Status   `json:"in_diary"`
+	Kind     *string   `json:"kind"`
+	Names    []HitName `json:"names"`
+	Source   string    `json:"source"`
+
+	// TitleId Тайтл уже есть в каталоге (определено по идентификаторам: своему и перекрёстным), иначе `null`.
+	TitleId *int64 `json:"title_id"`
+	Year    *int32 `json:"year"`
+}
+
+// SourceInfo defines model for SourceInfo.
+type SourceInfo struct {
+	Attribution *Attribution `json:"attribution"`
+
+	// Capabilities Что умеет провайдер. Система использует только заявленное.
+	Capabilities Capabilities `json:"capabilities"`
+
+	// Code Код источника для `source` в запросах: `shikimori`, `anilist`, `mal`, `anilibria`.
+	Code string `json:"code"`
+
+	// Images Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
+	Images bool `json:"images"`
+
+	// Name Официальное название источника (данные, а не оформление).
+	Name string `json:"name"`
+
+	// PageSize Размер страницы по умолчанию.
+	PageSize int64 `json:"page_size"`
+
+	// Policy Статус допуска из политики: `confirmed` или `owner_accepted` (остальные не попадают в список).
+	Policy PolicyStatus `json:"policy"`
+
+	// StoreOnAdd Можно ли сохранять тайтл из этого источника при добавлении в дневник.
+	StoreOnAdd bool `json:"store_on_add"`
+}
+
+// SourceList defines model for SourceList.
+type SourceList struct {
+	// DefaultSource Источник по умолчанию (`null`, если список пуст).
+	DefaultSource *string `json:"default_source"`
+
+	// Sources Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
+	Sources []SourceInfo `json:"sources"`
+}
+
+// SourceSearchPage defines model for SourceSearchPage.
+type SourceSearchPage struct {
+	Attribution *Attribution `json:"attribution"`
+
+	// Cached Ответ взят из кеша (источник не запрашивался).
+	Cached  bool        `json:"cached"`
+	HasMore bool        `json:"has_more"`
+	Items   []SourceHit `json:"items"`
+	Page    int64       `json:"page"`
+
+	// RetryAfterSecs Через сколько секунд повторять (`null`, если неизвестно).
+	RetryAfterSecs *int64 `json:"retry_after_secs"`
+
+	// Retryable Стоит ли повторить запрос позже.
+	Retryable bool         `json:"retryable"`
+	Source    string       `json:"source"`
+	Status    SearchStatus `json:"status"`
+}
 
 // StartImport defines model for StartImport.
 type StartImport struct {
@@ -983,6 +1148,21 @@ type SearchCatalogParams struct {
 
 	// Offset Смещение, 0..1000.
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// SearchSourceParams defines parameters for SearchSource.
+type SearchSourceParams struct {
+	// Source Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
+	Source string `form:"source" json:"source"`
+
+	// Q Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
+	Q string `form:"q" json:"q"`
+
+	// Page Страница с 1 (по умолчанию 1, не больше 10).
+	Page *int64 `form:"page,omitempty" json:"page,omitempty"`
+
+	// Limit Размер страницы, 1..20 (по умолчанию 8).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListDiaryEntriesParams defines parameters for ListDiaryEntries.
@@ -1255,6 +1435,19 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+	//
+	// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
+	SearchSource(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+	//
+	// Corresponds with GET /v1/catalog/sources (the `ListSearchSources` operationId).
+	ListSearchSources(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTitle Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 	//
@@ -1850,6 +2043,39 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 // Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 func (c *Client) SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSearchCatalogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+//
+// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
+func (c *Client) SearchSource(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchSourceRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+//
+// Corresponds with GET /v1/catalog/sources (the `ListSearchSources` operationId).
+func (c *Client) ListSearchSources(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSearchSourcesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3170,6 +3396,115 @@ func NewSearchCatalogRequest(server string, params *SearchCatalogParams) (*http.
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSearchSourceRequest constructs an http.Request for the SearchSource method
+func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/source-search"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListSearchSourcesRequest constructs an http.Request for the ListSearchSources method
+func NewListSearchSourcesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/sources"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -4526,6 +4861,23 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalogWithResponse(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*SearchCatalogResponse, error)
 
+	// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
+	SearchSourceWithResponse(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*SearchSourceResponse, error)
+
+	// ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/sources (the `ListSearchSources` operationId).
+	ListSearchSourcesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSearchSourcesResponse, error)
+
 	// GetTitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -5626,6 +5978,116 @@ func (r SearchCatalogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SearchCatalogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SearchSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SourceSearchPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchSourceResponse) GetJSON200() *SourceSearchPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchSourceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SearchSourceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SearchSourceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchSourceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSearchSourcesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SourceList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSearchSourcesResponse) GetJSON200() *SourceList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSearchSourcesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSearchSourcesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSearchSourcesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSearchSourcesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSearchSourcesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7623,6 +8085,35 @@ func (c *ClientWithResponses) SearchCatalogWithResponse(ctx context.Context, par
 	return ParseSearchCatalogResponse(rsp)
 }
 
+// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/source-search (the `SearchSource` operationId).
+func (c *ClientWithResponses) SearchSourceWithResponse(ctx context.Context, params *SearchSourceParams, reqEditors ...RequestEditorFn) (*SearchSourceResponse, error) {
+	rsp, err := c.SearchSource(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchSourceResponse(rsp)
+}
+
+// ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/sources (the `ListSearchSources` operationId).
+func (c *ClientWithResponses) ListSearchSourcesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSearchSourcesResponse, error) {
+	rsp, err := c.ListSearchSources(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSearchSourcesResponse(rsp)
+}
+
 // GetTitleWithResponse Карточка тайтла и запись дневника пользователя по нему (одним запросом).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -8788,6 +9279,86 @@ func ParseSearchCatalogResponse(rsp *http.Response) (*SearchCatalogResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchSourceResponse parses an HTTP response from a SearchSourceWithResponse call
+func ParseSearchSourceResponse(rsp *http.Response) (*SearchSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SourceSearchPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSearchSourcesResponse parses an HTTP response from a ListSearchSourcesWithResponse call
+func ParseListSearchSourcesResponse(rsp *http.Response) (*ListSearchSourcesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSearchSourcesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SourceList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 

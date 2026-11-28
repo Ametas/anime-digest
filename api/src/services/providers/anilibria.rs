@@ -114,12 +114,17 @@ impl Provider for AniLibertyProvider {
         &self.gate
     }
 
-    async fn search(
+    async fn search_page(
         &self,
         call: Call,
         query: &str,
+        page: u32,
         limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
+        // Поиск AniLiberty отдаёт один список без страниц: вторая и следующие страницы пусты.
+        if page > 1 {
+            return Ok(Page::default());
+        }
         let mut p = self
             .releases(
                 call,

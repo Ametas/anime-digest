@@ -12,7 +12,10 @@ use common::{TOK_ADMIN, TOK_DIARY, TestApp, shiki::Fixture};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const PROVIDERS: &[(&str, &str)] = &[("CATALOG_PROVIDERS", "shikimori,anilibria")];
+const PROVIDERS: &[(&str, &str)] = &[
+    ("CATALOG_PROVIDERS", "shikimori,anilibria"),
+    ("CATALOG_ALLOW_UNCONFIRMED", "true"),
+];
 
 async fn admin(app: &TestApp, method: Method, path: &str, body: Option<Value>) -> common::Resp {
     app.call(method, path, Some(TOK_ADMIN), None, body).await

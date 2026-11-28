@@ -115,6 +115,24 @@ fn pick<'a, T>(
         .find_map(|s| f(&s.record).map(|v| (v, *s)))
 }
 
+/// Голос одной записи источника «18+»: флаг самого источника, жанр из списка 18+ или рейтинг `r_plus` при настройке `CATALOG_HIDE_R_PLUS`.
+/// Единственное место этого правила: им пользуются и слияние, и живой поиск.
+pub fn adult_vote(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
+    let by_genre = r
+        .genres
+        .iter()
+        .filter_map(|g| g.name_en.as_deref())
+        .any(|n| ADULT_GENRE_CODES.contains(&genre_slug(n).as_str()));
+    let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
+    r.adult == Some(true) || by_genre || by_rating
+}
+
+/// Скрывать ли запись источника, которой нет в каталоге (живой поиск): осторожное правило. Скрываем, если запись голосует «18+»
+/// **или источник не дал флага вовсе** (`adult = None`): неизвестное считается взрослым, пока не доказано обратное.
+pub fn hidden_in_live_search(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
+    adult_vote(r, cfg) || r.adult.is_none()
+}
+
 pub fn merge(
     current: &Current,
     records: &[Stored],
@@ -252,13 +270,7 @@ pub fn merge(
     let mut adult_by: Vec<String> = Vec::new();
     for s in records {
         let r = &s.record;
-        let by_genre = r
-            .genres
-            .iter()
-            .filter_map(|g| g.name_en.as_deref())
-            .any(|n| ADULT_GENRE_CODES.contains(&genre_slug(n).as_str()));
-        let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
-        if (r.adult == Some(true) || by_genre || by_rating) && !adult_by.contains(&r.provider) {
+        if adult_vote(r, cfg) && !adult_by.contains(&r.provider) {
             adult_by.push(r.provider.clone());
         }
     }

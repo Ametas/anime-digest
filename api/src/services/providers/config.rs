@@ -40,10 +40,71 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Статус допуска источника из политики (`docs/sources-policy.md`). Доступ дают только `Confirmed` и `OwnerAccepted`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyStatus {
+    /// Условия прочитаны и разрешают такое использование.
+    Confirmed,
+    /// Решение владельца: условия явного разрешения не дают (или их нет), риск принят. Не равно `Confirmed`.
+    OwnerAccepted,
+    /// Нужно разрешение правообладателя.
+    NeedsPermission,
+    Forbidden,
+    /// Условия не выяснены.
+    Unknown,
+}
+
+impl PolicyStatus {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_lowercase().as_str() {
+            "confirmed" => Self::Confirmed,
+            "owner_accepted" => Self::OwnerAccepted,
+            "needs_permission" => Self::NeedsPermission,
+            "forbidden" => Self::Forbidden,
+            "unknown" => Self::Unknown,
+            _ => return None,
+        })
+    }
+
+    /// Даёт ли статус право использовать источник (поиск, синхронизация, импорт).
+    pub fn grants_access(self) -> bool {
+        matches!(self, Self::Confirmed | Self::OwnerAccepted)
+    }
+}
+
+/// Как отдавать изображения источника.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImagePolicy {
+    /// Отдаём адрес изображения источника (хотлинк); своего кеша изображений нет.
+    Hotlink,
+    /// Адрес не отдаём.
+    None,
+}
+
+/// Атрибуция, обязательная по условиям источника: данные для слоя отображения.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+pub struct Attribution {
+    pub text: Option<String>,
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ProviderSettings {
     pub code: &'static str,
+    /// Итог: источник работает (перечислен в `CATALOG_PROVIDERS` **и** допущен политикой либо задан `CATALOG_ALLOW_UNCONFIRMED`).
     pub enabled: bool,
+    /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
+    pub blocked_by_policy: bool,
+    pub status: PolicyStatus,
+    /// Можно ли пересылать запросы пользователей в источник.
+    pub live_search: bool,
+    /// Можно ли сохранять данные тайтла, когда пользователь добавил его в дневник.
+    pub store_on_add: bool,
+    /// Срок кеша живого поиска в Redis; 0 — не кешировать.
+    pub cache_ttl: Duration,
+    pub images: ImagePolicy,
+    pub attribution: Option<Attribution>,
     pub base_url: String,
     pub user_agent: String,
     pub gate: GateConfig,
@@ -107,11 +168,39 @@ pub struct ProvidersConfig {
     pub link_exclude: Vec<String>,
     /// `r_plus` у Shikimori и `gray`/`r+` у MAL считать 18+. По умолчанию нет.
     pub hide_r_plus: bool,
+    /// Прежний запасной поиск: найденное при обычном поиске по каталогу сохраняется в каталог. По умолчанию выключен:
+    /// в постоянное хранилище попадает только то, что пользователь добавил в дневник.
+    pub remote_fill: bool,
+    /// Источник по умолчанию для живого поиска (`SEARCH_DEFAULT_SOURCE`); пусто — первый допущенный в порядке приоритета.
+    pub default_search_source: Option<String>,
+    /// Квота живых запросов к источникам на пользователя в минуту (считаются только промахи кеша).
+    pub search_quota_per_min: u32,
 }
 
 impl ProvidersConfig {
     pub fn settings(&self, code: &str) -> Option<&ProviderSettings> {
         self.providers.iter().find(|s| s.code == code)
+    }
+
+    /// Источники, доступные пользователю для живого поиска, в порядке приоритета слияния.
+    pub fn searchable(&self) -> Vec<&ProviderSettings> {
+        let mut list: Vec<&ProviderSettings> = self
+            .providers
+            .iter()
+            .filter(|s| s.enabled && s.live_search)
+            .collect();
+        let order = self.priorities.default_order();
+        list.sort_by_key(|s| order.iter().position(|c| c == s.code).unwrap_or(usize::MAX));
+        list
+    }
+
+    /// Источник по умолчанию для живого поиска: заданный и доступный, иначе первый доступный.
+    pub fn default_search(&self) -> Option<&ProviderSettings> {
+        let list = self.searchable();
+        self.default_search_source
+            .as_deref()
+            .and_then(|c| list.iter().copied().find(|s| s.code == c))
+            .or_else(|| list.first().copied())
     }
 
     pub fn enabled_codes(&self) -> Vec<&'static str> {
@@ -194,6 +283,8 @@ impl ProvidersConfig {
             bulk: bool,
             create: bool,
             timeout: u32,
+            status: PolicyStatus,
+            images: ImagePolicy,
         }
         // Значения лимитов ниже реальных порогов: Shikimori 5 rps/90 rpm (документация), AniList сейчас 30 rpm (заголовок X-RateLimit-Limit;
         // в документации 90), у MAL и AniLiberty числа не опубликованы — осторожные.
@@ -210,6 +301,8 @@ impl ProvidersConfig {
                 bulk: true,
                 create: true,
                 timeout: 10,
+                status: PolicyStatus::OwnerAccepted,
+                images: ImagePolicy::Hotlink,
             },
             Def {
                 code: "anilist",
@@ -223,6 +316,8 @@ impl ProvidersConfig {
                 bulk: false,
                 create: true,
                 timeout: 10,
+                status: PolicyStatus::NeedsPermission,
+                images: ImagePolicy::Hotlink,
             },
             Def {
                 code: "mal",
@@ -236,6 +331,8 @@ impl ProvidersConfig {
                 bulk: false,
                 create: true,
                 timeout: 10,
+                status: PolicyStatus::NeedsPermission,
+                images: ImagePolicy::None,
             },
             Def {
                 code: "anilibria",
@@ -249,9 +346,13 @@ impl ProvidersConfig {
                 bulk: false,
                 create: false,
                 timeout: 15,
+                status: PolicyStatus::Unknown,
+                images: ImagePolicy::Hotlink,
             },
         ];
 
+        // Только для разработки и тестов: источники без допуска политики. В продакшене не задаётся.
+        let allow_unconfirmed = flag("CATALOG_ALLOW_UNCONFIRMED", false)?;
         let mut providers = Vec::new();
         for d in &defs {
             let p = d.prefix;
@@ -287,9 +388,37 @@ impl ProvidersConfig {
             gate.retries = retries;
             gate.timeout =
                 Duration::from_secs(num(&format!("{p}_TIMEOUT_SECS"), d.timeout)?.max(1) as u64);
+            let status = match var(&format!("{p}_STATUS")) {
+                None => d.status,
+                Some(v) => PolicyStatus::parse(&v).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{p}_STATUS must be one of confirmed, owner_accepted, needs_permission, forbidden, unknown, got {v:?}"
+                    )
+                })?,
+            };
+            let requested = enabled.iter().any(|c| c == d.code);
+            let blocked_by_policy = requested && !status.grants_access() && !allow_unconfirmed;
+            let images = match var(&format!("{p}_IMAGES")).as_deref().map(str::trim) {
+                None => d.images,
+                Some("hotlink") => ImagePolicy::Hotlink,
+                Some("none") => ImagePolicy::None,
+                Some(other) => bail!("{p}_IMAGES must be hotlink or none, got {other:?}"),
+            };
+            let attribution = {
+                let text = var(&format!("{p}_ATTRIBUTION_TEXT"));
+                let url = var(&format!("{p}_ATTRIBUTION_URL"));
+                (text.is_some() || url.is_some()).then_some(Attribution { text, url })
+            };
             providers.push(ProviderSettings {
                 code: d.code,
-                enabled: enabled.iter().any(|c| c == d.code),
+                enabled: requested && !blocked_by_policy,
+                blocked_by_policy,
+                status,
+                live_search: flag(&format!("{p}_LIVE_SEARCH"), true)?,
+                store_on_add: flag(&format!("{p}_STORE_ON_ADD"), true)?,
+                cache_ttl: Duration::from_secs(num(&format!("{p}_CACHE_TTL_SECS"), 600)? as u64),
+                images,
+                attribution,
                 base_url: var(&format!("{p}_BASE_URL"))
                     .unwrap_or_else(|| d.base.to_string())
                     .trim_end_matches('/')
@@ -346,6 +475,9 @@ impl ProvidersConfig {
             link_priority,
             link_exclude,
             hide_r_plus: flag("CATALOG_HIDE_R_PLUS", false)?,
+            remote_fill: flag("CATALOG_REMOTE_FILL", false)?,
+            default_search_source: var("SEARCH_DEFAULT_SOURCE").map(|v| v.trim().to_lowercase()),
+            search_quota_per_min: num("SOURCE_SEARCH_PER_USER_PER_MIN", 6)?.max(1),
         })
     }
 }
@@ -379,7 +511,8 @@ mod tests {
 
     #[test]
     fn any_subset_can_be_enabled_and_mal_needs_a_client_id() {
-        let c = cfg(&[("CATALOG_PROVIDERS", "anilist, ANILIBRIA")]).unwrap();
+        let dev = ("CATALOG_ALLOW_UNCONFIRMED", "true");
+        let c = cfg(&[("CATALOG_PROVIDERS", "anilist, ANILIBRIA"), dev]).unwrap();
         assert_eq!(c.enabled_codes(), vec!["anilist", "anilibria"]);
         assert_eq!(
             cfg(&[("CATALOG_PROVIDERS", "")]).unwrap().enabled_codes(),
@@ -393,15 +526,100 @@ mod tests {
             "none — ни одного источника"
         );
         assert!(
-            cfg(&[("CATALOG_PROVIDERS", "mal")]).is_err(),
+            cfg(&[("CATALOG_PROVIDERS", "mal"), dev]).is_err(),
             "без MAL_CLIENT_ID включить MAL нельзя"
         );
-        let c = cfg(&[("CATALOG_PROVIDERS", "mal"), ("MAL_CLIENT_ID", "abc123")]).unwrap();
+        let c = cfg(&[
+            ("CATALOG_PROVIDERS", "mal"),
+            ("MAL_CLIENT_ID", "abc123"),
+            dev,
+        ])
+        .unwrap();
         assert_eq!(
             c.settings("mal").unwrap().client_id,
             Some(Secret("abc123".into()))
         );
         assert!(cfg(&[("CATALOG_PROVIDERS", "myspace")]).is_err());
+    }
+
+    #[test]
+    fn only_confirmed_or_owner_accepted_sources_work_unless_the_dev_flag_is_set() {
+        let all = ("CATALOG_PROVIDERS", "shikimori,anilist,mal,anilibria");
+        // продакшен: AniList (unknown), MAL (needs_permission) и AniLiberty (unknown) заблокированы политикой, даже если перечислены
+        let c = cfg(&[all, ("MAL_CLIENT_ID", "x")]).unwrap();
+        assert_eq!(c.enabled_codes(), vec!["shikimori"]);
+        for code in ["anilist", "mal", "anilibria"] {
+            let s = c.settings(code).unwrap();
+            assert!(s.blocked_by_policy && !s.enabled, "{code}");
+        }
+        assert!(!c.settings("shikimori").unwrap().blocked_by_policy);
+        assert_eq!(
+            c.settings("shikimori").unwrap().status,
+            PolicyStatus::OwnerAccepted
+        );
+        assert_eq!(
+            c.searchable().iter().map(|s| s.code).collect::<Vec<_>>(),
+            vec!["shikimori"],
+            "пользователю доступен только допущенный источник"
+        );
+        // MAL заблокирован политикой, поэтому Client ID для него не требуется
+        assert!(cfg(&[all]).is_ok());
+        // решение владельца: подтверждённый статус включает источник без правки кода
+        let c = cfg(&[all, ("ANILIST_STATUS", "confirmed")]).unwrap();
+        assert_eq!(c.enabled_codes(), vec!["shikimori", "anilist"]);
+        // owner_accepted и confirmed — разные статусы, оба дают доступ
+        let c = cfg(&[all, ("ANILIBRIA_STATUS", "owner_accepted")]).unwrap();
+        assert_eq!(
+            c.settings("anilibria").unwrap().status,
+            PolicyStatus::OwnerAccepted
+        );
+        assert!(c.settings("anilibria").unwrap().enabled);
+        // явный запрет сильнее флага разработки? Нет: флаг включает всё, поэтому в продакшене он не задаётся
+        let c = cfg(&[
+            all,
+            ("MAL_CLIENT_ID", "x"),
+            ("CATALOG_ALLOW_UNCONFIRMED", "true"),
+        ])
+        .unwrap();
+        assert_eq!(c.enabled_codes().len(), 4);
+        // Shikimori можно закрыть: статус forbidden выключает и его
+        let c = cfg(&[("SHIKIMORI_STATUS", "forbidden")]).unwrap();
+        assert!(c.enabled_codes().is_empty() && c.default_search().is_none());
+        assert!(cfg(&[("SHIKIMORI_STATUS", "maybe")]).is_err());
+    }
+
+    #[test]
+    fn search_policy_comes_from_config() {
+        let c = cfg(&[
+            ("SHIKIMORI_CACHE_TTL_SECS", "0"),
+            ("SHIKIMORI_IMAGES", "none"),
+            ("SHIKIMORI_STORE_ON_ADD", "false"),
+            ("SHIKIMORI_ATTRIBUTION_TEXT", "Data: Shikimori"),
+            ("SHIKIMORI_ATTRIBUTION_URL", "https://shikimori.io"),
+            ("SOURCE_SEARCH_PER_USER_PER_MIN", "3"),
+            ("CATALOG_REMOTE_FILL", "true"),
+        ])
+        .unwrap();
+        let s = c.settings("shikimori").unwrap();
+        assert_eq!(s.cache_ttl, Duration::ZERO);
+        assert_eq!(s.images, ImagePolicy::None);
+        assert!(!s.store_on_add && s.live_search);
+        assert_eq!(
+            s.attribution.as_ref().unwrap().text.as_deref(),
+            Some("Data: Shikimori")
+        );
+        assert_eq!(c.search_quota_per_min, 3);
+        assert!(c.remote_fill);
+        let d = cfg(&[]).unwrap();
+        assert!(
+            !d.remote_fill,
+            "прежний запасной поиск по умолчанию выключен"
+        );
+        assert_eq!(d.search_quota_per_min, 6);
+        assert_eq!(d.default_search().unwrap().code, "shikimori");
+        // заданный источник по умолчанию, но недопущенный, не принимается
+        let c = cfg(&[("SEARCH_DEFAULT_SOURCE", "anilist")]).unwrap();
+        assert_eq!(c.default_search().unwrap().code, "shikimori");
     }
 
     #[test]

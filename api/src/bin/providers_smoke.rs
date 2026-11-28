@@ -5,9 +5,14 @@
 //! задержки, состояние шлюза. Базу не трогает; лимитер работает на своём префиксе Redis (чужие счётчики не задеваются, но реальные пределы
 //! источника общие по IP: не запускайте смоук одновременно с воркером на том же адресе).
 //!
-//! Переменные: `REDIS_URL` (обязательна), `CATALOG_PROVIDERS` (по умолчанию shikimori, anilist, anilibria; mal — только при `MAL_CLIENT_ID`),
-//! остальные — как у сервиса (`<P>_BASE_URL`, лимиты, `CATALOG_USER_AGENT`), `SMOKE_QUERY` (поисковый запрос, по умолчанию `Cowboy Bebop`),
-//! `SMOKE_USER_<P>` (публичный пользователь для проверки импорта списков, например `SMOKE_USER_SHIKIMORI`).
+//! Проверяются **только допущенные политикой источники** (статус `confirmed`/`owner_accepted`, `docs/sources-policy.md`); остальные
+//! перечисляются как заблокированные. `SMOKE_INCLUDE_UNCONFIRMED=1` включает и их (осознанное решение запускающего; ничего не обходится:
+//! запросы те же и с теми же лимитами).
+//!
+//! Переменные: `REDIS_URL` (обязательна), `CATALOG_PROVIDERS` (по умолчанию все четыре; mal — только при `MAL_CLIENT_ID`),
+//! остальные — как у сервиса (`<P>_BASE_URL`, `<P>_STATUS`, лимиты, `CATALOG_USER_AGENT`), `SMOKE_QUERY` (поисковый запрос, по умолчанию `Cowboy Bebop`),
+//! `SMOKE_QUERY_JA` и `SMOKE_QUERY_ROMAJI` (по умолчанию «俺だけレベルアップな件» и `Ore dake Level Up`), `SMOKE_USER_<P>` (публичный пользователь
+//! для проверки импорта списков, например `SMOKE_USER_SHIKIMORI`).
 
 use std::{
     process::ExitCode,
@@ -103,6 +108,28 @@ async fn check_provider(p: &dyn Provider, query: &str) -> Vec<Row> {
         detail,
     });
 
+    // японское написание и ромадзи (источники ищут по ним по-разному: ограничения попадают в отчёт)
+    for (check, var, default) in [
+        ("search_ja", "SMOKE_QUERY_JA", "俺だけレベルアップな件"),
+        ("search_romaji", "SMOKE_QUERY_ROMAJI", "Ore dake Level Up"),
+    ] {
+        let q = env(var).unwrap_or_else(|| default.to_string());
+        let (r, took) = timed(p.search(Call::api(), &q, 3)).await;
+        let detail = match &r {
+            Ok(page) if page.items.is_empty() => {
+                "пусто: источник не нашёл по этому написанию".to_string()
+            }
+            Ok(page) => page_detail(page),
+            Err(_) => String::new(),
+        };
+        rows.push(Row {
+            check,
+            outcome: verdict(&r),
+            took,
+            detail,
+        });
+    }
+
     // пакет по id: id из поиска, иначе известный id MAL (Shikimori и MAL используют общую нумерацию)
     if caps.batch_get {
         let id = first_id.unwrap_or_else(|| "1".to_string());
@@ -193,6 +220,9 @@ async fn main() -> ExitCode {
             }
             return Some(list);
         }
+        if key == "CATALOG_ALLOW_UNCONFIRMED" {
+            return env("SMOKE_INCLUDE_UNCONFIRMED").map(|_| "true".to_string());
+        }
         env(key)
     };
     let cfg = match ProvidersConfig::from_lookup(&lookup) {
@@ -226,9 +256,21 @@ async fn main() -> ExitCode {
     };
 
     println!(
-        "# Живой смоук источников\n\nЗапрос поиска: `{query}`. Включены: {}.\n",
+        "# Живой смоук источников\n\nЗапрос поиска: `{query}`. Проверяются: {}.\n",
         cfg.enabled_codes().join(", ")
     );
+    let blocked: Vec<String> = cfg
+        .providers
+        .iter()
+        .filter(|s| s.blocked_by_policy)
+        .map(|s| format!("{} ({:?})", s.code, s.status))
+        .collect();
+    if !blocked.is_empty() {
+        println!(
+            "Пропущены политикой источников (`docs/sources-policy.md`): {}. `SMOKE_INCLUDE_UNCONFIRMED=1` включает их осознанно.\n",
+            blocked.join(", ")
+        );
+    }
     let mut failed = false;
     for p in registry.all() {
         println!("## {}\n", p.code());

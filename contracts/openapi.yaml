@@ -470,6 +470,88 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/catalog/source-search:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+        Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+        `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+      operationId: search_source
+      parameters:
+      - name: source
+        in: query
+        description: Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
+        required: true
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
+        required: true
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Страница с 1 (по умолчанию 1, не больше 10).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: Размер страницы, 1..20 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceSearchPage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/catalog/sources:
+    get:
+      tags:
+      - catalog
+      summary: |-
+        Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+        Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+      operationId: list_search_sources
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceList'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/catalog/titles/{id}:
     get:
       tags:
@@ -1524,6 +1606,18 @@ components:
           type:
           - string
           - 'null'
+    Attribution:
+      type: object
+      description: 'Атрибуция, обязательная по условиям источника: данные для слоя отображения.'
+      properties:
+        text:
+          type:
+          - string
+          - 'null'
+        url:
+          type:
+          - string
+          - 'null'
     AutoRenewRequest:
       type: object
       required:
@@ -1892,6 +1986,22 @@ components:
         status:
           type: string
           description: 'Всегда `ok`: процесс жив.'
+    HitName:
+      type: object
+      required:
+      - name
+      - kind
+      properties:
+        kind:
+          type: string
+          description: '`main` — основное на языке источника, `orig` — оригинальное (ромадзи), `synonym`.'
+        lang:
+          type:
+          - string
+          - 'null'
+          description: Код языка (`ru`, `en`, `ja`), если источник его указал.
+        name:
+          type: string
     ImportJob:
       type: object
       required:
@@ -2245,6 +2355,15 @@ components:
           - integer
           - 'null'
           format: int64
+    PolicyStatus:
+      type: string
+      description: Статус допуска источника из политики (`docs/sources-policy.md`). Доступ дают только `Confirmed` и `OwnerAccepted`.
+      enum:
+      - confirmed
+      - owner_accepted
+      - needs_permission
+      - forbidden
+      - unknown
     Pong:
       type: object
       required:
@@ -2421,7 +2540,12 @@ components:
       required:
       - provider
       - enabled
+      - policy
+      - blocked_by_policy
       properties:
+        blocked_by_policy:
+          type: boolean
+          description: 'Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.'
         capabilities:
           oneOf:
           - $ref: '#/components/schemas/Capabilities'
@@ -2432,6 +2556,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ProviderHealth'
           - type: 'null'
+        policy:
+          $ref: '#/components/schemas/PolicyStatus'
+          description: Статус допуска из политики источников.
         provider:
           type: string
     ProvidersHealth:
@@ -2750,6 +2877,13 @@ components:
           - 'null'
           format: int64
           description: Смещение следующей страницы.
+    SearchStatus:
+      type: string
+      enum:
+      - ok
+      - empty
+      - unavailable
+      - rate_limited
     Settings:
       type: object
       required:
@@ -2775,6 +2909,168 @@ components:
       enum:
       - recent
       - name
+    SourceHit:
+      type: object
+      required:
+      - source
+      - external_id
+      - display_name
+      - names
+      - can_add
+      properties:
+        age_rating:
+          type:
+          - string
+          - 'null'
+          description: Возрастной признак источника как есть (`pg_13`, `R16_PLUS`, ...); 18+ в результатах не бывает.
+        can_add:
+          type: boolean
+          description: Можно ли добавить результат в дневник. Известно заранее, чтобы слой отображения не предлагал невозможное.
+        can_add_reason:
+          type:
+          - string
+          - 'null'
+          description: 'Причина отказа при `can_add = false`: `store_on_add_disabled` или `no_creatable_id`.'
+        display_name:
+          type: string
+          description: 'Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере).'
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        external_id:
+          type: string
+          description: Идентификатор тайтла у источника.
+        group_key:
+          type:
+          - string
+          - 'null'
+          description: Зарезервировано под группировку по франшизам.
+        image_url:
+          type:
+          - string
+          - 'null'
+          description: Адрес изображения источника, только если политика разрешает показ (`images`).
+        in_diary:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи пользователя по этому тайтлу (по идентификаторам, не по названию).
+          - type: 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/HitName'
+        source:
+          type: string
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Тайтл уже есть в каталоге (определено по идентификаторам: своему и перекрёстным), иначе `null`.'
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    SourceInfo:
+      type: object
+      required:
+      - code
+      - name
+      - policy
+      - capabilities
+      - images
+      - store_on_add
+      - page_size
+      properties:
+        attribution:
+          oneOf:
+          - $ref: '#/components/schemas/Attribution'
+            description: Обязательная атрибуция из условий источника; оформление — на слое отображения.
+          - type: 'null'
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+        code:
+          type: string
+          description: 'Код источника для `source` в запросах: `shikimori`, `anilist`, `mal`, `anilibria`.'
+        images:
+          type: boolean
+          description: Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
+        name:
+          type: string
+          description: Официальное название источника (данные, а не оформление).
+        page_size:
+          type: integer
+          format: int64
+          description: Размер страницы по умолчанию.
+        policy:
+          $ref: '#/components/schemas/PolicyStatus'
+          description: 'Статус допуска из политики: `confirmed` или `owner_accepted` (остальные не попадают в список).'
+        store_on_add:
+          type: boolean
+          description: Можно ли сохранять тайтл из этого источника при добавлении в дневник.
+    SourceList:
+      type: object
+      required:
+      - sources
+      properties:
+        default_source:
+          type:
+          - string
+          - 'null'
+          description: Источник по умолчанию (`null`, если список пуст).
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceInfo'
+          description: Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
+    SourceSearchPage:
+      type: object
+      required:
+      - source
+      - status
+      - retryable
+      - page
+      - has_more
+      - cached
+      - items
+      properties:
+        attribution:
+          oneOf:
+          - $ref: '#/components/schemas/Attribution'
+          - type: 'null'
+        cached:
+          type: boolean
+          description: Ответ взят из кеша (источник не запрашивался).
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceHit'
+        page:
+          type: integer
+          format: int64
+        retry_after_secs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Через сколько секунд повторять (`null`, если неизвестно).
+          minimum: 0
+        retryable:
+          type: boolean
+          description: Стоит ли повторить запрос позже.
+        source:
+          type: string
+        status:
+          $ref: '#/components/schemas/SearchStatus'
     StartImport:
       type: object
       required:

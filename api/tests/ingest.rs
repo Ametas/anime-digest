@@ -21,6 +21,7 @@ fn cfg(extra: &[(&str, &str)]) -> ProvidersConfig {
             "shikimori,anilist,mal,anilibria".into(),
         ),
         ("MAL_CLIENT_ID".into(), "x".into()),
+        ("CATALOG_ALLOW_UNCONFIRMED".into(), "true".into()),
     ];
     for (k, v) in extra {
         vars.retain(|(key, _)| key != k);

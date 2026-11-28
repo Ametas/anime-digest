@@ -72,6 +72,8 @@ pub fn router(state: AppState) -> Router {
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
         .route("/catalog/search", get(titles::search))
+        .route("/catalog/sources", get(titles::sources))
+        .route("/catalog/source-search", get(titles::source_search))
         .route("/catalog/titles/{id}", get(titles::title))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 

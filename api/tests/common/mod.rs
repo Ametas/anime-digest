@@ -25,6 +25,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+pub mod mock;
 pub mod shiki;
 
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
@@ -101,6 +102,8 @@ impl TestApp {
                 ("SHIKIMORI_RPS", "5"),
                 ("SHIKIMORI_RPM_WORKER", "90"),
                 ("SHIKIMORI_RPM_API", "90"),
+                // тесты запасного поиска проверяют прежнее поведение; по умолчанию оно выключено
+                ("CATALOG_REMOTE_FILL", "true"),
             ],
         )
         .await

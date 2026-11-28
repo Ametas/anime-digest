@@ -146,17 +146,18 @@ impl Provider for AniListProvider {
         &self.gate
     }
 
-    async fn search(
+    async fn search_page(
         &self,
         call: Call,
         query: &str,
+        page: u32,
         limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
         self.media_page(
             call,
             "search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH",
             json!({ "search": query }),
-            1,
+            page,
             limit,
         )
         .await

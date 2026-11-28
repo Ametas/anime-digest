@@ -7,6 +7,7 @@
 pub mod admin;
 pub mod ingest;
 pub mod merge;
+pub mod source_search;
 pub mod visibility;
 
 use std::time::Duration;
@@ -253,7 +254,8 @@ pub async fn search(
     let mut items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
     let mut from_remote = false;
     // Первая страница не заполнена до конца (нет «следующей»): локальный каталог мог не знать часть тайтлов, спрашиваем источники.
-    if offset == 0
+    if state.providers.config().remote_fill
+        && offset == 0
         && items.len() as i64 <= limit
         && chars >= 3
         && remote_fill(state, query, &norm).await

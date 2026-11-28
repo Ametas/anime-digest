@@ -105,10 +105,11 @@ impl Provider for MalProvider {
         &self.gate
     }
 
-    async fn search(
+    async fn search_page(
         &self,
         call: Call,
         query: &str,
+        page: u32,
         limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
         // MAL отвечает «400 Bad Request» на запрос короче трёх символов.
@@ -122,6 +123,10 @@ impl Provider for MalProvider {
                 &[
                     ("q", query.to_string()),
                     ("limit", limit.clamp(1, PAGE).to_string()),
+                    (
+                        "offset",
+                        ((page.max(1) - 1) * limit.clamp(1, PAGE)).to_string(),
+                    ),
                     ("fields", FIELDS.to_string()),
                     ("nsfw", "false".to_string()),
                 ],

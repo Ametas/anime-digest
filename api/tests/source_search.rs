@@ -1,0 +1,701 @@
+//! Живой поиск по источникам: допуск, единый формат, кеш, квота, объединение запросов, независимость сбоев, 18+, сопоставление с дневником,
+//! каталог не пополняется. Источники замоканы локальным сервером с записанными ответами. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+mod common;
+
+use std::time::Duration;
+
+use anime_api::jobs::catalog::{self, CatalogConfig};
+use axum::http::StatusCode;
+use common::{
+    TOK_DIARY, TestApp,
+    mock::{Mock, Reply},
+    shiki::Fixture,
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+const SHIKI: &str = include_str!("fixtures/providers/shikimori_search.json");
+const ANILIST: &str = include_str!("fixtures/providers/anilist_search.json");
+const LIBERTY: &str = include_str!("fixtures/providers/anilibria_search.json");
+
+const USER: i64 = 7701;
+const ALL: &str = "shikimori,anilist,anilibria";
+
+async fn mock() -> Mock {
+    let m = Mock::start().await;
+    // шаблоны проверяются по порядку и по вхождению: «/api/graphql» раньше «POST /»
+    m.on("POST /api/graphql", vec![Reply::json(SHIKI)])
+        .on("GET /app/search/releases", vec![Reply::json(LIBERTY)])
+        .on("POST /", vec![Reply::json(ANILIST)]);
+    m
+}
+
+fn source_requests(m: &Mock, path: &str) -> usize {
+    m.seen().iter().filter(|s| s.path == path).count()
+}
+
+/// Приложение: адреса источников — на заглушку, лимиты на пределе допустимого (тесты не ждут лимитер).
+async fn app(pool: PgPool, m: &Mock, extra: &[(&str, &str)]) -> TestApp {
+    let mut vars: Vec<(&str, &str)> = vec![
+        ("SHIKIMORI_BASE_URL", m.url.as_str()),
+        ("ANILIST_BASE_URL", m.url.as_str()),
+        ("ANILIBRIA_BASE_URL", m.url.as_str()),
+        ("SHIKIMORI_RPS", "5"),
+        ("SHIKIMORI_RPM_API", "90"),
+        ("ANILIST_RPS", "2"),
+        ("ANILIST_RPM_API", "90"),
+        ("ANILIBRIA_RPS", "5"),
+        ("ANILIBRIA_RPM_API", "120"),
+    ];
+    vars.extend_from_slice(extra);
+    TestApp::with_vars(pool, &vars).await
+}
+
+fn dev(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let mut v = vec![
+        ("CATALOG_PROVIDERS", ALL),
+        ("CATALOG_ALLOW_UNCONFIRMED", "true"),
+    ];
+    v.extend_from_slice(extra);
+    v
+}
+
+async fn search(app: &TestApp, source: &str, q: &str, extra: &str) -> common::Resp {
+    app.get(
+        &format!(
+            "/v1/catalog/source-search?source={source}&q={}{extra}",
+            q.replace(' ', "%20")
+        ),
+        TOK_DIARY,
+        USER,
+    )
+    .await
+}
+
+async fn ok(app: &TestApp, source: &str, q: &str) -> Value {
+    let r = search(app, source, q, "").await;
+    assert_eq!(r.status, StatusCode::OK, "{source}: {:?}", r.body);
+    r.body
+}
+
+async fn count(app: &TestApp, sql: &'static str) -> i64 {
+    app.count(sql).await
+}
+
+// ---------- допуск ----------
+
+#[sqlx::test]
+async fn by_default_only_the_allowed_source_is_listed_and_searchable(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    let r = app.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let list = r.body["sources"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{:?}", r.body);
+    assert_eq!(list[0]["code"], "shikimori");
+    assert_eq!(list[0]["policy"], "owner_accepted");
+    assert_eq!(list[0]["name"], "Shikimori");
+    assert_eq!(r.body["default_source"], "shikimori");
+    // остальные источники и «все сразу» недоступны
+    for src in ["anilist", "mal", "anilibria", "nope"] {
+        let r = search(&app, src, "bebop", "").await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{src}: {:?}", r.body);
+    }
+    let all = search(&app, "all", "bebop", "").await;
+    assert_eq!(all.status, StatusCode::BAD_REQUEST, "all зарезервирован");
+    assert_eq!(
+        m.seen().len(),
+        0,
+        "недопущенные источники не получили ни одного запроса"
+    );
+}
+
+#[sqlx::test]
+async fn enabling_by_config_works_without_code_changes_and_a_blocked_source_stays_blocked(
+    pool: PgPool,
+) {
+    let m = mock().await;
+    // перечислены в CATALOG_PROVIDERS, но без допуска (AniList: needs_permission, AniLiberty: unknown): заблокированы
+    let blocked = app(pool.clone(), &m, &[("CATALOG_PROVIDERS", ALL)]).await;
+    let list = blocked.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(list.body["sources"].as_array().unwrap().len(), 1);
+    let health = blocked
+        .call(
+            axum::http::Method::GET,
+            "/v1/admin/catalog/providers",
+            Some(common::TOK_ADMIN),
+            None,
+            None,
+        )
+        .await;
+    let by = |code: &str| {
+        health.body["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["provider"] == code)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(by("anilist")["blocked_by_policy"], true);
+    assert_eq!(by("anilist")["policy"], "needs_permission");
+    assert_eq!(by("anilibria")["enabled"], false);
+    assert_eq!(by("shikimori")["policy"], "owner_accepted");
+
+    // решение владельца принято: статус в конфиге, правки кода нет
+    let allowed = app(
+        pool.clone(),
+        &m,
+        &[("CATALOG_PROVIDERS", ALL), ("ANILIST_STATUS", "confirmed")],
+    )
+    .await;
+    let list = allowed.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    let codes: Vec<&str> = list.body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["shikimori", "anilist"]);
+    assert_eq!(
+        search(&allowed, "anilist", "solo", "").await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        search(&allowed, "anilibria", "solo", "").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // выключение отдельного режима поиска и источник по умолчанию тоже конфигом
+    let cfg = app(
+        pool,
+        &m,
+        &dev(&[
+            ("ANILIST_LIVE_SEARCH", "false"),
+            ("SEARCH_DEFAULT_SOURCE", "anilibria"),
+        ]),
+    )
+    .await;
+    let list = cfg.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    let codes: Vec<&str> = list.body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["shikimori", "anilibria"]);
+    assert_eq!(list.body["default_source"], "anilibria");
+}
+
+#[sqlx::test]
+async fn a_blocked_source_is_not_synced_either(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool.clone(), &m, &[("CATALOG_PROVIDERS", ALL)]).await;
+    catalog::sync_ongoing(&pool, &app.providers, &CatalogConfig::default())
+        .await
+        .unwrap();
+    catalog::sync_schedule(&pool, &app.providers).await.unwrap();
+    assert!(
+        source_requests(&m, "/api/graphql") >= 1,
+        "допущенный Shikimori синхронизируется"
+    );
+    assert_eq!(
+        source_requests(&m, "/"),
+        0,
+        "AniList заблокирован политикой: синхронизации нет"
+    );
+    assert_eq!(
+        source_requests(&m, "/app/search/releases") + source_requests(&m, "/anime/schedule/week"),
+        0,
+        "AniLiberty заблокирована политикой: синхронизации нет"
+    );
+    // в явном режиме разработки они работают
+    let dev_app = app_dev(pool.clone(), &m).await;
+    catalog::sync_ongoing(&pool, &dev_app.providers, &CatalogConfig::default())
+        .await
+        .unwrap();
+    assert!(
+        source_requests(&m, "/") >= 1,
+        "с явным флагом разработки AniList синхронизируется"
+    );
+}
+
+async fn app_dev(pool: PgPool, m: &Mock) -> TestApp {
+    app(pool, m, &dev(&[])).await
+}
+
+// ---------- единый формат ----------
+
+const ITEM_KEYS: [&str; 14] = [
+    "source",
+    "external_id",
+    "display_name",
+    "names",
+    "kind",
+    "year",
+    "episodes_total",
+    "age_rating",
+    "image_url",
+    "title_id",
+    "in_diary",
+    "can_add",
+    "can_add_reason",
+    "group_key",
+];
+
+#[sqlx::test]
+async fn every_source_returns_the_same_format_and_nothing_is_stored(pool: PgPool) {
+    let m = mock().await;
+    let app = app(
+        pool,
+        &m,
+        &dev(&[("SHIKIMORI_ATTRIBUTION_TEXT", "Data: Shikimori")]),
+    )
+    .await;
+    app.user_id(USER).await;
+    for src in ["shikimori", "anilist", "anilibria"] {
+        let b = ok(&app, src, "solo leveling").await;
+        assert_eq!(b["status"], "ok", "{src}");
+        assert_eq!(b["source"], src);
+        assert_eq!(
+            (b["page"].as_i64(), b["retryable"].as_bool()),
+            (Some(1), Some(false))
+        );
+        let items = b["items"].as_array().unwrap();
+        assert!(!items.is_empty(), "{src}");
+        for it in items {
+            for k in ITEM_KEYS {
+                assert!(it.get(k).is_some(), "{src}: нет поля {k}: {it}");
+            }
+            assert_eq!(it["source"], src);
+            assert!(!it["display_name"].as_str().unwrap().is_empty());
+            assert!(!it["names"].as_array().unwrap().is_empty());
+            assert_eq!(it["in_diary"], Value::Null);
+            assert!(it["group_key"].is_null());
+        }
+        // ни потоковых ссылок, ни торрентов в формате нет
+        let text = b.to_string().to_lowercase();
+        assert!(
+            !text.contains("torrent") && !text.contains("stream"),
+            "{src}"
+        );
+    }
+    let sh = ok(&app, "shikimori", "solo leveling").await;
+    assert_eq!(
+        sh["attribution"]["text"], "Data: Shikimori",
+        "атрибуция передаётся данными"
+    );
+    assert!(ok(&app, "anilist", "solo leveling").await["attribution"].is_null());
+    // каталог живым поиском не пополняется
+    for table in [
+        "catalog.titles",
+        "catalog.title_external_ids",
+        "catalog.source_records",
+        "catalog.quarantine",
+        "catalog.title_names",
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+        assert_eq!(n, 0, "{table} пуста: поиск ничего не сохраняет");
+    }
+}
+
+#[sqlx::test]
+async fn the_display_name_follows_the_users_language_with_romaji_then_original_fallback(
+    pool: PgPool,
+) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    let uid = app.user_id(USER).await;
+    for (lang, want) in [
+        ("ru", "Поднятие уровня в одиночку"),
+        ("en", "Solo Leveling"),
+        ("de", "Ore dake Level Up na Ken"),
+    ] {
+        sqlx::query("update hub.users set language = $1 where id = $2")
+            .bind(lang)
+            .bind(uid)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        // другая строка запроса на каждый язык: кеш не должен подменять отображаемое имя
+        let b = ok(&app, "shikimori", &format!("solo {lang}")).await;
+        assert_eq!(b["items"][0]["display_name"], want, "язык {lang}");
+    }
+    let names = ok(&app, "shikimori", "solo ru").await["items"][0]["names"].clone();
+    assert!(
+        names
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["lang"] == "ja" && n["name"] == "俺だけレベルアップな件"),
+        "японское написание сохраняется с языком: {names}"
+    );
+}
+
+#[sqlx::test]
+async fn images_follow_the_source_policy(pool: PgPool) {
+    let m = mock().await;
+    let with = app(pool.clone(), &m, &[]).await;
+    assert!(ok(&with, "shikimori", "solo").await["items"][0]["image_url"].is_string());
+    let sources = with.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(sources.body["sources"][0]["images"], true);
+    let without = app(pool, &m, &[("SHIKIMORI_IMAGES", "none")]).await;
+    assert!(ok(&without, "shikimori", "solo").await["items"][0]["image_url"].is_null());
+    let sources = without.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(sources.body["sources"][0]["images"], false);
+}
+
+#[sqlx::test]
+async fn invalid_requests_are_rejected(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    for extra in ["&page=0", "&page=11", "&limit=0", "&limit=21"] {
+        let r = search(&app, "shikimori", "solo", extra).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{extra}");
+    }
+    assert_eq!(
+        search(&app, "shikimori", "a", "").await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(m.seen().len(), 0);
+}
+
+// ---------- кеш, квота, объединение ----------
+
+#[sqlx::test]
+async fn repeats_and_switching_back_are_served_from_the_cache(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &dev(&[])).await;
+    let first = ok(&app, "shikimori", "Solo Leveling").await;
+    assert_eq!(first["cached"], false);
+    ok(&app, "anilist", "Solo Leveling").await;
+    // переключение назад и повтор с другим регистром и пробелами: источник не трогаем
+    let back = ok(&app, "shikimori", "  solo   LEVELING ").await;
+    assert_eq!(back["cached"], true);
+    assert_eq!(ok(&app, "anilist", "solo leveling").await["cached"], true);
+    assert_eq!(source_requests(&m, "/api/graphql"), 1);
+    assert_eq!(source_requests(&m, "/"), 1);
+    // другая страница — новый запрос
+    let p2 = search(&app, "shikimori", "solo leveling", "&page=2").await;
+    assert_eq!(p2.status, StatusCode::OK);
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+}
+
+#[sqlx::test]
+async fn a_zero_ttl_means_no_caching(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &[("SHIKIMORI_CACHE_TTL_SECS", "0")]).await;
+    ok(&app, "shikimori", "solo").await;
+    let again = ok(&app, "shikimori", "solo").await;
+    assert_eq!(again["cached"], false);
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+}
+
+#[sqlx::test]
+async fn the_per_user_quota_counts_only_cache_misses(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &[("SOURCE_SEARCH_PER_USER_PER_MIN", "2")]).await;
+    ok(&app, "shikimori", "alpha one").await;
+    ok(&app, "shikimori", "beta two").await;
+    let over = ok(&app, "shikimori", "gamma three").await;
+    assert_eq!(over["status"], "rate_limited");
+    assert_eq!(over["retryable"], true);
+    let wait = over["retry_after_secs"].as_u64().unwrap();
+    assert!((1..=60).contains(&wait), "{wait}");
+    assert!(over["items"].as_array().unwrap().is_empty());
+    assert_eq!(
+        source_requests(&m, "/api/graphql"),
+        2,
+        "сверх квоты в источник не ходим"
+    );
+    // повтор уже искомого берётся из кеша и квоты не тратит
+    assert_eq!(ok(&app, "shikimori", "alpha one").await["status"], "ok");
+    // квота у каждого пользователя своя
+    let other = app
+        .get(
+            "/v1/catalog/source-search?source=shikimori&q=gamma%20three",
+            TOK_DIARY,
+            USER + 1,
+        )
+        .await;
+    assert_eq!(other.body["status"], "ok");
+}
+
+#[sqlx::test]
+async fn identical_concurrent_queries_hit_the_source_once(pool: PgPool) {
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::json(SHIKI).slow(Duration::from_millis(500))],
+    );
+    let app = app(pool, &m, &[("SOURCE_SEARCH_PER_USER_PER_MIN", "50")]).await;
+    let mut tasks = Vec::new();
+    for i in 0..6 {
+        let a = app.clone_for_tasks();
+        tasks.push(tokio::spawn(async move {
+            a.get(
+                "/v1/catalog/source-search?source=shikimori&q=solo%20leveling",
+                TOK_DIARY,
+                USER + i,
+            )
+            .await
+        }));
+    }
+    for t in tasks {
+        let r = t.await.unwrap();
+        assert_eq!(r.body["status"], "ok", "{:?}", r.body);
+    }
+    assert_eq!(
+        source_requests(&m, "/api/graphql"),
+        1,
+        "один запрос в источник на шестерых"
+    );
+}
+
+// ---------- независимость сбоев ----------
+
+#[sqlx::test]
+async fn failures_are_reported_per_source_and_do_not_break_the_others(pool: PgPool) {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::status(500)])
+        .on("GET /app/search/releases", vec![Reply::too_many(7)])
+        .on("POST /", vec![Reply::json(ANILIST)]);
+    let app = app(pool, &m, &dev(&[])).await;
+    let sh = ok(&app, "shikimori", "solo").await;
+    assert_eq!(
+        (sh["status"].as_str(), sh["retryable"].as_bool()),
+        (Some("unavailable"), Some(true))
+    );
+    let lib = ok(&app, "anilibria", "solo").await;
+    assert_eq!(lib["status"], "rate_limited");
+    assert_eq!(lib["retry_after_secs"], 7);
+    // AniList при этом работает
+    assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
+    // сбой не кешируется: повтор снова идёт в источник
+    ok(&app, "shikimori", "solo").await;
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+    // заглушка защиты вместо JSON — тоже «недоступен», а не падение
+    let html = Mock::start().await;
+    html.on("POST /api/graphql", vec![Reply::html()]);
+    let app2 = app_for_html(&html, &app).await;
+    assert_eq!(
+        ok(&app2, "shikimori", "solo").await["status"],
+        "unavailable"
+    );
+}
+
+async fn app_for_html(m: &Mock, like: &TestApp) -> TestApp {
+    let pool = like.pool.clone();
+    app(pool, m, &[]).await
+}
+
+#[sqlx::test]
+async fn a_source_with_no_matches_is_empty_not_an_error(pool: PgPool) {
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::json(r#"{"data":{"animes":[]}}"#)],
+    );
+    let app = app(pool, &m, &[]).await;
+    let b = ok(&app, "shikimori", "zzzzqqqq").await;
+    assert_eq!(
+        (b["status"].as_str(), b["retryable"].as_bool()),
+        (Some("empty"), Some(false))
+    );
+}
+
+// ---------- 18+ ----------
+
+#[sqlx::test]
+async fn adult_titles_are_hidden_for_every_kind_of_signal(pool: PgPool) {
+    // Shikimori: rx, цензура и жанр Hentai
+    let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
+    let animes = doc["data"]["animes"].as_array_mut().unwrap();
+    animes[0]["rating"] = json!("rx");
+    animes[1]["isCensored"] = json!(true);
+    let mut third = animes[2].clone();
+    third["id"] = json!("700");
+    third["malId"] = json!("700");
+    third["genres"] = json!([{"id": "12", "name": "Hentai", "russian": "Хентай", "kind": "genre"}]);
+    animes.push(third);
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(&doc.to_string())]);
+    let app = app(pool.clone(), &m, &[]).await;
+    let b = ok(&app, "shikimori", "solo").await;
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        ["64546"],
+        "остался только тайтл без признаков 18+: {b}"
+    );
+
+    // AniList: источник не дал флага вовсе — осторожное правило скрывает
+    let mut al: Value = serde_json::from_str(ANILIST).unwrap();
+    al["data"]["Page"]["media"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("isAdult");
+    al["data"]["Page"]["media"][1]["isAdult"] = json!(true);
+    let m2 = Mock::start().await;
+    m2.on("POST /", vec![Reply::json(&al.to_string())]);
+    let app2 = app_dev_with(pool.clone(), &m2).await;
+    let b = ok(&app2, "anilist", "solo").await;
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["213846"], "без флага и с флагом 18+ скрыты: {b}");
+    assert_eq!(b["status"], "ok");
+}
+
+async fn app_dev_with(pool: PgPool, m: &Mock) -> TestApp {
+    app(pool, m, &dev(&[])).await
+}
+
+#[sqlx::test]
+async fn a_title_the_catalog_knows_as_adult_is_hidden_even_if_the_source_says_otherwise(
+    pool: PgPool,
+) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    // в каталоге 52299 уже 18+ (рейтинг rx), а источник в этот раз отдаёт его без пометки
+    app.seed(&Fixture::new(52299, "Hidden", "Скрытый", "released").rating("rx"))
+        .await;
+    let b = ok(&app, "shikimori", "solo").await;
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert!(!ids.contains(&"52299"), "{ids:?}");
+    assert_eq!(ids.len(), 2);
+}
+
+// ---------- сопоставление с дневником и can_add ----------
+
+#[sqlx::test]
+async fn in_diary_is_decided_by_identifiers_across_sources_not_by_name(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &dev(&[])).await;
+    // тайтл с id Shikimori 52299 (он же id MAL) под совершенно другим названием
+    let id = app
+        .seed(&Fixture::new(
+            52299,
+            "Unrelated Name",
+            "Совсем другое",
+            "released",
+        ))
+        .await;
+    app.user_id(USER).await;
+    let add = app
+        .post(
+            "/v1/me/diary/entries",
+            TOK_DIARY,
+            USER,
+            json!({"title_id": id, "status": "watching", "progress": 3}),
+        )
+        .await;
+    assert_eq!(add.status, StatusCode::CREATED, "{:?}", add.body);
+
+    let find = |b: &Value, ext: &str| -> Value {
+        b["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["external_id"] == ext)
+            .unwrap()
+            .clone()
+    };
+    // Shikimori: свой идентификатор; AniList: перекрёстный idMal; AniLiberty: перекрёстный shikimori.id
+    let sh = find(&ok(&app, "shikimori", "solo").await, "52299");
+    let al = find(&ok(&app, "anilist", "solo").await, "151807");
+    let lib = find(&ok(&app, "anilibria", "solo").await, "9600");
+    for (src, it) in [("shikimori", &sh), ("anilist", &al), ("anilibria", &lib)] {
+        assert_eq!(it["title_id"], id, "{src}");
+        assert_eq!(it["in_diary"], "watching", "{src}");
+        assert_eq!(it["can_add"], true, "{src}");
+    }
+    // соседний тайтл, которого нет в дневнике, не помечен
+    let other = find(&ok(&app, "anilist", "solo").await, "184694");
+    assert!(other["in_diary"].is_null() && other["title_id"].is_null());
+}
+
+#[sqlx::test]
+async fn can_add_and_the_reason_are_known_in_advance(pool: PgPool) {
+    let m = mock().await;
+    let find = |b: &Value, ext: &str| -> Value {
+        b["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["external_id"] == ext)
+            .unwrap()
+            .clone()
+    };
+    // AniLiberty сама тайтлы не создаёт; Shikimori включён, у записи есть его id: добавить можно
+    let a = app(pool.clone(), &m, &dev(&[])).await;
+    let lib = find(&ok(&a, "anilibria", "solo").await, "9600");
+    assert_eq!(
+        (lib["can_add"].as_bool(), lib["can_add_reason"].is_null()),
+        (Some(true), true)
+    );
+
+    // только AniLiberty: создающего источника нет, перекрёстный id некому разрешить
+    let only = app(
+        pool.clone(),
+        &m,
+        &[
+            ("CATALOG_PROVIDERS", "anilibria"),
+            ("ANILIBRIA_STATUS", "confirmed"),
+        ],
+    )
+    .await;
+    let lib = find(&ok(&only, "anilibria", "solo").await, "9600");
+    assert_eq!(lib["can_add"], false);
+    assert_eq!(lib["can_add_reason"], "no_creatable_id");
+
+    // STORE_ON_ADD=false: нового тайтла из источника не сохранить
+    let ns = app(pool.clone(), &m, &[("SHIKIMORI_STORE_ON_ADD", "false")]).await;
+    let sh = find(&ok(&ns, "shikimori", "solo").await, "52299");
+    assert_eq!(sh["can_add"], false);
+    assert_eq!(sh["can_add_reason"], "store_on_add_disabled");
+    let sources = ns.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(sources.body["sources"][0]["store_on_add"], false);
+
+    // а тайтл, который уже есть в каталоге, добавить можно всегда
+    ns.seed(&Fixture::new(52299, "Known", "Известный", "released"))
+        .await;
+    let again = ok(&ns, "shikimori", "solo known").await;
+    let sh = find(&again, "52299");
+    assert_eq!(sh["can_add"], true);
+    assert!(sh["can_add_reason"].is_null());
+    assert!(find(&again, "59841")["can_add_reason"] == "store_on_add_disabled");
+}
+
+// ---------- прежний запасной поиск ----------
+
+#[sqlx::test]
+async fn the_old_remote_fill_is_off_by_default(pool: PgPool) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    let r = app
+        .get("/v1/catalog/search?q=solo%20leveling", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["from_remote"], false);
+    assert_eq!(m.seen().len(), 0, "поиск по каталогу источники не трогает");
+    assert_eq!(count(&app, "select count(*) from catalog.titles").await, 0);
+}
