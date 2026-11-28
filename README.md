@@ -259,7 +259,22 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 * **Админка (scope `admin`, без интерфейса):** `GET /v1/admin/catalog/providers`, `GET /v1/admin/catalog/quarantine`, `POST …/quarantine/{id}/ignore`,
   `POST /v1/admin/catalog/pins`, `POST /v1/admin/catalog/unlink`, `POST /v1/admin/catalog/providers/{code}/purge` (удалить всё, полученное от источника). Каждое
   изменение пишется в `hub.audit_log`.
-* **Живой смоук** (вручную, не в CI): `make providers-smoke [OUT=файл.md]`. Настоящие запросы, отчёт с задержками и признаками дрейфа схемы.
+* **Живой смоук** (вручную, не в CI): `make providers-smoke [OUT=файл.md]`. Настоящие запросы, отчёт с задержками и признаками дрейфа схемы; проверяет только допущенные источники.
+
+**Допуск источников по политике.** У каждого источника есть статус (`<P>_STATUS`): `confirmed` (условия прочитаны и разрешают), `owner_accepted` (решение владельца), `needs_permission`, `forbidden`, `unknown`
+(что прочитано и что решил владелец — [`docs/sources-policy.md`](docs/sources-policy.md)). Работают, синхронизируются и доступны пользователям **только `confirmed` и `owner_accepted`**: источник с любым другим статусом
+заблокирован, даже если он есть в `CATALOG_PROVIDERS` (в `GET /v1/admin/catalog/providers` — `blocked_by_policy`). По умолчанию допущен один Shikimori. `CATALOG_ALLOW_UNCONFIRMED=true` — только для разработки.
+Включение подтверждённого источника — статус в `.env`, без правки кода.
+
+**Живой поиск по источникам** ([`docs/multisource-search-design.md`](docs/multisource-search-design.md)):
+`GET /v1/catalog/sources` — допущенные источники (код, официальное название, возможности, атрибуция как данные, правила изображений) и источник по умолчанию;
+`GET /v1/catalog/source-search?source=&q=&page=` — поиск в выбранном источнике в реальном времени. Каталог он **не пополняет**: кеш только в Redis на `<P>_CACHE_TTL_SECS`, добавленное в дневник
+сохраняется отдельным шагом. Ответ всегда единого формата с явным статусом (`ok`, `empty`, `unavailable`, `rate_limited`), признаком повтора, названием для показа на языке пользователя
+(язык → ромадзи → оригинал), признаком «уже в дневнике» по идентификаторам (своим и перекрёстным), `can_add` с причиной отказа и зарезервированным `group_key` под франшизы.
+Один пользователь не множит обращения к чужим API: квота `SOURCE_SEARCH_PER_USER_PER_MIN`, кеш, объединение одинаковых одновременных запросов. 18+ скрывается осторожно, в том числе если источник флага не дал.
+`source=all` зарезервирован. Прежний запасной поиск, сохранявший найденное в каталог, по умолчанию выключен (`CATALOG_REMOTE_FILL`).
+В боте «Дневник» состояние поиска (запрос, источник, страница по каждому источнику) лежит в Redis с коротким sid в `callback_data`; список источников бот берёт у API; экран поиска по источникам —
+**временная заглушка отображения** (`bots/diary/search_view.go`), оформление придёт от владельца.
 
 Добавить пятый источник — реализовать `Provider` (`api/src/services/providers/`), указать пределы и возможности в `config.rs` и добавить фикстуры; остальной код
 (сопоставление, слияние, синхронизация, поиск, импорт) возможностями провайдера управляется и не меняется.
@@ -300,6 +315,9 @@ docker compose up -d --build api bot-reminders
 | `<P>_BASE_URL`, `<P>_RPS`, `<P>_RPM_WORKER`, `<P>_RPM_API`, `<P>_TIMEOUT_SECS`, `<P>_BULK_CRAWL`, `<P>_CAN_CREATE` | api, worker | для каждого источника (`SHIKIMORI_`, `ANILIST_`, `MAL_`, `ANILIBRIA_`): адрес, лимиты, таймаут, разрешён ли постраничный обход, может ли создавать тайтлы; значения по умолчанию и потолки — `.env.example` |
 | `SHIKIMORI_APP_NAME`, `CATALOG_USER_AGENT` | api, worker | название приложения в User-Agent (требование Shikimori) и общий User-Agent |
 | `MAL_CLIENT_ID` | api, worker | Client ID приложения MyAnimeList (**секрет**, нужен только при включении `mal`; в логи не попадает) |
+| `<P>_STATUS`, `CATALOG_ALLOW_UNCONFIRMED` | api, worker | статус допуска источника (работают только `confirmed` и `owner_accepted`); `CATALOG_ALLOW_UNCONFIRMED` — только для разработки |
+| `<P>_LIVE_SEARCH`, `<P>_STORE_ON_ADD`, `<P>_CACHE_TTL_SECS`, `<P>_IMAGES`, `<P>_ATTRIBUTION_TEXT/URL` | api | политика источника для живого поиска: можно ли пересылать запросы, сохранять при добавлении, срок кеша, изображения, атрибуция |
+| `SEARCH_DEFAULT_SOURCE`, `SOURCE_SEARCH_PER_USER_PER_MIN`, `CATALOG_REMOTE_FILL` | api | источник поиска по умолчанию, квота живых запросов на пользователя, прежний запасной поиск (выключен) |
 | `CATALOG_PRIORITY`, `CATALOG_PRIORITY_<ГРУППА>` | api, worker | приоритет источников при слиянии, общий и по группам полей |
 | `CATALOG_LINK_PRIORITY`, `CATALOG_LINK_EXCLUDE` | api | порядок и исключения нейтральных ссылок на тайтл |
 | `PROVIDER_RETRIES`, `PROVIDER_BREAKER_FAILURES/WINDOW_SECS/OPEN_SECS` | api, worker | повторы воркера и выключатель источников |
