@@ -14,6 +14,8 @@ import (
 const (
 	styleDanger  = "danger"
 	stylePrimary = "primary"
+	// success — зелёная: тайтл уже в дневнике (вместо галочки в тексте).
+	styleSuccess = "success"
 )
 
 const (
@@ -298,11 +300,7 @@ func searchLine(lang string, it apiclient.SearchItem) string {
 	if it.Year != nil {
 		parts = append(parts, strconv.Itoa(int(*it.Year)))
 	}
-	mark := ""
-	if it.InDiary != nil {
-		mark = i18n.T(lang, "diary.in_diary_mark")
-	}
-	return mark + strings.Join(parts, " · ")
+	return strings.Join(parts, " · ")
 }
 
 // minSearchRunes — короче запрос API отклоняет («нужно хотя бы 2 символа»), экран ожидания для него не нужен.
@@ -322,7 +320,11 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 	v := View{Text: spa.FitText(i18n.T(lang, "diary.search_title", "q", spa.Truncate(query, 60)), maxText)}
 	back := backSearch(pageNo)
 	for _, it := range p.Items {
-		v.Rows = append(v.Rows, row(btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)))
+		b := btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)
+		if it.InDiary != nil {
+			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
+		}
+		v.Rows = append(v.Rows, row(b))
 	}
 	if nav := pagerRow(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) }); nav != nil {
 		v.Rows = append(v.Rows, nav)

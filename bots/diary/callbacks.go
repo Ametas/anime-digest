@@ -15,7 +15,9 @@ const (
 	actMenu       = "m"   // главное меню
 	actList       = "ls"  // ls:<статус>:<сортировка>:<страница>
 	actSearchAsk  = "sq"  // ждём текст поиска
-	actSearchPg   = "sp"  // sp:<страница> — страница результатов последнего поиска
+	actSearchPg   = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
+	actSourceSw   = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
+	actSourceItem = "ts"  // ts:<источник>:<id у источника>:<назад> — результат, которого ещё нет в каталоге
 	actTitle      = "t"   // t:<тайтл>:<назад>
 	actAdd        = "a"   // a:<тайтл>:<p|w>:<назад>
 	actProgress   = "p"   // p:<тайтл>:<серия>:<назад>
@@ -87,7 +89,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 1, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSourceItem: 3, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
@@ -99,6 +101,10 @@ func parseCallback(data string) (callback, bool) {
 	}
 	parts := strings.Split(data, ":")
 	want, known := arity[parts[0]]
+	// Кнопки прежних экранов поиска: sp:<страница> без sid (проверка устаревания к ним не применяется).
+	if parts[0] == actSearchPg && len(parts) == 2 {
+		parts = []string{actSearchPg, "", parts[1]}
+	}
 	if !known || len(parts)-1 != want {
 		return callback{}, false
 	}
@@ -121,7 +127,7 @@ func backCallback(token string) string {
 	case len(p) == 4 && p[0] == "l" && validListArgs(p[1], p[2], p[3]):
 		return cbData(actList, p[1], p[2], p[3])
 	case len(p) == 2 && p[0] == "s" && isPositive(p[1]):
-		return cbData(actSearchPg, p[1])
+		return actSearchPg + ":" + p[1] // без sid: «назад» ведёт к текущему поиску пользователя
 	}
 	return actMenu
 }

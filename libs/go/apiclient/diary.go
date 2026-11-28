@@ -57,6 +57,24 @@ func (h *Hub) Search(ctx context.Context, q string, limit, offset int64) (*Searc
 	return decode[SearchPage](r.Body, r.StatusCode())
 }
 
+// SearchSources — источники, доступные пользователю для живого поиска (допущенные политикой), и источник по умолчанию.
+func (h *Hub) SearchSources(ctx context.Context) (*SourceList, error) {
+	r, err := h.c.ListSearchSourcesWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[SourceList](r.Body, r.StatusCode())
+}
+
+// SearchSource — живой поиск в источнике. Сбой источника приходит как `200` со статусом в теле, а не ошибкой.
+func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit int64) (*SourceSearchPage, error) {
+	r, err := h.c.SearchSourceWithResponse(ctx, &SearchSourceParams{Source: source, Q: q, Page: &page, Limit: &limit})
+	if err != nil {
+		return nil, err
+	}
+	return decode[SourceSearchPage](r.Body, r.StatusCode())
+}
+
 func (h *Hub) Title(ctx context.Context, id int64) (*TitleCard, error) {
 	r, err := h.c.GetTitleWithResponse(ctx, id)
 	if err != nil {

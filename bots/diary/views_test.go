@@ -306,7 +306,7 @@ func TestListScreenHasEightRowsTabsSortAndPager(t *testing.T) {
 	}
 }
 
-func TestSearchResultsShowNameKindYearAndMarkOwnedTitles(t *testing.T) {
+func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *testing.T) {
 	page := &apiclient.SearchPage{
 		Items: []apiclient.SearchItem{
 			{Id: 1, Name: "Атака титанов", Kind: p("tv"), Year: p(int32(2013)), ReleaseStatus: "released"},
@@ -317,13 +317,20 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitles(t *testing.T) {
 	v := searchResultsView("ru", "атака", page, 1)
 	checkScreen(t, "search", v, maxText)
 	got := texts(v)
-	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "✓ Атака титанов: Финал · Фильм", "«атака»"} {
+	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "Атака титанов: Финал · Фильм", "«атака»"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("нет %q:\n%s", want, got)
 		}
 	}
 	if !hasData(v, "t:1:s.1") || !hasData(v, "sp:2") {
 		t.Errorf("карточка помнит поиск, есть следующая страница: %v", allButtons(v))
+	}
+	// уже в дневнике — зелёная кнопка, без галочки в тексте
+	for _, b := range allButtons(v) {
+		owned := strings.HasPrefix(b.Data, "t:2:")
+		if owned != (b.Style == "success") || strings.Contains(b.Text, "✓") {
+			t.Errorf("кнопка %q: стиль %q, галочка не нужна", b.Text, b.Style)
+		}
 	}
 	empty := searchResultsView("ru", "ъъъ", &apiclient.SearchPage{}, 1)
 	if !strings.Contains(empty.Text, "ничего не нашлось") || !hasData(empty, "sq") {

@@ -41,13 +41,19 @@ type fakeAPI struct {
 	searchErr  error
 	searchQs   []string
 	onSearch   func() // вызывается в начале Search: проверить, что уже показано
-	card       *apiclient.TitleCard
-	cardErr    error
-	list       *apiclient.EntryPage
-	listErr    error
-	listCalls  []listCall
-	entry      *apiclient.Entry
-	entryErr   error
+	// поиск по источникам: список источников, ответы по коду источника, вызовы
+	sources     *apiclient.SourceList
+	sourcesErr  error
+	sourceRes   map[string]*apiclient.SourceSearchPage
+	sourceErr   error
+	sourceCalls []sourceCall
+	card        *apiclient.TitleCard
+	cardErr     error
+	list        *apiclient.EntryPage
+	listErr     error
+	listCalls   []listCall
+	entry       *apiclient.Entry
+	entryErr    error
 
 	addRes   *apiclient.CreateResult
 	addErr   error
@@ -73,6 +79,11 @@ type fakeAPI struct {
 	importGetErr   error
 	importActive   *apiclient.ImportJob
 	importGetCalls int
+}
+
+type sourceCall struct {
+	Source, Q string
+	Page      int64
 }
 
 type listCall struct {
@@ -125,6 +136,26 @@ func (f *fakeAPI) Search(_ context.Context, q string, limit, offset int64) (*api
 	f.searchQs = append(f.searchQs, q)
 	f.mu.Unlock()
 	return f.search, f.searchErr
+}
+func (f *fakeAPI) SearchSources(context.Context) (*apiclient.SourceList, error) {
+	f.rec("SearchSources")
+	if f.sources == nil {
+		return &apiclient.SourceList{}, f.sourcesErr
+	}
+	return f.sources, f.sourcesErr
+}
+func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int64) (*apiclient.SourceSearchPage, error) {
+	f.rec("SearchSource")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sourceCalls = append(f.sourceCalls, sourceCall{source, q, page})
+	if f.sourceErr != nil {
+		return nil, f.sourceErr
+	}
+	if r := f.sourceRes[source]; r != nil {
+		return r, nil
+	}
+	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.Empty, Page: page}, nil
 }
 func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")

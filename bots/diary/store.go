@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -20,9 +21,39 @@ const (
 	fsmNick   = "nick"   // ждём ник для импорта
 
 	fsmTTL = 10 * time.Minute
-	// Недавний поиск, курсоры страниц и кеш постеров живут дольше FSM.
+	// Курсоры страниц и кеш постеров живут дольше FSM.
 	cacheTTL = time.Hour
+	// Текущий поиск (запрос, источник, страницы) живёт недолго: после истечения запрос просят повторить.
+	searchTTL = 30 * time.Minute
 )
+
+// SearchState — текущий поиск пользователя. ID короткий и лежит в callback_data кнопок экрана: нажатие на кнопку устаревшего экрана
+// (поиск уже другой) распознаётся и не применяется к чужому состоянию. Переключение источника не теряет запрос и страницы других источников.
+type SearchState struct {
+	ID     string         `json:"id"`
+	Query  string         `json:"q"`
+	Source string         `json:"s,omitempty"`
+	Pages  map[string]int `json:"p,omitempty"`
+}
+
+// Page — страница, на которой пользователь остановился в источнике (1, если не листал).
+func (s SearchState) Page(source string) int {
+	if n := s.Pages[source]; n > 0 {
+		return n
+	}
+	return 1
+}
+
+// WithPage возвращает копию состояния с запомненной страницей источника.
+func (s SearchState) WithPage(source string, page int) SearchState {
+	pages := make(map[string]int, len(s.Pages)+1)
+	for k, v := range s.Pages {
+		pages[k] = v
+	}
+	pages[source] = page
+	s.Pages = pages
+	return s
+}
 
 // FSM — что бот ждёт от пользователя. MsgID — сообщение, которое нужно править (то самое «живое» сообщение).
 type FSM struct {
@@ -52,8 +83,9 @@ type Store interface {
 	FSM(ctx context.Context, user int64) (FSM, error)
 	ClearFSM(ctx context.Context, user int64) error
 
-	SetQuery(ctx context.Context, user int64, q string) error
-	Query(ctx context.Context, user int64) (string, error)
+	// Текущий поиск; ok=false — состояния нет (не искали или оно истекло).
+	SetSearch(ctx context.Context, user int64, st SearchState) error
+	Search(ctx context.Context, user int64) (SearchState, bool, error)
 
 	// Курсоры страниц списка: на странице N лежит курсор для её загрузки (в callback_data он не помещается).
 	SetCursor(ctx context.Context, user int64, view string, page int, cursor string) error
@@ -93,13 +125,24 @@ func (r redisStore) ClearFSM(ctx context.Context, u int64) error {
 	return r.c.Del(ctx, fmt.Sprintf("diary:fsm:%d", u)).Err()
 }
 
-func (r redisStore) SetQuery(ctx context.Context, u int64, q string) error {
-	return r.c.Set(ctx, fmt.Sprintf("diary:q:%d", u), q, cacheTTL).Err()
+func (r redisStore) SetSearch(ctx context.Context, u int64, st SearchState) error {
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return r.c.Set(ctx, fmt.Sprintf("diary:srch:%d", u), raw, searchTTL).Err()
 }
 
-func (r redisStore) Query(ctx context.Context, u int64) (string, error) {
-	v, _, err := r.get(ctx, fmt.Sprintf("diary:q:%d", u))
-	return v, err
+func (r redisStore) Search(ctx context.Context, u int64) (SearchState, bool, error) {
+	v, ok, err := r.get(ctx, fmt.Sprintf("diary:srch:%d", u))
+	if err != nil || !ok {
+		return SearchState{}, false, err
+	}
+	var st SearchState
+	if json.Unmarshal([]byte(v), &st) != nil || st.ID == "" || st.Query == "" {
+		return SearchState{}, false, nil
+	}
+	return st, true, nil
 }
 
 func (r redisStore) SetCursor(ctx context.Context, u int64, view string, page int, cursor string) error {
@@ -115,12 +158,12 @@ type memStore struct {
 	*spa.MemStore
 	mu  sync.Mutex
 	fsm map[int64]FSM
-	q   map[int64]string
+	q   map[int64]SearchState
 	cur map[string]string
 }
 
 func newMemStore() *memStore {
-	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]string{}, cur: map[string]string{}}
+	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}}
 }
 
 func (m *memStore) SetFSM(_ context.Context, u int64, f FSM) error {
@@ -140,16 +183,17 @@ func (m *memStore) ClearFSM(_ context.Context, u int64) error {
 	delete(m.fsm, u)
 	return nil
 }
-func (m *memStore) SetQuery(_ context.Context, u int64, q string) error {
+func (m *memStore) SetSearch(_ context.Context, u int64, st SearchState) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.q[u] = q
+	m.q[u] = st
 	return nil
 }
-func (m *memStore) Query(_ context.Context, u int64) (string, error) {
+func (m *memStore) Search(_ context.Context, u int64) (SearchState, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.q[u], nil
+	st, ok := m.q[u]
+	return st, ok && st.ID != "", nil
 }
 func (m *memStore) SetCursor(_ context.Context, u int64, view string, page int, c string) error {
 	m.mu.Lock()
