@@ -80,7 +80,8 @@
 - [x] Annict пятым источником (клиент, допуск, проверка 18+ по id MAL, добавление через Shikimori)
 - [ ] Annict: выпустить токен «только чтение» (`ANNICT_TOKEN`), прогнать `make providers-smoke` (фикстуры составлены по документации, не по живому ответу) и проверить покрытие английских названий
 - [x] Франшизы: `capabilities.franchises`, `group_key` из франшизы источника, группировка страницы, `GET /v1/catalog/source-franchise` (Shikimori), режим «по франшизам» в боте, новая раскладка экрана поиска (таблица, страницы «◀ N ▶», разделитель, кнопки в сообщении)
-- [ ] Франшизы у остальных источников: AniLiberty (`/anime/franchises/release/{id}`), AniList и MAL (связи `relations`/`related_anime`), объединение франшиз нескольких источников через перекрёстные id (`franchise_hint`, `ingest_title`)
+- [x] Франшизы у AniLiberty (`/anime/franchises/release/{id}`: состав в порядке просмотра, название франшизы, без второго запроса); в поиске ключа нет, состав открывается по запросу
+- [ ] Франшизы у остальных источников: AniList и MAL (связи `relations`/`related_anime`), Annict (в REST v1 поля серии нет; возможные пути — GraphQL Annict или переход по `mal_anime_id` в Shikimori; не проверено, документация Annict при проверке не открывалась), объединение франшиз нескольких источников через перекрёстные id (`franchise_hint`, `ingest_title`)
 - [ ] Проверить на живом Telegram `<hr>` как разделитель Rich Message (`spa.RichDivider`)
 
 ## Дальше — Rich Messages
