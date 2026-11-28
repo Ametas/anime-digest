@@ -12,7 +12,7 @@ if [[ -f .env ]]; then
   # только имена, нужные смоуку; .env целиком не экспортируем (в нём секреты сервисов)
   while IFS='=' read -r key value; do
     case "$key" in
-      CATALOG_PROVIDERS|CATALOG_USER_AGENT|SMOKE_*|MAL_CLIENT_ID|SHIKIMORI_*|ANILIST_*|MAL_*|ANILIBRIA_*|PROVIDER_*)
+      CATALOG_PROVIDERS|CATALOG_USER_AGENT|SMOKE_*|MAL_CLIENT_ID|SHIKIMORI_*|ANILIST_*|MAL_*|ANILIBRIA_*|ANNICT_*|PROVIDER_*)
         [[ -n "${!key:-}" ]] || export "$key=$value" ;;
     esac
   done < <(grep -E '^[A-Z_]+=' .env || true)

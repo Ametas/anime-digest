@@ -3,7 +3,7 @@
 Монорепозиторий Telegram-ботов вокруг аниме: Rust API + воркер, Go-боты, Postgres, Redis.
 Окружение поднимается одной командой. Готов **хаб** — общая основа экосистемы: единые пользователи, тарифы и лимиты,
 оплата Telegram Stars, приглашения, события для ботов и бот-хаб (меню, тариф, настройки). Готов первый модуль —
-**«Дневник просмотра»**: каталог аниме с синхронизацией из источников (Shikimori, AniList, MyAnimeList, AniLiberty — любые из них или ни один) и поиском, записи со статусами и прогрессом,
+**«Дневник просмотра»**: каталог аниме с синхронизацией из источников (Shikimori, AniList, MyAnimeList, AniLiberty, Annict — любые из них или ни один) и поиском, записи со статусами и прогрессом,
 статистика, импорт списка и бот. Остальные боты (календарь, сейю и т. д.) пока заглушки, отвечают `pong`.
 Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md), дневника — [`docs/diary-design.md`](docs/diary-design.md).
 
@@ -242,7 +242,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 
 ## Источники метаданных каталога
 
-Каталог не привязан к одному источнику. Поддерживаются четыре: **Shikimori**, **AniList**, **MyAnimeList** (официальный API v2), **AniLiberty** (AniLibria, API v1);
+Каталог не привязан к одному источнику. Поддерживаются пять: **Shikimori**, **AniList**, **MyAnimeList** (официальный API v2), **AniLiberty** (AniLibria, API v1), **Annict** (REST v1, нужен токен, есть английские названия и id MAL, но нет флага 18+: запись показывается только после проверки по id MAL);
 любое подмножество, в том числе пустое (`CATALOG_PROVIDERS=none` — каталог живёт на сохранённых данных). По умолчанию включён только Shikimori:
 остальные включаются после того, как владелец принял условия их использования (что именно и почему — [`docs/providers-research.md`](docs/providers-research.md),
 раздел «Решения владельца»). Архитектура, модель данных, правила сопоставления и слияния, план миграции и восстановления —
@@ -319,8 +319,9 @@ docker compose up -d --build api bot-reminders
 | `DATABASE_URL` | **api, worker** | строка подключения |
 | `REDIS_PASSWORD`, `REDIS_URL` | redis, api, worker, боты | Redis с паролем |
 | `CATALOG_PROVIDERS` | api, worker | какие источники включены: `shikimori`, `anilist`, `mal`, `anilibria`; пусто — только Shikimori, `none` — ни одного |
-| `<P>_BASE_URL`, `<P>_RPS`, `<P>_RPM_WORKER`, `<P>_RPM_API`, `<P>_TIMEOUT_SECS`, `<P>_BULK_CRAWL`, `<P>_CAN_CREATE` | api, worker | для каждого источника (`SHIKIMORI_`, `ANILIST_`, `MAL_`, `ANILIBRIA_`): адрес, лимиты, таймаут, разрешён ли постраничный обход, может ли создавать тайтлы; значения по умолчанию и потолки — `.env.example` |
+| `<P>_BASE_URL`, `<P>_RPS`, `<P>_RPM_WORKER`, `<P>_RPM_API`, `<P>_TIMEOUT_SECS`, `<P>_BULK_CRAWL`, `<P>_CAN_CREATE` | api, worker | для каждого источника (`SHIKIMORI_`, `ANILIST_`, `MAL_`, `ANILIBRIA_`, `ANNICT_`): адрес, лимиты, таймаут, разрешён ли постраничный обход, может ли создавать тайтлы; значения по умолчанию и потолки — `.env.example` |
 | `SHIKIMORI_APP_NAME`, `CATALOG_USER_AGENT` | api, worker | название приложения в User-Agent (требование Shikimori) и общий User-Agent |
+| `ANNICT_TOKEN` | api, worker | токен Annict «только чтение» (**секрет**, нужен только при включении `annict`; в логи не попадает) |
 | `MAL_CLIENT_ID` | api, worker | Client ID приложения MyAnimeList (**секрет**, нужен только при включении `mal`; в логи не попадает) |
 | `<P>_STATUS`, `CATALOG_ALLOW_UNCONFIRMED` | api, worker | статус допуска источника (работают только `confirmed` и `owner_accepted`); `CATALOG_ALLOW_UNCONFIRMED` — только для разработки |
 | `<P>_LIVE_SEARCH`, `<P>_STORE_ON_ADD`, `<P>_CACHE_TTL_SECS`, `<P>_IMAGES`, `<P>_ATTRIBUTION_TEXT/URL` | api | политика источника для живого поиска: можно ли пересылать запросы, сохранять при добавлении, срок кеша, изображения, атрибуция |
