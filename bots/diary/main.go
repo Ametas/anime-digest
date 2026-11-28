@@ -70,6 +70,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		bg:    ctx,
 
 		noRich: !cfg.RichMessages,
+		dedup:  redisDedup{c: rdb, prefix: "dedup:diary"},
 	}
 
 	var extra []bot.Option
@@ -94,12 +95,26 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	if err := consumer.Ensure(ctx); err != nil {
 		return err
 	}
+	// Доменные события дневника (уведомление о выходе озвучки): записи без адресата, обрабатываются все, повторы отсекает дедупликация по event_id.
+	domain := &redisconsumer.Consumer{
+		Client:    rdb,
+		Stream:    cfg.DomainStream,
+		Bot:       cfg.Name,
+		Name:      host,
+		Handler:   b.handleDomainEvent,
+		Log:       log,
+		Broadcast: true,
+	}
+	if err := domain.Ensure(ctx); err != nil {
+		return err
+	}
 
 	hs := health.New(cfg.HealthAddr)
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return hs.Run(ctx) })
 	g.Go(func() error { tg.Start(ctx); return nil })
 	g.Go(func() error { return consumer.Run(ctx) })
+	g.Go(func() error { return domain.Run(ctx) })
 	g.Go(func() error { b.registerSelf(ctx, tg); return nil })
 	g.Go(func() error { b.setCommands(ctx, tg); return nil })
 	hs.SetReady(true)

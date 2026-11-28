@@ -11,6 +11,7 @@ type Config struct {
 	ServiceToken string // SERVICE_TOKEN — токен для X-Service-Token
 	RedisURL     string // REDIS_URL
 	EventsStream string // EVENTS_STREAM
+	DomainStream string // DIARY_EVENTS_STREAM — доменный стрим дневника (уведомления о выходе озвучки)
 	HealthAddr   string // HEALTH_ADDR
 	TelegramURL  string // TELEGRAM_API_URL — для тестов; пусто = api.telegram.org
 	RichMessages bool   // DIARY_RICH_MESSAGES — карточка настоящей таблицей Telegram (Rich Messages); false — моноширинная MarkdownV2-таблица
@@ -25,6 +26,7 @@ func loadConfig() (Config, error) {
 		ServiceToken: l.Required("SERVICE_TOKEN"),
 		RedisURL:     l.Required("REDIS_URL"),
 		EventsStream: config.Get("EVENTS_STREAM", "events"),
+		DomainStream: config.Get("DIARY_EVENTS_STREAM", "events.diary"),
 		HealthAddr:   config.Get("HEALTH_ADDR", ":8080"),
 		TelegramURL:  config.Get("TELEGRAM_API_URL", ""),
 		RichMessages: config.Get("DIARY_RICH_MESSAGES", "true") != "false",

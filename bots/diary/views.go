@@ -84,6 +84,8 @@ type cardData struct {
 	ReleaseStatus string
 	Score         *float64
 	Poster        *string
+	// DubAvailable — у тайтла есть русская озвучка и подписка на её выход возможна; DubSubscribed — пользователь подписан.
+	DubAvailable, DubSubscribed bool
 	// SourceName — название источника для карточки результата поиска (пусто — прежняя подпись карточки каталога).
 	SourceName string
 
@@ -97,7 +99,8 @@ type cardData struct {
 func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
-		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl}
+		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
 	}
@@ -163,8 +166,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	if !c.InDiary {
 		v.Rows = [][]Button{
 			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
-			backRow,
 		}
+		v.Rows = appendDub(lang, v.Rows, c, id, back)
+		v.Rows = append(v.Rows, backRow)
 		return v
 	}
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
@@ -174,7 +178,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
 	}
-	v.Rows = [][]Button{row(remove), backRow}
+	v.Rows = [][]Button{row(remove)}
+	v.Rows = appendDub(lang, v.Rows, c, id, back)
+	v.Rows = append(v.Rows, backRow)
 	return v
 }
 

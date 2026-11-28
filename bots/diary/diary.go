@@ -31,6 +31,9 @@ type HubAPI interface {
 	SearchSource(ctx context.Context, source, q string, page, limit int64) (*apiclient.SourceSearchPage, error)
 	SourceTitle(ctx context.Context, source, externalID string) (*apiclient.SourceCard, error)
 	DiaryAddFromSource(ctx context.Context, req apiclient.AddFromSource) (*apiclient.CreateResult, error)
+	DubSubscriptions(ctx context.Context) (*apiclient.DubSubscriptions, error)
+	DubSubscribe(ctx context.Context, titleID int64) (*apiclient.DubSubscribeResult, error)
+	DubUnsubscribe(ctx context.Context, titleID int64) error
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
@@ -67,6 +70,10 @@ type Bot struct {
 	// gate помнит отказы Rich Messages (общий на бота); noRich выключает их (RICH_MESSAGES=false): карточка идёт MarkdownV2-таблицей.
 	gate   spa.RichGate
 	noRich bool
+
+	// dedup и dubs: дедупликация доменных событий по event_id и ограничитель скорости уведомлений.
+	dedup Dedup
+	dubs  dubSender
 
 	// bg — контекст жизни бота для фоновых обновлений прогресса импорта; pollEvery — как часто их обновлять.
 	bg        context.Context
@@ -224,6 +231,8 @@ func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string)
 		b.askSearch(ctx, s, cur)
 	case "/list":
 		b.showList(ctx, s, cur, "w", "r", 1)
+	case "/dub":
+		b.showDubList(ctx, s, cur)
 	case "/stats":
 		b.showStats(ctx, s, cur, "a")
 	case "/import":
@@ -276,6 +285,14 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showSearchPage(ctx, s, cur, cb.Arg(0), max(page, 1))
 	case actSourceSw:
 		return b.switchSource(ctx, s, cur, cb.Arg(0), cb.Arg(1))
+	case actDubSet:
+		on := cb.Arg(1) == "1"
+		if cb.TitleID(0) == 0 || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.setDub(ctx, s, cur, cb.TitleID(0), on, cb.Arg(2))
+	case actDubList:
+		b.showDubList(ctx, s, cur)
 	case actSourceItem:
 		return b.showSourceCard(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2))
 	case actSourceAdd:
@@ -528,13 +545,19 @@ func (b *Bot) showCard(ctx context.Context, s *botmw.Session, cur msgRef, id int
 		return ""
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	_ = b.store.SetDub(ctx, s.TelegramID, id, card.DubSubscriptionAvailable, card.DubSubscribed)
 	b.render(ctx, s, cur, cardView(s.Lang, cardFromTitle(card), back, o))
 	return ""
 }
 
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.
 func (b *Bot) entryView(s *botmw.Session, e *apiclient.Entry, back string) View {
-	return cardView(s.Lang, cardFromEntry(e), back, cardOpts{JustCompleted: e.CompletedNow})
+	c := cardFromEntry(e)
+	// В ответе дневника флагов озвучки нет: берём то, что API сообщил при показе карточки этого тайтла.
+	if avail, sub, ok, _ := b.store.Dub(context.Background(), s.TelegramID, e.Title.Id); ok {
+		c.DubAvailable, c.DubSubscribed = avail, sub
+	}
+	return cardView(s.Lang, c, back, cardOpts{JustCompleted: e.CompletedNow})
 }
 
 // entryFailed показывает ошибку действия над записью; возвращает подсказку-тост, если экран менять не нужно.

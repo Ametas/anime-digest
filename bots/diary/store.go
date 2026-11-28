@@ -91,6 +91,10 @@ type Store interface {
 	SetCursor(ctx context.Context, user int64, view string, page int, cursor string) error
 	Cursor(ctx context.Context, user int64, view string, page int) (string, bool, error)
 
+	// Подписка на озвучку по тайтлу (последнее, что сообщил API при показе карточки): чтобы кнопка не пропадала на экранах, собранных из записи дневника.
+	SetDub(ctx context.Context, user, title int64, available, subscribed bool) error
+	Dub(ctx context.Context, user, title int64) (available, subscribed, ok bool, err error)
+
 	// Живое сообщение чата и кеш постеров (file_id, «плохие» постеры) — общий слой экранов.
 	spa.Store
 }
@@ -145,6 +149,28 @@ func (r redisStore) Search(ctx context.Context, u int64) (SearchState, bool, err
 	return st, true, nil
 }
 
+func (r redisStore) SetDub(ctx context.Context, u, title int64, available, subscribed bool) error {
+	return r.c.Set(ctx, fmt.Sprintf("diary:dub:%d:%d", u, title), dubFlags(available, subscribed), cacheTTL).Err()
+}
+
+func (r redisStore) Dub(ctx context.Context, u, title int64) (bool, bool, bool, error) {
+	v, ok, err := r.get(ctx, fmt.Sprintf("diary:dub:%d:%d", u, title))
+	if err != nil || !ok {
+		return false, false, false, err
+	}
+	return v[:1] == "1", v[1:] == "1", true, nil
+}
+
+func dubFlags(available, subscribed bool) string {
+	b := func(v bool) string {
+		if v {
+			return "1"
+		}
+		return "0"
+	}
+	return b(available) + b(subscribed)
+}
+
 func (r redisStore) SetCursor(ctx context.Context, u int64, view string, page int, cursor string) error {
 	return r.c.Set(ctx, fmt.Sprintf("diary:cur:%d:%s:%d", u, view, page), cursor, cacheTTL).Err()
 }
@@ -160,10 +186,11 @@ type memStore struct {
 	fsm map[int64]FSM
 	q   map[int64]SearchState
 	cur map[string]string
+	dub map[string]string
 }
 
 func newMemStore() *memStore {
-	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}}
+	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}, dub: map[string]string{}}
 }
 
 func (m *memStore) SetFSM(_ context.Context, u int64, f FSM) error {
@@ -194,6 +221,21 @@ func (m *memStore) Search(_ context.Context, u int64) (SearchState, bool, error)
 	defer m.mu.Unlock()
 	st, ok := m.q[u]
 	return st, ok && st.ID != "", nil
+}
+func (m *memStore) SetDub(_ context.Context, u, title int64, available, subscribed bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dub[fmt.Sprintf("%d:%d", u, title)] = dubFlags(available, subscribed)
+	return nil
+}
+func (m *memStore) Dub(_ context.Context, u, title int64) (bool, bool, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.dub[fmt.Sprintf("%d:%d", u, title)]
+	if !ok {
+		return false, false, false, nil
+	}
+	return v[:1] == "1", v[1:] == "1", true, nil
 }
 func (m *memStore) SetCursor(_ context.Context, u int64, view string, page int, c string) error {
 	m.mu.Lock()

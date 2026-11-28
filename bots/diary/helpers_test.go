@@ -54,13 +54,19 @@ type fakeAPI struct {
 	srcAddRes   *apiclient.CreateResult
 	srcAddErr   error
 	srcAddReqs  []apiclient.AddFromSource
-	card        *apiclient.TitleCard
-	cardErr     error
-	list        *apiclient.EntryPage
-	listErr     error
-	listCalls   []listCall
-	entry       *apiclient.Entry
-	entryErr    error
+	// подписка на озвучку
+	dubList    *apiclient.DubSubscriptions
+	dubListErr error
+	dubSubErr  error
+	dubSubs    []int64
+	dubUnsubs  []int64
+	card       *apiclient.TitleCard
+	cardErr    error
+	list       *apiclient.EntryPage
+	listErr    error
+	listCalls  []listCall
+	entry      *apiclient.Entry
+	entryErr   error
 
 	addRes   *apiclient.CreateResult
 	addErr   error
@@ -178,6 +184,24 @@ func (f *fakeAPI) DiaryAddFromSource(_ context.Context, req apiclient.AddFromSou
 	f.mu.Unlock()
 	return f.srcAddRes, f.srcAddErr
 }
+func (f *fakeAPI) DubSubscriptions(context.Context) (*apiclient.DubSubscriptions, error) {
+	f.rec("DubSubscriptions")
+	return f.dubList, f.dubListErr
+}
+func (f *fakeAPI) DubSubscribe(_ context.Context, id int64) (*apiclient.DubSubscribeResult, error) {
+	f.rec("DubSubscribe")
+	f.mu.Lock()
+	f.dubSubs = append(f.dubSubs, id)
+	f.mu.Unlock()
+	return &apiclient.DubSubscribeResult{Created: true}, f.dubSubErr
+}
+func (f *fakeAPI) DubUnsubscribe(_ context.Context, id int64) error {
+	f.rec("DubUnsubscribe")
+	f.mu.Lock()
+	f.dubUnsubs = append(f.dubUnsubs, id)
+	f.mu.Unlock()
+	return f.dubSubErr
+}
 func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")
 	return f.card, f.cardErr
@@ -281,6 +305,7 @@ type fakeTG struct {
 	answers  []string
 
 	photoErr   error
+	sendErr    error
 	richErr    error
 	editErr    error
 	captionErr error
@@ -294,6 +319,9 @@ func (t *fakeTG) id() int {
 }
 
 func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*models.Message, error) {
+	if t.sendErr != nil {
+		return nil, t.sendErr
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.sent = append(t.sent, pr)
