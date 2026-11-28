@@ -188,10 +188,11 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.billing` | `subscription.expired` | срок вышел (после льготного часа для автопродляемых) | `subscription_id`, `plan` |
 | `events.billing` | `payment.recorded` | платёж записан | `payment_id`, `amount`, `currency`, `plan`, `subscription_id`, `renewal`, `anomaly` |
 | `events.billing` | `payment.refunded` | платёж возвращён | `payment_id`, `amount`, `subscription_id`, `reason` |
-| `events.diary` | `diary.entry_added` | запись добавлена (вручную или импортом) | `entry_id`, `title_id`, `status`, `progress`, `rating`, `source` (`api` или `import`) |
+| `events.diary` | `diary.entry_added` | запись добавлена (вручную или импортом) | `entry_id`, `title_id`, `status`, `progress`, `rating`, `source` (`api` или `import`), `provider` (источник данных, если запись добавлена из результата поиска по источнику) |
 | `events.diary` | `diary.entry_updated` | изменилось хотя бы одно поле записи; повтор той же операции события не даёт | те же поля (итоговые значения) и `changes`: у изменённых полей `{from, to}`, у заметки `true` (текст заметки не передаётся) |
 | `events.diary` | `diary.entry_completed` | запись перешла в «Просмотрено» (ровно одно событие на переход; импорт его не шлёт) | поля записи и `finished_at` |
 | `events.diary` | `diary.entry_removed` | запись убрана из дневника | `entry_id`, `title_id`, `status`, `progress` |
+| `events.diary` | `diary.dub_released` | вышла серия с русской озвучкой у тайтла, на который подписан пользователь (за флагом `DUB_SUBSCRIPTIONS_ENABLED`) | `title_id`, `name`, `episode`, `at`, `chat_id`, `lang`, `kind`, `provider` |
 
 Уважайте тихие часы пользователя и `notifications_enabled` из `GET /v1/me`, когда по событию пишете человеку.
 
@@ -225,6 +226,10 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `GET /v1/me/diary/stats?period=all\|year` | статистика |
 | `GET/PUT /v1/me/diary/settings` | флаги модуля (только хранятся) |
 | `POST /v1/me/diary/imports`, `GET …/imports/{id}`, `GET …/imports/active` | импорт и его прогресс |
+
+**Подписка на русскую озвучку** (за флагом `DUB_SUBSCRIPTIONS_ENABLED`, по умолчанию выключена; нужен допущенный AniLiberty): `GET/PUT/DELETE /v1/me/diary/dub-subscriptions[/{title_id}]`,
+в карточке тайтла — `dub_subscription_available` и `dub_subscribed`, в боте — переключатель в карточке и `/dub`. Уведомление приходит, когда серия вышла: идемпотентно, с учётом часового пояса, тихих часов и статуса бота, через очередь с ограничением скорости.
+Лимит подписок — фича тарифа `diary.dub_subscriptions` (значения-заглушки: Free 3, Pro 50). Подробности — [`docs/multisource-search-design.md`](docs/multisource-search-design.md).
 
 **Бот «Дневник»** (`bots/diary`): один «живой» экран, который правится, а не пересылается; меню, поиск, списки (8 на странице), карточка с постером
 и шкалой прогресса, смена статуса, оценка, заметка, статистика, настройки, импорт с живым прогрессом. `callback_data` до 64 байт без состояния, кнопки несут
@@ -319,6 +324,7 @@ docker compose up -d --build api bot-reminders
 | `MAL_CLIENT_ID` | api, worker | Client ID приложения MyAnimeList (**секрет**, нужен только при включении `mal`; в логи не попадает) |
 | `<P>_STATUS`, `CATALOG_ALLOW_UNCONFIRMED` | api, worker | статус допуска источника (работают только `confirmed` и `owner_accepted`); `CATALOG_ALLOW_UNCONFIRMED` — только для разработки |
 | `<P>_LIVE_SEARCH`, `<P>_STORE_ON_ADD`, `<P>_CACHE_TTL_SECS`, `<P>_IMAGES`, `<P>_ATTRIBUTION_TEXT/URL` | api | политика источника для живого поиска: можно ли пересылать запросы, сохранять при добавлении, срок кеша, изображения, атрибуция |
+| `DUB_SUBSCRIPTIONS_ENABLED`, `DUB_NOTIFY_INTERVAL_SECS`, `DUB_NOTIFY_BATCH` | api, worker | подписка на выход русской озвучки (выключена по умолчанию), интервал и размер пачки рассылки |
 | `SEARCH_DEFAULT_SOURCE`, `SOURCE_SEARCH_PER_USER_PER_MIN`, `CATALOG_REMOTE_FILL` | api | источник поиска по умолчанию, квота живых запросов на пользователя, прежний запасной поиск (выключен) |
 | `CATALOG_PRIORITY`, `CATALOG_PRIORITY_<ГРУППА>` | api, worker | приоритет источников при слиянии, общий и по группам полей |
 | `CATALOG_LINK_PRIORITY`, `CATALOG_LINK_EXCLUDE` | api | порядок и исключения нейтральных ссылок на тайтл |
