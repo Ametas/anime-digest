@@ -1,0 +1,939 @@
+{
+ "baseline_commit": "f564b98",
+ "operations": [
+  "DELETE /v1/admin/subscriptions/{id}",
+  "DELETE /v1/me/diary/entries/{title_id}",
+  "GET /health",
+  "GET /ready",
+  "GET /v1/admin/users/{telegram_id}",
+  "GET /v1/bots",
+  "GET /v1/catalog/search",
+  "GET /v1/catalog/titles/{id}",
+  "GET /v1/me",
+  "GET /v1/me/diary/entries",
+  "GET /v1/me/diary/entries/{title_id}",
+  "GET /v1/me/diary/imports/active",
+  "GET /v1/me/diary/imports/{id}",
+  "GET /v1/me/diary/settings",
+  "GET /v1/me/diary/stats",
+  "GET /v1/me/diary/summary",
+  "GET /v1/me/entitlements",
+  "GET /v1/me/features/{key}",
+  "GET /v1/me/referrals",
+  "GET /v1/payments/by-charge/{charge_id}",
+  "GET /v1/payments/subscription",
+  "GET /v1/ping",
+  "GET /v1/plans",
+  "PATCH /v1/me",
+  "PATCH /v1/me/diary/entries/{title_id}",
+  "POST /v1/admin/users/{telegram_id}/subscriptions",
+  "POST /v1/events/test",
+  "POST /v1/me/bot-state",
+  "POST /v1/me/diary/entries",
+  "POST /v1/me/diary/imports",
+  "POST /v1/me/usage/{key}",
+  "POST /v1/payments/invoices",
+  "POST /v1/payments/pre-checkout",
+  "POST /v1/payments/refunds",
+  "POST /v1/payments/successful",
+  "PUT /v1/bots/self",
+  "PUT /v1/me/diary/settings",
+  "PUT /v1/me/settings",
+  "PUT /v1/payments/subscription/auto-renew"
+ ],
+ "schemas": {
+  "ActiveImport": {
+   "properties": {
+    "job": "$ref"
+   },
+   "request": false,
+   "required": []
+  },
+  "AdminUserView": {
+   "properties": {
+    "created_at": "string",
+    "language": "string",
+    "payments": "array",
+    "plan": "$ref",
+    "status": "string",
+    "subscriptions": "array",
+    "telegram_id": "integer",
+    "timezone": "string",
+    "user_id": "integer",
+    "username": "string"
+   },
+   "request": false,
+   "required": [
+    "created_at",
+    "language",
+    "payments",
+    "plan",
+    "status",
+    "subscriptions",
+    "telegram_id",
+    "timezone",
+    "user_id"
+   ]
+  },
+  "AutoRenewRequest": {
+   "properties": {
+    "auto_renew": "boolean",
+    "reason": "string"
+   },
+   "request": true,
+   "required": [
+    "auto_renew"
+   ]
+  },
+  "BotEvent": {
+   "properties": {},
+   "request": false,
+   "required": []
+  },
+  "BotInfo": {
+   "properties": {
+    "code": "string",
+    "description": "string",
+    "name": "string",
+    "url": "string",
+    "username": "string"
+   },
+   "request": false,
+   "required": [
+    "code",
+    "name"
+   ]
+  },
+  "BotState": {
+   "properties": {
+    "bot_code": "string",
+    "last_seen_at": "string",
+    "status": "string"
+   },
+   "request": false,
+   "required": [
+    "bot_code",
+    "status"
+   ]
+  },
+  "BotStateRequest": {
+   "properties": {
+    "chat_id": "integer",
+    "event": "$ref",
+    "username": "string"
+   },
+   "request": true,
+   "required": [
+    "event"
+   ]
+  },
+  "CreateEntry": {
+   "properties": {
+    "note": "string",
+    "progress": "integer",
+    "rating": "integer",
+    "status": "$ref",
+    "title_id": "integer"
+   },
+   "request": true,
+   "required": [
+    "title_id"
+   ]
+  },
+  "CreateResult": {
+   "properties": {
+    "created": "boolean",
+    "entry": "$ref"
+   },
+   "request": false,
+   "required": [
+    "created",
+    "entry"
+   ]
+  },
+  "DiarySettings": {
+   "properties": {
+    "list_public": "boolean",
+    "notify_new_episodes": "boolean",
+    "updated_at": "string"
+   },
+   "request": false,
+   "required": [
+    "list_public",
+    "notify_new_episodes"
+   ]
+  },
+  "Entitlements": {
+   "properties": {
+    "features": "array",
+    "plan": "$ref"
+   },
+   "request": false,
+   "required": [
+    "features",
+    "plan"
+   ]
+  },
+  "Entry": {
+   "properties": {
+    "completed_now": "boolean",
+    "finished_at": "string",
+    "note": "string",
+    "progress": "integer",
+    "rating": "integer",
+    "started_at": "string",
+    "status": "$ref",
+    "title": "$ref",
+    "updated_at": "string"
+   },
+   "request": false,
+   "required": [
+    "completed_now",
+    "progress",
+    "status",
+    "title",
+    "updated_at"
+   ]
+  },
+  "EntryData": {
+   "properties": {
+    "finished_at": "string",
+    "note": "string",
+    "progress": "integer",
+    "rating": "integer",
+    "started_at": "string",
+    "status": "$ref",
+    "updated_at": "string"
+   },
+   "request": false,
+   "required": [
+    "progress",
+    "status",
+    "updated_at"
+   ]
+  },
+  "EntryPage": {
+   "properties": {
+    "items": "array",
+    "next_cursor": "string"
+   },
+   "request": false,
+   "required": [
+    "items"
+   ]
+  },
+  "FeatureState": {
+   "properties": {
+    "description": "string",
+    "enabled": "boolean",
+    "key": "string",
+    "kind": "string",
+    "limit": "integer",
+    "period": "string",
+    "period_start": "string",
+    "remaining": "integer",
+    "used": "integer"
+   },
+   "request": false,
+   "required": [
+    "enabled",
+    "key",
+    "kind",
+    "period"
+   ]
+  },
+  "GenreCount": {
+   "properties": {
+    "count": "integer",
+    "name": "string"
+   },
+   "request": false,
+   "required": [
+    "count",
+    "name"
+   ]
+  },
+  "GrantRequest": {
+   "properties": {
+    "days": "integer",
+    "plan_code": "string",
+    "reason": "string"
+   },
+   "request": true,
+   "required": [
+    "plan_code",
+    "reason"
+   ]
+  },
+  "Health": {
+   "properties": {
+    "status": "string"
+   },
+   "request": false,
+   "required": [
+    "status"
+   ]
+  },
+  "ImportJob": {
+   "properties": {
+    "added": "integer",
+    "created_at": "string",
+    "error": "string",
+    "finished_at": "string",
+    "id": "string",
+    "not_found": "integer",
+    "over_limit": "integer",
+    "processed": "integer",
+    "skipped": "integer",
+    "skipped_adult": "integer",
+    "source": "string",
+    "status": "string",
+    "total": "integer",
+    "username": "string"
+   },
+   "request": false,
+   "required": [
+    "added",
+    "created_at",
+    "id",
+    "not_found",
+    "over_limit",
+    "processed",
+    "skipped",
+    "skipped_adult",
+    "source",
+    "status",
+    "total",
+    "username"
+   ]
+  },
+  "Invoice": {
+   "properties": {
+    "amount": "integer",
+    "currency": "string",
+    "expires_at": "string",
+    "mode": "string",
+    "payload": "string",
+    "period_days": "integer",
+    "plan_code": "string",
+    "plan_name": "string",
+    "subscription_period": "integer"
+   },
+   "request": false,
+   "required": [
+    "amount",
+    "currency",
+    "expires_at",
+    "mode",
+    "payload",
+    "plan_code",
+    "plan_name"
+   ]
+  },
+  "InvoiceRequest": {
+   "properties": {
+    "plan_code": "string"
+   },
+   "request": true,
+   "required": [
+    "plan_code"
+   ]
+  },
+  "PatchEntry": {
+   "properties": {
+    "note": "string",
+    "progress": "integer",
+    "rating": "integer",
+    "status": "$ref"
+   },
+   "request": true,
+   "required": []
+  },
+  "PatchProfile": {
+   "properties": {
+    "display_name": "string",
+    "language": "string",
+    "timezone": "string"
+   },
+   "request": true,
+   "required": []
+  },
+  "PaymentBrief": {
+   "properties": {
+    "amount": "integer",
+    "anomaly": "string",
+    "created_at": "string",
+    "currency": "string",
+    "id": "integer",
+    "refunded_at": "string",
+    "status": "string",
+    "subscription_id": "integer"
+   },
+   "request": false,
+   "required": [
+    "amount",
+    "created_at",
+    "currency",
+    "id",
+    "status"
+   ]
+  },
+  "PaymentLookup": {
+   "properties": {
+    "amount": "integer",
+    "created_at": "string",
+    "currency": "string",
+    "payment_id": "integer",
+    "status": "string",
+    "subscription_id": "integer",
+    "telegram_id": "integer"
+   },
+   "request": false,
+   "required": [
+    "amount",
+    "created_at",
+    "currency",
+    "payment_id",
+    "status"
+   ]
+  },
+  "PaymentSubscription": {
+   "properties": {
+    "charge_ids": "array",
+    "subscription": "$ref"
+   },
+   "request": false,
+   "required": [
+    "charge_ids",
+    "subscription"
+   ]
+  },
+  "Period": {
+   "properties": {},
+   "request": false,
+   "required": []
+  },
+  "PlanFeature": {
+   "properties": {
+    "description": "string",
+    "enabled": "boolean",
+    "key": "string",
+    "kind": "string",
+    "limit": "integer",
+    "period": "string"
+   },
+   "request": false,
+   "required": [
+    "enabled",
+    "key",
+    "kind",
+    "period"
+   ]
+  },
+  "PlanInfo": {
+   "properties": {
+    "code": "string",
+    "features": "array",
+    "name": "string",
+    "period_days": "integer",
+    "price_stars": "integer",
+    "rank": "integer"
+   },
+   "request": false,
+   "required": [
+    "code",
+    "features",
+    "name",
+    "price_stars",
+    "rank"
+   ]
+  },
+  "PlanState": {
+   "properties": {
+    "auto_renew": "boolean",
+    "code": "string",
+    "ends_at": "string",
+    "name": "string",
+    "source": "string",
+    "subscription_id": "integer"
+   },
+   "request": false,
+   "required": [
+    "code",
+    "name"
+   ]
+  },
+  "Pong": {
+   "properties": {
+    "pong": "boolean",
+    "scopes": "array",
+    "service": "string"
+   },
+   "request": false,
+   "required": [
+    "pong",
+    "scopes",
+    "service"
+   ]
+  },
+  "PreCheckoutDecision": {
+   "properties": {
+    "ok": "boolean",
+    "reason": "string",
+    "renewal": "boolean"
+   },
+   "request": false,
+   "required": [
+    "ok",
+    "renewal"
+   ]
+  },
+  "PreCheckoutRequest": {
+   "properties": {
+    "currency": "string",
+    "payload": "string",
+    "total_amount": "integer"
+   },
+   "request": true,
+   "required": [
+    "currency",
+    "payload",
+    "total_amount"
+   ]
+  },
+  "Problem": {
+   "properties": {
+    "code": "string",
+    "detail": "string",
+    "extra": "any",
+    "request_id": "string",
+    "status": "integer",
+    "title": "string",
+    "type": "string"
+   },
+   "request": false,
+   "required": [
+    "code",
+    "detail",
+    "status",
+    "title",
+    "type"
+   ]
+  },
+  "Profile": {
+   "properties": {
+    "created_at": "string",
+    "display_name": "string",
+    "language": "string",
+    "referral_code": "string",
+    "settings": "$ref",
+    "status": "string",
+    "timezone": "string",
+    "user_id": "integer"
+   },
+   "request": false,
+   "required": [
+    "created_at",
+    "language",
+    "referral_code",
+    "settings",
+    "status",
+    "timezone",
+    "user_id"
+   ]
+  },
+  "PutDiarySettings": {
+   "properties": {
+    "list_public": "boolean",
+    "notify_new_episodes": "boolean"
+   },
+   "request": true,
+   "required": [
+    "list_public",
+    "notify_new_episodes"
+   ]
+  },
+  "PutSettings": {
+   "properties": {
+    "digest_time": "string",
+    "notifications_enabled": "boolean",
+    "quiet_from": "string",
+    "quiet_to": "string"
+   },
+   "request": true,
+   "required": [
+    "digest_time",
+    "notifications_enabled"
+   ]
+  },
+  "Ready": {
+   "properties": {
+    "database": "boolean",
+    "redis": "boolean",
+    "status": "string"
+   },
+   "request": false,
+   "required": [
+    "database",
+    "redis",
+    "status"
+   ]
+  },
+  "RecordedPayment": {
+   "properties": {
+    "anomaly": "string",
+    "duplicate": "boolean",
+    "payment_id": "integer",
+    "renewal": "boolean",
+    "subscription": "$ref"
+   },
+   "request": false,
+   "required": [
+    "duplicate",
+    "payment_id",
+    "renewal"
+   ]
+  },
+  "ReferralInfo": {
+   "properties": {
+    "code": "string",
+    "invited_paid": "integer",
+    "invited_total": "integer",
+    "reward": "$ref",
+    "start_param": "string"
+   },
+   "request": false,
+   "required": [
+    "code",
+    "invited_paid",
+    "invited_total",
+    "reward",
+    "start_param"
+   ]
+  },
+  "RefundRequest": {
+   "properties": {
+    "reason": "string",
+    "telegram_payment_charge_id": "string"
+   },
+   "request": true,
+   "required": [
+    "telegram_payment_charge_id"
+   ]
+  },
+  "RefundResult": {
+   "properties": {
+    "already_refunded": "boolean",
+    "payment_id": "integer",
+    "subscription_id": "integer"
+   },
+   "request": false,
+   "required": [
+    "already_refunded",
+    "payment_id"
+   ]
+  },
+  "RegisterSelf": {
+   "properties": {
+    "username": "string"
+   },
+   "request": true,
+   "required": [
+    "username"
+   ]
+  },
+  "RevokeResult": {
+   "properties": {
+    "subscription": "$ref",
+    "telegram_cancel_required": "boolean"
+   },
+   "request": false,
+   "required": [
+    "subscription",
+    "telegram_cancel_required"
+   ]
+  },
+  "RewardInfo": {
+   "properties": {
+    "days": "integer",
+    "enabled": "boolean",
+    "plan": "string"
+   },
+   "request": false,
+   "required": [
+    "days",
+    "enabled",
+    "plan"
+   ]
+  },
+  "SearchItem": {
+   "properties": {
+    "episodes_aired": "integer",
+    "episodes_total": "integer",
+    "id": "integer",
+    "in_diary": "$ref",
+    "kind": "string",
+    "name": "string",
+    "name_orig": "string",
+    "poster_url": "string",
+    "release_status": "string",
+    "score": "number",
+    "year": "integer"
+   },
+   "request": false,
+   "required": [
+    "episodes_aired",
+    "id",
+    "name",
+    "name_orig",
+    "release_status"
+   ]
+  },
+  "SearchPage": {
+   "properties": {
+    "from_shikimori": "boolean",
+    "has_more": "boolean",
+    "items": "array",
+    "next_offset": "integer"
+   },
+   "request": false,
+   "required": [
+    "from_shikimori",
+    "has_more",
+    "items"
+   ]
+  },
+  "Settings": {
+   "properties": {
+    "digest_time": "string",
+    "notifications_enabled": "boolean",
+    "quiet_from": "string",
+    "quiet_to": "string"
+   },
+   "request": false,
+   "required": [
+    "digest_time",
+    "notifications_enabled"
+   ]
+  },
+  "Sort": {
+   "properties": {},
+   "request": false,
+   "required": []
+  },
+  "StartImport": {
+   "properties": {
+    "source": "string",
+    "username": "string"
+   },
+   "request": true,
+   "required": [
+    "source",
+    "username"
+   ]
+  },
+  "Stats": {
+   "properties": {
+    "avg_rating": "number",
+    "by_status": "$ref",
+    "episodes": "integer",
+    "minutes": "integer",
+    "minutes_is_estimate": "boolean",
+    "period": "$ref",
+    "rating_distribution": "array",
+    "top_genres": "array",
+    "total": "integer"
+   },
+   "request": false,
+   "required": [
+    "by_status",
+    "episodes",
+    "minutes",
+    "minutes_is_estimate",
+    "period",
+    "rating_distribution",
+    "top_genres",
+    "total"
+   ]
+  },
+  "Status": {
+   "properties": {},
+   "request": false,
+   "required": []
+  },
+  "StatusCounts": {
+   "properties": {
+    "completed": "integer",
+    "dropped": "integer",
+    "on_hold": "integer",
+    "planned": "integer",
+    "watching": "integer"
+   },
+   "request": false,
+   "required": [
+    "completed",
+    "dropped",
+    "on_hold",
+    "planned",
+    "watching"
+   ]
+  },
+  "SubscriptionInfo": {
+   "properties": {
+    "auto_renew": "boolean",
+    "ends_at": "string",
+    "id": "integer",
+    "plan_code": "string",
+    "source": "string",
+    "starts_at": "string",
+    "status": "string"
+   },
+   "request": false,
+   "required": [
+    "auto_renew",
+    "id",
+    "plan_code",
+    "source",
+    "starts_at",
+    "status"
+   ]
+  },
+  "SuccessfulPaymentRequest": {
+   "properties": {
+    "currency": "string",
+    "invoice_payload": "string",
+    "is_first_recurring": "boolean",
+    "is_recurring": "boolean",
+    "provider_payment_charge_id": "string",
+    "subscription_expiration_date": "integer",
+    "telegram_payment_charge_id": "string",
+    "total_amount": "integer"
+   },
+   "request": true,
+   "required": [
+    "currency",
+    "invoice_payload",
+    "telegram_payment_charge_id",
+    "total_amount"
+   ]
+  },
+  "Summary": {
+   "properties": {
+    "counts": "$ref",
+    "limit": "integer",
+    "remaining": "integer",
+    "total": "integer",
+    "used": "integer"
+   },
+   "request": false,
+   "required": [
+    "counts",
+    "total",
+    "used"
+   ]
+  },
+  "TestEventAccepted": {
+   "properties": {
+    "id": "string"
+   },
+   "request": false,
+   "required": [
+    "id"
+   ]
+  },
+  "TestEventRequest": {
+   "properties": {
+    "target": "string"
+   },
+   "request": true,
+   "required": [
+    "target"
+   ]
+  },
+  "TitleBrief": {
+   "properties": {
+    "episodes_aired": "integer",
+    "episodes_total": "integer",
+    "id": "integer",
+    "kind": "string",
+    "name": "string",
+    "name_orig": "string",
+    "poster_url": "string",
+    "release_status": "string",
+    "score": "number",
+    "year": "integer"
+   },
+   "request": false,
+   "required": [
+    "episodes_aired",
+    "id",
+    "name",
+    "name_orig",
+    "release_status"
+   ]
+  },
+  "TitleCard": {
+   "properties": {
+    "entry": "$ref",
+    "title": "$ref"
+   },
+   "request": false,
+   "required": [
+    "title"
+   ]
+  },
+  "TitleDetails": {
+   "properties": {
+    "age_rating": "string",
+    "aired_on": "string",
+    "description": "string",
+    "duration_min": "integer",
+    "episodes_aired": "integer",
+    "episodes_total": "integer",
+    "genres": "array",
+    "id": "integer",
+    "kind": "string",
+    "name": "string",
+    "name_orig": "string",
+    "next_episode_at": "string",
+    "poster_url": "string",
+    "release_status": "string",
+    "score": "number",
+    "year": "integer"
+   },
+   "request": false,
+   "required": [
+    "episodes_aired",
+    "genres",
+    "id",
+    "name",
+    "name_orig",
+    "release_status"
+   ]
+  },
+  "UsageRequest": {
+   "properties": {
+    "amount": "integer"
+   },
+   "request": true,
+   "required": []
+  },
+  "UsageResult": {
+   "properties": {
+    "key": "string",
+    "limit": "integer",
+    "period": "string",
+    "period_start": "string",
+    "remaining": "integer",
+    "used": "integer"
+   },
+   "request": false,
+   "required": [
+    "key",
+    "period",
+    "period_start",
+    "used"
+   ]
+  }
+ }
+}

@@ -765,6 +765,89 @@ async fn adult_content_never_leaks_for_any_combination_of_sources(pool: PgPool) 
     }
 }
 
+/// Поиск идёт по названиям из всех источников сразу: русские, английские, ромадзи и японские, синонимы; тайтл в выдаче один.
+#[sqlx::test]
+async fn search_finds_one_title_by_names_from_every_source_and_language(pool: PgPool) {
+    ingest(&pool, &solo_shikimori()).await;
+    ingest(&pool, &solo_anilist()).await;
+    ingest(&pool, &solo_liberty()).await;
+    let mal_record = rec("mal", "52299", |r| {
+        r.names = vec![
+            name("Ore dake Level Up na Ken", NameKind::Orig, None),
+            name("俺だけレベルアップな件", NameKind::Synonym, Some("ja")),
+            name("Na Honjaman Level Up", NameKind::Synonym, None),
+        ];
+        r.adult = Some(false);
+    });
+    ingest(&pool, &mal_record).await;
+    // другой тайтл с похожими словами, чтобы поиск различал, а не отдавал всё подряд
+    ingest(
+        &pool,
+        &rec("shikimori", "777", |r| {
+            r.names = vec![
+                name(
+                    "Повышение уровня в другой жизни",
+                    NameKind::Main,
+                    Some("ru"),
+                ),
+                name("Another Life Level", NameKind::Orig, None),
+            ];
+            r.cross_ids = mal("777");
+        }),
+    )
+    .await;
+    assert_eq!(
+        count(&pool, "select count(*) from catalog.titles").await,
+        2,
+        "четыре источника — один тайтл"
+    );
+    let target: i64 = sqlx::query_scalar("select title_id from catalog.title_external_ids where provider = 'mal' and external_id = '52299'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    async fn found(pool: &PgPool, q: &str) -> Vec<i64> {
+        let mut tx = pool.begin().await.unwrap();
+        catalog::apply_search_settings(&mut tx, q.chars().count())
+            .await
+            .unwrap();
+        let items: Vec<catalog::SearchItem> = sqlx::query_as(catalog::SEARCH_SQL)
+            .bind(normalize(q))
+            .bind(1i64)
+            .bind(20i64)
+            .bind(0i64)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        items.iter().map(|i| i.id).collect()
+    }
+    for q in [
+        "Поднятие уровня в одиночку", // русское основное название (Shikimori, AniLiberty)
+        "ПОДНЯТИЕ УРОВНЯ",            // регистр и неполный запрос
+        "Подьём уровня в одиночку",   // опечатка
+        "Solo Leveling",              // английское (AniList)
+        "Solo Levelling",             // опечатка в английском
+        "ore dake level up",          // ромадзи
+        "Na Honjaman Level Up",       // синоним MAL
+        "俺だけレベルアップな件",     // японское написание (MAL)
+    ] {
+        let ids = found(&pool, q).await;
+        assert!(ids.contains(&target), "«{q}» не нашёл тайтл: {ids:?}");
+        assert_eq!(
+            ids.iter().filter(|i| **i == target).count(),
+            1,
+            "«{q}»: тайтл в выдаче один раз"
+        );
+    }
+    // русское название соседнего тайтла не находит целевой
+    let other = found(&pool, "Повышение уровня в другой жизни").await;
+    assert!(
+        other.first().is_some_and(|i| *i != target),
+        "первым идёт соседний тайтл: {other:?}"
+    );
+}
+
 fn name_orig(n: &str) -> NameEntry {
     name(n, NameKind::Orig, None)
 }

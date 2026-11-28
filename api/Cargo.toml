@@ -80,6 +80,11 @@ path = "tests/ingest.rs"
 required-features = ["db-tests"]
 
 [[test]]
+name = "import_sources"
+path = "tests/import_sources.rs"
+required-features = ["db-tests"]
+
+[[test]]
 name = "catalog_admin"
 path = "tests/catalog_admin.rs"
 required-features = ["db-tests"]
