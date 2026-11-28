@@ -114,6 +114,7 @@ impl Provider for AnnictProvider {
             cross_ids: true,
             franchises: true,
             franchise_in_search: false,
+            search_japanese_only: true,
         }
     }
 

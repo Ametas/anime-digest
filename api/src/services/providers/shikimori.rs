@@ -157,6 +157,7 @@ impl Provider for ShikimoriProvider {
             cross_ids: true,
             franchises: true,
             franchise_in_search: true,
+            search_japanese_only: false,
         }
     }
 

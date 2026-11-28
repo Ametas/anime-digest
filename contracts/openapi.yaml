@@ -2015,6 +2015,7 @@ components:
       - cross_ids
       - franchises
       - franchise_in_search
+      - search_japanese_only
       properties:
         adult_flag:
           type: boolean
@@ -2045,6 +2046,11 @@ components:
           type: boolean
         search:
           type: boolean
+        search_japanese_only:
+          type: boolean
+          description: |-
+            Поиск по названию понимает только японское написание (и кану): английское, ромадзи и русское дают пустой ответ (Annict, проверено живыми запросами).
+            Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
     CreateEntry:

@@ -100,6 +100,7 @@ impl Provider for MalProvider {
             cross_ids: false,
             franchises: false,
             franchise_in_search: false,
+            search_japanese_only: false,
         }
     }
 

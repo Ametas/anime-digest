@@ -832,13 +832,13 @@ async fn annict_results_stay_hidden_when_the_check_says_adult_or_cannot_be_made(
     doc["data"]["animes"][0]["rating"] = json!("rx");
     let m = annict_mock(&doc.to_string()).await;
     let app = with_annict(pool.clone(), &m, &[]).await;
-    assert_eq!(ids(&ok(&app, "annict", "solo leveling").await), ["9004"]);
+    assert_eq!(ids(&ok(&app, "annict", JA_QUERY).await), ["9004"]);
     // Shikimori недоступен: проверить нечем, скрыто всё (а не показано без проверки)
     let down = Mock::start().await;
     down.on("POST /api/graphql", vec![Reply::status(500)])
         .on("GET /v1/works", vec![Reply::json(ANNICT)]);
     let app2 = with_annict(pool.clone(), &down, &[]).await;
-    let b = ok(&app2, "annict", "solo leveling").await;
+    let b = ok(&app2, "annict", JA_QUERY).await;
     assert_eq!(
         (b["status"].as_str(), ids(&b).len()),
         (Some("empty"), 0),
@@ -850,7 +850,7 @@ async fn annict_results_stay_hidden_when_the_check_says_adult_or_cannot_be_made(
     app3.seed(&Fixture::new(52299, "Known", "Известный", "released").rating("rx"))
         .await;
     let before = source_requests(&m3, "/api/graphql");
-    assert_eq!(ids(&ok(&app3, "annict", "solo leveling").await), ["9004"]);
+    assert_eq!(ids(&ok(&app3, "annict", JA_QUERY).await), ["9004"]);
     assert!(
         source_requests(&m3, "/api/graphql") <= before + 1,
         "для 52299 вердикт даёт каталог, спрашивается только 59841"
@@ -1228,6 +1228,9 @@ async fn anilibria_franchise_needs_no_second_request_and_search_results_can_open
     );
 }
 
+/// Японский запрос: Annict понимает его как есть, перекрёстный поиск через Shikimori не включается (тесты, считающие запросы к Shikimori).
+const JA_QUERY: &str = "俺だけレベルアップな件";
+
 const ANNICT_SERIES: &str = include_str!("fixtures/providers/annict_franchise.json");
 const ANNICT_SERIES_WORKS: &str = include_str!("fixtures/providers/annict_works_series.json");
 
@@ -1337,4 +1340,119 @@ async fn annict_has_no_franchise_key_in_search_so_groups_open_on_demand(pool: Pg
         (Some("empty"), Some(false)),
         "{none}"
     );
+}
+
+// ---------- перекрёстный поиск Annict через японское название Shikimori ----------
+
+fn annict_filter_titles(m: &Mock) -> Vec<String> {
+    m.seen()
+        .iter()
+        .filter(|s| s.path == "/v1/works")
+        .map(|s| {
+            let raw = s
+                .query
+                .split('&')
+                .find_map(|p| p.strip_prefix("filter_title="))
+                .unwrap_or_default()
+                .replace('+', " ");
+            percent_decode(&raw)
+        })
+        .collect()
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() + 1 {
+            out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap());
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap()
+}
+
+#[sqlx::test]
+async fn annict_search_by_a_non_japanese_query_uses_the_shortest_japanese_title_from_shikimori(
+    pool: PgPool,
+) {
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool, &m, &[]).await;
+    app.user_id(USER).await;
+    // русский, английский и ромадзи: Annict их не понимает, поэтому идёт японское название; самое короткое — название первого сезона (находит все сезоны)
+    for q in ["Поднятие уровня в одиночку", "Solo Leveling"] {
+        let b = ok(&app, "annict", q).await;
+        assert_eq!(b["status"], "ok", "{q}: {b}");
+    }
+    assert_eq!(
+        annict_filter_titles(&m),
+        ["俺だけレベルアップな件", "俺だけレベルアップな件"],
+        "в Annict ушло японское название, а не исходный запрос"
+    );
+    assert_eq!(
+        source_requests(&m, "/api/graphql"),
+        4,
+        "на каждый запрос: поиск японского названия у Shikimori и проверка возраста результатов Annict"
+    );
+    // повтор того же запроса целиком из кеша: ни Shikimori, ни Annict не трогаются
+    let (sh, an) = (
+        source_requests(&m, "/api/graphql"),
+        source_requests(&m, "/v1/works"),
+    );
+    ok(&app, "annict", "Solo Leveling").await;
+    assert_eq!(
+        (
+            source_requests(&m, "/api/graphql"),
+            source_requests(&m, "/v1/works")
+        ),
+        (sh, an)
+    );
+}
+
+#[sqlx::test]
+async fn annict_search_keeps_japanese_queries_and_falls_back_to_the_original_when_the_resolver_cannot_help(
+    pool: PgPool,
+) {
+    // японский запрос идёт как есть и Shikimori не трогает
+    let m = annict_mock(SHIKI).await;
+    let app = with_annict(pool.clone(), &m, &[]).await;
+    app.user_id(USER).await;
+    ok(&app, "annict", "幼女戦記").await;
+    assert_eq!(annict_filter_titles(&m), ["幼女戦記"]);
+    assert_eq!(
+        source_requests(&m, "/api/graphql"),
+        1,
+        "только проверка возраста результатов"
+    );
+    // Shikimori недоступен: запрос остаётся прежним, а не падает
+    let m2 = Mock::start().await;
+    m2.on("POST /api/graphql", vec![Reply::status(500)])
+        .on("GET /v1/works", vec![Reply::json(ANNICT)]);
+    let app2 = with_annict(pool.clone(), &m2, &[]).await;
+    ok(&app2, "annict", "Solo Leveling").await;
+    assert_eq!(annict_filter_titles(&m2), ["Solo Leveling"]);
+    // у резолвера нет японского названия: тот же запрос
+    let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
+    for a in doc["data"]["animes"].as_array_mut().unwrap() {
+        a["japanese"] = Value::Null;
+    }
+    let m3 = annict_mock(&doc.to_string()).await;
+    let app3 = with_annict(pool, &m3, &[]).await;
+    ok(&app3, "annict", "Solo Leveling").await;
+    assert_eq!(annict_filter_titles(&m3), ["Solo Leveling"]);
+}
+
+#[test]
+fn japanese_text_is_recognised_by_kana_and_kanji() {
+    use anime_api::services::catalog::source_search::looks_japanese;
+    for s in ["幼女戦記", "ようじょせんき", "ヨウジョセンキ", "Re:ゼロ"] {
+        assert!(looks_japanese(s), "{s}");
+    }
+    for s in ["Solo Leveling", "Поднятие уровня", "Youjo Senki 2", ""] {
+        assert!(!looks_japanese(s), "{s}");
+    }
 }

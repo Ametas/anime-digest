@@ -284,7 +284,11 @@ type Capabilities struct {
 	ScheduleJp    bool `json:"schedule_jp"`
 	ScheduleRuDub bool `json:"schedule_ru_dub"`
 	Search        bool `json:"search"`
-	UserLists     bool `json:"user_lists"`
+
+	// SearchJapaneseOnly Поиск по названию понимает только японское написание (и кану): английское, ромадзи и русское дают пустой ответ (Annict, проверено живыми запросами).
+	// Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
+	SearchJapaneseOnly bool `json:"search_japanese_only"`
+	UserLists          bool `json:"user_lists"`
 }
 
 // CreateEntry defines model for CreateEntry.
