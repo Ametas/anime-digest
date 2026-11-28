@@ -105,6 +105,14 @@ else
     && ok "в events.hub есть user.created" || bad "в events.hub нет user.created"
   ent=$(api_body "$first" /v1/me/entitlements "--header 'X-On-Behalf-Of: $uid'")
   if printf '%s' "$ent" | grep -q '"code":"pro"'; then ok "после выдачи пользователь на тарифе pro"; else bad "тариф не изменился: $ent"; fi
+  # здоровье источников каталога: по умолчанию включён только Shikimori, остальные видны как выключенные
+  prov=$(dc exec -T bot-hub wget -q -O - --header "X-Service-Token: $admin_token" "http://api:8080/v1/admin/catalog/providers" 2>&1)
+  if printf '%s' "$prov" | grep -q '"provider":"shikimori","enabled":true' && printf '%s' "$prov" | grep -q '"provider":"mal","enabled":false'; then
+    ok "admin: здоровье источников (shikimori включён, mal выключен)"
+  else bad "admin: здоровье источников ($prov)"; fi
+  # токен бота (не админский) эти данные не получает
+  st=$(api_status "$first" /v1/admin/catalog/providers "--header 'X-On-Behalf-Of: $uid'")
+  [[ "$st" == "403" ]] && ok "источники каталога: токен бота → 403" || bad "источники каталога: токен бота получил $st"
 fi
 
 echo "== 4c. Дневник: каталог, запись, события"
