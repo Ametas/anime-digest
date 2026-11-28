@@ -782,3 +782,46 @@ func TestLookupGroupsOpenTheFranchiseOnDemandAndASingleMemberOpensTheCard(t *tes
 		t.Errorf("тайтл из каталога открывается обычной карточкой: %v", b2.api.calls)
 	}
 }
+
+// ---------- подписи кнопок: длинные названия ----------
+
+func TestLongTitlesAreCutFromTheMiddleSoSeasonsStayApartAndSuffixStays(t *testing.T) {
+	season1 := "Непринуждённая жизнь в другом мире экс-рабов, вторая часть, сезон 1"
+	season2 := "Непринуждённая жизнь в другом мире экс-рабов, вторая часть, сезон 2"
+	a, b := hit("shikimori", "1", season1), hit("shikimori", "2", season2)
+	a.Kind, a.Year = p("tv"), p(int32(2024))
+	la, lb := hitLine("ru", a), hitLine("ru", b)
+	if la == lb {
+		t.Fatalf("сезоны различимы после сокращения: %q", la)
+	}
+	for _, l := range []string{la, lb} {
+		if n := len([]rune(l)); n > lineMax {
+			t.Errorf("подпись %d рун > %d: %q", n, lineMax, l)
+		}
+	}
+	if !strings.HasSuffix(la, "· ТВ-сериал · 2024") {
+		t.Errorf("вид и год остаются в конце: %q", la)
+	}
+	if !strings.HasSuffix(lb, "сезон 2") {
+		t.Errorf("конец названия на месте: %q", lb)
+	}
+	// короткие названия не трогаются
+	if got := hitLine("ru", hit("shikimori", "3", "Cowboy Bebop")); got != "Cowboy Bebop" {
+		t.Errorf("короткое название: %q", got)
+	}
+	// совсем одинаковые подписи в одной таблице различаются номером
+	same := okPage("shikimori", 1, false, hit("shikimori", "5", "Одно и то же"), hit("shikimori", "6", "Одно и то же"), hit("shikimori", "7", "Одно и то же"))
+	v := searchScreenView(screen(same))
+	var labels []string
+	for _, r := range v.ClassicOnly[:3] {
+		labels = append(labels, r[0].Text)
+	}
+	if strings.Join(labels, "|") != "Одно и то же|Одно и то же (2)|Одно и то же (3)" {
+		t.Errorf("повторы различаются номером: %q", labels)
+	}
+	// подпись франшизы: «· франшиза» всегда помещается
+	g := apiclient.FranchiseGroup{Name: strings.Repeat("Очень длинное название франшизы ", 4), Titles: 2, Source: "shikimori", ExternalId: "1", GroupKey: p("shikimori:x")}
+	if gb := groupButton("ru", g, 1); !strings.HasSuffix(gb.Text, "· франшиза") || len([]rune(gb.Text)) > lineMax {
+		t.Errorf("кнопка франшизы: %q (%d)", gb.Text, len([]rune(gb.Text)))
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"hash/fnv"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
@@ -99,16 +100,48 @@ func modeButtons(sc searchScreen) []Button {
 	return []Button{mk(modeTitles, "diary.mode_titles"), mk(modeFranchises, "diary.mode_franchises")}
 }
 
+// lineMax — сколько символов помещается в кнопку-ячейку таблицы результатов, не обрезаясь самим Telegram (с запасом: ширина зависит от шрифта).
+const lineMax = 48
+
+// minNameRunes — меньше этого названию не оставляем места, даже если суффикс длинный (суффикс тогда сокращается).
+const minNameRunes = 24
+
+// fitLine — подпись кнопки: название и дополнительные части («ТВ-сериал», «2013»). Длинное название сокращается из середины, чтобы конец,
+// которым различаются сезоны и части, остался виден; суффикс в приоритете, пока название не стало короче minNameRunes.
+func fitLine(name string, extra ...string) string {
+	suffix := strings.Join(extra, " · ")
+	if suffix != "" {
+		suffix = " · " + suffix
+	}
+	room := lineMax - utf8.RuneCountInString(suffix)
+	if room < minNameRunes {
+		room = minNameRunes
+		suffix = spa.Truncate(suffix, lineMax-room)
+	}
+	return spa.TruncateMiddle(name, room) + suffix
+}
+
+// distinctLabels — одинаковые подписи в одной таблице различаются номером: «Название (2)». Кнопки с неразличимым текстом не помогают выбрать.
+func distinctLabels(bs []Button) {
+	seen := map[string]int{}
+	for i := range bs {
+		seen[bs[i].Text]++
+		if n := seen[bs[i].Text]; n > 1 {
+			bs[i].Text += " (" + strconv.Itoa(n) + ")"
+		}
+	}
+}
+
 // hitLine — подпись кнопки результата: данные те же, что и в локальном поиске (название для показа, вид, год).
 func hitLine(lang string, h apiclient.SourceHit) string {
-	parts := []string{spa.Truncate(h.DisplayName, 40)}
+	var extra []string
 	if k := kindLabel(lang, h.Kind); k != "" {
-		parts = append(parts, k)
+		extra = append(extra, k)
 	}
 	if h.Year != nil {
-		parts = append(parts, strconv.Itoa(int(*h.Year)))
+		extra = append(extra, strconv.Itoa(int(*h.Year)))
 	}
-	return strings.Join(parts, " · ")
+	return fitLine(h.DisplayName, extra...)
 }
 
 // hitButton — кнопка результата. Тайтл уже в каталоге открывает обычную карточку, остальные — карточку источника.
@@ -133,15 +166,17 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 	var b Button
 	switch {
 	case g.GroupKey != nil || g.Lookup:
-		name := spa.Truncate(g.Name, 40)
+		name := spa.TruncateMiddle(g.Name, lineMax)
 		if g.GroupKey != nil {
-			name = i18n.T(lang, "diary.franchise_group", "name", name)
+			// подпись «· франшиза» — часть кнопки: название сокращается так, чтобы она поместилась
+			tag := i18n.T(lang, "diary.franchise_group", "name", "")
+			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, lineMax-utf8.RuneCountInString(tag)))
 		}
 		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
 	case g.TitleId != nil:
-		b = btn(spa.Truncate(g.Name, 40), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
+		b = btn(spa.TruncateMiddle(g.Name, lineMax), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
-		b = btn(spa.Truncate(g.Name, 40), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
+		b = btn(spa.TruncateMiddle(g.Name, lineMax), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
 	}
 	if g.InDiary > 0 && g.InDiary >= g.Titles {
 		b.Style = styleSuccess
@@ -177,6 +212,18 @@ func resultsTable(head string, cells []spa.RichCell) string {
 		rows = append(rows, []spa.RichCell{c})
 	}
 	return spa.RichTable(rows...)
+}
+
+// resultRows — кнопки результатов: одинаковые подписи различаются номером; ячейки таблицы для Rich и ряды клавиатуры без него.
+func resultRows(bs []Button) ([]spa.RichCell, [][]Button) {
+	distinctLabels(bs)
+	cells := make([]spa.RichCell, 0, len(bs))
+	rows := make([][]Button, 0, len(bs))
+	for _, b := range bs {
+		cells = append(cells, buttonCell(b))
+		rows = append(rows, row(b))
+	}
+	return cells, rows
 }
 
 func buttonCell(b Button) spa.RichCell { return spa.RichCell{HTML: spa.RichInlineButton(b)} }
@@ -220,17 +267,17 @@ func searchScreenView(sc searchScreen) View {
 		}
 		message = i18n.T(sc.Lang, "diary.source_rate_limited", "source", name, "secs", secs)
 	case mode == modeFranchises:
+		var bs []Button
 		for _, g := range res.Franchises {
-			b := groupButton(sc.Lang, g, sc.Page)
-			cells = append(cells, buttonCell(b))
-			classicResults = append(classicResults, row(b))
+			bs = append(bs, groupButton(sc.Lang, g, sc.Page))
 		}
+		cells, classicResults = resultRows(bs)
 	default:
+		var bs []Button
 		for _, h := range res.Items {
-			b := hitButton(sc.Lang, h, back)
-			cells = append(cells, buttonCell(b))
-			classicResults = append(classicResults, row(b))
+			bs = append(bs, hitButton(sc.Lang, h, back))
 		}
+		cells, classicResults = resultRows(bs)
 	}
 	if message != "" {
 		cells = []spa.RichCell{textCell(message)}
@@ -326,11 +373,11 @@ func franchiseView(fs franchiseScreen) View {
 		}
 		message = i18n.T(fs.Lang, "diary.source_rate_limited", "source", fs.SourceName, "secs", secs)
 	default:
+		var bs []Button
 		for _, h := range res.Items {
-			b := hitButton(fs.Lang, h, back)
-			cells = append(cells, buttonCell(b))
-			classic = append(classic, row(b))
+			bs = append(bs, hitButton(fs.Lang, h, back))
 		}
+		cells, classic = resultRows(bs)
 		pager = pager3(fs.Lang, fs.Page, res.HasMore, func(n int) string {
 			return cbData(actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(n), strconv.Itoa(fs.SearchPage))
 		})

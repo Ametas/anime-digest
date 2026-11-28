@@ -306,14 +306,14 @@ func searchPromptView(lang string) View {
 }
 
 func searchLine(lang string, it apiclient.SearchItem) string {
-	parts := []string{spa.Truncate(it.Name, 40)}
+	var extra []string
 	if k := kindLabel(lang, it.Kind); k != "" {
-		parts = append(parts, k)
+		extra = append(extra, k)
 	}
 	if it.Year != nil {
-		parts = append(parts, strconv.Itoa(int(*it.Year)))
+		extra = append(extra, strconv.Itoa(int(*it.Year)))
 	}
-	return strings.Join(parts, " · ")
+	return fitLine(it.Name, extra...)
 }
 
 // minSearchRunes — короче запрос API отклоняет («нужно хотя бы 2 символа»), экран ожидания для него не нужен.
@@ -332,16 +332,15 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 	}
 	head := spa.Truncate(query, 60)
 	back := backSearch(pageNo)
-	var cells []spa.RichCell
-	var classic [][]Button
+	var bs []Button
 	for _, it := range p.Items {
 		b := btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)
 		if it.InDiary != nil {
 			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
 		}
-		cells = append(cells, buttonCell(b))
-		classic = append(classic, row(b))
+		bs = append(bs, b)
 	}
+	cells, classic := resultRows(bs)
 	pager := pager3(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) })
 	v := View{Text: head, Rich: resultsTable(head, cells) + spa.RichButtons("center", pager...)}
 	v.ClassicOnly = append(classic, pager)

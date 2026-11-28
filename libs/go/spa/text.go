@@ -41,6 +41,21 @@ func Truncate(s string, max int) string {
 	return strings.TrimSpace(string(r[:max-1])) + "…"
 }
 
+// TruncateMiddle сокращает длинную строку из середины: начало и конец остаются (конец у названий обычно различает сезоны и части:
+// «…2nd Season Part 2»), многоточие стоит посередине. Помещается в max рун; короче max — без изменений.
+func TruncateMiddle(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= max {
+		return string(r)
+	}
+	if max < 9 {
+		return Truncate(s, max)
+	}
+	tail := max * 2 / 5 // конец важнее начала: им различаются сезоны
+	head := max - tail - 1
+	return strings.TrimSpace(string(r[:head])) + "…" + strings.TrimSpace(string(r[len(r)-tail:]))
+}
+
 // EscapeMarkdown экранирует обычный текст для MarkdownV2: все служебные символы, которые перечисляет документация Telegram.
 func EscapeMarkdown(s string) string {
 	const special = "_*[]()~`>#+-=|{}.!\\"

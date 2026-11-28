@@ -629,3 +629,21 @@ func TestRichCellWithAButtonAndClassicOnlyRows(t *testing.T) {
 		t.Errorf("клавиатура rich — только Rows: %+v", m)
 	}
 }
+
+func TestTruncateMiddleKeepsTheEndThatTellsSeasonsApart(t *testing.T) {
+	long := "Tensei shitara Slime Datta Ken 2nd Season Part 2"
+	got := TruncateMiddle(long, 30)
+	if n := len([]rune(got)); n > 30 {
+		t.Errorf("не длиннее 30 рун: %d %q", n, got)
+	}
+	if !strings.HasSuffix(got, "Part 2") || !strings.HasPrefix(got, "Tensei shitara") || !strings.Contains(got, "…") {
+		t.Errorf("начало и конец на месте, многоточие посередине: %q", got)
+	}
+	if short := "Cowboy Bebop"; TruncateMiddle(short, 30) != short {
+		t.Error("короткое не меняется")
+	}
+	// слишком малая ширина: обычное усечение, без паники на многобайтных рунах
+	if got := TruncateMiddle("Поднятие уровня в одиночку", 5); len([]rune(got)) > 5 {
+		t.Errorf("узкая ширина: %q", got)
+	}
+}
