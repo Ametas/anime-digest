@@ -140,6 +140,7 @@ impl Provider for AniListProvider {
             adult_flag: true,
             cross_ids: true,
             franchises: false,
+            franchise_in_search: false,
         }
     }
 

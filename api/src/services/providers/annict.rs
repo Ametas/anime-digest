@@ -84,6 +84,7 @@ impl Provider for AnnictProvider {
             adult_flag: false,
             cross_ids: true,
             franchises: false,
+            franchise_in_search: false,
         }
     }
 

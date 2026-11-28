@@ -2014,6 +2014,7 @@ components:
       - adult_flag
       - cross_ids
       - franchises
+      - franchise_in_search
       properties:
         adult_flag:
           type: boolean
@@ -2024,6 +2025,11 @@ components:
           description: Постраничный обход каталога (разрешён условиями использования не у всех источников).
         cross_ids:
           type: boolean
+        franchise_in_search:
+          type: boolean
+          description: |-
+            Результаты поиска уже несут ключ франшизы (`SourceTitle::franchise`), и по нему страницу можно сгруппировать. Если `false`, а `franchises`
+            включено, о принадлежности к франшизе известно только по запросу состава: каждый результат может открыть свою франшизу.
         franchises:
           type: boolean
           description: Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
@@ -2305,6 +2311,7 @@ components:
       - in_diary
       - source
       - external_id
+      - lookup
       properties:
         external_id:
           type: string
@@ -2316,6 +2323,11 @@ components:
           type: integer
           format: int64
           description: Сколько из них уже в дневнике.
+        lookup:
+          type: boolean
+          description: |-
+            Принадлежность к франшизе неизвестна, пока не запросишь состав: источник не кладёт ключ франшизы в результаты поиска (AniLiberty),
+            но состав по этому тайтлу отдаёт. Для источников с ключом в поиске (Shikimori) `false`: нет `group_key` — франшизы нет.
         name:
           type: string
           description: 'Название группы: название для показа первого (самого подходящего) тайтла группы.'

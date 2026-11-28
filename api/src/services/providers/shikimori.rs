@@ -123,7 +123,10 @@ pub fn parse_franchise(json: &Value) -> Result<Franchise, String> {
             m.external_id.parse::<i64>().unwrap_or(0),
         )
     });
-    Ok(Franchise { members })
+    Ok(Franchise {
+        members,
+        ..Franchise::default()
+    })
 }
 
 fn clean_ids(ids: &[String]) -> Vec<String> {
@@ -153,6 +156,7 @@ impl Provider for ShikimoriProvider {
             adult_flag: true,
             cross_ids: true,
             franchises: true,
+            franchise_in_search: true,
         }
     }
 

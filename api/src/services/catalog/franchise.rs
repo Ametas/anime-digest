@@ -55,6 +55,9 @@ struct Cached {
     items: Vec<SourceTitle>,
     /// Идентификатор главного участника (по весу у источника).
     main: Option<String>,
+    /// Название франшизы, если источник его отдал (иначе название главного участника).
+    #[serde(default)]
+    name: Option<String>,
 }
 
 pub struct Request<'a> {
@@ -200,14 +203,15 @@ pub async fn franchise(
         }
     }
 
-    let Cached { items, main } = found.expect("set above");
+    let Cached { items, main, name } = found.expect("set above");
     let lang = user_language(&state.db, user_id).await;
     let hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
-    let name = main
-        .as_deref()
-        .and_then(|m| hits.iter().find(|h| h.external_id == m))
-        .or_else(|| hits.first())
-        .map(|h| h.display_name.clone());
+    let name = name.or_else(|| {
+        main.as_deref()
+            .and_then(|m| hits.iter().find(|h| h.external_id == m))
+            .or_else(|| hits.first())
+            .map(|h| h.display_name.clone())
+    });
     let total = hits.len() as i64;
     let start = ((page - 1) * limit) as usize;
     let slice: Vec<SourceHit> = hits.into_iter().skip(start).take(limit as usize).collect();
@@ -261,11 +265,16 @@ async fn fetch(
     if ids.is_empty() {
         return Err(Fetch::Empty);
     }
-    let page = provider
-        .get_many(Call::api(), &ids)
-        .await
-        .map_err(Fetch::Provider)?;
-    let mut items = page.items;
+    // источник мог отдать полные записи сразу (AniLiberty): тогда второй запрос не нужен
+    let mut items = if fr.records.is_empty() {
+        provider
+            .get_many(Call::api(), &ids)
+            .await
+            .map_err(Fetch::Provider)?
+            .items
+    } else {
+        fr.records
+    };
     // порядок выхода — как в составе франшизы
     items.sort_by_key(|t| {
         ids.iter()
@@ -273,5 +282,9 @@ async fn fetch(
             .unwrap_or(usize::MAX)
     });
     super::source_search::verify_adult(state, &mut items).await;
-    Ok(Cached { items, main })
+    Ok(Cached {
+        items,
+        main,
+        name: fr.name,
+    })
 }

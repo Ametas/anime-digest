@@ -1,0 +1,248 @@
+[
+ {
+  "id": "00651e7c-edaa-46b8-a095-804cc428f69d",
+  "name": "Истории монстров",
+  "name_english": "Bakemonogatari",
+  "first_year": 2009,
+  "last_year": 2024,
+  "total_releases": 14,
+  "franchise_releases": [
+   {
+    "sort_order": 2,
+    "release_id": 8998,
+    "release": {
+     "id": 8998,
+     "type": {
+      "value": "MOVIE",
+      "description": "Фильм"
+     },
+     "year": 2016,
+     "name": {
+      "main": "Истории Ран. Часть 1: Железная кровь",
+      "english": "Kizumonogatari I: Tekketsu-hen",
+      "alternative": null
+     },
+     "alias": "kizumonogatari-i-tekketsu-hen",
+     "season": {
+      "value": "winter",
+      "description": "Зима"
+     },
+     "shikimori": {
+      "id": 9260,
+      "url": "https://shikimori.io/animes/9260",
+      "votes": 30783,
+      "rating": 8.32
+     },
+     "mal": {
+      "id": 9260,
+      "url": "https://myanimelist.net/anime/9260",
+      "votes": 319579,
+      "rating": 8.36
+     },
+     "poster": {
+      "src": "/storage/releases/posters/8998/4PBNU7LW4DzGk2bZuPupZisSnZ7XPu9M.jpg",
+      "preview": "/storage/releases/posters/8998/4PBNU7LW4DzGk2bZuPupZisSnZ7XPu9M.jpg",
+      "thumbnail": "/storage/releases/posters/8998/TQQauyWdq9EgpoB8lsekVxMVYdJH5pNO.jpg",
+      "optimized": {
+       "src": "/storage/releases/posters/8998/5F0R0INFsTCiRLTu09ciVKUjOHp95eic.webp",
+       "preview": "/storage/releases/posters/8998/5F0R0INFsTCiRLTu09ciVKUjOHp95eic.webp",
+       "thumbnail": "/storage/releases/posters/8998/IsJf2aDCTF9QU5Dy0ZNUVL6Qsa8JKd4z.webp"
+      }
+     },
+     "is_ongoing": false,
+     "age_rating": {
+      "value": "R16_PLUS",
+      "label": "16+",
+      "is_adult": false,
+      "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+     },
+     "publish_day": {
+      "value": 1,
+      "description": "Понедельник"
+     },
+     "description": "Первая часть из трилогии полнометражных фильмов «Истории Ран».\r\nВ фильме описывается предыстория Коёми Арараги: его первая встреча с Киссшот и Мэмэ Ошино, стано",
+     "episodes_total": null,
+     "average_duration_of_episode": 64,
+     "is_in_production": false
+    }
+   },
+   {
+    "sort_order": 12,
+    "release_id": 6180,
+    "release": {
+     "id": 6180,
+     "type": {
+      "value": "TV",
+      "description": "ТВ"
+     },
+     "year": 2017,
+     "name": {
+      "main": "История финала  2",
+      "english": "Owarimonogatari 2",
+      "alternative": null
+     },
+     "alias": "owarimonogatari-2nd-season",
+     "season": {
+      "value": "summer",
+      "description": "Лето"
+     },
+     "shikimori": {
+      "id": 35247,
+      "url": "https://shikimori.io/animes/35247",
+      "votes": 17075,
+      "rating": 8.72
+     },
+     "mal": {
+      "id": 35247,
+      "url": "https://myanimelist.net/anime/35247",
+      "votes": 214315,
+      "rating": 8.86
+     },
+     "poster": {
+      "src": "/storage/releases/posters/6180/FoJTT6DSX3DUxAuR0RahkKBTPAoZkkR2.jpg",
+      "preview": "/storage/releases/posters/6180/FoJTT6DSX3DUxAuR0RahkKBTPAoZkkR2.jpg",
+      "thumbnail": "/storage/releases/posters/6180/YBG2n1Zx5CTCp0CHzwdcZThs4cTTfXWq.jpg",
+      "optimized": {
+       "src": "/storage/releases/posters/6180/Y7M5LaS1g0iMxX3qSikvEwasL8GLDwRc.webp",
+       "preview": "/storage/releases/posters/6180/Y7M5LaS1g0iMxX3qSikvEwasL8GLDwRc.webp",
+       "thumbnail": "/storage/releases/posters/6180/KvC2tHz4Nca1LAbM9sXzvYRuncE1PXvM.webp"
+      }
+     },
+     "is_ongoing": false,
+     "age_rating": {
+      "value": "R16_PLUS",
+      "label": "16+",
+      "is_adult": false,
+      "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+     },
+     "publish_day": {
+      "value": 7,
+      "description": "Воскресенье"
+     },
+     "description": "Школьная жизнь Коёми Арараги подходит к своему завершению. Однако, остаётся ещё множество загадок и проблем, ждущих своего часа. Перед своим выпускным ему придё",
+     "episodes_total": 7,
+     "average_duration_of_episode": 24,
+     "is_in_production": false
+    }
+   },
+   {
+    "sort_order": 4,
+    "release_id": 9000,
+    "release": {
+     "id": 9000,
+     "type": {
+      "value": "MOVIE",
+      "description": "Фильм"
+     },
+     "year": 2017,
+     "name": {
+      "main": "Истории Ран. Часть 3: Холодная кровь",
+      "english": "Kizumonogatari III: Reiketsu-hen",
+      "alternative": null
+     },
+     "alias": "kizumonogatari-iii-reiketsu-hen",
+     "season": {
+      "value": "winter",
+      "description": "Зима"
+     },
+     "shikimori": {
+      "id": 31758,
+      "url": "https://shikimori.io/animes/31758",
+      "votes": 28745,
+      "rating": 8.59
+     },
+     "mal": {
+      "id": 31758,
+      "url": "https://myanimelist.net/anime/31758",
+      "votes": 305691,
+      "rating": 8.78
+     },
+     "poster": {
+      "src": "/storage/releases/posters/9000/sUDdmC9hOLEZwazN6vN9tuCUSD4iAc0A.jpg",
+      "preview": "/storage/releases/posters/9000/sUDdmC9hOLEZwazN6vN9tuCUSD4iAc0A.jpg",
+      "thumbnail": "/storage/releases/posters/9000/JhruD454vsPlb7QAD0BhMjKpsRik7nwc.jpg",
+      "optimized": {
+       "src": "/storage/releases/posters/9000/r0mP183P0RBXF6POpeZbiqg8lXnGZkwb.webp",
+       "preview": "/storage/releases/posters/9000/r0mP183P0RBXF6POpeZbiqg8lXnGZkwb.webp",
+       "thumbnail": "/storage/releases/posters/9000/QjJvSeyU6bRegPuhMbPyYtMOhe9xqu4W.webp"
+      }
+     },
+     "is_ongoing": false,
+     "age_rating": {
+      "value": "R16_PLUS",
+      "label": "16+",
+      "is_adult": false,
+      "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+     },
+     "publish_day": {
+      "value": 1,
+      "description": "Понедельник"
+     },
+     "description": "Заключительная часть из трилогии полнометражных фильмов «Истории Ран».\r\n\r\nПосле боёв с тремя охотниками (Драматургия, Эпизод, Гильотина) Арараги получил все час",
+     "episodes_total": null,
+     "average_duration_of_episode": 83,
+     "is_in_production": false
+    }
+   },
+   {
+    "sort_order": 1,
+    "release_id": 8896,
+    "release": {
+     "id": 8896,
+     "type": {
+      "value": "TV",
+      "description": "ТВ"
+     },
+     "year": 2009,
+     "name": {
+      "main": "Истории Монстров",
+      "english": "Bakemonogatari",
+      "alternative": null
+     },
+     "alias": "bakemonogatari",
+     "season": {
+      "value": "summer",
+      "description": "Лето"
+     },
+     "shikimori": {
+      "id": 5081,
+      "url": "https://shikimori.io/animes/5081",
+      "votes": 54435,
+      "rating": 8.23
+     },
+     "mal": {
+      "id": 5081,
+      "url": "https://myanimelist.net/anime/5081",
+      "votes": 782062,
+      "rating": 8.32
+     },
+     "poster": {
+      "src": "/storage/releases/posters/8896/7PkAqLVyAQ1SNN5JN2UeJIKZcbbW1KC3.jpg",
+      "preview": "/storage/releases/posters/8896/7PkAqLVyAQ1SNN5JN2UeJIKZcbbW1KC3.jpg",
+      "thumbnail": "/storage/releases/posters/8896/Fe97X9UeCFCwfBvvynkeV54xq3jEbclT.jpg",
+      "optimized": {
+       "src": "/storage/releases/posters/8896/m0jNAUJTZkgy9tvD49QPvPnDGiq5YQiC.webp",
+       "preview": "/storage/releases/posters/8896/m0jNAUJTZkgy9tvD49QPvPnDGiq5YQiC.webp",
+       "thumbnail": "/storage/releases/posters/8896/oZrvIac3flNi6B1vN7AIpes5fiFUwdXZ.webp"
+      }
+     },
+     "is_ongoing": false,
+     "age_rating": {
+      "value": "R16_PLUS",
+      "label": "16+",
+      "is_adult": false,
+      "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+     },
+     "publish_day": {
+      "value": 5,
+      "description": "Пятница"
+     },
+     "description": "История о Коёми Арараги, ученике третьего класса старшей школы и бывшем вампире.\r\nОднажды он шёл по школьной лестнице, а сверху на него упала девушка. Девушка о",
+     "episodes_total": 15,
+     "average_duration_of_episode": 24,
+     "is_in_production": false
+    }
+   }
+  ]
+ }
+]

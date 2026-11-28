@@ -10,9 +10,10 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Gate, GenreEntry, NameEntry, NameKind, Page, Provider,
-    ProviderError, ProviderSettings, ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle,
-    TimePrecision, read_json, text::clean_description, types::canonical_kind,
+    BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
+    NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings, ReleaseStatus,
+    ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision, read_json, text::clean_description,
+    types::canonical_kind,
 };
 
 /// Поля релиза, которые мы читаем. Эпизоды целиком не запрашиваются: нужны только номер и время публикации последнего.
@@ -107,7 +108,8 @@ impl Provider for AniLibertyProvider {
             images: true,
             adult_flag: true,
             cross_ids: true,
-            franchises: false,
+            franchises: true,
+            franchise_in_search: false,
         }
     }
 
@@ -164,6 +166,30 @@ impl Provider for AniLibertyProvider {
             ],
         )
         .await
+    }
+
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        // только числовой id релиза: он подставляется в путь запроса
+        if external_id.is_empty()
+            || external_id.len() > 12
+            || !external_id.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(ProviderError::NotFound);
+        }
+        let json = self
+            .get(
+                call,
+                &format!("/anime/franchises/release/{external_id}"),
+                &[],
+            )
+            .await?;
+        match parse_franchise(&json, &self.origin) {
+            Ok(f) => Ok(f),
+            Err(e) => {
+                self.gate.report_failure(&e).await;
+                Err(ProviderError::BadResponse(e))
+            }
+        }
     }
 
     async fn list_ongoing(
@@ -265,6 +291,53 @@ pub fn parse_release_list(json: &Value, origin: &str) -> Result<Page<SourceTitle
         }
     }
     Ok(page)
+}
+
+/// Ответ `GET /anime/franchises/release/{id}`: массив франшиз (у релиза обычно одна, у релиза без франшизы массив пуст). Берётся первая; её
+/// `franchise_releases[]` идут в порядке `sort_order` (порядок просмотра), каждый несёт полный релиз, который разбирается как обычная запись:
+/// отдельный пакетный запрос не нужен. Релиз, который не разобрался, пропускается (в карантин живой запрос не пишет).
+pub fn parse_franchise(json: &Value, origin: &str) -> Result<Franchise, String> {
+    let list = json
+        .as_array()
+        .ok_or("anilibria: franchises is not a list")?;
+    let Some(first) = list.first() else {
+        return Ok(Franchise::default());
+    };
+    let items = first
+        .get("franchise_releases")
+        .and_then(Value::as_array)
+        .ok_or("anilibria: no franchise_releases")?;
+    let mut sorted: Vec<&Value> = items.iter().collect();
+    sorted.sort_by_key(|i| {
+        i.get("sort_order")
+            .and_then(Value::as_i64)
+            .unwrap_or(i64::MAX)
+    });
+    let mut out = Franchise {
+        name: first
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string),
+        ..Franchise::default()
+    };
+    for (n, item) in sorted.into_iter().enumerate() {
+        let Some(release) = item.get("release") else {
+            continue;
+        };
+        let Ok(title) = parse_release(release, origin) else {
+            continue;
+        };
+        out.members.push(FranchiseMember {
+            external_id: title.external_id.clone(),
+            // у AniLiberty нет «главной» работы: вес убывает по порядку просмотра, название франшизы берётся из `name`
+            weight: -(n as i64),
+            at: None,
+        });
+        out.records.push(title);
+    }
+    Ok(out)
 }
 
 /// Копия фрагмента для карантина без полей, которые нельзя хранить (потоки, торренты, плееры).

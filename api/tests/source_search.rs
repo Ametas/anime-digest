@@ -1122,7 +1122,7 @@ async fn franchise_errors_are_explicit(pool: PgPool) {
     let app = app_dev(pool, &m).await;
     app.user_id(USER).await;
     // источник без франшиз, неизвестный и недопущенный — 404; плохой запрос — 400
-    for src in ["anilist", "anilibria", "nope"] {
+    for src in ["anilist", "nope"] {
         let r = franchise(&app, src, "1", "").await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{src}: {:?}", r.body);
     }
@@ -1169,4 +1169,61 @@ async fn a_failing_source_gives_unavailable_with_retry_not_an_error(pool: PgPool
         r.body
     );
     assert_eq!(r.body["items"].as_array().unwrap().len(), 0);
+}
+
+const LIBERTY_FRANCHISE: &str = include_str!("fixtures/providers/anilibria_franchise.json");
+
+#[sqlx::test]
+async fn anilibria_franchise_needs_no_second_request_and_search_results_can_open_it(pool: PgPool) {
+    let m = mock().await;
+    m.on(
+        "GET /anime/franchises/release/9000",
+        vec![Reply::json(LIBERTY_FRANCHISE)],
+    )
+    .on("GET /anime/franchises/release/777", vec![Reply::json("[]")]);
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    // состав в порядке просмотра, название — у самой франшизы, записи уже в ответе источника
+    let r = franchise(&app, "anilibria", "9000", "").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body;
+    assert_eq!(b["name"], "Истории монстров", "{b}");
+    assert_eq!(b["total"], 4);
+    let ids: Vec<&str> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["8896", "8998", "9000", "6180"], "{b}");
+    assert_eq!(source_requests(&m, "/anime/releases/list"), 0);
+    // повтор — из кеша
+    franchise(&app, "anilibria", "9000", "").await;
+    assert_eq!(source_requests(&m, "/anime/franchises/release/9000"), 1);
+    // релиз без франшизы: пусто, а не сбой
+    let none = franchise(&app, "anilibria", "777", "").await.body;
+    assert_eq!(
+        (none["status"].as_str(), none["retryable"].as_bool()),
+        (Some("empty"), Some(false)),
+        "{none}"
+    );
+    // в результатах поиска ключа франшизы нет: каждая группа помечена «открыть по запросу»; у Shikimori, где ключ есть, пометки нет
+    let al = ok(&app, "anilibria", "solo leveling").await;
+    let groups = al["franchises"].as_array().unwrap();
+    assert!(
+        !groups.is_empty()
+            && groups
+                .iter()
+                .all(|g| g["group_key"].is_null() && g["lookup"] == true),
+        "{al}"
+    );
+    let sh = ok(&app, "shikimori", "solo leveling").await;
+    assert!(
+        sh["franchises"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["lookup"] == false),
+        "{sh}"
+    );
 }

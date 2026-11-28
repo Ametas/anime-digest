@@ -99,6 +99,7 @@ impl Provider for MalProvider {
             adult_flag: true,
             cross_ids: false,
             franchises: false,
+            franchise_in_search: false,
         }
     }
 

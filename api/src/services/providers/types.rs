@@ -261,12 +261,19 @@ pub struct Capabilities {
     pub cross_ids: bool,
     /// Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
     pub franchises: bool,
+    /// Результаты поиска уже несут ключ франшизы (`SourceTitle::franchise`), и по нему страницу можно сгруппировать. Если `false`, а `franchises`
+    /// включено, о принадлежности к франшизе известно только по запросу состава: каждый результат может открыть свою франшизу.
+    pub franchise_in_search: bool,
 }
 
 /// Состав франшизы по одному из её тайтлов: идентификаторы участников в порядке выхода.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Franchise {
+    /// Название франшизы, если источник его отдаёт (иначе берётся название главного участника).
+    pub name: Option<String>,
     pub members: Vec<FranchiseMember>,
+    /// Полные записи участников, если ответ источника уже их содержит (AniLiberty): тогда отдельный пакетный запрос не нужен.
+    pub records: Vec<SourceTitle>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

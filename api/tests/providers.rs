@@ -948,7 +948,8 @@ async fn annict_failures_are_unavailable_and_a_revoked_token_does_not_leak() {
 const SHIKI_FRANCHISE: &str = include_str!("fixtures/providers/shikimori_franchise.json");
 
 #[tokio::test]
-async fn only_shikimori_declares_franchises_and_returns_members_in_release_order() {
+async fn shikimori_and_anilibria_declare_franchises_and_shikimori_returns_members_in_release_order()
+{
     let mock = Mock::start().await;
     mock.on(
         "GET /api/animes/52299/franchise",
@@ -964,11 +965,18 @@ async fn only_shikimori_declares_franchises_and_returns_members_in_release_order
     for p in reg.all() {
         assert_eq!(
             p.capabilities().franchises,
+            matches!(p.code(), "shikimori" | "anilibria"),
+            "{}",
+            p.code()
+        );
+        // ключ франшизы в результатах поиска есть только у Shikimori
+        assert_eq!(
+            p.capabilities().franchise_in_search,
             p.code() == "shikimori",
             "{}",
             p.code()
         );
-        if p.code() != "shikimori" {
+        if !matches!(p.code(), "shikimori" | "anilibria") {
             let err = p.franchise(call(), "1").await.unwrap_err();
             assert!(
                 matches!(err, ProviderError::Unsupported(_)),
@@ -1020,4 +1028,52 @@ async fn a_franchise_of_an_unknown_title_is_not_found_and_garbage_is_a_bad_respo
         !mock.seen().iter().any(|s| s.path.contains("..")),
         "мусорный идентификатор не уходит в запрос"
     );
+}
+
+const LIBERTY_FRANCHISE: &str = include_str!("fixtures/providers/anilibria_franchise.json");
+
+#[tokio::test]
+async fn anilibria_franchise_comes_in_watch_order_with_full_records_and_the_franchise_name() {
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /anime/franchises/release/9000",
+        vec![Reply::json(LIBERTY_FRANCHISE)],
+    )
+    .on("GET /anime/franchises/release/1", vec![Reply::json("[]")])
+    .on("GET /anime/franchises/release/2", vec![Reply::json("{}")]);
+    let reg = registry(&mock, "anilibria", &[], &prefix()).await;
+    let p = reg.get("anilibria").unwrap();
+    let fr = p.franchise(call(), "9000").await.unwrap();
+    assert_eq!(fr.name.as_deref(), Some("Истории монстров"));
+    // порядок просмотра — по sort_order, а не в порядке ответа
+    let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
+    assert_eq!(ids, ["8896", "8998", "9000", "6180"]);
+    let rec: Vec<&str> = fr.records.iter().map(|t| t.external_id.as_str()).collect();
+    assert_eq!(
+        rec, ids,
+        "полные записи уже в ответе: второй запрос не нужен"
+    );
+    assert!(
+        fr.records
+            .iter()
+            .all(|t| t.provider == "anilibria" && !t.names.is_empty())
+    );
+    assert!(
+        fr.records
+            .iter()
+            .any(|t| t.cross_id("mal") == Some("35247")),
+        "перекрёстные id сохранены"
+    );
+    // у релиза без франшизы список пуст; нестандартный ответ — ошибка источника; мусорный id до источника не доходит
+    assert!(p.franchise(call(), "1").await.unwrap().members.is_empty());
+    assert!(matches!(
+        p.franchise(call(), "2").await,
+        Err(ProviderError::BadResponse(_))
+    ));
+    assert!(matches!(
+        p.franchise(call(), "../x").await,
+        Err(ProviderError::NotFound)
+    ));
+    let text = serde_json::to_string(&fr.records).unwrap().to_lowercase();
+    assert!(!text.contains("hls") && !text.contains("torrent") && !text.contains("player"));
 }

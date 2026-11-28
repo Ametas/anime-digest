@@ -177,6 +177,9 @@ pub struct FranchiseGroup {
     pub external_id: String,
     /// id тайтла в каталоге, если он там уже есть.
     pub title_id: Option<i64>,
+    /// Принадлежность к франшизе неизвестна, пока не запросишь состав: источник не кладёт ключ франшизы в результаты поиска (AniLiberty),
+    /// но состав по этому тайтлу отдаёт. Для источников с ключом в поиске (Shikimori) `false`: нет `group_key` — франшизы нет.
+    pub lookup: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -197,7 +200,7 @@ pub struct SourceSearchPage {
     pub franchises: Vec<FranchiseGroup>,
 }
 
-pub(super) fn group_by_franchise(items: &[SourceHit]) -> Vec<FranchiseGroup> {
+pub(super) fn group_by_franchise(items: &[SourceHit], lookup: bool) -> Vec<FranchiseGroup> {
     let mut groups: Vec<FranchiseGroup> = Vec::new();
     for h in items {
         let found = h
@@ -217,6 +220,7 @@ pub(super) fn group_by_franchise(items: &[SourceHit]) -> Vec<FranchiseGroup> {
                 source: h.source.clone(),
                 external_id: h.external_id.clone(),
                 title_id: h.title_id,
+                lookup: lookup && h.group_key.is_none(),
             }),
         }
     }
@@ -456,7 +460,10 @@ pub async fn search(
         has_more,
         cached: cached_hit,
         attribution: settings.attribution.clone(),
-        franchises: group_by_franchise(&hits),
+        franchises: group_by_franchise(&hits, {
+            let c = provider.capabilities();
+            c.franchises && !c.franchise_in_search
+        }),
         items: hits,
     })
 }

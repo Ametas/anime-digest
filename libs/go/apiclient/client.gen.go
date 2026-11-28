@@ -272,6 +272,10 @@ type Capabilities struct {
 	BulkCrawl bool `json:"bulk_crawl"`
 	CrossIds  bool `json:"cross_ids"`
 
+	// FranchiseInSearch Результаты поиска уже несут ключ франшизы (`SourceTitle::franchise`), и по нему страницу можно сгруппировать. Если `false`, а `franchises`
+	// включено, о принадлежности к франшизе известно только по запросу состава: каждый результат может открыть свою франшизу.
+	FranchiseInSearch bool `json:"franchise_in_search"`
+
 	// Franchises Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы).
 	Franchises    bool `json:"franchises"`
 	Images        bool `json:"images"`
@@ -418,6 +422,10 @@ type FranchiseGroup struct {
 
 	// InDiary Сколько из них уже в дневнике.
 	InDiary int64 `json:"in_diary"`
+
+	// Lookup Принадлежность к франшизе неизвестна, пока не запросишь состав: источник не кладёт ключ франшизы в результаты поиска (AniLiberty),
+	// но состав по этому тайтлу отдаёт. Для источников с ключом в поиске (Shikimori) `false`: нет `group_key` — франшизы нет.
+	Lookup bool `json:"lookup"`
 
 	// Name Название группы: название для показа первого (самого подходящего) тайтла группы.
 	Name string `json:"name"`
