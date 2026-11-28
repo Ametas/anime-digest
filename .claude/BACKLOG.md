@@ -76,10 +76,12 @@
 - [x] M2: добавление найденного из источника в дневник, японские тайтлы
 - [x] M3 (за флагом `DUB_SUBSCRIPTIONS_ENABLED`): подписка на выход русской озвучки
 - [ ] Решить до запуска подписки на озвучку: лимиты тарифов (заглушки Free 3, Pro 50), условия AniLiberty (без них функция недоступна), оформление уведомления и экранов подписки
-- [ ] Владелец: подать обращения из `docs/sources-policy.md` (AniList, MAL, AniLiberty, Shikimori), решить статусы, выдать дизайн экрана поиска по источникам (сейчас временная заглушка в `bots/diary/search_view.go`)
+- [ ] Владелец: подать обращения из `docs/sources-policy.md` (AniList, MAL, AniLiberty, Shikimori), решить статусы, проверить раскладку экрана поиска (`bots/diary/search_view.go`) на живом Telegram
 - [x] Annict пятым источником (клиент, допуск, проверка 18+ по id MAL, добавление через Shikimori)
 - [ ] Annict: выпустить токен «только чтение» (`ANNICT_TOKEN`), прогнать `make providers-smoke` (фикстуры составлены по документации, не по живому ответу) и проверить покрытие английских названий
-- [ ] Следующее ТЗ: франшизы из нескольких источников (заложены `group_key`, `franchise_hint`, единый вход `ingest_title`)
+- [x] Франшизы: `capabilities.franchises`, `group_key` из франшизы источника, группировка страницы, `GET /v1/catalog/source-franchise` (Shikimori), режим «по франшизам» в боте, новая раскладка экрана поиска (таблица, страницы «◀ N ▶», разделитель, кнопки в сообщении)
+- [ ] Франшизы у остальных источников: AniLiberty (`/anime/franchises/release/{id}`), AniList и MAL (связи `relations`/`related_anime`), объединение франшиз нескольких источников через перекрёстные id (`franchise_hint`, `ingest_title`)
+- [ ] Проверить на живом Telegram `<hr>` как разделитель Rich Message (`spa.RichDivider`)
 
 ## Дальше — Rich Messages
 
