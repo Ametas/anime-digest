@@ -6,3 +6,6 @@ target/
 *.log
 .DS_Store
 tmp/
+
+# Собранные бинарники ботов (go build ./... кладёт их рядом с кодом)
+/bots/diary/diary
