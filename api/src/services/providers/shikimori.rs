@@ -482,6 +482,7 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
         duration_min: int(el, "duration")
             .filter(|n| *n > 0)
             .and_then(|n| i32::try_from(n).ok()),
+        year: None,
         aired_on: el
             .pointer("/airedOn/date")
             .and_then(Value::as_str)

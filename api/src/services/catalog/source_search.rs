@@ -645,7 +645,7 @@ pub(super) async fn decorate(
             display_name: shown,
             names,
             kind: t.kind.clone(),
-            year: t.aired_on.map(|d| chrono::Datelike::year(&d)),
+            year: t.aired_on.map(|d| chrono::Datelike::year(&d)).or(t.year),
             episodes_total: t.episodes_total,
             age_rating: t.age_rating.clone(),
             image_url: (settings.images == ImagePolicy::Hotlink)

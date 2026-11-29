@@ -6,6 +6,7 @@
 
 pub mod admin;
 pub mod franchise;
+pub mod franchise_add;
 pub mod franchise_link;
 pub mod ingest;
 pub mod merge;
@@ -305,6 +306,8 @@ pub struct TitleDetails {
     pub url: Option<String>,
     /// Допущенные источники, давшие данные тайтла (в порядке приоритета).
     pub sources: Vec<personal::TitleSource>,
+    /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
+    pub franchise_id: Option<i64>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -439,6 +442,7 @@ pub async fn card(
             links,
             url,
             sources: Vec::new(),
+            franchise_id: None,
         },
         entry,
         dub_subscription_available,

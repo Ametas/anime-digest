@@ -43,6 +43,8 @@ pub struct TitleBrief {
     pub poster_url: Option<String>,
     /// Допущенные источники, давшие данные тайтла (заполняется при выдаче).
     pub sources: Vec<crate::services::catalog::personal::TitleSource>,
+    /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
+    pub franchise_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -106,6 +108,11 @@ pub struct Summary {
     pub counts: StatusCounts,
     /// Видимых записей всего.
     pub total: i64,
+    /// Те же счётчики в строках списка, сгруппированного по франшизам (`GET /me/diary/groups`): франшиза с несколькими записями — одна строка,
+    /// она считается в каждом статусе, в котором у неё есть запись.
+    pub grouped: StatusCounts,
+    /// Строк в списке по франшизам на вкладке «Все».
+    pub grouped_total: i64,
     /// Лимит записей на тарифе; пусто = безлимит.
     pub limit: Option<i64>,
     /// Сколько записей занято по счётчику лимита.
@@ -182,6 +189,7 @@ impl EntryRow {
                 score: self.t_score,
                 poster_url: self.t_poster_url,
                 sources: Vec::new(),
+                franchise_id: None,
             },
             status: self.status,
             progress: self.progress,
@@ -564,6 +572,41 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
         on_hold: count(Status::OnHold),
         dropped: count(Status::Dropped),
     };
+    // строки списка по франшизам: у франшизы свой идентификатор группы, у записи вне франшизы — отрицательный id тайтла
+    let grouped_rows: Vec<(Status, i64)> = sqlx::query_as(concat!(
+        "select e.status, count(distinct coalesce(ft.franchise_id, -e.title_id))
+         from diary.entries e join catalog.titles t on t.id = e.title_id
+         left join catalog.franchise_titles ft on ft.title_id = e.title_id
+         where e.user_id = $1 and ",
+        visible!("t"),
+        " group by e.status"
+    ))
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    let grouped_total: i64 = sqlx::query_scalar(concat!(
+        "select count(distinct coalesce(ft.franchise_id, -e.title_id))
+         from diary.entries e join catalog.titles t on t.id = e.title_id
+         left join catalog.franchise_titles ft on ft.title_id = e.title_id
+         where e.user_id = $1 and ",
+        visible!("t")
+    ))
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+    let gcount = |s: Status| {
+        grouped_rows
+            .iter()
+            .find(|(st, _)| *st == s)
+            .map_or(0, |(_, n)| *n)
+    };
+    let grouped = StatusCounts {
+        planned: gcount(Status::Planned),
+        watching: gcount(Status::Watching),
+        completed: gcount(Status::Completed),
+        on_hold: gcount(Status::OnHold),
+        dropped: gcount(Status::Dropped),
+    };
     let feature = entitlements::feature(db, user_id, MAX_ENTRIES_FEATURE).await?;
     let (limit, used) = match feature {
         Some(f) if f.enabled => (f.limit, f.used.unwrap_or(0)),
@@ -571,6 +614,8 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
     };
     Ok(Summary {
         total: rows.iter().map(|(_, n)| *n).sum(),
+        grouped,
+        grouped_total,
         counts,
         limit,
         used,

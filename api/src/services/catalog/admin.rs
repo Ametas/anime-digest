@@ -288,3 +288,99 @@ pub async fn purge(
     .await?;
     Ok(PurgeResult { rebuilt_titles })
 }
+
+// ---------- франшизы ----------
+
+use super::franchise_link::{self, DetachResult, DissolveResult};
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DetachBody {
+    pub title_id: i64,
+}
+
+async fn title_exists(db: &PgPool, id: i64) -> Result<(), ApiError> {
+    let ok: bool = sqlx::query_scalar("select exists (select 1 from catalog.titles where id = $1)")
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(ApiError::NotFound("title not found".into()))
+    }
+}
+
+/// Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (идемпотентно).
+pub async fn franchise_detach(
+    db: &PgPool,
+    actor: &str,
+    body: &DetachBody,
+) -> Result<DetachResult, ApiError> {
+    title_exists(db, body.title_id).await?;
+    let mut tx = db.begin().await?;
+    let result = franchise_link::detach(&mut tx, body.title_id)
+        .await
+        .map_err(ApiError::internal)?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "catalog.franchise_detach",
+        "title",
+        &body.title_id.to_string(),
+        Some(json!({ "franchise_id": result.franchise_id })),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(result)
+}
+
+/// Снять запрет автоматической привязки тайтла к франшизам (идемпотентно); тайтл возвращается во франшизу по слагу, если он у записи есть.
+pub async fn franchise_allow(db: &PgPool, actor: &str, title_id: i64) -> Result<(), ApiError> {
+    title_exists(db, title_id).await?;
+    let mut tx = db.begin().await?;
+    franchise_link::allow(&mut tx, title_id)
+        .await
+        .map_err(ApiError::internal)?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "catalog.franchise_allow",
+        "title",
+        &title_id.to_string(),
+        None,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Распустить франшизу и пересобрать её тайтлы по слагам Shikimori.
+pub async fn franchise_dissolve(
+    db: &PgPool,
+    actor: &str,
+    franchise_id: i64,
+) -> Result<DissolveResult, ApiError> {
+    let mut tx = db.begin().await?;
+    let result = franchise_link::dissolve(&mut tx, franchise_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::NotFound("franchise not found".into()))?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "catalog.franchise_dissolve",
+        "franchise",
+        &franchise_id.to_string(),
+        Some(json!({ "titles": result.titles, "rebuilt": result.rebuilt })),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(result)
+}

@@ -378,6 +378,7 @@ pub fn parse_media(el: &Value) -> Result<SourceTitle, String> {
             .and_then(Value::as_i64)
             .filter(|n| *n > 0)
             .and_then(|n| i32::try_from(n).ok()),
+        year: None,
         aired_on,
         next_episode_at: next
             .and_then(|n| n.get("airingAt"))

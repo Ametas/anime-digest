@@ -40,6 +40,7 @@ type HubAPI interface {
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
 	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.GroupedPage, error)
 	DiaryFranchise(ctx context.Context, id int64) (*apiclient.FranchiseView, error)
+	DiaryAddFranchise(ctx context.Context, id int64, status *apiclient.Status) (*apiclient.AddAllResult, error)
 	DiaryAdd(ctx context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error)
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
@@ -283,6 +284,8 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
 	case actFranchiseView:
 		return b.showDiaryFranchise(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actFranchiseAdd:
+		return b.addFranchiseAll(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actPrefSource:
 		return b.setPreferredSource(ctx, s, cur, cb.Arg(0))
 	case actSearchAsk:
@@ -669,8 +672,7 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 
 // showDiaryFranchise — экран франшизы дневника: все записи пользователя в ней. back — токен списка, откуда пришли (`l.<статус>.<сорт>.<стр>`).
 func (b *Bot) showDiaryFranchise(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
-	p := strings.Split(back, ".")
-	if id <= 0 || len(p) != 4 || p[0] != "l" || !validListArgs(p[1], p[2], p[3]) {
+	if id <= 0 || !validOrigin(back) {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
 	f, err := b.api.DiaryFranchise(ctx, id)
@@ -679,8 +681,34 @@ func (b *Bot) showDiaryFranchise(ctx context.Context, s *botmw.Session, cur msgR
 		return ""
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	b.render(ctx, s, cur, franchiseDiaryView(s.Lang, f, back, backFranchiseView(id, p[1], p[2], atoi(p[3]))))
+	b.render(ctx, s, cur, franchiseDiaryView(s.Lang, f, back, backFranchiseView(id, back)))
 	return ""
+}
+
+// addFranchiseAll добавляет в дневник весь состав франшизы и показывает экран франшизы заново; итог — во всплывающей подсказке.
+func (b *Bot) addFranchiseAll(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+	if id <= 0 || !validOrigin(back) {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	res, err := b.api.DiaryAddFranchise(ctx, id, nil)
+	if err != nil {
+		switch {
+		case apiclient.IsCode(err, "not_found"), apiclient.IsCode(err, "conflict"):
+			return i18n.T(s.Lang, "diary.add_all_unknown")
+		case apiclient.IsCode(err, "rate_limited"), apiclient.IsCode(err, "source_unavailable"):
+			return i18n.T(s.Lang, "diary.source_busy")
+		}
+		if _, isAPI := apiclient.AsAPIError(err); !isAPI {
+			return i18n.T(s.Lang, "diary.source_busy") // ответа нет вовсе: можно повторить
+		}
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	toast := b.showDiaryFranchise(ctx, s, cur, id, back)
+	if toast != "" {
+		return toast
+	}
+	return addAllSummary(s.Lang, res)
 }
 
 func (b *Bot) showCard(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string, o cardOpts) string {

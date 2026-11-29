@@ -463,6 +463,11 @@ pub fn parse_release(el: &Value, origin: &str) -> Result<SourceTitle, String> {
             .filter(|n| *n > 0)
             .and_then(|n| i32::try_from(n).ok()),
         aired_on: None,
+        year: el
+            .get("year")
+            .and_then(Value::as_i64)
+            .filter(|y| (1900..=2100).contains(y))
+            .and_then(|y| i32::try_from(y).ok()),
         next_episode_at: None,
         next_episode: None,
         score: None,

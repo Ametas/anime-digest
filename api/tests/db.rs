@@ -883,6 +883,22 @@ async fn franchise_tables_keep_one_franchise_per_title_and_cascade(pool: PgPool)
         code(sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.franchise_keys (provider, key, franchise_id) values ('nope', 'x', {b})"))).execute(&pool).await),
         RESTRICT_VIOLATION
     );
+    // блокировка автопривязки: одна на тайтл, уходит вместе с тайтлом
+    exec(
+        &pool,
+        &format!("insert into catalog.franchise_blocks (title_id) values ({t2})"),
+    )
+    .await;
+    assert_eq!(
+        code(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "insert into catalog.franchise_blocks (title_id) values ({t2})"
+            )))
+            .execute(&pool)
+            .await
+        ),
+        UNIQUE_VIOLATION
+    );
     // удаление франшизы убирает её ключи и членство; удаление тайтла — только его членство
     exec(
         &pool,
@@ -892,6 +908,11 @@ async fn franchise_tables_keep_one_franchise_per_title_and_cascade(pool: PgPool)
     assert_eq!(
         scalar_i64(&pool, "select count(*) from catalog.franchise_titles").await,
         1
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.franchise_blocks").await,
+        0,
+        "блокировка уходит вместе с тайтлом"
     );
     exec(
         &pool,

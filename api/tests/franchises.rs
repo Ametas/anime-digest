@@ -365,6 +365,27 @@ async fn the_diary_groups_two_or_more_entries_of_a_franchise_and_keeps_the_rest_
         kinds(&groups(&app, "status=dropped").await),
         Vec::<String>::new()
     );
+    // счётчики вкладок по строкам: франшиза — одна строка в каждом статусе, где у неё есть запись; счётчики записей прежние
+    let sum = app.get("/v1/me/diary/summary", TOK_DIARY, USER).await.body;
+    assert_eq!(sum["total"], 4, "{sum}");
+    assert_eq!(
+        (
+            sum["counts"]["planned"].as_i64(),
+            sum["counts"]["watching"].as_i64(),
+            sum["counts"]["completed"].as_i64()
+        ),
+        (Some(2), Some(1), Some(1))
+    );
+    assert_eq!(sum["grouped_total"], 3, "{sum}");
+    assert_eq!(
+        (
+            sum["grouped"]["planned"].as_i64(),
+            sum["grouped"]["watching"].as_i64(),
+            sum["grouped"]["completed"].as_i64()
+        ),
+        (Some(2), Some(1), Some(1)),
+        "{sum}"
+    );
     // запись, добавленная позже, подтягивается в группу сама
     diary_add(&app, t[2], "planned").await;
     assert_eq!(kinds(&groups(&app, "sort=name").await)[0], "F:Тайтл 0:3");
@@ -449,14 +470,38 @@ async fn the_franchise_view_lists_the_users_entries_in_release_order_and_hides_f
         (r.body["name"].as_str(), r.body["titles_total"].as_i64()),
         (Some("Тайтл 0"), Some(3))
     );
-    // чужая (для этого пользователя пустая) и несуществующая франшиза — 404
+    // все тайтлы франшизы в порядке выхода с отметками дневника: у не добавленных `status` пуст
+    let titles: Vec<(String, Option<String>)> = r.body["titles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            (
+                x["name"].as_str().unwrap().to_string(),
+                x["status"].as_str().map(str::to_string),
+            )
+        })
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            ("Тайтл 0".to_string(), Some("completed".to_string())),
+            ("Тайтл 1".to_string(), Some("watching".to_string())),
+            ("Тайтл 2".to_string(), None)
+        ]
+    );
+    // франшиза без записей пользователя тоже открывается (экран из карточки тайтла); несуществующая — 404
     let g = link(&app, "shikimori", "c", &[t[3]]).await.unwrap();
-    for id in [g, 999_999] {
-        let r = app
-            .get(&format!("/v1/me/diary/franchises/{id}"), TOK_DIARY, USER)
-            .await;
-        assert_eq!(r.status, StatusCode::NOT_FOUND, "{id}: {:?}", r.body);
-    }
+    let foreign = app
+        .get(&format!("/v1/me/diary/franchises/{g}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(foreign.status, StatusCode::OK, "{:?}", foreign.body);
+    assert_eq!(foreign.body["entries"].as_array().unwrap().len(), 0);
+    assert_eq!(foreign.body["titles"].as_array().unwrap().len(), 1);
+    let missing = app
+        .get("/v1/me/diary/franchises/999999", TOK_DIARY, USER)
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND, "{:?}", missing.body);
 }
 
 #[sqlx::test]
@@ -536,4 +581,361 @@ async fn settings_keep_old_clients_working_and_validate_the_preferred_source(poo
         .await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", r.body);
     }
+}
+
+#[sqlx::test]
+async fn a_title_exposes_its_franchise_only_when_the_franchise_has_two_visible_titles(
+    pool: PgPool,
+) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 4).await;
+    let f = link(&app, "shikimori", "a", &[t[0], t[1], t[2]])
+        .await
+        .unwrap();
+    link(&app, "shikimori", "b", &[t[3]]).await;
+    for id in [t[0], t[3]] {
+        diary_add(&app, id, "planned").await;
+    }
+    let card = |id: i64| {
+        let app = &app;
+        async move {
+            app.get(&format!("/v1/catalog/titles/{id}"), TOK_DIARY, USER)
+                .await
+                .body["title"]["franchise_id"]
+                .clone()
+        }
+    };
+    assert_eq!(card(t[0]).await, json!(f));
+    assert_eq!(card(t[2]).await, json!(f), "и у тайтла вне дневника");
+    assert_eq!(
+        card(t[3]).await,
+        Value::Null,
+        "франшиза из одного тайтла экрана не имеет"
+    );
+    let e = app
+        .get(&format!("/v1/me/diary/entries/{}", t[0]), TOK_DIARY, USER)
+        .await;
+    assert_eq!(e.body["title"]["franchise_id"], json!(f));
+    // скрытые тайтлы не считаются: остался один видимый — кнопки нет
+    for id in [t[1], t[2]] {
+        sqlx::query("update catalog.titles set is_hidden = true where id = $1")
+            .bind(id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(card(t[0]).await, Value::Null);
+}
+
+// ---------- добавить весь состав ----------
+
+const FRANCHISE_JSON: &str = include_str!("fixtures/providers/shikimori_franchise.json");
+
+async fn franchise_mock() -> Mock {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(SHIKI)]).on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE_JSON)],
+    );
+    m
+}
+
+async fn add_all(app: &TestApp, franchise: i64, body: Value) -> common::Resp {
+    app.post(
+        &format!("/v1/me/diary/franchises/{franchise}/add-all"),
+        TOK_DIARY,
+        USER,
+        body,
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn add_all_adds_the_missing_titles_of_the_franchise_once_and_is_idempotent(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let first = add(&app, "shikimori", "52299").await;
+    let t1 = first.body["entry"]["title"]["id"].as_i64().unwrap();
+    let f = franchise_of(&app, t1).await.unwrap();
+    let r = add_all(&app, f, json!({"status": "watching"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["source"].as_str(),
+            r.body["added"].as_i64(),
+            r.body["existing"].as_i64(),
+            r.body["skipped"].as_i64(),
+            r.body["limit_reached"].as_bool()
+        ),
+        (Some("shikimori"), Some(2), Some(1), Some(0), Some(false)),
+        "{:?}",
+        r.body
+    );
+    // записи с запрошенным статусом; все тайтлы в одной франшизе, дублей нет
+    assert_eq!(app.count("select count(*) from diary.entries").await, 3);
+    assert_eq!(
+        app.count("select count(*) from diary.entries where status = 'watching'")
+            .await,
+        2
+    );
+    assert_eq!(
+        app.count("select count(*) from catalog.franchise_titles")
+            .await,
+        3
+    );
+    assert_eq!(
+        app.count("select count(*) from catalog.franchises").await,
+        1
+    );
+    // повтор: всё уже в дневнике
+    let again = add_all(&app, f, json!({})).await;
+    assert_eq!(
+        (
+            again.body["added"].as_i64(),
+            again.body["existing"].as_i64()
+        ),
+        (Some(0), Some(3)),
+        "{:?}",
+        again.body
+    );
+    assert_eq!(app.count("select count(*) from diary.entries").await, 3);
+    // несуществующая франшиза
+    let missing = add_all(&app, 999_999, json!({})).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND, "{:?}", missing.body);
+}
+
+#[sqlx::test]
+async fn add_all_stops_at_the_plan_limit_and_keeps_what_was_added(pool: PgPool) {
+    let m = franchise_mock().await;
+    let app = app(pool.clone(), &m).await;
+    let uid = app.user_id(USER).await;
+    let first = add(&app, "shikimori", "52299").await;
+    let f = franchise_of(&app, first.body["entry"]["title"]["id"].as_i64().unwrap())
+        .await
+        .unwrap();
+    // лимит 2: первая запись уже есть, добавится ещё одна, на следующей остановка
+    sqlx::query("insert into billing.user_feature_overrides (user_id, feature_key, enabled, int_limit) values ($1, 'diary.max_entries', true, 2)")
+        .bind(uid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = add_all(&app, f, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["added"].as_i64(), r.body["limit_reached"].as_bool()),
+        (Some(1), Some(true)),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(app.count("select count(*) from diary.entries").await, 2);
+}
+
+#[sqlx::test]
+async fn add_all_needs_a_source_that_knows_the_franchise(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    // франшиза из тайтлов, у которых нет идентификатора источника с франшизами
+    let t = titles(&app, 2).await;
+    sqlx::query("delete from catalog.title_external_ids where title_id = any($1)")
+        .bind(&t)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let f = link(&app, "shikimori", "x", &t).await.unwrap();
+    let r = add_all(&app, f, json!({})).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    assert_eq!(app.count("select count(*) from diary.entries").await, 0);
+}
+
+// ---------- админ: разъединение ошибочно слитых франшиз ----------
+
+async fn admin(
+    app: &TestApp,
+    method: axum::http::Method,
+    path: &str,
+    body: Option<Value>,
+) -> common::Resp {
+    app.call(method, path, Some(common::TOK_ADMIN), None, body)
+        .await
+}
+
+/// Слаг Shikimori в сохранённой записи тайтла (из него пересобирается франшиза после роспуска).
+async fn set_slug(app: &TestApp, title: i64, ext: &str, slug: &str) {
+    sqlx::query(
+        "insert into catalog.source_records (provider, media_type, external_id, title_id, payload, payload_hash)
+         values ('shikimori', 'anime', $1, $2, $3, 'h')
+         on conflict (provider, media_type, external_id) do update set payload = excluded.payload, title_id = excluded.title_id",
+    )
+    .bind(ext)
+    .bind(title)
+    .bind(json!({"franchise": slug}))
+    .execute(&app.pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test]
+async fn an_admin_splits_a_franchise_wrongly_merged_through_one_title(pool: PgPool) {
+    use axum::http::Method;
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    let t = titles(&app, 4).await; // a1 a2 b1 b2
+    for (i, (ext, slug)) in [("1000", "a"), ("1001", "a"), ("1002", "b"), ("1003", "b")]
+        .iter()
+        .enumerate()
+    {
+        set_slug(&app, t[i], ext, slug).await;
+    }
+    link(&app, "shikimori", "a", &[t[0], t[1]]).await;
+    link(&app, "shikimori", "b", &[t[2], t[3]]).await;
+    // другой источник ошибочно считает a1 и b1 одной франшизой: всё слилось
+    let merged = link(&app, "anilibria", "bad", &[t[0], t[2]]).await.unwrap();
+    for id in &t {
+        assert_eq!(franchise_of(&app, *id).await, Some(merged));
+    }
+    // b1 — тайтл-мост: его вынимают и блокируют (повтор безвреден)
+    let body = json!({"title_id": t[2]});
+    let d = admin(
+        &app,
+        Method::POST,
+        "/v1/admin/catalog/franchises/detach",
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(
+        (d.body["franchise_id"].as_i64(), d.body["blocked"].as_bool()),
+        (Some(merged), Some(true))
+    );
+    let again = admin(
+        &app,
+        Method::POST,
+        "/v1/admin/catalog/franchises/detach",
+        Some(body),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.body["franchise_id"], Value::Null);
+    assert_eq!(franchise_of(&app, t[2]).await, None);
+    // роспуск: a1 и a2 по слагу a вместе, b2 по слагу b отдельно, заблокированный b1 вне франшиз
+    let r = admin(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/catalog/franchises/{merged}/dissolve"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["titles"].as_i64(), r.body["rebuilt"].as_i64()),
+        (Some(3), Some(2)),
+        "{:?}",
+        r.body
+    );
+    let (fa1, fa2, fb2) = (
+        franchise_of(&app, t[0]).await.unwrap(),
+        franchise_of(&app, t[1]).await.unwrap(),
+        franchise_of(&app, t[3]).await.unwrap(),
+    );
+    assert_eq!(fa1, fa2);
+    assert_ne!(fa1, fb2);
+    assert_eq!(
+        franchise_of(&app, t[2]).await,
+        None,
+        "заблокированный тайтл остаётся вне франшиз"
+    );
+    // блокировка держится: ни слаг, ни состав другого источника его не привязывают и мостом он не служит
+    assert_eq!(link(&app, "shikimori", "b", &[t[2]]).await, None);
+    let still = link(&app, "anilibria", "bad", &[t[0], t[2]]).await.unwrap();
+    assert_eq!(franchise_of(&app, t[0]).await, Some(still));
+    assert_ne!(
+        franchise_of(&app, t[3]).await,
+        Some(still),
+        "франшиза b не склеилась снова"
+    );
+    // снятие запрета возвращает тайтл в его франшизу по слагу
+    let allow = admin(
+        &app,
+        Method::DELETE,
+        &format!("/v1/admin/catalog/franchises/blocks/{}", t[2]),
+        None,
+    )
+    .await;
+    assert_eq!(allow.status, StatusCode::NO_CONTENT, "{:?}", allow.body);
+    assert_eq!(
+        franchise_of(&app, t[2]).await,
+        franchise_of(&app, t[3]).await
+    );
+    // аудит всех трёх действий
+    for action in [
+        "catalog.franchise_detach",
+        "catalog.franchise_dissolve",
+        "catalog.franchise_allow",
+    ] {
+        let n: i64 = sqlx::query_scalar("select count(*) from hub.audit_log where action = $1")
+            .bind(action)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert!(n >= 1, "{action}");
+    }
+}
+
+#[sqlx::test]
+async fn franchise_admin_endpoints_need_the_admin_scope_and_report_missing_things(pool: PgPool) {
+    use axum::http::Method;
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    let t = titles(&app, 1).await;
+    // токен бота — 403
+    let r = app
+        .call(
+            Method::POST,
+            "/v1/admin/catalog/franchises/detach",
+            Some(TOK_DIARY),
+            None,
+            Some(json!({"title_id": t[0]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
+    let bad = admin(
+        &app,
+        Method::POST,
+        "/v1/admin/catalog/franchises/detach",
+        Some(json!({"title_id": 999_999})),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::NOT_FOUND, "{:?}", bad.body);
+    let missing = admin(
+        &app,
+        Method::POST,
+        "/v1/admin/catalog/franchises/999999/dissolve",
+        None,
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND, "{:?}", missing.body);
+    let unknown = admin(
+        &app,
+        Method::DELETE,
+        "/v1/admin/catalog/franchises/blocks/999999",
+        None,
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{:?}", unknown.body);
+    // отсоединение тайтла, не состоящего во франшизе, только блокирует
+    let d = admin(
+        &app,
+        Method::POST,
+        "/v1/admin/catalog/franchises/detach",
+        Some(json!({"title_id": t[0]})),
+    )
+    .await;
+    assert_eq!(
+        (d.status, d.body["franchise_id"].clone()),
+        (StatusCode::OK, Value::Null)
+    );
 }

@@ -70,6 +70,10 @@ pub fn router(state: AppState) -> Router {
         .route("/me/diary/groups", get(diary::list_groups))
         .route("/me/diary/franchises/{id}", get(diary::get_franchise))
         .route(
+            "/me/diary/franchises/{id}/add-all",
+            post(diary::add_franchise),
+        )
+        .route(
             "/me/diary/dub-subscriptions",
             get(diary::list_dub_subscriptions),
         )
@@ -129,6 +133,18 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/catalog/pins", post(admin::catalog_pin))
         .route("/admin/catalog/unlink", post(admin::catalog_unlink))
+        .route(
+            "/admin/catalog/franchises/detach",
+            post(admin::franchise_detach),
+        )
+        .route(
+            "/admin/catalog/franchises/blocks/{title_id}",
+            delete(admin::franchise_allow),
+        )
+        .route(
+            "/admin/catalog/franchises/{id}/dissolve",
+            post(admin::franchise_dissolve),
+        )
         .route(
             "/admin/catalog/providers/{code}/purge",
             post(admin::catalog_purge),

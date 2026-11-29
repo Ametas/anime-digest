@@ -138,6 +138,24 @@ fn overlay(
     }
 }
 
+/// Франшиза каталога для каждого тайтла из списка, если в ней не меньше двух видимых тайтлов: у одиночной франшизы экрана франшизы нет.
+async fn franchise_ids(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, i64>, ApiError> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "select ft.title_id, ft.franchise_id
+         from catalog.franchise_titles ft
+         where ft.title_id = any($1)
+           and (select count(*) from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
+                where f2.franchise_id = ft.franchise_id and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)) >= 2",
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Источники и предпочтения для строк тайтлов (дневник, списки). Пустой список — без запросов.
 pub async fn decorate_briefs(
     db: &PgPool,
@@ -151,7 +169,9 @@ pub async fn decorate_briefs(
     let personal = load(db, cfg, user_id).await?;
     let ids: Vec<i64> = briefs.iter().map(|b| b.id).collect();
     let found = lookup(db, cfg, &personal, &ids).await?;
+    let franchises = franchise_ids(db, &ids).await?;
     for b in briefs {
+        b.franchise_id = franchises.get(&b.id).copied();
         let Some(f) = found.get(&b.id) else { continue };
         b.sources = f.sources.clone();
         if let Some(rec) = &f.record {
@@ -177,6 +197,7 @@ pub async fn decorate_card(
 ) -> Result<(), ApiError> {
     let personal = load(db, cfg, user_id).await?;
     let found = lookup(db, cfg, &personal, &[d.id]).await?;
+    d.franchise_id = franchise_ids(db, &[d.id]).await?.get(&d.id).copied();
     let Some(f) = found.get(&d.id) else {
         return Ok(());
     };

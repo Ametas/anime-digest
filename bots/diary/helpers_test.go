@@ -95,6 +95,9 @@ type fakeAPI struct {
 	franchiseView    *apiclient.FranchiseView
 	franchiseViewErr error
 	franchiseViews   []int64
+	addAllRes        *apiclient.AddAllResult
+	addAllErr        error
+	addAllCalls      []int64
 	settingsErr      error
 	setCalls         [][2]bool
 
@@ -323,6 +326,14 @@ func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apic
 	f.groupCalls = append(f.groupCalls, c)
 	f.mu.Unlock()
 	return f.groups, f.groupsErr
+}
+
+func (f *fakeAPI) DiaryAddFranchise(_ context.Context, id int64, st *apiclient.Status) (*apiclient.AddAllResult, error) {
+	f.rec("DiaryAddFranchise")
+	f.mu.Lock()
+	f.addAllCalls = append(f.addAllCalls, id)
+	f.mu.Unlock()
+	return f.addAllRes, f.addAllErr
 }
 
 func (f *fakeAPI) DiaryFranchise(_ context.Context, id int64) (*apiclient.FranchiseView, error) {

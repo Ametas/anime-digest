@@ -10,6 +10,7 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::catalog::{
         self,
+        franchise_add::{self, AddAll, AddAllResult},
         source_add::{self, AddFromSource},
     },
     services::diary::{
@@ -123,6 +124,43 @@ pub async fn get_franchise(
 ) -> Result<Json<FranchiseView>, ApiError> {
     Ok(Json(
         groups::view(&state.db, state.providers.config(), ctx.user_id, id).await?,
+    ))
+}
+
+/// Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+/// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+/// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/franchises/{id}/add-all",
+    operation_id = "add_diary_franchise",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога")),
+    request_body = AddAll,
+    responses(
+        (status = 200, body = AddAllResult),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 409, body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Квота запросов к источникам", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Источник недоступен", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn add_franchise(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<AddAll>,
+) -> Result<Json<AddAllResult>, ApiError> {
+    Ok(Json(
+        franchise_add::add_all(
+            &state,
+            ctx.user_id,
+            id,
+            body.status.unwrap_or(Status::Planned),
+        )
+        .await?,
     ))
 }
 

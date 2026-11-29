@@ -54,13 +54,30 @@ pub struct GroupedPage {
     pub next_cursor: Option<String>,
 }
 
-/// Экран франшизы: все записи пользователя в ней в порядке выхода.
+/// Тайтл франшизы каталога с отметкой дневника пользователя.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FranchiseTitle {
+    pub id: i64,
+    pub name: String,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+    pub episodes_total: Option<i32>,
+    /// Статус записи пользователя; `null`, если тайтла нет в дневнике.
+    pub status: Option<Status>,
+    pub progress: Option<i32>,
+}
+
+/// Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FranchiseView {
     pub id: i64,
+    /// Название первого по выходу сезона.
     pub name: String,
+    /// Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике.
+    pub titles: Vec<FranchiseTitle>,
+    /// Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода.
     pub entries: Vec<Entry>,
-    /// Сколько видимых тайтлов во франшизе каталога (записей пользователя может быть меньше).
+    /// Сколько видимых тайтлов во франшизе каталога.
     pub titles_total: i64,
 }
 
@@ -154,6 +171,7 @@ async fn personalize_groups(
                 score: None,
                 poster_url: g.poster_url.clone(),
                 sources: Vec::new(),
+                franchise_id: None,
             });
         }
     }
@@ -286,33 +304,61 @@ pub async fn list(
     Ok(GroupedPage { items, next_cursor })
 }
 
-/// Экран франшизы пользователя. `404`, если франшизы нет или у пользователя в ней нет видимых записей.
+#[derive(FromRow)]
+struct TitleRow {
+    id: i64,
+    name: String,
+    kind: Option<String>,
+    year: Option<i32>,
+    episodes_total: Option<i32>,
+    status: Option<Status>,
+    progress: Option<i32>,
+}
+
+/// Экран франшизы пользователя: все видимые тайтлы франшизы в каталоге в порядке выхода с отметками дневника и записи пользователя.
+/// `404`, если франшизы нет или в ней нет видимых тайтлов. У пользователя записей в ней может не быть (экран открывают и из карточки тайтла).
 pub async fn view(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
     franchise_id: i64,
 ) -> Result<FranchiseView, ApiError> {
-    let mut entries = entries::franchise_entries(db, user_id, franchise_id).await?;
-    if entries.is_empty() {
-        return Err(ApiError::NotFound("franchise not found".into()));
-    }
-    let (first, name, titles_total): (Option<i64>, Option<String>, i64) = sqlx::query_as(
-        "select (select t2.id
-                 from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
-                 where f2.franchise_id = $1 and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)
-                 order by t2.aired_on nulls last, t2.id limit 1),
-                (select coalesce(t2.name_ru, t2.name_orig)
-                 from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
-                 where f2.franchise_id = $1 and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)
-                 order by t2.aired_on nulls last, t2.id limit 1),
-                (select count(*) from catalog.franchise_titles f3 join catalog.titles t3 on t3.id = f3.title_id
-                 where f3.franchise_id = $1 and (not t3.is_adult and not t3.is_hidden and t3.synced_at is not null))",
+    let rows: Vec<TitleRow> = sqlx::query_as(
+        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.kind, extract(year from t.aired_on)::int as year,
+                t.episodes_total, e.status, e.progress
+         from catalog.franchise_titles ft
+         join catalog.titles t on t.id = ft.title_id
+         left join diary.entries e on e.user_id = $2 and e.title_id = t.id
+         where ft.franchise_id = $1 and (not t.is_adult and not t.is_hidden and t.synced_at is not null)
+         order by t.aired_on nulls last, t.id",
     )
     .bind(franchise_id)
-    .fetch_one(db)
+    .bind(user_id)
+    .fetch_all(db)
     .await?;
-    let mut name = name.unwrap_or_else(|| entries[0].title.name.clone());
+    if rows.is_empty() {
+        return Err(ApiError::NotFound("franchise not found".into()));
+    }
+    let mut entries = entries::franchise_entries(db, user_id, franchise_id).await?;
+    // названия тайтлов и записей — по предпочитаемому источнику пользователя (одной подменой на оба списка)
+    let mut briefs: Vec<TitleBrief> = rows
+        .iter()
+        .map(|r| TitleBrief {
+            id: r.id,
+            name: r.name.clone(),
+            name_orig: String::new(),
+            kind: None,
+            year: None,
+            release_status: String::new(),
+            episodes_total: None,
+            episodes_aired: 0,
+            score: None,
+            poster_url: None,
+            sources: Vec::new(),
+            franchise_id: None,
+        })
+        .collect();
+    personal::decorate_briefs(db, cfg, user_id, briefs.iter_mut().collect()).await?;
     personal::decorate_briefs(
         db,
         cfg,
@@ -320,14 +366,25 @@ pub async fn view(
         entries.iter_mut().map(|e| &mut e.title).collect(),
     )
     .await?;
-    // название франшизы — у первого сезона: если он среди записей, берём уже подставленное предпочитаемым источником
-    if let Some(e) = first.and_then(|f| entries.iter().find(|e| e.title.id == f)) {
-        name = e.title.name.clone();
-    }
+    let titles: Vec<FranchiseTitle> = rows
+        .into_iter()
+        .zip(briefs)
+        .map(|(r, b)| FranchiseTitle {
+            id: r.id,
+            name: b.name,
+            kind: r.kind,
+            year: r.year,
+            episodes_total: r.episodes_total,
+            status: r.status,
+            progress: r.progress,
+        })
+        .collect();
     Ok(FranchiseView {
         id: franchise_id,
-        name,
+        // название франшизы — у первого по выходу сезона
+        name: titles[0].name.clone(),
+        titles_total: titles.len() as i64,
+        titles,
         entries,
-        titles_total,
     })
 }

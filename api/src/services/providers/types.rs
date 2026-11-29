@@ -97,6 +97,8 @@ pub struct SourceTitle {
     pub episodes_aired: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
+    /// Год выхода, если полной даты нет (Annict: год сезона, AniLiberty: `year`). Не заменяет `aired_on` и в каталог не пишется: нужен для показа в результатах.
+    pub year: Option<i32>,
     /// Следующая серия в Японии.
     pub next_episode_at: Option<DateTime<Utc>>,
     /// Номер этой серии, если источник его знает (иначе — число вышедших + 1).

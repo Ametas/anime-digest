@@ -322,6 +322,11 @@ pub fn parse_work(w: &Value) -> Result<SourceTitle, String> {
         episodes_aired: None,
         duration_min: None,
         aired_on: s(w, "released_on").and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()),
+        // у многих работ дата выхода пуста, а сезон (`2017-winter`) известен: год берётся из него
+        year: s(w, "season_name")
+            .and_then(|n| n.split('-').next())
+            .and_then(|y| y.parse::<i32>().ok())
+            .filter(|y| (1900..=2100).contains(y)),
         next_episode_at: None,
         next_episode: None,
         score: None,

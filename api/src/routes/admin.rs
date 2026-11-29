@@ -9,9 +9,12 @@ use crate::{
     services::{
         admin::{self, AdminUserView, GrantRequest, RevokeResult},
         billing::SubscriptionInfo,
-        catalog::admin::{
-            self as catalog_admin, PinBody, ProvidersHealth, PurgeBody, PurgeResult,
-            QuarantineList, QuarantineQuery, UnlinkBody, UnlinkResult,
+        catalog::{
+            admin::{
+                self as catalog_admin, DetachBody, PinBody, ProvidersHealth, PurgeBody,
+                PurgeResult, QuarantineList, QuarantineQuery, UnlinkBody, UnlinkResult,
+            },
+            franchise_link::{DetachResult, DissolveResult},
         },
     },
     state::AppState,
@@ -186,6 +189,75 @@ pub async fn catalog_unlink(
 ) -> Result<Json<UnlinkResult>, ApiError> {
     Ok(Json(
         catalog_admin::unlink(&state.db, &state.providers, &principal.name, &body).await?,
+    ))
+}
+
+/// Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/franchises/detach",
+    tag = "admin",
+    security(("service_token" = [])),
+    request_body = DetachBody,
+    responses(
+        (status = 200, body = DetachResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn franchise_detach(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiJson(body): ApiJson<DetachBody>,
+) -> Result<Json<DetachResult>, ApiError> {
+    Ok(Json(
+        catalog_admin::franchise_detach(&state.db, &principal.name, &body).await?,
+    ))
+}
+
+/// Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
+#[utoipa::path(
+    delete,
+    path = "/v1/admin/catalog/franchises/blocks/{title_id}",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    responses(
+        (status = 204, description = "Запрет снят"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn franchise_allow(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    catalog_admin::franchise_allow(&state.db, &principal.name, title_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Распустить франшизу (с ключами) и пересобрать её тайтлы по слагам Shikimori: так расходятся франшизы, склеенные общим тайтлом (его сначала отсоединяют).
+#[utoipa::path(
+    post,
+    path = "/v1/admin/catalog/franchises/{id}/dissolve",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога")),
+    responses(
+        (status = 200, body = DissolveResult),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn franchise_dissolve(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<DissolveResult>, ApiError> {
+    Ok(Json(
+        catalog_admin::franchise_dissolve(&state.db, &principal.name, id).await?,
     ))
 }
 

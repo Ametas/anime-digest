@@ -183,6 +183,29 @@ type ActiveImport struct {
 	Job *ImportJob `json:"job"`
 }
 
+// AddAll defines model for AddAll.
+type AddAll struct {
+	Status *Status `json:"status"`
+}
+
+// AddAllResult defines model for AddAllResult.
+type AddAllResult struct {
+	// Added Добавлено новых записей.
+	Added int64 `json:"added"`
+
+	// Existing Уже были в дневнике.
+	Existing int64 `json:"existing"`
+
+	// LimitReached Остановились, потому что исчерпан лимит записей тарифа (остальные не добавлены).
+	LimitReached bool `json:"limit_reached"`
+
+	// Skipped Добавить нельзя: источник не разрешает хранить тайтл, нет надёжного соответствия, 18+ или скрыт.
+	Skipped int64 `json:"skipped"`
+
+	// Source Источник, у которого взят состав.
+	Source string `json:"source"`
+}
+
 // AddFromSource defines model for AddFromSource.
 type AddFromSource struct {
 	// ExternalId Идентификатор тайтла у источника (из результата поиска).
@@ -307,6 +330,21 @@ type CreateResult struct {
 	Entry   Entry `json:"entry"`
 }
 
+// DetachBody defines model for DetachBody.
+type DetachBody struct {
+	TitleId int64 `json:"title_id"`
+}
+
+// DetachResult Результат отсоединения тайтла.
+type DetachResult struct {
+	// Blocked Тайтл заблокирован для автоматической привязки (всегда `true` после вызова).
+	Blocked bool `json:"blocked"`
+
+	// FranchiseId Франшиза, из которой тайтл вынут; `null`, если он ни в какой не состоял.
+	FranchiseId *int64 `json:"franchise_id"`
+	TitleId     int64  `json:"title_id"`
+}
+
 // DiaryFranchise Франшиза в списке: несколько записей пользователя одной франшизы каталога.
 type DiaryFranchise struct {
 	// CompletedCount Из них завершено.
@@ -340,6 +378,17 @@ type DiarySettings struct {
 	// PreferredSource Источник, чьи названия, постер и описание пользователь предпочитает; `null` — по общему приоритету каталога.
 	PreferredSource *string    `json:"preferred_source"`
 	UpdatedAt       *time.Time `json:"updated_at"`
+}
+
+// DissolveResult Результат роспуска франшизы.
+type DissolveResult struct {
+	FranchiseId int64 `json:"franchise_id"`
+
+	// Rebuilt Сколько франшиз собрано заново из слагов Shikimori (без заблокированных тайтлов).
+	Rebuilt int64 `json:"rebuilt"`
+
+	// Titles Сколько тайтлов было во франшизе.
+	Titles int64 `json:"titles"`
 }
 
 // DubSubscribeResult defines model for DubSubscribeResult.
@@ -491,13 +540,30 @@ type FranchisePage struct {
 	Total int64 `json:"total"`
 }
 
-// FranchiseView Экран франшизы: все записи пользователя в ней в порядке выхода.
+// FranchiseTitle Тайтл франшизы каталога с отметкой дневника пользователя.
+type FranchiseTitle struct {
+	EpisodesTotal *int32  `json:"episodes_total"`
+	Id            int64   `json:"id"`
+	Kind          *string `json:"kind"`
+	Name          string  `json:"name"`
+	Progress      *int32  `json:"progress"`
+	Status        *Status `json:"status"`
+	Year          *int32  `json:"year"`
+}
+
+// FranchiseView Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя.
 type FranchiseView struct {
+	// Entries Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода.
 	Entries []Entry `json:"entries"`
 	Id      int64   `json:"id"`
-	Name    string  `json:"name"`
 
-	// TitlesTotal Сколько видимых тайтлов во франшизе каталога (записей пользователя может быть меньше).
+	// Name Название первого по выходу сезона.
+	Name string `json:"name"`
+
+	// Titles Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике.
+	Titles []FranchiseTitle `json:"titles"`
+
+	// TitlesTotal Сколько видимых тайтлов во франшизе каталога.
 	TitlesTotal int64 `json:"titles_total"`
 }
 
@@ -1218,6 +1284,13 @@ type SuccessfulPaymentRequest struct {
 type Summary struct {
 	Counts StatusCounts `json:"counts"`
 
+	// Grouped Те же счётчики в строках списка, сгруппированного по франшизам (`GET /me/diary/groups`): франшиза с несколькими записями — одна строка,
+	// она считается в каждом статусе, в котором у неё есть запись.
+	Grouped StatusCounts `json:"grouped"`
+
+	// GroupedTotal Строк в списке по франшизам на вкладке «Все».
+	GroupedTotal int64 `json:"grouped_total"`
+
 	// Limit Лимит записей на тарифе; пусто = безлимит.
 	Limit     *int64 `json:"limit"`
 	Remaining *int64 `json:"remaining"`
@@ -1243,13 +1316,16 @@ type TestEventRequest struct {
 
 // TitleBrief Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 type TitleBrief struct {
-	EpisodesAired int32   `json:"episodes_aired"`
-	EpisodesTotal *int32  `json:"episodes_total"`
-	Id            int64   `json:"id"`
-	Kind          *string `json:"kind"`
-	Name          string  `json:"name"`
-	NameOrig      string  `json:"name_orig"`
-	PosterUrl     *string `json:"poster_url"`
+	EpisodesAired int32  `json:"episodes_aired"`
+	EpisodesTotal *int32 `json:"episodes_total"`
+
+	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
+	FranchiseId *int64  `json:"franchise_id"`
+	Id          int64   `json:"id"`
+	Kind        *string `json:"kind"`
+	Name        string  `json:"name"`
+	NameOrig    string  `json:"name_orig"`
+	PosterUrl   *string `json:"poster_url"`
 
 	// ReleaseStatus `anons`, `ongoing`, `released`.
 	ReleaseStatus string   `json:"release_status"`
@@ -1279,12 +1355,15 @@ type TitleDetails struct {
 	Description *string             `json:"description"`
 
 	// DurationMin Длительность серии, минут.
-	DurationMin   *int32   `json:"duration_min"`
-	EpisodesAired int32    `json:"episodes_aired"`
-	EpisodesTotal *int32   `json:"episodes_total"`
-	Genres        []string `json:"genres"`
-	Id            int64    `json:"id"`
-	Kind          *string  `json:"kind"`
+	DurationMin   *int32 `json:"duration_min"`
+	EpisodesAired int32  `json:"episodes_aired"`
+	EpisodesTotal *int32 `json:"episodes_total"`
+
+	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
+	FranchiseId *int64   `json:"franchise_id"`
+	Genres      []string `json:"genres"`
+	Id          int64    `json:"id"`
+	Kind        *string  `json:"kind"`
 
 	// Links Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
 	Links    []TitleLink `json:"links"`
@@ -1435,6 +1514,9 @@ type DiaryStatsParams struct {
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
 }
 
+// FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
+type FranchiseDetachJSONRequestBody = DetachBody
+
 // CatalogPinJSONRequestBody defines body for CatalogPin for application/json ContentType.
 type CatalogPinJSONRequestBody = PinBody
 
@@ -1467,6 +1549,9 @@ type CreateDiaryEntryFromSourceJSONRequestBody = AddFromSource
 
 // PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
 type PatchDiaryEntryJSONRequestBody = PatchEntry
+
+// AddDiaryFranchiseJSONRequestBody defines body for AddDiaryFranchise for application/json ContentType.
+type AddDiaryFranchiseJSONRequestBody = AddAll
 
 // StartDiaryImportJSONRequestBody defines body for StartDiaryImport for application/json ContentType.
 type StartDiaryImportJSONRequestBody = StartImport
@@ -1578,6 +1663,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FranchiseAllow Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
+	//
+	// Corresponds with DELETE /v1/admin/catalog/franchises/blocks/{title_id} (the `FranchiseAllow` operationId).
+	FranchiseAllow(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FranchiseDetachWithBody Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+	FranchiseDetachWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FranchiseDetach Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+	FranchiseDetach(ctx context.Context, body FranchiseDetachJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FranchiseDissolve Распустить франшизу (с ключами) и пересобрать её тайтлы по слагам Shikimori: так расходятся франшизы, склеенные общим тайтлом (его сначала отсоединяют).
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/{id}/dissolve (the `FranchiseDissolve` operationId).
+	FranchiseDissolve(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CatalogPinWithBody Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
 	//
@@ -1850,6 +1959,24 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
 	GetDiaryFranchise(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AddDiaryFranchiseWithBody Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+	// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+	AddDiaryFranchiseWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDiaryFranchise Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+	// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+	AddDiaryFranchise(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDiaryGroups Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 	// обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 	//
@@ -2072,6 +2199,70 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FranchiseAllow Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
+//
+// Corresponds with DELETE /v1/admin/catalog/franchises/blocks/{title_id} (the `FranchiseAllow` operationId).
+func (c *Client) FranchiseAllow(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFranchiseAllowRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FranchiseDetachWithBody Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+func (c *Client) FranchiseDetachWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFranchiseDetachRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FranchiseDetach Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+func (c *Client) FranchiseDetach(ctx context.Context, body FranchiseDetachJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFranchiseDetachRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FranchiseDissolve Распустить франшизу (с ключами) и пересобрать её тайтлы по слагам Shikimori: так расходятся франшизы, склеенные общим тайтлом (его сначала отсоединяют).
+//
+// Corresponds with POST /v1/admin/catalog/franchises/{id}/dissolve (the `FranchiseDissolve` operationId).
+func (c *Client) FranchiseDissolve(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFranchiseDissolveRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -2773,6 +2964,44 @@ func (c *Client) GetDiaryFranchise(ctx context.Context, id int64, reqEditors ...
 	return c.Client.Do(req)
 }
 
+// AddDiaryFranchiseWithBody Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+func (c *Client) AddDiaryFranchiseWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDiaryFranchiseRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDiaryFranchise Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+func (c *Client) AddDiaryFranchise(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDiaryFranchiseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListDiaryGroups Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 // обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 //
@@ -3331,6 +3560,114 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFranchiseAllowRequest constructs an http.Request for the FranchiseAllow method
+func NewFranchiseAllowRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/franchises/blocks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFranchiseDetachRequest calls the generic FranchiseDetach builder with application/json body
+func NewFranchiseDetachRequest(server string, body FranchiseDetachJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFranchiseDetachRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewFranchiseDetachRequestWithBody constructs an http.Request for the FranchiseDetach method, with any body, and a specified content type
+func NewFranchiseDetachRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/franchises/detach"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFranchiseDissolveRequest constructs an http.Request for the FranchiseDissolve method
+func NewFranchiseDissolveRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/franchises/" + pathParam0 + "/dissolve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -4687,6 +5024,53 @@ func NewGetDiaryFranchiseRequest(server string, id int64) (*http.Request, error)
 	return req, nil
 }
 
+// NewAddDiaryFranchiseRequest calls the generic AddDiaryFranchise builder with application/json body
+func NewAddDiaryFranchiseRequest(server string, id int64, body AddDiaryFranchiseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddDiaryFranchiseRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAddDiaryFranchiseRequestWithBody constructs an http.Request for the AddDiaryFranchise method, with any body, and a specified content type
+func NewAddDiaryFranchiseRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/franchises/" + pathParam0 + "/add-all"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListDiaryGroupsRequest constructs an http.Request for the ListDiaryGroups method
 func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*http.Request, error) {
 	var err error
@@ -5574,6 +5958,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// FranchiseAllowWithResponse Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/admin/catalog/franchises/blocks/{title_id} (the `FranchiseAllow` operationId).
+	FranchiseAllowWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*FranchiseAllowResponse, error)
+
+	// FranchiseDetachWithBodyWithResponse Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+	FranchiseDetachWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FranchiseDetachResponse, error)
+
+	// FranchiseDetachWithResponse Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+	FranchiseDetachWithResponse(ctx context.Context, body FranchiseDetachJSONRequestBody, reqEditors ...RequestEditorFn) (*FranchiseDetachResponse, error)
+
+	// FranchiseDissolveWithResponse Распустить франшизу (с ключами) и пересобрать её тайтлы по слагам Shikimori: так расходятся франшизы, склеенные общим тайтлом (его сначала отсоединяют).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/catalog/franchises/{id}/dissolve (the `FranchiseDissolve` operationId).
+	FranchiseDissolveWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*FranchiseDissolveResponse, error)
+
 	// CatalogPinWithBodyWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -5884,6 +6296,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
 	GetDiaryFranchiseWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetDiaryFranchiseResponse, error)
+
+	// AddDiaryFranchiseWithBodyWithResponse Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+	// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+	AddDiaryFranchiseWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseResponse, error)
+
+	// AddDiaryFranchiseWithResponse Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+	// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+	AddDiaryFranchiseWithResponse(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseResponse, error)
 
 	// ListDiaryGroupsWithResponse Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 	// обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
@@ -6196,6 +6626,171 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FranchiseAllowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r FranchiseAllowResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FranchiseAllowResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r FranchiseAllowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FranchiseAllowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FranchiseAllowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FranchiseAllowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FranchiseDetachResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DetachResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FranchiseDetachResponse) GetJSON200() *DetachResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FranchiseDetachResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r FranchiseDetachResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FranchiseDetachResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r FranchiseDetachResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FranchiseDetachResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FranchiseDetachResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FranchiseDetachResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FranchiseDissolveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DissolveResult
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FranchiseDissolveResponse) GetJSON200() *DissolveResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r FranchiseDissolveResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FranchiseDissolveResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r FranchiseDissolveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FranchiseDissolveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FranchiseDissolveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FranchiseDissolveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7984,6 +8579,82 @@ func (r GetDiaryFranchiseResponse) ContentType() string {
 	return ""
 }
 
+type AddDiaryFranchiseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AddAllResult
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddDiaryFranchiseResponse) GetJSON200() *AddAllResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AddDiaryFranchiseResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddDiaryFranchiseResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddDiaryFranchiseResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AddDiaryFranchiseResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AddDiaryFranchiseResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r AddDiaryFranchiseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddDiaryFranchiseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddDiaryFranchiseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddDiaryFranchiseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListDiaryGroupsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9248,6 +9919,58 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// FranchiseAllowWithResponse Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/admin/catalog/franchises/blocks/{title_id} (the `FranchiseAllow` operationId).
+func (c *ClientWithResponses) FranchiseAllowWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*FranchiseAllowResponse, error) {
+	rsp, err := c.FranchiseAllow(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFranchiseAllowResponse(rsp)
+}
+
+// FranchiseDetachWithBodyWithResponse Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+func (c *ClientWithResponses) FranchiseDetachWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FranchiseDetachResponse, error) {
+	rsp, err := c.FranchiseDetachWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFranchiseDetachResponse(rsp)
+}
+
+// FranchiseDetachWithResponse Вынуть тайтл из франшизы и запретить ему автоматически к ней возвращаться (ошибочно слитые франшизы). Идемпотентно; пустая франшиза удаляется.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/franchises/detach (the `FranchiseDetach` operationId).
+func (c *ClientWithResponses) FranchiseDetachWithResponse(ctx context.Context, body FranchiseDetachJSONRequestBody, reqEditors ...RequestEditorFn) (*FranchiseDetachResponse, error) {
+	rsp, err := c.FranchiseDetach(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFranchiseDetachResponse(rsp)
+}
+
+// FranchiseDissolveWithResponse Распустить франшизу (с ключами) и пересобрать её тайтлы по слагам Shikimori: так расходятся франшизы, склеенные общим тайтлом (его сначала отсоединяют).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/catalog/franchises/{id}/dissolve (the `FranchiseDissolve` operationId).
+func (c *ClientWithResponses) FranchiseDissolveWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*FranchiseDissolveResponse, error) {
+	rsp, err := c.FranchiseDissolve(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFranchiseDissolveResponse(rsp)
+}
+
 // CatalogPinWithBodyWithResponse Закрепить внешний тайтл за каноническим вручную. Ручное решение сильнее автоматики и сохраняется.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -9811,6 +10534,36 @@ func (c *ClientWithResponses) GetDiaryFranchiseWithResponse(ctx context.Context,
 	return ParseGetDiaryFranchiseResponse(rsp)
 }
 
+// AddDiaryFranchiseWithBodyWithResponse Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+func (c *ClientWithResponses) AddDiaryFranchiseWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseResponse, error) {
+	rsp, err := c.AddDiaryFranchiseWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDiaryFranchiseResponse(rsp)
+}
+
+// AddDiaryFranchiseWithResponse Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+// добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
+func (c *ClientWithResponses) AddDiaryFranchiseWithResponse(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseResponse, error) {
+	rsp, err := c.AddDiaryFranchise(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDiaryFranchiseResponse(rsp)
+}
+
 // ListDiaryGroupsWithResponse Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 // обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 //
@@ -10277,6 +11030,129 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFranchiseAllowResponse parses an HTTP response from a FranchiseAllowWithResponse call
+func ParseFranchiseAllowResponse(rsp *http.Response) (*FranchiseAllowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FranchiseAllowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFranchiseDetachResponse parses an HTTP response from a FranchiseDetachWithResponse call
+func ParseFranchiseDetachResponse(rsp *http.Response) (*FranchiseDetachResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FranchiseDetachResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DetachResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFranchiseDissolveResponse parses an HTTP response from a FranchiseDissolveWithResponse call
+func ParseFranchiseDissolveResponse(rsp *http.Response) (*FranchiseDissolveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FranchiseDissolveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DissolveResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
@@ -11606,6 +12482,67 @@ func ParseGetDiaryFranchiseResponse(rsp *http.Response) (*GetDiaryFranchiseRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddDiaryFranchiseResponse parses an HTTP response from a AddDiaryFranchiseWithResponse call
+func ParseAddDiaryFranchiseResponse(rsp *http.Response) (*AddDiaryFranchiseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddDiaryFranchiseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AddAllResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

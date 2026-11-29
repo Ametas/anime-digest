@@ -88,42 +88,60 @@ func TestTheListUsesGroupsWhenTheSettingIsOnAndThePlainListWhenItIsOff(t *testin
 	}
 }
 
-func TestFranchiseScreenListsEntriesAndCardsComeBackToIt(t *testing.T) {
-	b := newTestBot()
-	b.api.franchiseView = &apiclient.FranchiseView{
-		Id: 7, Name: "Поднятие уровня в одиночку", TitlesTotal: 5,
-		Entries: []apiclient.Entry{
-			diaryEntry(11, "Сезон 1", apiclient.Completed, 12),
-			diaryEntry(12, "Сезон 2", apiclient.Watching, 4),
+func franchiseFix() *apiclient.FranchiseView {
+	done, watching := apiclient.Completed, apiclient.Watching
+	y1, y2, y3 := int32(2024), int32(2025), int32(2026)
+	p12, p4 := int32(12), int32(4)
+	e12 := int32(12)
+	return &apiclient.FranchiseView{
+		Id: 7, Name: "Поднятие уровня в одиночку", TitlesTotal: 3,
+		Titles: []apiclient.FranchiseTitle{
+			{Id: 11, Name: "Сезон 1", Year: &y1, Status: &done, Progress: &p12, EpisodesTotal: &e12},
+			{Id: 12, Name: "Сезон 2", Year: &y2, Status: &watching, Progress: &p4, EpisodesTotal: &e12},
+			{Id: 13, Name: "Фильм", Year: &y3},
 		},
 	}
+}
+
+func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(t *testing.T) {
+	b := newTestBot()
+	b.api.franchiseView = franchiseFix()
 	b.press("fv:7:l.w.r.2", 50, false)
 	if len(b.api.franchiseViews) != 1 || b.api.franchiseViews[0] != 7 {
 		t.Fatalf("запрос экрана франшизы: %v", b.api.franchiseViews)
 	}
 	kb := lastKB(b)
-	for _, want := range []string{"Сезон 1", "t:11:v.7.w.r.2", "t:12:v.7.w.r.2", "Назад|l.w.r.2"} {
-		if want == "Назад|l.w.r.2" {
-			want = "Назад|ls:w:r:2"
-		}
+	for _, want := range []string{
+		"Сезон 1 · 2024 · Просмотрено · 12/12|t:11:v.7.l.w.r.2|success", "Сезон 2 · 2025 · Смотрю · 4/12|t:12:v.7.l.w.r.2|success",
+		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить весь состав|fa:7:l.w.r.2|primary", "← Назад|ls:w:r:2|",
+	} {
 		if !strings.Contains(kb, want) {
-			t.Errorf("нет %q в %s", want, kb)
+			t.Errorf("нет %q в\n%s", want, kb)
 		}
 	}
 	text := b.tg.shownText()
-	if !strings.Contains(text, "Поднятие уровня в одиночку") || !strings.Contains(text, "В дневнике 2 из 5 тайтлов") {
+	if !strings.Contains(text, "Поднятие уровня в одиночку") || !strings.Contains(text, "В дневнике 2 из 3 известных тайтлов") {
 		t.Errorf("шапка и сводка: %q", text)
 	}
-	// из карточки записи «Назад» ведёт на экран франшизы на тот же список
-	if got := backCallback("v.7.w.r.2"); got != "fv:7:l.w.r.2" {
-		t.Errorf("токен возврата в франшизу: %q", got)
+	// таблица в rich: кнопки в ячейках и статус рядом
+	v := franchiseDiaryView("ru", franchiseFix(), "l.w.r.2", backFranchiseView(7, "l.w.r.2"))
+	if !strings.Contains(v.Rich, `<th>Поднятие уровня в одиночку</th>`) || !strings.Contains(v.Rich, "Смотрю · 4/12") {
+		t.Errorf("rich: %s", v.Rich)
 	}
-	for _, bad := range []string{"v.x.w.r.2", "v.7.zz.r.2", "v.7.w.q.2", "v.7.w.r.0", "v.7.w.r"} {
+	// токены возврата: из карточки — на экран франшизы, откуда бы его ни открыли
+	for token, want := range map[string]string{
+		"v.7.l.w.r.2": "fv:7:l.w.r.2", "v.7.m": "fv:7:m", "v.7.c.55": "fv:7:c.55", "c.55": "t:55:m",
+	} {
+		if got := backCallback(token); got != want {
+			t.Errorf("токен %q: %q, ожидали %q", token, got, want)
+		}
+	}
+	for _, bad := range []string{"v.x.m", "v.7.zz", "v.7.l.zz.r.2", "v.7.l.w.q.2", "v.7.l.w.r.0", "v.7", "v.7.c.x", "c.x", "c."} {
 		if got := backCallback(bad); got != actMenu {
 			t.Errorf("испорченный токен %q: %q", bad, got)
 		}
 	}
-	// чужая или пустая франшиза: понятный экран с возвратом к списку, а не молчание
+	// ошибка API: понятный экран с возвратом, а не молчание
 	b2 := newTestBot()
 	b2.api.franchiseViewErr = problem("not_found", 404, nil)
 	b2.press("fv:7:l.a.r.1", 50, false)
@@ -131,12 +149,92 @@ func TestFranchiseScreenListsEntriesAndCardsComeBackToIt(t *testing.T) {
 		t.Errorf("при ошибке есть возврат к списку: %s", kb)
 	}
 	// испорченные кнопки не доходят до API
-	for _, bad := range []string{"fv:0:l.a.r.1", "fv:7:garbage", "fv:7:l.zz.r.1", "fv:7"} {
+	for _, bad := range []string{"fv:0:l.a.r.1", "fv:7:garbage", "fv:7:l.zz.r.1", "fv:7", "fv:7:c.x", "fa:7:garbage", "fa:0:m"} {
 		bb := newTestBot()
 		bb.press(bad, 50, false)
-		if len(bb.api.franchiseViews) != 0 {
+		if len(bb.api.franchiseViews) != 0 || len(bb.api.addAllCalls) != 0 {
 			t.Errorf("кнопка %q дошла до API", bad)
 		}
+	}
+}
+
+func TestTheCardOffersTheFranchiseOnlyWhenThereIsOneAndTheScreenReturnsToTheCard(t *testing.T) {
+	with := cardFix(7, nil)
+	fid := int64(3)
+	with.Title.FranchiseId = &fid
+	v := cardView("ru", cardFromTitle(with), "s.2", cardOpts{})
+	if !hasData(v, "fv:3:c.7") {
+		t.Errorf("кнопка «Франшиза» из карточки не в дневнике: %v", allButtons(v))
+	}
+	inDiary := cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3, UpdatedAt: time.Now()})
+	inDiary.Title.FranchiseId = &fid
+	if v := cardView("ru", cardFromTitle(inDiary), "l.a.r.1", cardOpts{}); !hasData(v, "fv:3:c.7") {
+		t.Errorf("и из карточки записи дневника: %v", allButtons(v))
+	}
+	for _, c := range []*apiclient.TitleCard{cardFix(7, nil)} {
+		if v := cardView("ru", cardFromTitle(c), "m", cardOpts{}); strings.Contains(texts(v), "Франшиза") {
+			t.Errorf("у тайтла без франшизы кнопки нет: %v", allButtons(v))
+		}
+	}
+	// из экрана франшизы, открытого с карточки, «Назад» ведёт на эту карточку
+	b := newTestBot()
+	b.api.franchiseView = franchiseFix()
+	b.press("fv:7:c.55", 50, false)
+	if kb := lastKB(b); !strings.Contains(kb, "← Назад|t:55:m|") || !strings.Contains(kb, "fa:7:c.55") {
+		t.Errorf("возврат на карточку: %s", kb)
+	}
+	// запись дневника после изменения тоже несёт кнопку
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Title.FranchiseId = &fid
+	if v := cardView("ru", cardFromEntry(e), "m", cardOpts{}); !hasData(v, "fv:3:c.7") {
+		t.Errorf("карточка по записи: %v", allButtons(v))
+	}
+}
+
+func TestAddWholeFranchiseShowsTheOutcomeAndRedrawsTheScreen(t *testing.T) {
+	b := newTestBot()
+	b.api.franchiseView = franchiseFix()
+	b.api.addAllRes = &apiclient.AddAllResult{Source: "shikimori", Added: 2, Existing: 1}
+	b.press("fa:7:l.a.r.1", 50, false)
+	if len(b.api.addAllCalls) != 1 || b.api.addAllCalls[0] != 7 {
+		t.Fatalf("запрос на добавление: %v", b.api.addAllCalls)
+	}
+	if len(b.api.franchiseViews) != 1 || !strings.Contains(lastKB(b), "fa:7:l.a.r.1") {
+		t.Errorf("экран франшизы перерисован: %v", b.api.franchiseViews)
+	}
+	if toasts := b.tg.answers; len(toasts) == 0 || !strings.Contains(toasts[len(toasts)-1], "Добавлено: 2, уже было: 1.") {
+		t.Errorf("итог во всплывающей подсказке: %q", b.tg.answers)
+	}
+	// лимит тарифа и неудачи — в тексте итога
+	if got := addAllSummary("ru", &apiclient.AddAllResult{Added: 1, Existing: 0, Skipped: 2, LimitReached: true}); got != "Добавлено: 1, уже было: 0. Не удалось добавить: 2. Достигнут лимит записей тарифа." {
+		t.Errorf("итог: %q", got)
+	}
+	// источник не знает франшизу и недоступность источника — понятные подсказки без падения
+	for name, err := range map[string]error{"not_found": problem("not_found", 404, nil), "conflict": problem("conflict", 409, nil), "busy": problem("source_unavailable", 503, nil), "net": errNet} {
+		bb := newTestBot()
+		bb.api.franchiseView = franchiseFix()
+		bb.api.addAllErr = err
+		bb.press("fa:7:m", 50, false)
+		got := bb.tg.answers
+		if len(got) == 0 || got[len(got)-1] == "" || strings.Contains(got[len(got)-1], "Не получилось выполнить действие") {
+			t.Errorf("%s: подсказка %q", name, got)
+		}
+	}
+}
+
+func TestGroupedListTabsCountRowsNotEntries(t *testing.T) {
+	sum := &apiclient.Summary{Total: 9, GroupedTotal: 5, Counts: apiclient.StatusCounts{Watching: 6}, Grouped: apiclient.StatusCounts{Watching: 3}}
+	v := groupedListView("ru", "watching", "r", 1, groupedPage(), sum)
+	if !strings.Contains(v.Text, "· 3") || strings.Contains(v.Text, "· 6") {
+		t.Errorf("вкладка по строкам списка: %q", v.Text)
+	}
+	if all := groupedListView("ru", "", "r", 1, groupedPage(), sum); !strings.Contains(all.Text, "· 5") {
+		t.Errorf("«Все»: %q", all.Text)
+	}
+	// обычный список считает записи
+	plain := listView("ru", "watching", "r", 1, &apiclient.EntryPage{}, sum)
+	if !strings.Contains(plain.Text, "· 6") {
+		t.Errorf("плоский список: %q", plain.Text)
 	}
 }
 

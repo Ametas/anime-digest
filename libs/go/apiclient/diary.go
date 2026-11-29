@@ -135,6 +135,16 @@ func (h *Hub) DiaryFranchise(ctx context.Context, id int64) (*FranchiseView, err
 	return decode[FranchiseView](r.Body, r.StatusCode())
 }
 
+// DiaryAddFranchise добавляет в дневник весь состав франшизы каталога (тайтлы, которых там нет). status == nil — «в планах».
+// Лимит тарифа не ошибка: останавливается с LimitReached. Нет франшизы или источника, знающего её: IsCode(err, "not_found"); источников с франшизами нет: IsCode(err, "conflict").
+func (h *Hub) DiaryAddFranchise(ctx context.Context, id int64, status *Status) (*AddAllResult, error) {
+	r, err := h.c.AddDiaryFranchiseWithResponse(ctx, id, AddAll{Status: status})
+	if err != nil {
+		return nil, err
+	}
+	return decode[AddAllResult](r.Body, r.StatusCode())
+}
+
 // DiaryAdd добавляет тайтл. Лимит тарифа: IsCode(err, "limit_exceeded").
 func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, error) {
 	r, err := h.c.CreateDiaryEntryWithResponse(ctx, req)

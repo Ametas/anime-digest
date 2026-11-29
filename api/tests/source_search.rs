@@ -1196,6 +1196,8 @@ async fn anilibria_franchise_needs_no_second_request_and_search_results_can_open
         .map(|i| i["external_id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["8896", "8998", "9000", "6180"], "{b}");
+    // у AniLiberty есть год релиза, а не дата: он и показывается
+    assert_eq!(b["items"][0]["year"], 2009, "{b}");
     assert_eq!(source_requests(&m, "/anime/releases/list"), 0);
     // повтор — из кеша
     franchise(&app, "anilibria", "9000", "").await;
@@ -1278,6 +1280,25 @@ async fn annict_franchise_is_the_graphql_series_with_records_from_rest_and_age_c
     assert_eq!(
         (b["name"].as_str(), b["total"].as_i64()),
         (Some("Youjo Senki"), Some(6)),
+        "{b}"
+    );
+    // дата выхода у этих работ пуста: год берётся из сезона (`2017-winter`, `2026-summer`)
+    let years: Vec<Option<i64>> = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["year"].as_i64())
+        .collect();
+    assert_eq!(
+        years,
+        [
+            Some(2017),
+            Some(2017),
+            Some(2019),
+            Some(2021),
+            Some(2026),
+            Some(2026)
+        ],
         "{b}"
     );
     assert!(

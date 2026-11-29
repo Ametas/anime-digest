@@ -18,6 +18,7 @@ const (
 	actSearchPg      = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
 	actSourceSw      = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
 	actFranchiseView = "fv"  // fv:<франшиза каталога>:<назад> — записи пользователя в франшизе (строка группы в списке дневника)
+	actFranchiseAdd  = "fa"  // fa:<франшиза каталога>:<откуда пришли> — добавить в дневник весь состав франшизы
 	actPrefSource    = "sr"  // sr:<источник|-> — предпочитаемый источник данных пользователя (- сбрасывает)
 	actSearchMode    = "sg"  // sg:<sid>:<t|f> — режим выдачи: по тайтлам (t) или по франшизам (f)
 	actFranchise     = "fr"  // fr:<источник>:<id у источника>:<страница состава>:<страница поиска> — состав франшизы
@@ -97,7 +98,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseView: 2, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseView: 2, actFranchiseAdd: 2, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
@@ -121,7 +122,7 @@ func parseCallback(data string) (callback, bool) {
 
 // ---------- токен «назад» ----------
 
-// back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>`, `s.<стр>`, `f.<источник>.<id>.<стр состава>.<стр поиска>` или `v.<франшиза>.<статус>.<сорт>.<стр>`.
+// back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>`, `s.<стр>`, `f.<источник>.<id>.<стр состава>.<стр поиска>`, `c.<тайтл>` или `v.<франшиза>.<откуда пришли в франшизу>` (откуда — `m`, `l.<статус>.<сорт>.<стр>` или `c.<тайтл>`).
 func backList(status, sort string, page int) string {
 	return "l." + statusCode(status) + "." + sort + "." + strconv.Itoa(page)
 }
@@ -136,9 +137,12 @@ func backCallback(token string) string {
 		return cbData(actList, p[1], p[2], p[3])
 	case len(p) == 1 && p[0] == "d":
 		return actDubList
-	case len(p) == 5 && p[0] == "v" && isDigits(p[1]) && validListArgs(p[2], p[3], p[4]):
-		// из карточки записи — назад на экран франшизы дневника, откуда пришли: fv:<франшиза>:l.<статус>.<сорт>.<стр>
-		return cbData(actFranchiseView, p[1], backList(statusCodes[p[2]], p[3], atoi(p[4])))
+	case len(p) >= 3 && p[0] == "v" && isDigits(p[1]) && validOrigin(strings.Join(p[2:], ".")):
+		// из карточки тайтла — назад на экран франшизы, откуда пришли: fv:<франшиза>:<исходный токен>
+		return cbData(actFranchiseView, p[1], strings.Join(p[2:], "."))
+	case len(p) == 2 && p[0] == "c" && isDigits(p[1]):
+		// назад на карточку тайтла (откуда открыли франшизу); её собственный возврат — меню
+		return cbData(actTitle, p[1], "m")
 	case len(p) == 5 && p[0] == "f" && isSourceCode(p[1]) && isDigits(p[2]) && isPositive(p[3]) && isPositive(p[4]):
 		return cbData(actFranchise, p[1], p[2], p[3], p[4])
 	case len(p) == 2 && p[0] == "s" && isPositive(p[1]):
@@ -184,8 +188,25 @@ func atoi(s string) int {
 }
 
 // backFranchiseView — токен «назад» из карточки записи на экран франшизы дневника: `v.<франшиза>.<статус>.<сорт>.<стр>` (статус и сорт — коды списка).
-func backFranchiseView(franchiseID int64, code, sort string, page int) string {
-	return "v." + strconv.FormatInt(franchiseID, 10) + "." + code + "." + sort + "." + strconv.Itoa(page)
+func backFranchiseView(franchiseID int64, origin string) string {
+	return "v." + strconv.FormatInt(franchiseID, 10) + "." + origin
+}
+
+// backCard — токен «назад» на карточку тайтла (экран франшизы открыт из карточки): `c.<тайтл>`.
+func backCard(titleID int64) string { return "c." + strconv.FormatInt(titleID, 10) }
+
+// validOrigin — откуда можно открыть экран франшизы: меню (`m`), страница списка дневника (`l.<статус>.<сорт>.<стр>`) или карточка тайтла (`c.<id>`).
+func validOrigin(o string) bool {
+	p := strings.Split(o, ".")
+	switch {
+	case o == "m":
+		return true
+	case len(p) == 4 && p[0] == "l":
+		return validListArgs(p[1], p[2], p[3])
+	case len(p) == 2 && p[0] == "c":
+		return isDigits(p[1])
+	}
+	return false
 }
 
 func isPositive(s string) bool {

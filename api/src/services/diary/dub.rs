@@ -84,6 +84,7 @@ impl From<Row> for DubSubscription {
                 score: r.score,
                 poster_url: r.poster_url,
                 sources: Vec::new(),
+                franchise_id: None,
             },
             subscribed_at: r.subscribed_at,
         }

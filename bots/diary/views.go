@@ -90,6 +90,8 @@ type cardData struct {
 	SourceName string
 	// Sources — названия источников, давших данные тайтла каталога (пусто — прежняя подпись «Shikimori»).
 	Sources []string
+	// FranchiseID — франшиза каталога, в которой не меньше двух тайтлов: по ней открывается экран франшизы (nil — кнопки нет).
+	FranchiseID *int64
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -110,7 +112,7 @@ func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources)}
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
 	}
@@ -121,7 +123,7 @@ func cardFromEntry(e *apiclient.Entry) cardData {
 	t := e.Title
 	return cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, Sources: sourceNames(t.Sources)}
+		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
 }
 
 func episodesLine(lang string, c cardData) string {
@@ -178,6 +180,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
 		}
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
+		v.Rows = appendFranchise(lang, v.Rows, c)
 		v.Rows = append(v.Rows, backRow)
 		return v
 	}
@@ -190,8 +193,18 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v.Rows = [][]Button{row(remove)}
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
+	v.Rows = appendFranchise(lang, v.Rows, c)
 	v.Rows = append(v.Rows, backRow)
 	return v
+}
+
+// appendFranchise добавляет кнопку «Франшиза» (экран франшизы с отметками дневника), если у тайтла есть франшиза из нескольких тайтлов.
+// Экран вернётся на эту карточку.
+func appendFranchise(lang string, rows [][]Button, c cardData) [][]Button {
+	if c.FranchiseID == nil || c.ID <= 0 {
+		return rows
+	}
+	return append(rows, row(btn(i18n.T(lang, "diary.btn_franchise"), actFranchiseView, strconv.FormatInt(*c.FranchiseID, 10), backCard(c.ID))))
 }
 
 // backButton — кнопка «назад» по токену возврата.
@@ -389,6 +402,12 @@ func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *
 
 // groupedListView — тот же список, сгруппированный по франшизам: франшиза с двумя и более записями — одна строка.
 func groupedListView(lang, status, sort string, pageNo int, p *apiclient.GroupedPage, s *apiclient.Summary) View {
+	// вкладки считают строки списка (франшиза — одна строка), а не записи
+	if s != nil {
+		g := *s
+		g.Counts, g.Total = s.Grouped, s.GroupedTotal
+		s = &g
+	}
 	items := make([]listItem, 0, len(p.Items))
 	for _, it := range p.Items {
 		items = append(items, listItem{Entry: it.Entry, Group: it.Franchise})
@@ -451,30 +470,66 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	return v
 }
 
-// franchiseDiaryView — экран франшизы дневника: таблица записей пользователя в порядке выхода (кнопка с названием и статус рядом),
-// сколько тайтлов франшизы в дневнике. listBack — токен списка, откуда пришли; cardBack — токен, который получат карточки записей.
-func franchiseDiaryView(lang string, f *apiclient.FranchiseView, listBack, cardBack string) View {
+// franchiseDiaryView — экран франшизы: таблица всех тайтлов франшизы в порядке выхода (кнопка с названием и годом, рядом статус и прогресс записи
+// или прочерк), сколько из них в дневнике и кнопка «Добавить весь состав». origin — откуда пришли (токен `m`, `l.<статус>.<сорт>.<стр>` или `c.<тайтл>`);
+// карточки тайтлов вернут сюда.
+func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBack string) View {
 	var bs []Button
-	for _, e := range f.Entries {
-		bs = append(bs, btn(spa.TruncateMiddle(e.Title.Name, 36), actTitle, strconv.FormatInt(e.Title.Id, 10), cardBack))
+	for _, t := range f.Titles {
+		label := spa.TruncateMiddle(t.Name, 32)
+		if t.Year != nil {
+			label += " · " + strconv.Itoa(int(*t.Year))
+		}
+		b := btn(label, actTitle, strconv.FormatInt(t.Id, 10), cardBack)
+		if t.Status != nil {
+			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
+		}
+		bs = append(bs, b)
 	}
 	distinctLabels(bs)
 	head := spa.Truncate(f.Name, 60)
 	rows := [][]spa.RichCell{{{Text: head, Header: true}}}
 	var classic [][]Button
-	for i, e := range f.Entries {
-		state := statusLabel(lang, e.Status) + " · " + shortProgress(e)
+	mine := 0
+	for i, t := range f.Titles {
+		state := "—"
+		if t.Status != nil {
+			mine++
+			total := "?"
+			if t.EpisodesTotal != nil && *t.EpisodesTotal > 0 {
+				total = strconv.Itoa(int(*t.EpisodesTotal))
+			}
+			prog := int32(0)
+			if t.Progress != nil {
+				prog = *t.Progress
+			}
+			state = fmt.Sprintf("%s · %d/%s", statusLabel(lang, *t.Status), prog, total)
+		}
 		rows = append(rows, []spa.RichCell{buttonCell(bs[i]), textCell(state)})
 		cb := bs[i]
 		cb.Text = fmt.Sprintf("%s · %s", cb.Text, state)
 		classic = append(classic, row(cb))
 	}
-	summary := i18n.T(lang, "diary.franchise_summary", "mine", len(f.Entries), "total", f.TitlesTotal)
+	summary := i18n.T(lang, "diary.franchise_summary", "mine", mine, "total", f.TitlesTotal)
 	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
 	v.Rich = spa.RichTable(rows...) + spa.RichParagraph(summary)
 	v.ClassicOnly = classic
-	v.Rows = [][]Button{row(backButton(lang, listBack), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
+	addAll := btn(i18n.T(lang, "diary.btn_add_all"), actFranchiseAdd, strconv.FormatInt(f.Id, 10), origin)
+	addAll.Style = stylePrimary
+	v.Rows = [][]Button{row(addAll), row(backButton(lang, origin), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
 	return v
+}
+
+// addAllSummary — итог «добавить весь состав» для всплывающей подсказки.
+func addAllSummary(lang string, r *apiclient.AddAllResult) string {
+	parts := []string{i18n.T(lang, "diary.add_all_done", "added", r.Added, "existing", r.Existing)}
+	if r.Skipped > 0 {
+		parts = append(parts, i18n.T(lang, "diary.add_all_skipped", "skipped", r.Skipped))
+	}
+	if r.LimitReached {
+		parts = append(parts, i18n.T(lang, "diary.add_all_limit"))
+	}
+	return strings.Join(parts, " ")
 }
 
 func shortProgress(e apiclient.Entry) string {

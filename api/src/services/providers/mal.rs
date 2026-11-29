@@ -372,6 +372,7 @@ pub fn parse_node(node: &Value, hide_r_plus: bool) -> Result<SourceTitle, String
             .filter(|n| *n > 0)
             .and_then(|n| i32::try_from((n + 30) / 60).ok())
             .filter(|n| *n > 0),
+        year: None,
         aired_on: s(node, "/start_date").and_then(parse_start_date),
         next_episode_at: None,
         next_episode: None,
