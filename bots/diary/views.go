@@ -201,10 +201,10 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
 	}, v.ClassicOnly...)
-	v.Rows = [][]Button{row(remove)}
-	v.Rows = appendDub(lang, v.Rows, c, id, back)
+	// Порядок рядов: дополнительные действия (озвучка, франшиза), затем «Удалить», затем «Назад»: «Удалить» всегда стоит прямо над «Назад».
+	v.Rows = appendDub(lang, nil, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
-	v.Rows = append(v.Rows, backRow)
+	v.Rows = append(v.Rows, row(remove), backRow)
 	return v
 }
 
@@ -485,7 +485,7 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 // franchiseDiaryView — экран франшизы: таблица всех тайтлов франшизы в порядке выхода (кнопка с названием и годом, рядом статус и прогресс записи
 // или прочерк), сколько из них в дневнике и кнопка «Добавить весь состав». origin — откуда пришли (токен `m`, `l.<статус>.<сорт>.<стр>` или `c.<тайтл>`);
 // карточки тайтлов вернут сюда.
-func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBack string) View {
+func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBack string, mainOnly bool) View {
 	head := spa.Truncate(f.Name, 60)
 	t := [][]spa.RichCell{
 		{{Text: head, Colspan: 3, Bold: true}},
@@ -533,7 +533,11 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 	v.ClassicOnly = classic
 	addAll := btn(i18n.T(lang, "diary.btn_add_all"), actFranchiseAdd, strconv.FormatInt(f.Id, 10), origin)
 	addAll.Style = stylePrimary
-	v.Rows = [][]Button{row(addAll), row(backButton(lang, origin), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
+	v.Rows = [][]Button{
+		row(addAll),
+		row(mainOnlyButton(lang, mainOnly, actMainOnlyDiary, strconv.FormatInt(f.Id, 10), origin)),
+		row(backButton(lang, origin), btn(i18n.T(lang, "diary.btn_menu"), actMenu)),
+	}
 	return v
 }
 
@@ -705,6 +709,10 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 	if st.NotifyNewEpisodes {
 		notifyKey = "diary.btn_notify_off"
 	}
+	mainKey := "diary.btn_main_set_on"
+	if st.MainStoryOnly {
+		mainKey = "diary.btn_main_set_off"
+	}
 	groupKey := "diary.btn_group_on"
 	if st.GroupFranchises {
 		groupKey = "diary.btn_group_off"
@@ -718,6 +726,7 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 		i18n.T(lang, "diary.settings_public", "state", state(st.ListPublic)),
 		i18n.T(lang, "diary.settings_notify", "state", state(st.NotifyNewEpisodes)),
 		i18n.T(lang, "diary.settings_group", "state", state(st.GroupFranchises)),
+		i18n.T(lang, "diary.settings_main", "state", state(st.MainStoryOnly)),
 	}
 	if len(sources) > 1 {
 		lines = append(lines, i18n.T(lang, "diary.settings_source", "source", preferred))
@@ -727,6 +736,7 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 		row(btn(i18n.T(lang, pubKey), actSetFlag, "p", b2i(!st.ListPublic))),
 		row(btn(i18n.T(lang, notifyKey), actSetFlag, "n", b2i(!st.NotifyNewEpisodes))),
 		row(btn(i18n.T(lang, groupKey), actSetFlag, "g", b2i(!st.GroupFranchises))),
+		row(btn(i18n.T(lang, mainKey), actSetFlag, "m", b2i(!st.MainStoryOnly))),
 	}
 	if len(sources) > 1 {
 		// выбор источника данных: активный подсвечен цветом, «по умолчанию» возвращает общий приоритет каталога

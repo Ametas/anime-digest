@@ -41,6 +41,7 @@ type HubAPI interface {
 	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.GroupedPage, error)
 	DiaryFranchise(ctx context.Context, id int64) (*apiclient.FranchiseView, error)
 	DiaryAddFranchise(ctx context.Context, id int64, status *apiclient.Status) (*apiclient.AddAllResult, error)
+	DiaryAddFranchiseFromSource(ctx context.Context, source, externalID string, status *apiclient.Status) (*apiclient.AddAllResult, error)
 	DiaryAdd(ctx context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error)
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
@@ -301,6 +302,35 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		return b.switchSource(ctx, s, cur, cb.Arg(0), cb.Arg(1))
 	case actSearchMode:
 		return b.switchMode(ctx, s, cur, cb.Arg(0), cb.Arg(1))
+	case actFranchiseCard:
+		searchPage, ok := cb.Int(2)
+		if !ok {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.showFranchiseCard(ctx, s, cur, cb.Arg(0), cb.Arg(1), searchPage)
+	case actFranchiseSrcAdd:
+		searchPage, ok := cb.Int(3)
+		if !ok || (cb.Arg(2) != "p" && cb.Arg(2) != "w") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.addFranchiseFromSource(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2), searchPage)
+	case actMainOnlyCard:
+		searchPage, ok := cb.Int(3)
+		if !ok || (cb.Arg(2) != "0" && cb.Arg(2) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		if toast := b.setMainOnly(ctx, s, cb.Arg(2) == "1"); toast != "" {
+			return toast
+		}
+		return b.showFranchiseCard(ctx, s, cur, cb.Arg(0), cb.Arg(1), searchPage)
+	case actMainOnlyDiary:
+		if cb.TitleID(0) == 0 || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		if toast := b.setMainOnly(ctx, s, cb.Arg(1) == "1"); toast != "" {
+			return toast
+		}
+		return b.showDiaryFranchise(ctx, s, cur, cb.TitleID(0), cb.Arg(2))
 	case actFranchise:
 		page, ok1 := cb.Int(2)
 		searchPage, ok2 := cb.Int(3)
@@ -372,7 +402,7 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 	case actImportRef:
 		b.refreshImport(ctx, s, cur, cb.Arg(0))
 	case actSetFlag:
-		if (cb.Arg(0) != "p" && cb.Arg(0) != "n" && cb.Arg(0) != "g") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+		if (cb.Arg(0) != "p" && cb.Arg(0) != "n" && cb.Arg(0) != "g" && cb.Arg(0) != "m") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
 			return i18n.T(s.Lang, "diary.stale_button")
 		}
 		b.setFlag(ctx, s, cur, cb.Arg(0), cb.Arg(1) == "1")
@@ -587,7 +617,7 @@ func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, s
 		res = &apiclient.FranchisePage{Source: source, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
 	}
 	// Франшизы нет (источник знает тайтл, но состава не дал) или в ней один тайтл: пустой «состав» не нужен, открываем сам тайтл.
-	if res.Status == apiclient.Empty || (res.Status == apiclient.Ok && page == 1 && !res.HasMore && len(res.Items) == 1) {
+	if res.Status == apiclient.Empty || (res.Status == apiclient.Ok && page == 1 && !res.HasMore && len(res.Items) == 1 && res.SideTotal == 0) {
 		back := backSearch(searchPage)
 		if res.Status == apiclient.Ok {
 			h := res.Items[0]
@@ -601,6 +631,91 @@ func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, s
 	b.render(ctx, s, cur, franchiseView(franchiseScreen{
 		Lang: s.Lang, Source: source, SourceName: sourceName(sources, source), ExternalID: ext, Page: page, SearchPage: searchPage, Result: res,
 	}))
+	return ""
+}
+
+// fetchFranchise читает страницу состава; сбой источника без ответа API превращается в «недоступен» с возможностью повтора.
+// ok=false — экран ошибки уже показан.
+func (b *Bot) fetchFranchise(ctx context.Context, s *botmw.Session, cur msgRef, source, ext string, page, searchPage int) (*apiclient.FranchisePage, bool) {
+	res, err := b.api.SourceFranchise(ctx, source, ext, int64(page), perPage)
+	if err != nil {
+		if _, isAPI := apiclient.AsAPIError(err); isAPI {
+			b.render(ctx, s, cur, b.failView(s, err, backSearch(searchPage)))
+			return nil, false
+		}
+		b.log.Warn("source franchise got no answer", "source", source, "request_id", s.RequestID)
+		res = &apiclient.FranchisePage{Source: source, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
+	}
+	return res, true
+}
+
+// showFranchiseCard — карточка франшизы из поиска: сводка по составу, кнопки «добавить всё», «Состав» и переключатель «только основная история».
+// Нет франшизы (источник знает тайтл, но состава не дал) или в ней один тайтл без скрытых побочных историй — карточка не нужна, открываем сам тайтл.
+func (b *Bot) showFranchiseCard(ctx context.Context, s *botmw.Session, cur msgRef, source, ext string, searchPage int) string {
+	if !isSourceCode(source) || !isDigits(ext) || searchPage < 1 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	if ref := b.render(ctx, s, cur, franchiseWaitView(s.Lang, searchPage)); ref.ID != 0 {
+		cur = ref
+	}
+	sources, _ := b.sources(ctx)
+	res, ok := b.fetchFranchise(ctx, s, cur, source, ext, 1, searchPage)
+	if !ok {
+		return ""
+	}
+	if res.Status == apiclient.Empty || (res.Status == apiclient.Ok && !res.HasMore && len(res.Items) == 1 && res.SideTotal == 0) {
+		back := backSearch(searchPage)
+		if res.Status == apiclient.Ok {
+			h := res.Items[0]
+			if h.TitleId != nil {
+				return b.showCard(ctx, s, cur, *h.TitleId, back, cardOpts{})
+			}
+			return b.showSourceCard(ctx, s, cur, h.Source, h.ExternalId, back)
+		}
+		return b.showSourceCard(ctx, s, cur, source, ext, back)
+	}
+	b.render(ctx, s, cur, franchiseCardView(franchiseScreen{
+		Lang: s.Lang, Source: source, SourceName: sourceName(sources, source), ExternalID: ext, Page: 1, SearchPage: searchPage, Result: res,
+	}))
+	return ""
+}
+
+// addFranchiseFromSource добавляет весь состав франшизы из её карточки в поиске (с учётом «только основная история») и показывает карточку заново.
+func (b *Bot) addFranchiseFromSource(ctx context.Context, s *botmw.Session, cur msgRef, source, ext, st string, searchPage int) string {
+	if !isSourceCode(source) || !isDigits(ext) || searchPage < 1 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	status := apiclient.Status(statusCodes[st])
+	res, err := b.api.DiaryAddFranchiseFromSource(ctx, source, ext, &status)
+	if err != nil {
+		switch {
+		case apiclient.IsCode(err, "not_found"), apiclient.IsCode(err, "conflict"):
+			return i18n.T(s.Lang, "diary.add_all_unknown")
+		case apiclient.IsCode(err, "rate_limited"), apiclient.IsCode(err, "source_unavailable"):
+			return i18n.T(s.Lang, "diary.source_busy")
+		}
+		if _, isAPI := apiclient.AsAPIError(err); !isAPI {
+			return i18n.T(s.Lang, "diary.source_busy")
+		}
+		b.render(ctx, s, cur, b.failView(s, err, backSearch(searchPage)))
+		return ""
+	}
+	if toast := b.showFranchiseCard(ctx, s, cur, source, ext, searchPage); toast != "" {
+		return toast
+	}
+	return addAllSummary(s.Lang, res)
+}
+
+// setMainOnly сохраняет настройку «во франшизах только основная история» (целевое значение); остальные настройки не меняются.
+// Возвращает подсказку, если сохранить не вышло (экран остаётся прежним).
+func (b *Bot) setMainOnly(ctx context.Context, s *botmw.Session, on bool) string {
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		return i18n.T(s.Lang, "diary.source_busy")
+	}
+	if _, err := b.api.DiarySetSettings(ctx, apiclient.PutDiarySettings{ListPublic: st.ListPublic, NotifyNewEpisodes: st.NotifyNewEpisodes, MainStoryOnly: &on}); err != nil {
+		return i18n.T(s.Lang, "diary.source_busy")
+	}
 	return ""
 }
 
@@ -684,8 +799,12 @@ func (b *Bot) showDiaryFranchise(ctx context.Context, s *botmw.Session, cur msgR
 		b.render(ctx, s, cur, b.failView(s, err, back))
 		return ""
 	}
+	mainOnly := false // от настройки зависит, что добавит «весь состав»; не ответила — показываем «выкл»
+	if cfg, err := b.api.DiarySettings(ctx); err == nil && cfg != nil {
+		mainOnly = cfg.MainStoryOnly
+	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	b.render(ctx, s, cur, franchiseDiaryView(s.Lang, f, back, backFranchiseView(id, back)))
+	b.render(ctx, s, cur, franchiseDiaryView(s.Lang, f, back, backFranchiseView(id, back), mainOnly))
 	return ""
 }
 
@@ -1058,6 +1177,8 @@ func (b *Bot) setFlag(ctx context.Context, s *botmw.Session, cur msgRef, which s
 		req.ListPublic = on
 	case "g":
 		req.GroupFranchises = &on
+	case "m":
+		req.MainStoryOnly = &on
 	default:
 		req.NotifyNewEpisodes = on
 	}

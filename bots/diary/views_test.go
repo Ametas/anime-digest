@@ -472,7 +472,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 		t.Errorf("%s", v.Text)
 	}
 	// хаб ещё не зарегистрирован: экран без ссылки, но рабочий
-	if v := settingsView("ru", &apiclient.DiarySettings{}, "", nil); len(allButtons(v)) != 4 {
+	if v := settingsView("ru", &apiclient.DiarySettings{}, "", nil); len(allButtons(v)) != 5 {
 		t.Errorf("без ссылки: %v", allButtons(v))
 	}
 }

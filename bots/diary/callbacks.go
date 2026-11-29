@@ -12,43 +12,47 @@ import (
 const maxCallbackData = 64
 
 const (
-	actMenu          = "m"   // главное меню
-	actList          = "ls"  // ls:<статус>:<сортировка>:<страница>
-	actSearchAsk     = "sq"  // ждём текст поиска
-	actSearchPg      = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
-	actSourceSw      = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
-	actFranchiseView = "fv"  // fv:<франшиза каталога>:<назад> — записи пользователя в франшизе (строка группы в списке дневника)
-	actSourcePick    = "so"  // so:<тайтл>:<назад> — выбор источника данных из карточки (тот же личный приоритет, что в настройках)
-	actSourceSet     = "sz"  // sz:<источник|->:<тайтл>:<назад> — выбрать источник данных и вернуться на карточку
-	actFranchiseAdd  = "fa"  // fa:<франшиза каталога>:<откуда пришли> — добавить в дневник весь состав франшизы
-	actPrefSource    = "sr"  // sr:<источник|-> — предпочитаемый источник данных пользователя (- сбрасывает)
-	actSearchMode    = "sg"  // sg:<sid>:<t|f> — режим выдачи: по тайтлам (t) или по франшизам (f)
-	actFranchise     = "fr"  // fr:<источник>:<id у источника>:<страница состава>:<страница поиска> — состав франшизы
-	actNop           = "nop" // «пустая» кнопка (крайняя стрелка страниц): ничего не делает
-	actSourceItem    = "ts"  // ts:<источник>:<id у источника>:<назад> — карточка результата, которого ещё нет в каталоге
-	actSourceAdd     = "as"  // as:<источник>:<id у источника>:<p|w>:<назад> — добавить результат из источника в дневник
-	actDubSet        = "bd"  // bd:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода русской озвучки (целевое значение)
-	actDubList       = "bl"  // список подписок на озвучку
-	actTitle         = "t"   // t:<тайтл>:<назад>
-	actAdd           = "a"   // a:<тайтл>:<p|w>:<назад>
-	actProgress      = "p"   // p:<тайтл>:<серия>:<назад>
-	actStatusMenu    = "sm"  // sm:<тайтл>:<назад>
-	actStatusSet     = "ss"  // ss:<тайтл>:<статус>:<назад>
-	actStatusYes     = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
-	actRateMenu      = "rm"  // rm:<тайтл>:<назад>
-	actRateSet       = "rs"  // rs:<тайтл>:<0..10>:<назад>, 0 — снять оценку
-	actNoteAsk       = "nt"  // nt:<тайтл>:<назад>
-	actNoteClear     = "nx"  // nx:<тайтл>:<назад>
-	actDelAsk        = "dl"  // dl:<тайтл>:<назад>
-	actDelYes        = "dy"  // dy:<тайтл>:<назад>
-	actStats         = "st"  // st:<a|y> — статистика за всё время / за год
-	actSettings      = "se"  // настройки модуля
-	actSetFlag       = "sf"  // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
-	actImport        = "im"  // экран импорта (источник или прогресс активной задачи)
-	actImportSrc     = "ims" // выбран Shikimori: просим ник
-	actImportSoon    = "imx" // «скоро»: другие источники
-	actImportRef     = "imr" // imr:<uuid> — обновить прогресс
-	actHelp          = "help"
+	actMenu            = "m"   // главное меню
+	actList            = "ls"  // ls:<статус>:<сортировка>:<страница>
+	actSearchAsk       = "sq"  // ждём текст поиска
+	actSearchPg        = "sp"  // sp:<sid>:<страница> — страница результатов текущего поиска; прежняя форма sp:<страница> без sid тоже работает
+	actSourceSw        = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
+	actFranchiseView   = "fv"  // fv:<франшиза каталога>:<назад> — записи пользователя в франшизе (строка группы в списке дневника)
+	actSourcePick      = "so"  // so:<тайтл>:<назад> — выбор источника данных из карточки (тот же личный приоритет, что в настройках)
+	actSourceSet       = "sz"  // sz:<источник|->:<тайтл>:<назад> — выбрать источник данных и вернуться на карточку
+	actFranchiseAdd    = "fa"  // fa:<франшиза каталога>:<откуда пришли> — добавить в дневник весь состав франшизы
+	actPrefSource      = "sr"  // sr:<источник|-> — предпочитаемый источник данных пользователя (- сбрасывает)
+	actSearchMode      = "sg"  // sg:<sid>:<t|f> — режим выдачи: по тайтлам (t) или по франшизам (f)
+	actFranchise       = "fr"  // fr:<источник>:<id у источника>:<страница состава>:<страница поиска> — состав франшизы
+	actFranchiseCard   = "fk"  // fk:<источник>:<id у источника>:<страница поиска> — карточка франшизы из поиска: сводка, «добавить всё», состав
+	actFranchiseSrcAdd = "fx"  // fx:<источник>:<id у источника>:<p|w>:<страница поиска> — добавить весь состав франшизы из карточки
+	actMainOnlyCard    = "fm"  // fm:<источник>:<id у источника>:<0|1>:<страница поиска> — «только основная история» (целевое значение) на карточке франшизы
+	actMainOnlyDiary   = "fn"  // fn:<франшиза каталога>:<0|1>:<откуда пришли> — то же на экране франшизы дневника
+	actNop             = "nop" // «пустая» кнопка (крайняя стрелка страниц): ничего не делает
+	actSourceItem      = "ts"  // ts:<источник>:<id у источника>:<назад> — карточка результата, которого ещё нет в каталоге
+	actSourceAdd       = "as"  // as:<источник>:<id у источника>:<p|w>:<назад> — добавить результат из источника в дневник
+	actDubSet          = "bd"  // bd:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода русской озвучки (целевое значение)
+	actDubList         = "bl"  // список подписок на озвучку
+	actTitle           = "t"   // t:<тайтл>:<назад>
+	actAdd             = "a"   // a:<тайтл>:<p|w>:<назад>
+	actProgress        = "p"   // p:<тайтл>:<серия>:<назад>
+	actStatusMenu      = "sm"  // sm:<тайтл>:<назад>
+	actStatusSet       = "ss"  // ss:<тайтл>:<статус>:<назад>
+	actStatusYes       = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
+	actRateMenu        = "rm"  // rm:<тайтл>:<назад>
+	actRateSet         = "rs"  // rs:<тайтл>:<0..10>:<назад>, 0 — снять оценку
+	actNoteAsk         = "nt"  // nt:<тайтл>:<назад>
+	actNoteClear       = "nx"  // nx:<тайтл>:<назад>
+	actDelAsk          = "dl"  // dl:<тайтл>:<назад>
+	actDelYes          = "dy"  // dy:<тайтл>:<назад>
+	actStats           = "st"  // st:<a|y> — статистика за всё время / за год
+	actSettings        = "se"  // настройки модуля
+	actSetFlag         = "sf"  // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
+	actImport          = "im"  // экран импорта (источник или прогресс активной задачи)
+	actImportSrc       = "ims" // выбран Shikimori: просим ник
+	actImportSoon      = "imx" // «скоро»: другие источники
+	actImportRef       = "imr" // imr:<uuid> — обновить прогресс
+	actHelp            = "help"
 )
 
 // Коды статусов в кнопках короче названий.
@@ -100,7 +104,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
 	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }

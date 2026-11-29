@@ -617,7 +617,7 @@ func TestModeButtonsAppearOnlyForSourcesWithFranchisesAndSwitchTheTable(t *testi
 		t.Fatalf("режим сохранён в состоянии: %+v", searchState(b))
 	}
 	kb = lastKB(b)
-	if !strings.Contains(kb, "Поднятие уровня в одиночку · франшиза|fr:shikimori:52299:1:1|") || !strings.Contains(kb, "Одиночка|ts:shikimori:777:s.1|") {
+	if !strings.Contains(kb, "Поднятие уровня в одиночку · франшиза|fk:shikimori:52299:1|") || !strings.Contains(kb, "Одиночка|ts:shikimori:777:s.1|") {
 		t.Errorf("таблица по франшизам: %s", kb)
 	}
 	if strings.Contains(kb, "Поднятие уровня 2") {
@@ -667,7 +667,7 @@ func TestFranchiseViewListsMembersWithBackToTheSearchPage(t *testing.T) {
 		t.Fatalf("запрос состава: %+v", got)
 	}
 	kb := lastKB(b)
-	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "◀|nop|", "1|fr:shikimori:52299:1:2|", "▶|nop|", "Назад|sp:2|"} {
+	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "◀|nop|", "1|fr:shikimori:52299:1:2|", "▶|nop|", "Назад|fk:shikimori:52299:2|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в %s", want, kb)
 		}
@@ -754,7 +754,7 @@ func TestCallbackDataOfNewButtonsFitsTheLimitForTheLongestSources(t *testing.T) 
 func TestLookupGroupsOpenTheFranchiseOnDemandAndASingleMemberOpensTheCard(t *testing.T) {
 	// AniLiberty не кладёт ключ франшизы в результаты поиска: группа помечена Lookup, кнопка ведёт в состав, подпись «франшиза» не ставится
 	g := apiclient.FranchiseGroup{Name: "Истории монстров", Titles: 1, Source: "anilibria", ExternalId: "9000", Lookup: true}
-	if bt := groupButton("ru", g, 2); bt.Data != "fr:anilibria:9000:1:2" || bt.Text != "Истории монстров" {
+	if bt := groupButton("ru", g, 2); bt.Data != "fk:anilibria:9000:2" || bt.Text != "Истории монстров" {
 		t.Errorf("кнопка группы с запросом по требованию: %+v", bt)
 	}
 	// без ключа и без Lookup (Shikimori: франшизы у тайтла нет) — обычный результат
@@ -892,7 +892,7 @@ func TestFranchiseModeAsksTheApiToMergeRowsAndTitleModeDoesNot(t *testing.T) {
 	// склеенная группа AniLiberty (ключ есть, `lookup` снят) подписана как франшиза и открывает состав
 	key := "anilibria:uuid-1"
 	g := apiclient.FranchiseGroup{GroupKey: &key, Name: "Поднятие уровня в одиночку", Titles: 2, Source: "anilibria", ExternalId: "9600"}
-	if bt := groupButton("ru", g, 1); bt.Data != "fr:anilibria:9600:1:1" || !strings.HasSuffix(bt.Text, "· франшиза") {
+	if bt := groupButton("ru", g, 1); bt.Data != "fk:anilibria:9600:1" || !strings.HasSuffix(bt.Text, "· франшиза") {
 		t.Errorf("склеенная группа: %+v", bt)
 	}
 }

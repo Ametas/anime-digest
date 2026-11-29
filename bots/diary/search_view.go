@@ -172,7 +172,7 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 			tag := i18n.T(lang, "diary.franchise_group", "name", "")
 			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, nameMaxWide-utf8.RuneCountInString(tag)))
 		}
-		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
+		b = btn(name, actFranchiseCard, g.Source, g.ExternalId, strconv.Itoa(searchPage))
 	case g.TitleId != nil:
 		b = btn(spa.TruncateMiddle(g.Name, nameMaxWide), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
@@ -483,7 +483,83 @@ func franchiseView(fs franchiseScreen) View {
 	if res != nil && (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
 		v.Rows = append(v.Rows, row(btn(i18n.T(fs.Lang, "diary.btn_retry"), actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage))))
 	}
-	v.Rows = append(v.Rows, row(backButton(fs.Lang, backSearch(fs.SearchPage)), btn(i18n.T(fs.Lang, "diary.btn_menu"), actMenu)))
+	// «Назад» из состава ведёт на карточку франшизы, откуда его открыли
+	back2card := Button{Text: i18n.T(fs.Lang, "diary.btn_back"), Data: cbData(actFranchiseCard, fs.Source, fs.ExternalID, strconv.Itoa(fs.SearchPage))}
+	v.Rows = append(v.Rows, row(back2card, btn(i18n.T(fs.Lang, "diary.btn_menu"), actMenu)))
+	return v
+}
+
+// mainOnlyButton — переключатель «только основная история»: подпись показывает текущее состояние, нажатие меняет его (данные несут целевое значение).
+func mainOnlyButton(lang string, on bool, action string, args ...string) Button {
+	state := "diary.state_off"
+	if on {
+		state = "diary.state_on"
+	}
+	target := "1"
+	if on {
+		target = "0"
+	}
+	data := append(append([]string{}, args[:len(args)-1]...), target, args[len(args)-1])
+	b := btn(i18n.T(lang, "diary.btn_main_only", "state", i18n.T(lang, state)), action, data...)
+	if on {
+		b.Style = styleSuccess
+	}
+	return b
+}
+
+// franchiseCardView — карточка франшизы из поиска, по образцу карточки тайтла: название, сводка по составу (сколько тайтлов, годы, виды, сколько уже в дневнике),
+// кнопки «добавить весь состав», «Состав» (список участников) и переключатель «только основная история».
+func franchiseCardView(fs franchiseScreen) View {
+	res, lang := fs.Result, fs.Lang
+	head := fs.SourceName
+	if res.Name != nil && *res.Name != "" {
+		head = spa.Truncate(*res.Name, 60)
+	}
+	type line struct{ k, v string }
+	lines := []line{{i18n.T(lang, "diary.fr_titles"), strconv.FormatInt(res.Total, 10)}}
+	if res.YearFrom != nil {
+		years := strconv.Itoa(int(*res.YearFrom))
+		if res.YearTo != nil && *res.YearTo != *res.YearFrom {
+			years += "–" + strconv.Itoa(int(*res.YearTo))
+		}
+		lines = append(lines, line{i18n.T(lang, "diary.fr_years"), years})
+	}
+	if len(res.Kinds) > 0 {
+		parts := make([]string, 0, len(res.Kinds))
+		for _, k := range res.Kinds {
+			parts = append(parts, kindShort(lang, k.Kind)+" "+strconv.FormatInt(k.Count, 10))
+		}
+		lines = append(lines, line{i18n.T(lang, "diary.fr_kinds"), strings.Join(parts, " · ")})
+	}
+	lines = append(lines, line{i18n.T(lang, "diary.fr_in_diary"), i18n.T(lang, "diary.fr_in_diary_value", "mine", res.InDiary, "total", res.Total)})
+	if res.MainOnly && res.SideTotal > 0 {
+		lines = append(lines, line{i18n.T(lang, "diary.fr_hidden"), strconv.FormatInt(res.SideTotal, 10)})
+	}
+	t := [][]spa.RichCell{{{Text: head, Colspan: 2, Bold: true}}}
+	plain := []string{head, ""}
+	for _, l := range lines {
+		t = append(t, []spa.RichCell{{Text: l.k}, {Text: l.v}})
+		plain = append(plain, l.k+": "+l.v)
+	}
+	text := strings.Join(plain, "\n")
+	if a := attributionText(res.Attribution); a != "" {
+		text += "\n\n" + a
+	}
+	v := View{Text: spa.FitText(text, maxText)}
+	v.Rich = spa.RichTable(t...)
+	if a := attributionText(res.Attribution); a != "" {
+		v.Rich += spa.RichParagraph(a)
+	}
+	page := strconv.Itoa(fs.SearchPage)
+	planned := btn(i18n.T(lang, "diary.btn_add_all_planned"), actFranchiseSrcAdd, fs.Source, fs.ExternalID, "p", page)
+	planned.Style = stylePrimary
+	watching := btn(i18n.T(lang, "diary.btn_add_all_watching"), actFranchiseSrcAdd, fs.Source, fs.ExternalID, "w", page)
+	v.Rows = [][]Button{
+		row(planned, watching),
+		row(btn(i18n.T(lang, "diary.btn_composition"), actFranchise, fs.Source, fs.ExternalID, "1", page)),
+		row(mainOnlyButton(lang, res.MainOnly, actMainOnlyCard, fs.Source, fs.ExternalID, page)),
+		row(backButton(lang, backSearch(fs.SearchPage)), btn(i18n.T(lang, "diary.btn_menu"), actMenu)),
+	}
 	return v
 }
 

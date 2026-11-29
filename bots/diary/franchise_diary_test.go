@@ -124,7 +124,7 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 		t.Errorf("шапка и сводка: %q", text)
 	}
 	// таблица в rich: кнопки в ячейках и статус рядом
-	v := franchiseDiaryView("ru", franchiseFix(), "l.w.r.2", backFranchiseView(7, "l.w.r.2"))
+	v := franchiseDiaryView("ru", franchiseFix(), "l.w.r.2", backFranchiseView(7, "l.w.r.2"), false)
 	if !strings.Contains(v.Rich, `<td colspan="3" align="center"><b>Поднятие уровня в одиночку</b></td>`) ||
 		!strings.Contains(v.Rich, "<th>Название</th><th>Год</th><th>Статус</th>") || !strings.Contains(v.Rich, "Смотрю · 4/12") {
 		t.Errorf("rich: %s", v.Rich)
@@ -377,3 +377,173 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 }
 
 func src2(code string) apiclient.SourceInfo { return src(code, "Shikimori") }
+
+func TestDeleteIsAlwaysTheRowRightAboveBack(t *testing.T) {
+	fid := int64(3)
+	c := cardFromTitle(cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3, UpdatedAt: time.Now()}))
+	c.FranchiseID, c.DubAvailable = &fid, true
+	v := cardView("ru", c, "m", cardOpts{})
+	var order []string
+	for _, r := range v.Rows {
+		order = append(order, r[0].Text)
+	}
+	n := len(order)
+	if n < 3 || order[n-2] != "Удалить" || order[n-1] != "← Назад" || order[n-3] != "Франшиза" {
+		t.Errorf("порядок рядов карточки: %v", order)
+	}
+	// без озвучки и франшизы «Удалить» над «Назад» тоже
+	plain := cardView("ru", cardFromTitle(cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3, UpdatedAt: time.Now()})), "m", cardOpts{})
+	last := plain.Rows[len(plain.Rows)-2:]
+	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" {
+		t.Errorf("порядок без дополнительных кнопок: %v", plain.Rows)
+	}
+}
+
+// ---------- карточка франшизы из поиска и «только основная история» ----------
+
+func cardFranchisePage() *apiclient.FranchisePage {
+	y1, y2 := int32(2024), int32(2025)
+	tv, mv := "tv", "movie"
+	return &apiclient.FranchisePage{
+		Source: "shikimori", Status: apiclient.Ok, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3, InDiary: 1, MainOnly: false, SideTotal: 2,
+		YearFrom: &y1, YearTo: &y2,
+		Kinds: []apiclient.KindCount{{Kind: &tv, Count: 2}, {Kind: &mv, Count: 1}},
+		Items: []apiclient.SourceHit{hit("shikimori", "52299", "Сезон 1"), hit("shikimori", "58567", "Сезон 2"), hit("shikimori", "64546", "Фильм")},
+	}
+}
+
+func TestFranchiseCardShowsTheSummaryAndTheAddAndCompositionButtons(t *testing.T) {
+	b := franchiseBot()
+	b.api.franchiseRes["shikimori:52299"] = cardFranchisePage()
+	b.press("fk:shikimori:52299:2", 50, false)
+	text, kb := b.tg.shownText(), lastKB(b)
+	for _, want := range []string{"Поднятие уровня в одиночку", "Тайтлов: 3", "Годы: 2024–2025", "ТВ 2 · Фильм 1", "В дневнике: 1 из 3"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("в сводке нет %q: %q", want, text)
+		}
+	}
+	for _, want := range []string{
+		"Всё в планы|fx:shikimori:52299:p:2|", "Всё в «Смотрю»|fx:shikimori:52299:w:2|", "Состав|fr:shikimori:52299:1:2|",
+		"Только основная история: выкл|fm:shikimori:52299:1:2|", "Назад|sp:2|",
+	} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет кнопки %q в %s", want, kb)
+		}
+	}
+	if strings.Contains(text, "Скрыто") {
+		t.Errorf("при выключенном фильтре скрытых нет: %q", text)
+	}
+}
+
+func TestFranchiseCardWithMainOnlyShowsHiddenAndKeepsTheCardEvenForASingleTitle(t *testing.T) {
+	b := franchiseBot()
+	page := cardFranchisePage()
+	page.MainOnly, page.Total, page.Items = true, 1, page.Items[:1]
+	b.api.franchiseRes["shikimori:52299"] = page
+	b.press("fk:shikimori:52299:1", 50, false)
+	text, kb := b.tg.shownText(), lastKB(b)
+	// один тайтл, но побочные скрыты: карточка остаётся, чтобы можно было выключить фильтр
+	if !strings.Contains(text, "Скрыто побочных историй: 2") || !strings.Contains(kb, "Только основная история: вкл|fm:shikimori:52299:0:1|") {
+		t.Errorf("карточка при фильтре: %q %s", text, kb)
+	}
+	if len(b.api.srcCardReqs) != 0 {
+		t.Errorf("карточка тайтла не открывалась: %+v", b.api.srcCardReqs)
+	}
+}
+
+func TestFranchiseCardOfASingleTitleOpensTheTitleCardAndEmptyOpensTheSourceCard(t *testing.T) {
+	b := franchiseBot()
+	b.api.srcCard = sourceCard(true, nil)
+	b.api.franchiseRes["shikimori:5"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")}}
+	b.press("fk:shikimori:5:1", 50, false)
+	if got := b.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "5"} {
+		t.Errorf("единственный тайтл: %+v", got)
+	}
+	b2 := franchiseBot()
+	b2.api.srcCard = sourceCard(true, nil)
+	b2.press("fk:shikimori:777:3", 50, false)
+	if got := b2.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "777"} {
+		t.Errorf("франшизы нет: %+v", got)
+	}
+	for _, bad := range []string{"fk:Shiki:1:1", "fk:shikimori:x:1", "fk:shikimori:1:0", "fk:shikimori:1:y", "fk:shikimori:1"} {
+		bb := franchiseBot()
+		bb.press(bad, 50, false)
+		if len(bb.api.franchiseCalls) != 0 {
+			t.Errorf("испорченная кнопка %q не доходит до API", bad)
+		}
+	}
+}
+
+func TestAddingTheWholeFranchiseFromTheCardSendsTheStatusAndRedrawsTheCard(t *testing.T) {
+	b := franchiseBot()
+	b.api.franchiseRes["shikimori:52299"] = cardFranchisePage()
+	b.api.addAllRes = &apiclient.AddAllResult{Source: "shikimori", Added: 2, Existing: 1}
+	b.press("fx:shikimori:52299:w:2", 50, false)
+	if got := b.api.srcAddAllCalls; len(got) != 1 || got[0] != "shikimori:52299:watching" {
+		t.Fatalf("добавление состава: %+v", got)
+	}
+	if !strings.Contains(b.tg.shownText(), "Тайтлов: 3") {
+		t.Errorf("карточка перерисована: %q", b.tg.shownText())
+	}
+	b.press("fx:shikimori:52299:p:2", 51, false)
+	if got := b.api.srcAddAllCalls; len(got) != 2 || got[1] != "shikimori:52299:planned" {
+		t.Errorf("в планы: %+v", got)
+	}
+	for _, bad := range []string{"fx:shikimori:52299:x:2", "fx:shikimori:52299:p:0", "fx:Shiki:1:p:1"} {
+		bb := franchiseBot()
+		bb.press(bad, 50, false)
+		if len(bb.api.srcAddAllCalls) != 0 {
+			t.Errorf("испорченная кнопка %q не доходит до API", bad)
+		}
+	}
+	// ошибка источника — подсказка, экран не меняется
+	b2 := franchiseBot()
+	b2.api.franchiseRes["shikimori:52299"] = cardFranchisePage()
+	b2.api.addAllErr = problem("source_unavailable", 502, nil)
+	b2.press("fx:shikimori:52299:p:1", 50, false)
+	if len(b2.api.franchiseCalls) != 0 {
+		t.Errorf("при ошибке карточку не перерисовываем: %+v", b2.api.franchiseCalls)
+	}
+}
+
+func TestMainOnlyToggleSavesTheTargetValueOnTheCardAndOnTheDiaryFranchise(t *testing.T) {
+	b := franchiseBot()
+	b.api.franchiseRes["shikimori:52299"] = cardFranchisePage()
+	b.press("fm:shikimori:52299:1:2", 50, false)
+	if !b.api.settings.MainStoryOnly {
+		t.Fatalf("настройка включена: %+v", b.api.settings)
+	}
+	if len(b.api.putReqs) != 1 || b.api.putReqs[0].MainStoryOnly == nil || !*b.api.putReqs[0].MainStoryOnly || b.api.putReqs[0].GroupFranchises != nil {
+		t.Errorf("запрос несёт только целевое значение: %+v", b.api.putReqs)
+	}
+	b.press("fm:shikimori:52299:0:2", 51, false)
+	if b.api.settings.MainStoryOnly {
+		t.Errorf("настройка выключена: %+v", b.api.settings)
+	}
+	// на экране франшизы дневника — то же
+	b2 := franchiseBot()
+	b2.api.franchiseView = franchiseFix()
+	b2.press("fn:7:1:m", 50, false)
+	if !b2.api.settings.MainStoryOnly || !strings.Contains(lastKB(b2), "Только основная история: вкл|fn:7:0:m|") {
+		t.Errorf("тумблер на экране франшизы дневника: %+v %s", b2.api.settings, lastKB(b2))
+	}
+	for _, bad := range []string{"fm:shikimori:52299:2:1", "fn:7:x:m", "fn:0:1:m"} {
+		bb := franchiseBot()
+		bb.press(bad, 50, false)
+		if len(bb.api.putReqs) != 0 {
+			t.Errorf("испорченная кнопка %q не меняет настройки", bad)
+		}
+	}
+}
+
+func TestSettingsHaveTheMainStoryOnlySwitch(t *testing.T) {
+	b := franchiseBot()
+	b.press("se", 50, false)
+	if !strings.Contains(b.tg.shownText(), "Во франшизах только основная история: выключено") || !strings.Contains(lastKB(b), "Только основная история во франшизах|sf:m:1|") {
+		t.Errorf("настройки: %q %s", b.tg.shownText(), lastKB(b))
+	}
+	b.press("sf:m:1", 50, false)
+	if !b.api.settings.MainStoryOnly || !strings.Contains(lastKB(b), "Все истории во франшизах|sf:m:0|") {
+		t.Errorf("переключено: %+v %s", b.api.settings, lastKB(b))
+	}
+}

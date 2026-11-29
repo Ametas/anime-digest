@@ -99,6 +99,7 @@ type fakeAPI struct {
 	addAllRes        *apiclient.AddAllResult
 	addAllErr        error
 	addAllCalls      []int64
+	srcAddAllCalls   []string // «источник:id:статус» вызовов «весь состав» из карточки франшизы в поиске
 	settingsErr      error
 	setCalls         [][2]bool
 
@@ -306,6 +307,9 @@ func (f *fakeAPI) DiarySetSettings(_ context.Context, req apiclient.PutDiarySett
 	if req.GroupFranchises != nil {
 		f.settings.GroupFranchises = *req.GroupFranchises
 	}
+	if req.MainStoryOnly != nil {
+		f.settings.MainStoryOnly = *req.MainStoryOnly
+	}
 	if req.PreferredSource != nil {
 		if *req.PreferredSource == "" {
 			f.settings.PreferredSource = nil
@@ -334,6 +338,18 @@ func (f *fakeAPI) DiaryAddFranchise(_ context.Context, id int64, st *apiclient.S
 	f.rec("DiaryAddFranchise")
 	f.mu.Lock()
 	f.addAllCalls = append(f.addAllCalls, id)
+	f.mu.Unlock()
+	return f.addAllRes, f.addAllErr
+}
+
+func (f *fakeAPI) DiaryAddFranchiseFromSource(_ context.Context, source, id string, st *apiclient.Status) (*apiclient.AddAllResult, error) {
+	f.rec("DiaryAddFranchiseFromSource")
+	status := ""
+	if st != nil {
+		status = string(*st)
+	}
+	f.mu.Lock()
+	f.srcAddAllCalls = append(f.srcAddAllCalls, source+":"+id+":"+status)
 	f.mu.Unlock()
 	return f.addAllRes, f.addAllErr
 }

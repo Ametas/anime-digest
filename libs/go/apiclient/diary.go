@@ -150,6 +150,16 @@ func (h *Hub) DiaryAddFranchise(ctx context.Context, id int64, status *Status) (
 	return decode[AddAllResult](r.Body, r.StatusCode())
 }
 
+// DiaryAddFranchiseFromSource добавляет в дневник состав франшизы, найденной в поиске по источнику (карточка франшизы в поиске; в каталоге её может не быть).
+// status == nil — «в планах». Фильтр «только основная история» берётся из настройки пользователя. Ошибки: как у DiaryAddFranchise.
+func (h *Hub) DiaryAddFranchiseFromSource(ctx context.Context, source, externalID string, status *Status) (*AddAllResult, error) {
+	r, err := h.c.AddDiaryFranchiseFromSourceWithResponse(ctx, AddFromSourceFranchise{Source: source, ExternalId: externalID, Status: status})
+	if err != nil {
+		return nil, err
+	}
+	return decode[AddAllResult](r.Body, r.StatusCode())
+}
+
 // DiaryAdd добавляет тайтл. Лимит тарифа: IsCode(err, "limit_exceeded").
 func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, error) {
 	r, err := h.c.CreateDiaryEntryWithResponse(ctx, req)
