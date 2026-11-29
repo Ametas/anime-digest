@@ -98,6 +98,41 @@ async fn composition_anchor(
         })
 }
 
+/// Тайтлы каталога, входящие в основную историю франшизы (по составу у источника, с фильтром «только основная история»).
+/// `None` — определить не удалось (нет источника с франшизами, сбой источника): вызывающий показывает всё.
+pub async fn main_title_ids(
+    state: &AppState,
+    user_id: i64,
+    franchise_id: i64,
+) -> Option<std::collections::HashSet<i64>> {
+    let (source, anchor) = composition_anchor(state, franchise_id).await.ok()?;
+    let mut ids = std::collections::HashSet::new();
+    let mut page = 1;
+    loop {
+        let p = franchise::franchise(
+            state,
+            user_id,
+            Request {
+                source: &source,
+                external_id: &anchor,
+                page: Some(page),
+                limit: Some(MAX_PAGE.min(20)),
+                main_only: Some(true),
+            },
+        )
+        .await
+        .ok()?;
+        if !matches!(p.status, SearchStatus::Ok) {
+            return None;
+        }
+        ids.extend(p.items.iter().filter_map(|h| h.title_id));
+        if !p.has_more || page >= 10 {
+            return Some(ids);
+        }
+        page += 1;
+    }
+}
+
 pub async fn add_all(
     state: &AppState,
     user_id: i64,

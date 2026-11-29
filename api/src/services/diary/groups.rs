@@ -77,8 +77,13 @@ pub struct FranchiseView {
     pub titles: Vec<FranchiseTitle>,
     /// Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода.
     pub entries: Vec<Entry>,
-    /// Сколько видимых тайтлов во франшизе каталога.
+    /// Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
     pub titles_total: i64,
+    /// Применён фильтр «только основная история»: из `titles` убраны побочные тайтлы, которых нет в дневнике.
+    /// `false`, если фильтр выключен или основную историю определить не удалось (источник недоступен): тогда показан весь состав каталога.
+    pub main_only: bool,
+    /// Сколько побочных тайтлов каталога скрыто фильтром.
+    pub hidden: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -326,6 +331,18 @@ struct TitleRow {
     progress: Option<i32>,
 }
 
+impl FranchiseView {
+    /// Оставить основную историю: тайтлы вне `main` скрываются, кроме тех, что уже в дневнике (свои записи не прячем).
+    pub fn keep_main(&mut self, main: &std::collections::HashSet<i64>) {
+        let before = self.titles.len();
+        self.titles
+            .retain(|t| t.status.is_some() || main.contains(&t.id));
+        self.hidden = (before - self.titles.len()) as i64;
+        self.titles_total = self.titles.len() as i64;
+        self.main_only = true;
+    }
+}
+
 /// Экран франшизы пользователя: все видимые тайтлы франшизы в каталоге в порядке выхода с отметками дневника и записи пользователя.
 /// `404`, если франшизы нет или в ней нет видимых тайтлов. У пользователя записей в ней может не быть (экран открывают и из карточки тайтла).
 pub async fn view(
@@ -401,5 +418,7 @@ pub async fn view(
         titles_total: titles.len() as i64,
         titles,
         entries,
+        main_only: false,
+        hidden: 0,
     })
 }

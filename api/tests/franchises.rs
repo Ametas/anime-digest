@@ -1213,3 +1213,70 @@ async fn add_all_by_catalog_franchise_respects_main_only_too(pool: PgPool) {
         "пересказ не добавлен"
     );
 }
+
+#[sqlx::test]
+async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_only(pool: PgPool) {
+    let m = story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    // состав открывается первым (кладёт связи и записи в кеш), затем добавляется целиком: в каталоге три тайтла
+    franchise_page(&app, "shikimori", "52299", "").await;
+    let first = add(&app, "shikimori", "52299").await;
+    let f = franchise_of(&app, first.body["entry"]["title"]["id"].as_i64().unwrap())
+        .await
+        .unwrap();
+    let r = add_all(&app, f, json!({"main_only": false})).await;
+    assert_eq!(r.body["added"].as_i64(), Some(2), "{:?}", r.body);
+    let view = |q: &'static str| {
+        let app = &app;
+        async move {
+            app.get(&format!("/v1/me/diary/franchises/{f}{q}"), TOK_DIARY, USER)
+                .await
+                .body
+        }
+    };
+    // пересказ (59841) пользователь не смотрит: убираем его из дневника, в каталоге он остаётся
+    sqlx::query(
+        "delete from diary.entries where title_id =
+           (select title_id from catalog.title_external_ids where external_id = '59841' limit 1)",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let all = view("").await;
+    assert_eq!(
+        (
+            all["titles"].as_array().unwrap().len(),
+            all["main_only"].as_bool(),
+            all["hidden"].as_i64()
+        ),
+        (3, Some(false), Some(0)),
+        "по умолчанию настройка выключена — весь состав: {all}"
+    );
+    let main = view("?main_only=true").await;
+    assert_eq!(
+        (
+            main["titles"].as_array().unwrap().len(),
+            main["titles_total"].as_i64(),
+            main["main_only"].as_bool(),
+            main["hidden"].as_i64()
+        ),
+        (2, Some(2), Some(true), Some(1)),
+        "побочный тайтл вне дневника скрыт: {main}"
+    );
+    // по настройке — то же самое без параметра
+    put_main_only(&app, true).await;
+    let by_setting = view("").await;
+    assert_eq!(by_setting["hidden"].as_i64(), Some(1), "{by_setting}");
+    // свои записи не прячем: добавили пересказ обратно — он виден даже с фильтром
+    add_all(&app, f, json!({"main_only": false})).await;
+    let with_mine = view("").await;
+    assert_eq!(
+        (
+            with_mine["titles"].as_array().unwrap().len(),
+            with_mine["hidden"].as_i64()
+        ),
+        (3, Some(0)),
+        "{with_mine}"
+    );
+}

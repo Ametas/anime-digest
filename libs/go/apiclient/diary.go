@@ -133,7 +133,7 @@ func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, cursor
 
 // DiaryFranchise — записи пользователя в одной франшизе каталога в порядке выхода. Нет франшизы или записей: IsCode(err, "not_found").
 func (h *Hub) DiaryFranchise(ctx context.Context, id int64) (*FranchiseView, error) {
-	r, err := h.c.GetDiaryFranchiseWithResponse(ctx, id)
+	r, err := h.c.GetDiaryFranchiseWithResponse(ctx, id, nil)
 	if err != nil {
 		return nil, err
 	}

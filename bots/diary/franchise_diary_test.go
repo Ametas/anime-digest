@@ -547,3 +547,23 @@ func TestSettingsHaveTheMainStoryOnlySwitch(t *testing.T) {
 		t.Errorf("переключено: %+v %s", b.api.settings, lastKB(b))
 	}
 }
+
+func TestDiaryFranchiseViewTellsHowManySideTitlesAreHiddenOrThatTheFilterCouldNotBeApplied(t *testing.T) {
+	f := franchiseFix()
+	f.MainOnly, f.Hidden = true, 3
+	v := franchiseDiaryView("ru", f, "m", backFranchiseView(7, "m"), true)
+	if !strings.Contains(v.Text, "Скрыто побочных тайтлов: 3.") {
+		t.Errorf("сколько скрыто: %q", v.Text)
+	}
+	// настройка включена, но API не смог определить основную историю: честно говорим, что показан весь состав
+	f2 := franchiseFix()
+	v2 := franchiseDiaryView("ru", f2, "m", backFranchiseView(7, "m"), true)
+	if !strings.Contains(v2.Text, "Основную историю определить не удалось") || strings.Contains(v2.Text, "Скрыто") {
+		t.Errorf("фильтр не применён: %q", v2.Text)
+	}
+	// фильтр выключен — ни той, ни другой строки
+	v3 := franchiseDiaryView("ru", franchiseFix(), "m", backFranchiseView(7, "m"), false)
+	if strings.Contains(v3.Text, "Скрыто") || strings.Contains(v3.Text, "не удалось") {
+		t.Errorf("фильтр выключен: %q", v3.Text)
+	}
+}

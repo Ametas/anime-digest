@@ -110,7 +110,7 @@ pub async fn list_groups(
     operation_id = "get_diary_franchise",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
-    params(("id" = i64, Path, description = "идентификатор франшизы каталога")),
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога"), FranchiseViewParams),
     responses(
         (status = 200, body = FranchiseView),
         (status = 401, body = Problem, content_type = "application/problem+json"),
@@ -121,10 +121,25 @@ pub async fn get_franchise(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiPath(id): ApiPath<i64>,
+    ApiQuery(p): ApiQuery<FranchiseViewParams>,
 ) -> Result<Json<FranchiseView>, ApiError> {
-    Ok(Json(
-        groups::view(&state.db, state.providers.config(), ctx.user_id, id).await?,
-    ))
+    let mut view = groups::view(&state.db, state.providers.config(), ctx.user_id, id).await?;
+    let main_only = match p.main_only {
+        Some(v) => v,
+        None => catalog::franchise::main_story_only(&state, ctx.user_id).await,
+    };
+    if main_only && let Some(main) = franchise_add::main_title_ids(&state, ctx.user_id, id).await {
+        view.keep_main(&main);
+    }
+    Ok(Json(view))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FranchiseViewParams {
+    /// Только основная история: побочные тайтлы каталога, которых нет в дневнике, скрываются; по умолчанию — как в настройке пользователя `main_story_only`.
+    /// Основная история определяется по составу у источника; не удалось — показывается весь состав (`main_only = false` в ответе).
+    pub main_only: Option<bool>,
 }
 
 /// Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).

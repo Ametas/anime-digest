@@ -528,6 +528,13 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 		classic = append(classic, row(cb))
 	}
 	summary := i18n.T(lang, "diary.franchise_summary", "mine", mine, "total", f.TitlesTotal)
+	switch {
+	case f.MainOnly && f.Hidden > 0:
+		summary += " " + i18n.T(lang, "diary.franchise_hidden", "hidden", f.Hidden)
+	case mainOnly && !f.MainOnly:
+		// настройка включена, а основную историю определить не удалось (источник недоступен): показан весь состав каталога
+		summary += " " + i18n.T(lang, "diary.franchise_main_unknown")
+	}
 	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
 	v.Rich = spa.RichTable(t...) + spa.RichParagraph(summary)
 	v.ClassicOnly = classic

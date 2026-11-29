@@ -1344,6 +1344,14 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: main_only
+        in: query
+        description: |-
+          Только основная история: побочные тайтлы каталога, которых нет в дневнике, скрываются; по умолчанию — как в настройке пользователя `main_story_only`.
+          Основная история определяется по составу у источника; не удалось — показывается весь состав (`main_only = false` в ответе).
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           content:
@@ -2942,15 +2950,26 @@ components:
       - titles
       - entries
       - titles_total
+      - main_only
+      - hidden
       properties:
         entries:
           type: array
           items:
             $ref: '#/components/schemas/Entry'
           description: Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода.
+        hidden:
+          type: integer
+          format: int64
+          description: Сколько побочных тайтлов каталога скрыто фильтром.
         id:
           type: integer
           format: int64
+        main_only:
+          type: boolean
+          description: |-
+            Применён фильтр «только основная история»: из `titles` убраны побочные тайтлы, которых нет в дневнике.
+            `false`, если фильтр выключен или основную историю определить не удалось (источник недоступен): тогда показан весь состав каталога.
         name:
           type: string
           description: Название первого по выходу сезона.
@@ -2962,7 +2981,7 @@ components:
         titles_total:
           type: integer
           format: int64
-          description: Сколько видимых тайтлов во франшизе каталога.
+          description: Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
     GenreCount:
       type: object
       required:

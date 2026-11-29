@@ -590,7 +590,14 @@ type FranchiseTitle struct {
 type FranchiseView struct {
 	// Entries Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода.
 	Entries []Entry `json:"entries"`
-	Id      int64   `json:"id"`
+
+	// Hidden Сколько побочных тайтлов каталога скрыто фильтром.
+	Hidden int64 `json:"hidden"`
+	Id     int64 `json:"id"`
+
+	// MainOnly Применён фильтр «только основная история»: из `titles` убраны побочные тайтлы, которых нет в дневнике.
+	// `false`, если фильтр выключен или основную историю определить не удалось (источник недоступен): тогда показан весь состав каталога.
+	MainOnly bool `json:"main_only"`
 
 	// Name Название первого по выходу сезона.
 	Name string `json:"name"`
@@ -598,7 +605,7 @@ type FranchiseView struct {
 	// Titles Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике.
 	Titles []FranchiseTitle `json:"titles"`
 
-	// TitlesTotal Сколько видимых тайтлов во франшизе каталога.
+	// TitlesTotal Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
 	TitlesTotal int64 `json:"titles_total"`
 }
 
@@ -1549,6 +1556,13 @@ type ListDiaryEntriesParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetDiaryFranchiseParams defines parameters for GetDiaryFranchise.
+type GetDiaryFranchiseParams struct {
+	// MainOnly Только основная история: побочные тайтлы каталога, которых нет в дневнике, скрываются; по умолчанию — как в настройке пользователя `main_story_only`.
+	// Основная история определяется по составу у источника; не удалось — показывается весь состав (`main_only = false` в ответе).
+	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
+}
+
 // ListDiaryGroupsParams defines parameters for ListDiaryGroups.
 type ListDiaryGroupsParams struct {
 	// Status Фильтр по статусу.
@@ -2034,7 +2048,7 @@ type ClientInterface interface {
 	// GetDiaryFranchise Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
 	//
 	// Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
-	GetDiaryFranchise(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetDiaryFranchise(ctx context.Context, id int64, params *GetDiaryFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddDiaryFranchiseWithBody Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
 	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
@@ -3067,8 +3081,8 @@ func (c *Client) AddDiaryFranchiseFromSource(ctx context.Context, body AddDiaryF
 // GetDiaryFranchise Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
 //
 // Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
-func (c *Client) GetDiaryFranchise(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetDiaryFranchiseRequest(c.Server, id)
+func (c *Client) GetDiaryFranchise(ctx context.Context, id int64, params *GetDiaryFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiaryFranchiseRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5170,7 +5184,7 @@ func NewAddDiaryFranchiseFromSourceRequestWithBody(server string, contentType st
 }
 
 // NewGetDiaryFranchiseRequest constructs an http.Request for the GetDiaryFranchise method
-func NewGetDiaryFranchiseRequest(server string, id int64) (*http.Request, error) {
+func NewGetDiaryFranchiseRequest(server string, id int64, params *GetDiaryFranchiseParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5193,6 +5207,33 @@ func NewGetDiaryFranchiseRequest(server string, id int64) (*http.Request, error)
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MainOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "main_only", *params.MainOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -6492,7 +6533,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
-	GetDiaryFranchiseWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetDiaryFranchiseResponse, error)
+	GetDiaryFranchiseWithResponse(ctx context.Context, id int64, params *GetDiaryFranchiseParams, reqEditors ...RequestEditorFn) (*GetDiaryFranchiseResponse, error)
 
 	// AddDiaryFranchiseWithBodyWithResponse Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
 	// Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
@@ -10829,8 +10870,8 @@ func (c *ClientWithResponses) AddDiaryFranchiseFromSourceWithResponse(ctx contex
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/diary/franchises/{id} (the `GetDiaryFranchise` operationId).
-func (c *ClientWithResponses) GetDiaryFranchiseWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetDiaryFranchiseResponse, error) {
-	rsp, err := c.GetDiaryFranchise(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GetDiaryFranchiseWithResponse(ctx context.Context, id int64, params *GetDiaryFranchiseParams, reqEditors ...RequestEditorFn) (*GetDiaryFranchiseResponse, error) {
+	rsp, err := c.GetDiaryFranchise(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
