@@ -503,8 +503,8 @@ func TestResultsAreATableWithTheQueryInTheHeaderAndButtonsInCellsAndAThreeButton
 	if strings.Contains(v.Rich, "Результаты") || strings.Contains(v.Text, "Результаты") {
 		t.Errorf("строки «Результаты поиска» нет: %s", v.Rich)
 	}
-	if !strings.Contains(v.Rich, "<table bordered><tr><th>solo</th></tr>") {
-		t.Errorf("запрос — в шапке таблицы, как у заметки: %s", v.Rich)
+	if !strings.Contains(v.Rich, `<table bordered><tr><td colspan="3" align="center"><b>solo</b></td></tr><tr><th>Название</th><th>Тип</th><th>Год</th></tr>`) {
+		t.Errorf("запрос — первая строка таблицы, под ним шапка «Название / Тип / Год»: %s", v.Rich)
 	}
 	table := v.Rich[:strings.Index(v.Rich, "</table>")]
 	if strings.Count(table, "<tg-button") != 2 || !strings.Contains(table, `<td align="center"><tg-button type="callback_data" data="ts:shikimori:52299:s.1">`) {
@@ -574,7 +574,7 @@ func TestPagerIsThreeButtonsEvenOnASinglePageAndInTheLocalSearch(t *testing.T) {
 	if len(lp) != 3 || lp[0].Data != "sp:1" || lp[1].Text != "2" || lp[2].Data != "nop" {
 		t.Errorf("локальный поиск, последняя страница: %+v", lp)
 	}
-	if !strings.Contains(local.Rich, "<th>атака</th>") || strings.Contains(local.Rich, "Результаты") {
+	if !strings.Contains(local.Rich, "<b>атака</b>") || !strings.Contains(local.Rich, "<th>Название</th><th>Тип</th><th>Год</th>") || strings.Contains(local.Rich, "Результаты") {
 		t.Errorf("локальный поиск тоже таблицей с запросом в шапке: %s", local.Rich)
 	}
 }
@@ -819,9 +819,52 @@ func TestLongTitlesAreCutFromTheMiddleSoSeasonsStayApartAndSuffixStays(t *testin
 	if strings.Join(labels, "|") != "Одно и то же|Одно и то же (2)|Одно и то же (3)" {
 		t.Errorf("повторы различаются номером: %q", labels)
 	}
-	// подпись франшизы: «· франшиза» всегда помещается
-	g := apiclient.FranchiseGroup{Name: strings.Repeat("Очень длинное название франшизы ", 4), Titles: 2, Source: "shikimori", ExternalId: "1", GroupKey: p("shikimori:x")}
-	if gb := groupButton("ru", g, 1); !strings.HasSuffix(gb.Text, "· франшиза") || len([]rune(gb.Text)) > lineMax {
-		t.Errorf("кнопка франшизы: %q (%d)", gb.Text, len([]rune(gb.Text)))
+	// в Rich-таблице название кнопки франшизы полностью, подпись «· франшиза» на месте
+	long := strings.Repeat("Очень длинное название франшизы ", 4)
+	g := apiclient.FranchiseGroup{Name: long, Titles: 2, Source: "shikimori", ExternalId: "1", GroupKey: p("shikimori:x")}
+	if gb := groupButton("ru", g, 1); !strings.HasSuffix(gb.Text, "· франшиза") || !strings.Contains(gb.Text, strings.TrimSpace(long)) {
+		t.Errorf("кнопка франшизы: %q", gb.Text)
+	}
+}
+
+// ---------- таблица: название, тип, год ----------
+
+func TestResultsTableHasNameKindAndYearColumnsAndNeverCutsTheName(t *testing.T) {
+	longName := "Непринуждённая жизнь в другом мире экс-рабов, вторая часть, сезон первый, продолжение"
+	a := hit("shikimori", "1", longName)
+	a.Kind, a.Year = p("tv"), p(int32(2024))
+	b := hit("shikimori", "2", "Поднятие уровня в одиночку")
+	b.Kind = p("movie") // года нет
+	v := searchScreenView(screen(okPage("shikimori", 1, false, a, b)))
+	for _, want := range []string{
+		`<tr><th>Название</th><th>Тип</th><th>Год</th></tr>`,
+		`>` + longName + `</tg-button></td><td align="center">ТВ</td><td align="center">2024</td></tr>`,
+		`>Поднятие уровня в одиночку</tg-button></td><td align="center">Фильм</td><td align="center">—</td></tr>`,
+	} {
+		if !strings.Contains(v.Rich, want) {
+			t.Errorf("нет %q в\n%s", want, v.Rich)
+		}
+	}
+	// тип и год не дублируются в кнопке: она несёт только название
+	if strings.Contains(v.Rich, "· ТВ") || strings.Contains(v.Rich, "· 2024") {
+		t.Errorf("кнопка в таблице без суффикса: %s", v.Rich)
+	}
+	// без Rich — прежние подписи «название · вид · год» (там колонок нет), длинные сокращены из середины
+	cl := v.ClassicOnly[0][0].Text
+	if !strings.HasSuffix(cl, "· ТВ-сериал · 2024") || len([]rune(cl)) > lineMax {
+		t.Errorf("клавиатура без Rich: %q", cl)
+	}
+	// одинаковые строки (название, тип, год) различаются номером, а разные тайтлы с общим названием — колонками
+	d1, d2 := hit("shikimori", "3", "Одно"), hit("shikimori", "4", "Одно")
+	d2.Year = p(int32(2020))
+	same := hit("shikimori", "5", "Одно")
+	r := searchScreenView(screen(okPage("shikimori", 1, false, d1, d2, same))).Rich
+	if !strings.Contains(r, ">Одно</tg-button></td><td align=\"center\">—</td><td align=\"center\">2020</td>") || !strings.Contains(r, ">Одно (2)</tg-button>") {
+		t.Errorf("повторы: %s", r)
+	}
+	// состояния без результатов остаются одноколоночными, без шапки колонок
+	empty := searchScreenView(screen(&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Empty, Page: 1})).Rich
+	if strings.Contains(empty, "<th>Тип</th>") {
+		t.Errorf("пустая выдача без колонок: %s", empty)
 	}
 }

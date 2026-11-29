@@ -355,18 +355,20 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 	}
 	head := spa.Truncate(query, 60)
 	back := backSearch(pageNo)
-	var bs []Button
+	var rows []titleRow
 	for _, it := range p.Items {
-		b := btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)
+		classic := btn(searchLine(lang, it), actTitle, strconv.FormatInt(it.Id, 10), back)
 		if it.InDiary != nil {
-			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
+			classic.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
 		}
-		bs = append(bs, b)
+		name := classic
+		name.Text = spa.Truncate(it.Name, richNameMax)
+		rows = append(rows, titleRow{Name: name, Kind: kindShort(lang, it.Kind), Year: yearText(it.Year), Classic: classic})
 	}
-	cells, classic := resultRows(bs)
+	distinctRows(rows)
 	pager := pager3(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) })
-	v := View{Text: head, Rich: resultsTable(head, cells) + spa.RichButtons("center", pager...)}
-	v.ClassicOnly = append(classic, pager)
+	v := View{Text: head, Rich: titlesTable(lang, head, rows) + spa.RichButtons("center", pager...)}
+	v.ClassicOnly = append(classicRows(rows), pager)
 	v.Rows = [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
 	return v
 }
@@ -474,45 +476,50 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 // или прочерк), сколько из них в дневнике и кнопка «Добавить весь состав». origin — откуда пришли (токен `m`, `l.<статус>.<сорт>.<стр>` или `c.<тайтл>`);
 // карточки тайтлов вернут сюда.
 func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBack string) View {
-	var bs []Button
-	for _, t := range f.Titles {
-		label := spa.TruncateMiddle(t.Name, 32)
-		if t.Year != nil {
-			label += " · " + strconv.Itoa(int(*t.Year))
-		}
-		b := btn(label, actTitle, strconv.FormatInt(t.Id, 10), cardBack)
-		if t.Status != nil {
-			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
-		}
-		bs = append(bs, b)
-	}
-	distinctLabels(bs)
 	head := spa.Truncate(f.Name, 60)
-	rows := [][]spa.RichCell{{{Text: head, Header: true}}}
+	t := [][]spa.RichCell{
+		{{Text: head, Colspan: 3, Bold: true}},
+		{
+			{Text: i18n.T(lang, "diary.col_name"), Header: true},
+			{Text: i18n.T(lang, "diary.col_year"), Header: true},
+			{Text: i18n.T(lang, "diary.col_status"), Header: true},
+		},
+	}
 	var classic [][]Button
 	mine := 0
-	for i, t := range f.Titles {
+	seen := map[string]int{}
+	for _, ti := range f.Titles {
 		state := "—"
-		if t.Status != nil {
+		if ti.Status != nil {
 			mine++
 			total := "?"
-			if t.EpisodesTotal != nil && *t.EpisodesTotal > 0 {
-				total = strconv.Itoa(int(*t.EpisodesTotal))
+			if ti.EpisodesTotal != nil && *ti.EpisodesTotal > 0 {
+				total = strconv.Itoa(int(*ti.EpisodesTotal))
 			}
 			prog := int32(0)
-			if t.Progress != nil {
-				prog = *t.Progress
+			if ti.Progress != nil {
+				prog = *ti.Progress
 			}
-			state = fmt.Sprintf("%s · %d/%s", statusLabel(lang, *t.Status), prog, total)
+			state = fmt.Sprintf("%s · %d/%s", statusLabel(lang, *ti.Status), prog, total)
 		}
-		rows = append(rows, []spa.RichCell{buttonCell(bs[i]), textCell(state)})
-		cb := bs[i]
-		cb.Text = fmt.Sprintf("%s · %s", cb.Text, state)
+		name := spa.Truncate(ti.Name, richNameMax)
+		key := name + "|" + yearText(ti.Year)
+		seen[key]++
+		if n := seen[key]; n > 1 {
+			name += " (" + strconv.Itoa(n) + ")"
+		}
+		b := btn(name, actTitle, strconv.FormatInt(ti.Id, 10), cardBack)
+		if ti.Status != nil {
+			b.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
+		}
+		t = append(t, []spa.RichCell{buttonCell(b), textCell(yearText(ti.Year)), textCell(state)})
+		cb := b
+		cb.Text = fmt.Sprintf("%s · %s · %s", spa.TruncateMiddle(name, 32), yearText(ti.Year), state)
 		classic = append(classic, row(cb))
 	}
 	summary := i18n.T(lang, "diary.franchise_summary", "mine", mine, "total", f.TitlesTotal)
 	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
-	v.Rich = spa.RichTable(rows...) + spa.RichParagraph(summary)
+	v.Rich = spa.RichTable(t...) + spa.RichParagraph(summary)
 	v.ClassicOnly = classic
 	addAll := btn(i18n.T(lang, "diary.btn_add_all"), actFranchiseAdd, strconv.FormatInt(f.Id, 10), origin)
 	addAll.Style = stylePrimary

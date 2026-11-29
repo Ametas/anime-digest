@@ -125,7 +125,8 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	}
 	// таблица в rich: кнопки в ячейках и статус рядом
 	v := franchiseDiaryView("ru", franchiseFix(), "l.w.r.2", backFranchiseView(7, "l.w.r.2"))
-	if !strings.Contains(v.Rich, `<th>Поднятие уровня в одиночку</th>`) || !strings.Contains(v.Rich, "Смотрю · 4/12") {
+	if !strings.Contains(v.Rich, `<td colspan="3" align="center"><b>Поднятие уровня в одиночку</b></td>`) ||
+		!strings.Contains(v.Rich, "<th>Название</th><th>Год</th><th>Статус</th>") || !strings.Contains(v.Rich, "Смотрю · 4/12") {
 		t.Errorf("rich: %s", v.Rich)
 	}
 	// токены возврата: из карточки — на экран франшизы, откуда бы его ни открыли

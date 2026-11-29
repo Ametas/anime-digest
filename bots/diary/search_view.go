@@ -166,17 +166,15 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 	var b Button
 	switch {
 	case g.GroupKey != nil || g.Lookup:
-		name := spa.TruncateMiddle(g.Name, lineMax)
+		name := spa.Truncate(g.Name, richNameMax)
 		if g.GroupKey != nil {
-			// подпись «· франшиза» — часть кнопки: название сокращается так, чтобы она поместилась
-			tag := i18n.T(lang, "diary.franchise_group", "name", "")
-			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, lineMax-utf8.RuneCountInString(tag)))
+			name = i18n.T(lang, "diary.franchise_group", "name", name)
 		}
 		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
 	case g.TitleId != nil:
-		b = btn(spa.TruncateMiddle(g.Name, lineMax), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
+		b = btn(spa.Truncate(g.Name, richNameMax), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
-		b = btn(spa.TruncateMiddle(g.Name, lineMax), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
+		b = btn(spa.Truncate(g.Name, richNameMax), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
 	}
 	if g.InDiary > 0 && g.InDiary >= g.Titles {
 		b.Style = styleSuccess
@@ -212,6 +210,72 @@ func resultsTable(head string, cells []spa.RichCell) string {
 		rows = append(rows, []spa.RichCell{c})
 	}
 	return spa.RichTable(rows...)
+}
+
+// richNameMax — предел длины названия в ячейке таблицы, только чтобы одна строка не раздула сообщение. Название сами не режем: ширину и перенос строк
+// решает Telegram (тип и год вынесены в свои колонки, поэтому названию отдана вся ячейка). Если клиент обрезает слишком длинное, предел можно сузить здесь.
+const richNameMax = 200
+
+// titleRow — строка таблицы результатов: кнопка с названием (в Rich), тип и год текстом в своих колонках и обычная кнопка для клавиатуры без Rich.
+type titleRow struct {
+	Name    Button
+	Kind    string
+	Year    string
+	Classic Button
+}
+
+func yearText(y *int32) string {
+	if y == nil {
+		return "—"
+	}
+	return strconv.Itoa(int(*y))
+}
+
+// hitRow — строка результата поиска: название полностью, «ТВ» и год отдельно; в клавиатуре без Rich — прежняя подпись «название · вид · год».
+func hitRow(lang string, h apiclient.SourceHit, back string) titleRow {
+	classic := hitButton(lang, h, back)
+	name := classic
+	name.Text = spa.Truncate(h.DisplayName, richNameMax)
+	return titleRow{Name: name, Kind: kindShort(lang, h.Kind), Year: yearText(h.Year), Classic: classic}
+}
+
+// distinctRows — одинаковые строки (название, тип, год) различаются номером: «Название (2)»; в разных колонках разные тайтлы и так видны.
+func distinctRows(rows []titleRow) {
+	seen := map[string]int{}
+	for i := range rows {
+		key := rows[i].Name.Text + "|" + rows[i].Kind + "|" + rows[i].Year
+		seen[key]++
+		if n := seen[key]; n > 1 {
+			suffix := " (" + strconv.Itoa(n) + ")"
+			rows[i].Name.Text += suffix
+			rows[i].Classic.Text += suffix
+		}
+	}
+}
+
+func classicRows(rows []titleRow) [][]Button {
+	out := make([][]Button, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, row(r.Classic))
+	}
+	return out
+}
+
+// titlesTable — таблица результатов из трёх колонок: первая строка — запрос (одна ячейка на всю ширину), вторая — шапка «Название / Тип / Год»,
+// дальше по строке на тайтл: кнопка с названием, тип и год текстом.
+func titlesTable(lang, head string, rows []titleRow) string {
+	t := [][]spa.RichCell{
+		{{Text: head, Colspan: 3, Bold: true}},
+		{
+			{Text: i18n.T(lang, "diary.col_name"), Header: true},
+			{Text: i18n.T(lang, "diary.col_kind"), Header: true},
+			{Text: i18n.T(lang, "diary.col_year"), Header: true},
+		},
+	}
+	for _, r := range rows {
+		t = append(t, []spa.RichCell{buttonCell(r.Name), textCell(r.Kind), textCell(r.Year)})
+	}
+	return spa.RichTable(t...)
 }
 
 // resultRows — кнопки результатов: одинаковые подписи различаются номером; ячейки таблицы для Rich и ряды клавиатуры без него.
@@ -250,6 +314,7 @@ func searchScreenView(sc searchScreen) View {
 
 	var cells []spa.RichCell
 	var classicResults [][]Button
+	var table string   // таблица результатов в Rich; пусто — одноколоночная из cells (франшизы, сообщения)
 	var message string // что вместо результатов: ожидание, пусто, сбой
 	var pager []Button
 	back := backSearch(sc.Page)
@@ -273,14 +338,18 @@ func searchScreenView(sc searchScreen) View {
 		}
 		cells, classicResults = resultRows(bs)
 	default:
-		var bs []Button
+		var rows []titleRow
 		for _, h := range res.Items {
-			bs = append(bs, hitButton(sc.Lang, h, back))
+			rows = append(rows, hitRow(sc.Lang, h, back))
 		}
-		cells, classicResults = resultRows(bs)
+		distinctRows(rows)
+		table, classicResults = titlesTable(sc.Lang, head, rows), classicRows(rows)
 	}
 	if message != "" {
 		cells = []spa.RichCell{textCell(message)}
+	}
+	if table == "" {
+		table = resultsTable(head, cells)
 	}
 	if res != nil && !sc.Waiting && res.Status == apiclient.Ok {
 		pager = pager3(sc.Lang, sc.Page, res.HasMore, func(n int) string { return cbData(actSearchPg, sc.SID, strconv.Itoa(n)) })
@@ -301,7 +370,7 @@ func searchScreenView(sc searchScreen) View {
 	}
 	v := View{Text: spa.FitText(text, maxText)}
 	var rich strings.Builder
-	rich.WriteString(resultsTable(head, cells))
+	rich.WriteString(table)
 	if len(pager) > 0 {
 		rich.WriteString(spa.RichButtons("center", pager...))
 	}
@@ -358,6 +427,7 @@ func franchiseView(fs franchiseScreen) View {
 	}
 	var cells []spa.RichCell
 	var classic [][]Button
+	var table string
 	var message string
 	var pager []Button
 	back := backFranchise(fs.Source, fs.ExternalID, fs.Page, fs.SearchPage)
@@ -373,11 +443,12 @@ func franchiseView(fs franchiseScreen) View {
 		}
 		message = i18n.T(fs.Lang, "diary.source_rate_limited", "source", fs.SourceName, "secs", secs)
 	default:
-		var bs []Button
+		var rows []titleRow
 		for _, h := range res.Items {
-			bs = append(bs, hitButton(fs.Lang, h, back))
+			rows = append(rows, hitRow(fs.Lang, h, back))
 		}
-		cells, classic = resultRows(bs)
+		distinctRows(rows)
+		table, classic = titlesTable(fs.Lang, head, rows), classicRows(rows)
 		pager = pager3(fs.Lang, fs.Page, res.HasMore, func(n int) string {
 			return cbData(actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(n), strconv.Itoa(fs.SearchPage))
 		})
@@ -390,7 +461,10 @@ func franchiseView(fs franchiseScreen) View {
 		text += "\n\n" + message
 	}
 	v := View{Text: spa.FitText(text, maxText)}
-	rich := resultsTable(head, cells)
+	if table == "" {
+		table = resultsTable(head, cells)
+	}
+	rich := table
 	if len(pager) > 0 {
 		rich += spa.RichButtons("center", pager...)
 	}
