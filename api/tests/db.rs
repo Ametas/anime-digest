@@ -846,6 +846,103 @@ async fn every_foreign_key_has_a_supporting_index(pool: PgPool) {
     assert!(missing.is_empty(), "внешние ключи без индекса: {missing:?}");
 }
 
+// ---------- франшизы ----------
+
+#[sqlx::test]
+async fn franchise_tables_keep_one_franchise_per_title_and_cascade(pool: PgPool) {
+    let t1 = new_title(&pool, 1).await;
+    let t2 = new_title(&pool, 2).await;
+    exec(&pool, "insert into catalog.franchises default values; insert into catalog.franchises default values").await;
+    let (a, b): (i64, i64) = sqlx::query_as("select min(id), max(id) from catalog.franchises")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    exec(&pool, &format!("insert into catalog.franchise_titles (title_id, franchise_id) values ({t1}, {a}), ({t2}, {a})")).await;
+    // тайтл состоит не более чем в одной франшизе
+    assert_eq!(
+        code(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "insert into catalog.franchise_titles (title_id, franchise_id) values ({t1}, {b})"
+            )))
+            .execute(&pool)
+            .await
+        ),
+        UNIQUE_VIOLATION
+    );
+    // ключ источника однозначен; пустой и слишком длинный ключ отклоняются; неизвестный источник — нет
+    exec(&pool, &format!("insert into catalog.franchise_keys (provider, key, franchise_id) values ('shikimori', 'k', {a})")).await;
+    assert_eq!(
+        code(sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.franchise_keys (provider, key, franchise_id) values ('shikimori', 'k', {b})"))).execute(&pool).await),
+        UNIQUE_VIOLATION
+    );
+    assert_eq!(
+        code(sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.franchise_keys (provider, key, franchise_id) values ('shikimori', '', {b})"))).execute(&pool).await),
+        CHECK_VIOLATION
+    );
+    assert_eq!(
+        code(sqlx::query(sqlx::AssertSqlSafe(format!("insert into catalog.franchise_keys (provider, key, franchise_id) values ('nope', 'x', {b})"))).execute(&pool).await),
+        RESTRICT_VIOLATION
+    );
+    // удаление франшизы убирает её ключи и членство; удаление тайтла — только его членство
+    exec(
+        &pool,
+        &format!("delete from catalog.titles where id = {t2}"),
+    )
+    .await;
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.franchise_titles").await,
+        1
+    );
+    exec(
+        &pool,
+        &format!("delete from catalog.franchises where id = {a}"),
+    )
+    .await;
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.franchise_titles").await,
+        0
+    );
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from catalog.franchise_keys").await,
+        0
+    );
+}
+
+#[sqlx::test]
+async fn diary_settings_get_grouping_on_and_a_known_preferred_source(pool: PgPool) {
+    let u = ensure_user(&pool, "77").await;
+    exec(
+        &pool,
+        &format!("insert into diary.settings (user_id) values ({u})"),
+    )
+    .await;
+    assert_eq!(
+        scalar_i64(
+            &pool,
+            &format!(
+                "select group_franchises::int::bigint from diary.settings where user_id = {u}"
+            )
+        )
+        .await,
+        1
+    );
+    exec(
+        &pool,
+        &format!("update diary.settings set preferred_source = 'anilibria' where user_id = {u}"),
+    )
+    .await;
+    assert_eq!(
+        code(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "update diary.settings set preferred_source = 'nope' where user_id = {u}"
+            )))
+            .execute(&pool)
+            .await
+        ),
+        RESTRICT_VIOLATION
+    );
+}
+
 // ---------- миграции и роли ----------
 
 async fn create_empty_db(admin: &PgPool, name: &str, owner: Option<&str>) {

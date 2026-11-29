@@ -55,7 +55,7 @@ use crate::{
         crate::services::providers::config::PolicyStatus, crate::services::providers::config::Attribution,
         catalog::SearchItem, catalog::SearchPage, catalog::TitleCard, catalog::TitleDetails, diary::Status, diary::EntryData,
         diary::entries::TitleBrief, diary::entries::Entry, diary::entries::CreateResult, diary::entries::CreateEntry,
-        diary::entries::PatchEntry, diary::groups::GroupedPage, diary::groups::GroupedItem, diary::groups::FranchiseGroup, diary::groups::FranchiseView, diary::entries::StatusCounts, diary::entries::Summary, diary::entries::EntryPage,
+        diary::entries::PatchEntry, diary::groups::GroupedPage, diary::groups::GroupedItem, diary::groups::DiaryFranchise, diary::groups::FranchiseView, diary::entries::StatusCounts, diary::entries::Summary, diary::entries::EntryPage,
         diary::entries::Sort, diary::stats::Period, diary::stats::GenreCount, diary::stats::Stats,
         diary::dub::DubSubscription, diary::dub::DubSubscriptions, diary::dub::DubSubscribeResult,
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,

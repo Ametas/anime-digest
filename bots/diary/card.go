@@ -40,7 +40,19 @@ func sourceLabel(c cardData) string {
 	if c.SourceName != "" {
 		return c.SourceName
 	}
+	if len(c.Sources) > 0 {
+		return strings.Join(c.Sources, " · ")
+	}
 	return cardSource
+}
+
+// sourceRow — подпись источника в таблице: «Источник: X» или «Источники: X · Y», если данные тайтла собраны из нескольких.
+func sourceRow(lang string, c cardData) string {
+	key := "diary.card_source"
+	if len(c.Sources) > 1 {
+		key = "diary.card_sources"
+	}
+	return i18n.T(lang, key, "source", sourceLabel(c))
 }
 
 // cardTable рисует таблицу карточки.
@@ -129,7 +141,7 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 	if c.Score != nil {
 		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
 	}
-	rows = append(rows, []spa.RichCell{{Text: i18n.T(lang, "diary.card_source", "source", sourceLabel(c)), Colspan: cols - 1}, {Text: score}})
+	rows = append(rows, []spa.RichCell{{Text: sourceRow(lang, c), Colspan: cols - 1}, {Text: score}})
 
 	var b strings.Builder
 	if head != "" {

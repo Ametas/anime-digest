@@ -23,7 +23,7 @@ const DEFAULT_PAGE: i64 = 8;
 
 /// Франшиза в списке: несколько записей пользователя одной франшизы каталога.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct FranchiseGroup {
+pub struct DiaryFranchise {
     /// Идентификатор франшизы каталога.
     pub id: i64,
     /// Название — у первого по выходу сезона франшизы в каталоге.
@@ -44,7 +44,7 @@ pub struct FranchiseGroup {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct GroupedItem {
     pub entry: Option<Entry>,
-    pub franchise: Option<FranchiseGroup>,
+    pub franchise: Option<DiaryFranchise>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -255,7 +255,7 @@ pub async fn list(
             if r.fid.is_some() && r.total >= 2 {
                 Some(GroupedItem {
                     entry: None,
-                    franchise: Some(FranchiseGroup {
+                    franchise: Some(DiaryFranchise {
                         id: r.fid.unwrap_or_default(),
                         name: r.name,
                         entries_count: r.total,

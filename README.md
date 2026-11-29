@@ -224,7 +224,9 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `GET/POST /v1/me/diary/entries` | список (курсорная пагинация, фильтр, сортировка) и создание |
 | `GET/PATCH/DELETE /v1/me/diary/entries/{title_id}` | чтение, изменение абсолютными значениями, удаление |
 | `GET /v1/me/diary/stats?period=all\|year` | статистика |
-| `GET/PUT /v1/me/diary/settings` | флаги модуля (только хранятся) |
+| `GET /v1/me/diary/groups` | тот же список, сгруппированный по франшизам: франшиза с 2+ записями пользователя — одна строка (`franchise`), остальные — записи (`entry`) |
+| `GET /v1/me/diary/franchises/{id}` | записи пользователя в франшизе в порядке выхода и сколько тайтлов во франшизе каталога |
+| `GET/PUT /v1/me/diary/settings` | флаги модуля; `group_franchises` (по умолчанию да) и `preferred_source` (источник названий, постера и описания) |
 | `POST /v1/me/diary/imports`, `GET …/imports/{id}`, `GET …/imports/active` | импорт и его прогресс |
 
 **Подписка на русскую озвучку** (за флагом `DUB_SUBSCRIPTIONS_ENABLED`, по умолчанию выключена; нужен допущенный AniLiberty): `GET/PUT/DELETE /v1/me/diary/dub-subscriptions[/{title_id}]`,

@@ -113,6 +113,28 @@ func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, cursor s
 	return decode[EntryPage](r.Body, r.StatusCode())
 }
 
+// DiaryGroups — страница списка, сгруппированного по франшизам: франшиза с двумя и более записями пользователя — одна строка, остальные записи — обычные.
+func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, cursor string, limit int64) (*GroupedPage, error) {
+	p := &ListDiaryGroupsParams{Status: status, Sort: &sort, Limit: &limit}
+	if cursor != "" {
+		p.Cursor = &cursor
+	}
+	r, err := h.c.ListDiaryGroupsWithResponse(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return decode[GroupedPage](r.Body, r.StatusCode())
+}
+
+// DiaryFranchise — записи пользователя в одной франшизе каталога в порядке выхода. Нет франшизы или записей: IsCode(err, "not_found").
+func (h *Hub) DiaryFranchise(ctx context.Context, id int64) (*FranchiseView, error) {
+	r, err := h.c.GetDiaryFranchiseWithResponse(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return decode[FranchiseView](r.Body, r.StatusCode())
+}
+
 // DiaryAdd добавляет тайтл. Лимит тарифа: IsCode(err, "limit_exceeded").
 func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, error) {
 	r, err := h.c.CreateDiaryEntryWithResponse(ctx, req)
@@ -219,9 +241,10 @@ func (h *Hub) DiarySettings(ctx context.Context) (*DiarySettings, error) {
 	return decode[DiarySettings](r.Body, r.StatusCode())
 }
 
-// DiarySetSettings заменяет настройки модуля обоими флагами сразу (абсолютные значения: повтор безопасен).
-func (h *Hub) DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*DiarySettings, error) {
-	r, err := h.c.PutDiarySettingsWithResponse(ctx, PutDiarySettings{ListPublic: listPublic, NotifyNewEpisodes: notifyNewEpisodes})
+// DiarySetSettings заменяет настройки модуля (абсолютные значения: повтор безопасен). Необязательные поля (GroupFranchises, PreferredSource)
+// не меняются, если не заданы; пустая строка в PreferredSource сбрасывает источник на общий приоритет.
+func (h *Hub) DiarySetSettings(ctx context.Context, req PutDiarySettings) (*DiarySettings, error) {
+	r, err := h.c.PutDiarySettingsWithResponse(ctx, req)
 	if err != nil {
 		return nil, err
 	}

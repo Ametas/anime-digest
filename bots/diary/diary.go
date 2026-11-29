@@ -38,13 +38,15 @@ type HubAPI interface {
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
+	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.GroupedPage, error)
+	DiaryFranchise(ctx context.Context, id int64) (*apiclient.FranchiseView, error)
 	DiaryAdd(ctx context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error)
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
 	DiaryDelete(ctx context.Context, titleID int64) error
 	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)
 	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)
-	DiarySetSettings(ctx context.Context, listPublic, notifyNewEpisodes bool) (*apiclient.DiarySettings, error)
+	DiarySetSettings(ctx context.Context, req apiclient.PutDiarySettings) (*apiclient.DiarySettings, error)
 	ImportStart(ctx context.Context, username string) (*apiclient.ImportJob, error)
 	ImportGet(ctx context.Context, id string) (*apiclient.ImportJob, error)
 	ImportActive(ctx context.Context) (*apiclient.ImportJob, error)
@@ -279,6 +281,10 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		}
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
+	case actFranchiseView:
+		return b.showDiaryFranchise(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actPrefSource:
+		return b.setPreferredSource(ctx, s, cur, cb.Arg(0))
 	case actSearchAsk:
 		b.askSearch(ctx, s, cur)
 	case actSearchPg:
@@ -359,7 +365,7 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 	case actImportRef:
 		b.refreshImport(ctx, s, cur, cb.Arg(0))
 	case actSetFlag:
-		if (cb.Arg(0) != "p" && cb.Arg(0) != "n") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+		if (cb.Arg(0) != "p" && cb.Arg(0) != "n" && cb.Arg(0) != "g") || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
 			return i18n.T(s.Lang, "diary.stale_button")
 		}
 		b.setFlag(ctx, s, cur, cb.Arg(0), cb.Arg(1) == "1")
@@ -615,7 +621,15 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if sortCode == "n" {
 		sort = apiclient.Name
 	}
+	// Группировка по франшизам включена настройкой (по умолчанию да). Курсоры списков разные, поэтому у режимов свой ключ.
+	grouped := false
+	if cfg, err := b.api.DiarySettings(ctx); err == nil && cfg != nil {
+		grouped = cfg.GroupFranchises
+	}
 	viewKey := code + "." + sortCode
+	if grouped {
+		viewKey += ".g"
+	}
 	cursor := ""
 	if page > 1 {
 		c, ok, _ := b.store.Cursor(ctx, s.TelegramID, viewKey, page)
@@ -623,6 +637,23 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 			page = 1 // курсор протух: начинаем с первой страницы
 		}
 		cursor = c
+	}
+	st := ""
+	if status != nil {
+		st = string(*status)
+	}
+	if grouped {
+		res, err := b.api.DiaryGroups(ctx, status, sort, cursor, perPage)
+		if err != nil {
+			b.render(ctx, s, cur, b.failView(s, err, ""))
+			return
+		}
+		if res.NextCursor != nil {
+			_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
+		}
+		sum, _ := b.api.DiarySummary(ctx)
+		b.render(ctx, s, cur, groupedListView(s.Lang, st, sortCode, page, res, sum))
+		return
 	}
 	res, err := b.api.DiaryList(ctx, status, sort, cursor, perPage)
 	if err != nil {
@@ -633,11 +664,23 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 		_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
 	}
 	sum, _ := b.api.DiarySummary(ctx) // счётчики во вкладках; без них список всё равно показываем
-	st := ""
-	if status != nil {
-		st = string(*status)
-	}
 	b.render(ctx, s, cur, listView(s.Lang, st, sortCode, page, res, sum))
+}
+
+// showDiaryFranchise — экран франшизы дневника: все записи пользователя в ней. back — токен списка, откуда пришли (`l.<статус>.<сорт>.<стр>`).
+func (b *Bot) showDiaryFranchise(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+	p := strings.Split(back, ".")
+	if id <= 0 || len(p) != 4 || p[0] != "l" || !validListArgs(p[1], p[2], p[3]) {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	f, err := b.api.DiaryFranchise(ctx, id)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.render(ctx, s, cur, franchiseDiaryView(s.Lang, f, back, backFranchiseView(id, p[1], p[2], atoi(p[3]))))
+	return ""
 }
 
 func (b *Bot) showCard(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string, o cardOpts) string {
@@ -900,7 +943,12 @@ func (b *Bot) showSettings(ctx context.Context, s *botmw.Session, cur msgRef) {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"})))
+	b.renderSettings(ctx, s, cur, st)
+}
+
+func (b *Bot) renderSettings(ctx context.Context, s *botmw.Session, cur msgRef, st *apiclient.DiarySettings) {
+	sources, _ := b.sources(ctx)
+	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"}), sources))
 }
 
 // setFlag выставляет один флаг в абсолютное значение; второй сохраняется как есть.
@@ -910,18 +958,45 @@ func (b *Bot) setFlag(ctx context.Context, s *botmw.Session, cur msgRef, which s
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	public, notify := st.ListPublic, st.NotifyNewEpisodes
-	if which == "p" {
-		public = on
-	} else {
-		notify = on
+	req := apiclient.PutDiarySettings{ListPublic: st.ListPublic, NotifyNewEpisodes: st.NotifyNewEpisodes}
+	switch which {
+	case "p":
+		req.ListPublic = on
+	case "g":
+		req.GroupFranchises = &on
+	default:
+		req.NotifyNewEpisodes = on
 	}
-	st, err = b.api.DiarySetSettings(ctx, public, notify)
+	st, err = b.api.DiarySetSettings(ctx, req)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	b.render(ctx, s, cur, settingsView(s.Lang, st, b.mw.HubLink(ctx, botmw.StartParams{From: "diary"})))
+	b.renderSettings(ctx, s, cur, st)
+}
+
+// setPreferredSource выбирает источник, чьи названия, постер и описание пользователь предпочитает; `-` возвращает общий приоритет каталога.
+func (b *Bot) setPreferredSource(ctx context.Context, s *botmw.Session, cur msgRef, code string) string {
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return ""
+	}
+	value := ""
+	if code != "-" {
+		sources, _ := b.sources(ctx)
+		if !hasSource(sources, code) {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		value = code
+	}
+	st, err = b.api.DiarySetSettings(ctx, apiclient.PutDiarySettings{ListPublic: st.ListPublic, NotifyNewEpisodes: st.NotifyNewEpisodes, PreferredSource: &value})
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return ""
+	}
+	b.renderSettings(ctx, s, cur, st)
+	return ""
 }
 
 // ---------- импорт ----------

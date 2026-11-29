@@ -307,6 +307,25 @@ type CreateResult struct {
 	Entry   Entry `json:"entry"`
 }
 
+// DiaryFranchise Франшиза в списке: несколько записей пользователя одной франшизы каталога.
+type DiaryFranchise struct {
+	// CompletedCount Из них завершено.
+	CompletedCount int64 `json:"completed_count"`
+
+	// EntriesCount Сколько записей пользователя в этой франшизе (все статусы).
+	EntriesCount int64 `json:"entries_count"`
+
+	// Id Идентификатор франшизы каталога.
+	Id int64 `json:"id"`
+
+	// Name Название — у первого по выходу сезона франшизы в каталоге.
+	Name      string  `json:"name"`
+	PosterUrl *string `json:"poster_url"`
+
+	// UpdatedAt Когда менялась последняя из записей, подходящих под фильтр списка.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // DiarySettings defines model for DiarySettings.
 type DiarySettings struct {
 	// GroupFranchises Группировать сезоны одной франшизы в списке дневника (по умолчанию да).
@@ -501,7 +520,7 @@ type GrantRequest struct {
 // GroupedItem Строка сгруппированного списка: либо запись, либо франшиза (ровно одно из полей).
 type GroupedItem struct {
 	Entry     *Entry          `json:"entry"`
-	Franchise *FranchiseGroup `json:"franchise"`
+	Franchise *DiaryFranchise `json:"franchise"`
 }
 
 // GroupedPage defines model for GroupedPage.

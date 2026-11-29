@@ -2178,6 +2178,39 @@ components:
           description: '`false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).'
         entry:
           $ref: '#/components/schemas/Entry'
+    DiaryFranchise:
+      type: object
+      description: 'Франшиза в списке: несколько записей пользователя одной франшизы каталога.'
+      required:
+      - id
+      - name
+      - entries_count
+      - completed_count
+      - updated_at
+      properties:
+        completed_count:
+          type: integer
+          format: int64
+          description: Из них завершено.
+        entries_count:
+          type: integer
+          format: int64
+          description: Сколько записей пользователя в этой франшизе (все статусы).
+        id:
+          type: integer
+          format: int64
+          description: Идентификатор франшизы каталога.
+        name:
+          type: string
+          description: Название — у первого по выходу сезона франшизы в каталоге.
+        poster_url:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type: string
+          format: date-time
+          description: Когда менялась последняя из записей, подходящих под фильтр списка.
     DiarySettings:
       type: object
       required:
@@ -2553,7 +2586,7 @@ components:
           - type: 'null'
         franchise:
           oneOf:
-          - $ref: '#/components/schemas/FranchiseGroup'
+          - $ref: '#/components/schemas/DiaryFranchise'
           - type: 'null'
     GroupedPage:
       type: object

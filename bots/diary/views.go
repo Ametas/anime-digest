@@ -88,6 +88,8 @@ type cardData struct {
 	DubAvailable, DubSubscribed bool
 	// SourceName — название источника для карточки результата поиска (пусто — прежняя подпись карточки каталога).
 	SourceName string
+	// Sources — названия источников, давших данные тайтла каталога (пусто — прежняя подпись «Shikimori»).
+	Sources []string
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -96,11 +98,19 @@ type cardData struct {
 	Note     *string
 }
 
+func sourceNames(src []apiclient.TitleSource) []string {
+	out := make([]string, 0, len(src))
+	for _, s := range src {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
 func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed}
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources)}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
 	}
@@ -111,7 +121,7 @@ func cardFromEntry(e *apiclient.Entry) cardData {
 	t := e.Title
 	return cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note}
+		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, Sources: sourceNames(t.Sources)}
 }
 
 func episodesLine(lang string, c cardData) string {
@@ -362,13 +372,36 @@ func pagerRow(lang string, page int, hasNext bool, data func(int) string) []Butt
 	return nav
 }
 
+// listItem — строка списка дневника: запись или франшиза (группа из нескольких записей одной франшизы).
+type listItem struct {
+	Entry *apiclient.Entry
+	Group *apiclient.DiaryFranchise
+}
+
 // listView — список записей одного статуса (status == "" — все): вкладки, 8 записей, сортировка, страницы.
 func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *apiclient.Summary) View {
+	items := make([]listItem, 0, len(p.Items))
+	for i := range p.Items {
+		items = append(items, listItem{Entry: &p.Items[i]})
+	}
+	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s)
+}
+
+// groupedListView — тот же список, сгруппированный по франшизам: франшиза с двумя и более записями — одна строка.
+func groupedListView(lang, status, sort string, pageNo int, p *apiclient.GroupedPage, s *apiclient.Summary) View {
+	items := make([]listItem, 0, len(p.Items))
+	for _, it := range p.Items {
+		items = append(items, listItem{Entry: it.Entry, Group: it.Franchise})
+	}
+	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s)
+}
+
+func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext bool, s *apiclient.Summary) View {
 	title := i18n.T(lang, "diary.btn_all")
 	if status != "" {
 		title = statusLabel(lang, apiclient.Status(status))
 	}
-	count := int64(len(p.Items))
+	count := int64(len(items))
 	if s != nil {
 		count = s.Total
 		if status != "" {
@@ -377,7 +410,7 @@ func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *
 	}
 	text := i18n.T(lang, "diary.list_title", "status", title, "count", count) + " · " + i18n.T(lang, "diary.sort_title_"+sort)
 	v := View{}
-	if len(p.Items) == 0 {
+	if len(items) == 0 {
 		text += "\n\n" + i18n.T(lang, "diary.list_empty")
 	}
 	v.Text = spa.FitText(text, maxText)
@@ -386,11 +419,26 @@ func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *
 		code = "a"
 	}
 	back := backList(status, sort, pageNo)
-	for _, e := range p.Items {
-		label := fmt.Sprintf("%s · %s", spa.Truncate(e.Title.Name, 36), shortProgress(e))
-		v.Rows = append(v.Rows, row(btn(label, actTitle, strconv.FormatInt(e.Title.Id, 10), back)))
+	var bs []Button
+	for _, it := range items {
+		switch {
+		case it.Group != nil:
+			g := it.Group
+			label := i18n.T(lang, "diary.group_row", "name", spa.TruncateMiddle(g.Name, 30), "count", g.EntriesCount)
+			b := btn(label, actFranchiseView, strconv.FormatInt(g.Id, 10), back)
+			b.Style = stylePrimary // франшиза — одна строка из нескольких записей: выделена цветом
+			bs = append(bs, b)
+		case it.Entry != nil:
+			e := it.Entry
+			label := fmt.Sprintf("%s · %s", spa.TruncateMiddle(e.Title.Name, 36), shortProgress(*e))
+			bs = append(bs, btn(label, actTitle, strconv.FormatInt(e.Title.Id, 10), back))
+		}
 	}
-	if nav := pagerRow(lang, pageNo, p.NextCursor != nil, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }); nav != nil {
+	distinctLabels(bs)
+	for _, b := range bs {
+		v.Rows = append(v.Rows, row(b))
+	}
+	if nav := pagerRow(lang, pageNo, hasNext, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }); nav != nil {
 		v.Rows = append(v.Rows, nav)
 	}
 	other, otherLabel := "n", "diary.sort_name"
@@ -400,6 +448,32 @@ func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *
 	v.Rows = append(v.Rows, row(btn(i18n.T(lang, otherLabel), actList, code, other, "1")))
 	v.Rows = append(v.Rows, tabsRow(lang, code, sort)...)
 	v.Rows = append(v.Rows, toMenu(lang))
+	return v
+}
+
+// franchiseDiaryView — экран франшизы дневника: таблица записей пользователя в порядке выхода (кнопка с названием и статус рядом),
+// сколько тайтлов франшизы в дневнике. listBack — токен списка, откуда пришли; cardBack — токен, который получат карточки записей.
+func franchiseDiaryView(lang string, f *apiclient.FranchiseView, listBack, cardBack string) View {
+	var bs []Button
+	for _, e := range f.Entries {
+		bs = append(bs, btn(spa.TruncateMiddle(e.Title.Name, 36), actTitle, strconv.FormatInt(e.Title.Id, 10), cardBack))
+	}
+	distinctLabels(bs)
+	head := spa.Truncate(f.Name, 60)
+	rows := [][]spa.RichCell{{{Text: head, Header: true}}}
+	var classic [][]Button
+	for i, e := range f.Entries {
+		state := statusLabel(lang, e.Status) + " · " + shortProgress(e)
+		rows = append(rows, []spa.RichCell{buttonCell(bs[i]), textCell(state)})
+		cb := bs[i]
+		cb.Text = fmt.Sprintf("%s · %s", cb.Text, state)
+		classic = append(classic, row(cb))
+	}
+	summary := i18n.T(lang, "diary.franchise_summary", "mine", len(f.Entries), "total", f.TitlesTotal)
+	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
+	v.Rich = spa.RichTable(rows...) + spa.RichParagraph(summary)
+	v.ClassicOnly = classic
+	v.Rows = [][]Button{row(backButton(lang, listBack), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
 	return v
 }
 
@@ -539,7 +613,7 @@ func ratingBars(dist []int64) []string {
 }
 
 // settingsView — флаги модуля и ссылка на общие настройки в боте-хабе. Кнопки несут целевое значение флага.
-func settingsView(lang string, st *apiclient.DiarySettings, hubURL string) View {
+func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sources []apiclient.SourceInfo) View {
 	state := func(on bool) string {
 		if on {
 			return i18n.T(lang, "diary.on")
@@ -559,16 +633,45 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string) View 
 	if st.NotifyNewEpisodes {
 		notifyKey = "diary.btn_notify_off"
 	}
-	text := strings.Join([]string{
+	groupKey := "diary.btn_group_on"
+	if st.GroupFranchises {
+		groupKey = "diary.btn_group_off"
+	}
+	preferred := i18n.T(lang, "diary.pref_default")
+	if st.PreferredSource != nil && *st.PreferredSource != "" {
+		preferred = sourceName(sources, *st.PreferredSource)
+	}
+	lines := []string{
 		i18n.T(lang, "diary.settings_title"), "",
 		i18n.T(lang, "diary.settings_public", "state", state(st.ListPublic)),
-		i18n.T(lang, "diary.settings_notify", "state", state(st.NotifyNewEpisodes)), "",
-		i18n.T(lang, "diary.settings_note"),
-		i18n.T(lang, "diary.settings_general"),
-	}, "\n")
+		i18n.T(lang, "diary.settings_notify", "state", state(st.NotifyNewEpisodes)),
+		i18n.T(lang, "diary.settings_group", "state", state(st.GroupFranchises)),
+	}
+	if len(sources) > 1 {
+		lines = append(lines, i18n.T(lang, "diary.settings_source", "source", preferred))
+	}
+	text := strings.Join(append(lines, "", i18n.T(lang, "diary.settings_note"), i18n.T(lang, "diary.settings_general")), "\n")
 	rows := [][]Button{
 		row(btn(i18n.T(lang, pubKey), actSetFlag, "p", b2i(!st.ListPublic))),
 		row(btn(i18n.T(lang, notifyKey), actSetFlag, "n", b2i(!st.NotifyNewEpisodes))),
+		row(btn(i18n.T(lang, groupKey), actSetFlag, "g", b2i(!st.GroupFranchises))),
+	}
+	if len(sources) > 1 {
+		// выбор источника данных: активный подсвечен цветом, «по умолчанию» возвращает общий приоритет каталога
+		var picks []Button
+		def := btn(i18n.T(lang, "diary.pref_default"), actPrefSource, "-")
+		if st.PreferredSource == nil || *st.PreferredSource == "" {
+			def.Style = stylePrimary
+		}
+		picks = append(picks, def)
+		for _, src := range sources {
+			b := btn(src.Name, actPrefSource, src.Code)
+			if st.PreferredSource != nil && *st.PreferredSource == src.Code {
+				b.Style = stylePrimary
+			}
+			picks = append(picks, b)
+		}
+		rows = append(rows, picks)
 	}
 	if hubURL != "" {
 		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))

@@ -26,6 +26,7 @@ create index if not exists franchise_keys_franchise_idx on catalog.franchise_key
 -- Дневник: группировать сезоны по франшизам (по умолчанию да) и источник, чьи названия, постер и описание пользователь предпочитает.
 alter table diary.settings add column if not exists group_franchises boolean not null default true;
 alter table diary.settings add column if not exists preferred_source text references catalog.providers (code);
+create index if not exists settings_preferred_source_idx on diary.settings (preferred_source) where preferred_source is not null;
 
 -- Франшизы уже известных тайтлов: слаг Shikimori лежит в нормализованной записи источника. Только для тайтлов без франшизы и новых ключей.
 do $$

@@ -456,7 +456,7 @@ func TestHumanTime(t *testing.T) {
 }
 
 func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
-	v := settingsView("ru", &apiclient.DiarySettings{ListPublic: false, NotifyNewEpisodes: true}, "https://t.me/anime_hub_bot?start=from_diary")
+	v := settingsView("ru", &apiclient.DiarySettings{ListPublic: false, NotifyNewEpisodes: true}, "https://t.me/anime_hub_bot?start=from_diary", nil)
 	checkScreen(t, "settings", v, maxText)
 	if !hasData(v, "sf:p:1") || !hasData(v, "sf:n:0") {
 		t.Errorf("кнопки несут целевое значение: %v", allButtons(v))
@@ -472,7 +472,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 		t.Errorf("%s", v.Text)
 	}
 	// хаб ещё не зарегистрирован: экран без ссылки, но рабочий
-	if v := settingsView("ru", &apiclient.DiarySettings{}, ""); len(allButtons(v)) != 3 {
+	if v := settingsView("ru", &apiclient.DiarySettings{}, "", nil); len(allButtons(v)) != 4 {
 		t.Errorf("без ссылки: %v", allButtons(v))
 	}
 }

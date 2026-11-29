@@ -87,8 +87,16 @@ type fakeAPI struct {
 	statsErr    error
 	statsPeriod []apiclient.Period
 	settings    apiclient.DiarySettings
-	settingsErr error
-	setCalls    [][2]bool
+	putReqs     []apiclient.PutDiarySettings
+	// группированный список и экран франшизы дневника
+	groups           *apiclient.GroupedPage
+	groupsErr        error
+	groupCalls       []listCall
+	franchiseView    *apiclient.FranchiseView
+	franchiseViewErr error
+	franchiseViews   []int64
+	settingsErr      error
+	setCalls         [][2]bool
 
 	importStartRes *apiclient.ImportJob
 	importStartErr error
@@ -279,17 +287,50 @@ func (f *fakeAPI) DiarySettings(context.Context) (*apiclient.DiarySettings, erro
 	st := f.settings
 	return &st, f.settingsErr
 }
-func (f *fakeAPI) DiarySetSettings(_ context.Context, pub, notify bool) (*apiclient.DiarySettings, error) {
+func (f *fakeAPI) DiarySetSettings(_ context.Context, req apiclient.PutDiarySettings) (*apiclient.DiarySettings, error) {
 	f.rec("DiarySetSettings")
 	f.mu.Lock()
-	f.setCalls = append(f.setCalls, [2]bool{pub, notify})
+	f.setCalls = append(f.setCalls, [2]bool{req.ListPublic, req.NotifyNewEpisodes})
+	f.putReqs = append(f.putReqs, req)
 	f.mu.Unlock()
 	if f.settingsErr != nil {
 		return nil, f.settingsErr
 	}
-	f.settings = apiclient.DiarySettings{ListPublic: pub, NotifyNewEpisodes: notify}
+	// как у API: отсутствующие необязательные поля не меняются, пустая строка сбрасывает источник
+	f.settings.ListPublic, f.settings.NotifyNewEpisodes = req.ListPublic, req.NotifyNewEpisodes
+	if req.GroupFranchises != nil {
+		f.settings.GroupFranchises = *req.GroupFranchises
+	}
+	if req.PreferredSource != nil {
+		if *req.PreferredSource == "" {
+			f.settings.PreferredSource = nil
+		} else {
+			v := *req.PreferredSource
+			f.settings.PreferredSource = &v
+		}
+	}
 	st := f.settings
 	return &st, nil
+}
+
+func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apiclient.Sort, cursor string, _ int64) (*apiclient.GroupedPage, error) {
+	f.rec("DiaryGroups")
+	c := listCall{Sort: sort, Cursor: cursor}
+	if st != nil {
+		c.Status = string(*st)
+	}
+	f.mu.Lock()
+	f.groupCalls = append(f.groupCalls, c)
+	f.mu.Unlock()
+	return f.groups, f.groupsErr
+}
+
+func (f *fakeAPI) DiaryFranchise(_ context.Context, id int64) (*apiclient.FranchiseView, error) {
+	f.rec("DiaryFranchise")
+	f.mu.Lock()
+	f.franchiseViews = append(f.franchiseViews, id)
+	f.mu.Unlock()
+	return f.franchiseView, f.franchiseViewErr
 }
 
 func (f *fakeAPI) ImportStart(_ context.Context, username string) (*apiclient.ImportJob, error) {

@@ -17,6 +17,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0009_diary_module` | модуль «Дневник»: популярность, нормализованные названия, снимки импорта (см. «Миграция 0009») |
 | `0010_catalog_providers` | каталог не зависит от источника: реестр провайдеров, соответствия id, записи источников, расписание двух видов, карантин (см. «Миграция 0010») |
 | `0011_diary_add_origin` | происхождение соответствия `diary_add`: тайтл появился в каталоге, потому что пользователь добавил результат живого поиска (расширен `CHECK`: `not valid` и отдельная проверка слабой блокировкой, идемпотентно) |
+| `0014_franchises` | франшизы как сущность каталога: `catalog.franchises`, `franchise_titles` (тайтл — не более чем в одной), `franchise_keys` (ключ франшизы у источника → франшиза каталога); в `diary.settings` — `group_franchises` (по умолчанию `true`) и `preferred_source`; наполнение франшиз по слагам Shikimori из `source_records` (идемпотентно) |
 | `0012_diary_dub_subscriptions` | подписки на выход русской озвучки: `diary.dub_subscriptions`, журнал уведомлений `diary.dub_notifications` (идемпотентность по паре «подписка × серия»), фича тарифа `diary.dub_subscriptions` |
 
 ## Запуск и проверка
@@ -26,7 +27,7 @@ make db-up        # поднять только Postgres (dev: доступен 
 make db-migrate   # sqlx migrate run (нужен sqlx-cli; адрес из .env)
 make db-reset     # пересоздать БД с нуля и применить миграции (данные удаляются)
 make db-psql      # psql в контейнере
-make test-db      # 24 интеграционных теста схемы; сам поднимает временный Postgres в Docker
+make test-db      # интеграционные тесты схемы; сам поднимает временный Postgres в Docker
 ```
 
 sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rustls,postgres`. Адрес для `db-migrate` и `db-reset`:
@@ -52,7 +53,7 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
   `hub.ensure_user_ex(...)` (то же + реферальный код, возвращает признак создания) и `hub.emit_event(topic, user_id, data)`.
 * **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
   `subscriptions`, `payments`, `usage_counters` и два view.
-* **`catalog`** — общий каталог, принадлежит системе: `titles`, `title_names`, `genres`, `title_genres` и слой источников (`providers`, `title_external_ids`, `source_records`, `schedule_events`, `quarantine`, `match_overrides`, `genre_aliases`).
+* **`catalog`** — общий каталог, принадлежит системе: `titles`, `title_names`, `genres`, `title_genres`, слой источников (`providers`, `title_external_ids`, `source_records`, `schedule_events`, `quarantine`, `match_overrides`, `genre_aliases`) и франшизы (`franchises`, `franchise_titles`, `franchise_keys`; названия у франшизы нет — его берут у первого по выходу сезона; слияние франшиз и привязка тайтлов — в API, `services/catalog/franchise_link.rs`).
 * **`diary`** — «Дневник просмотра»: `entries`, `events`, `settings`, `import_jobs`.
 
 Бизнес-правила (автозавершение на последней серии, `planned` → `watching`, проверка лимитов) в БД **не** живут: они в слое
