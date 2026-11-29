@@ -24,6 +24,22 @@ use crate::{
 pub struct AddAll {
     /// Статус новых записей; по умолчанию `planned`.
     pub status: Option<Status>,
+    /// Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
+    pub main_only: Option<bool>,
+}
+
+/// Добавить состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге).
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddFromSourceFranchise {
+    /// Код источника из `GET /v1/catalog/sources`; у него должны быть франшизы.
+    pub source: String,
+    /// Идентификатор любого тайтла франшизы у источника.
+    pub external_id: String,
+    /// Статус новых записей; по умолчанию `planned`.
+    pub status: Option<Status>,
+    /// Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
+    pub main_only: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -87,6 +103,7 @@ pub async fn add_all(
     user_id: i64,
     franchise_id: i64,
     status: Status,
+    main_only: Option<bool>,
 ) -> Result<AddAllResult, ApiError> {
     let exists: bool =
         sqlx::query_scalar("select exists (select 1 from catalog.franchises where id = $1)")
@@ -97,6 +114,37 @@ pub async fn add_all(
         return Err(ApiError::NotFound("franchise not found".into()));
     }
     let (source, anchor) = composition_anchor(state, franchise_id).await?;
+    add_composition(state, user_id, &source, &anchor, status, main_only).await
+}
+
+/// Добавить состав франшизы, заданной тайтлом у источника (из карточки франшизы в поиске).
+pub async fn add_from_source(
+    state: &AppState,
+    user_id: i64,
+    req: AddFromSourceFranchise,
+) -> Result<AddAllResult, ApiError> {
+    let status = req.status.unwrap_or(Status::Planned);
+    add_composition(
+        state,
+        user_id,
+        &req.source,
+        &req.external_id,
+        status,
+        req.main_only,
+    )
+    .await
+}
+
+/// Общая часть: состав у источника страницами, участники добавляются как результаты поиска (с учётом фильтра «только основная история»).
+async fn add_composition(
+    state: &AppState,
+    user_id: i64,
+    source: &str,
+    anchor: &str,
+    status: Status,
+    main_only: Option<bool>,
+) -> Result<AddAllResult, ApiError> {
+    let (source, anchor) = (source.to_string(), anchor.to_string());
     let mut out = AddAllResult {
         source: source.clone(),
         added: 0,
@@ -114,6 +162,7 @@ pub async fn add_all(
                 external_id: &anchor,
                 page: Some(page),
                 limit: Some(MAX_PAGE.min(20)),
+                main_only,
             },
         )
         .await?;

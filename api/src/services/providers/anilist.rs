@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
     ListEntry, ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
-    ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision, read_json,
+    ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision, read_json, story,
     text::clean_description, types::canonical_kind,
 };
 
@@ -212,9 +212,10 @@ impl Provider for AniListProvider {
             .ok()
             .filter(|i| *i > 0)
             .ok_or(ProviderError::NotFound)?;
-        // найденные аниме: id → дата выхода (если уже запрашивалось)
+        // найденные аниме: id → дата выхода (если уже запрашивалось); для основной истории — вид и связи `sequel`/`prequel` запрошенных
         let mut found: std::collections::BTreeMap<i64, Option<i64>> =
             std::collections::BTreeMap::new();
+        let mut story_nodes: Vec<story::StoryNode> = Vec::new();
         found.insert(start, None);
         let mut frontier = vec![start];
         for level in 0..FRANCHISE_MAX_LEVELS {
@@ -226,7 +227,7 @@ impl Provider for AniListProvider {
                 let json = self
                     .query(
                         call,
-                        "query($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) { id startDate { year month day } \
+                        "query($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) { id format startDate { year month day } \
                          relations { edges { relationType(version: 2) node { id type } } } } } }",
                         json!({ "ids": chunk }),
                     )
@@ -242,6 +243,12 @@ impl Provider for AniListProvider {
                     return Err(ProviderError::NotFound);
                 }
                 for n in nodes {
+                    story_nodes.push(story::StoryNode {
+                        id: n.id.to_string(),
+                        kind: n.kind.clone(),
+                        chain: n.chain.iter().map(|i| i.to_string()).collect(),
+                        side: n.child,
+                    });
                     found.insert(n.id, n.at);
                     for r in n.related {
                         if !found.contains_key(&r) && found.len() < FRANCHISE_MAX_TITLES {
@@ -261,8 +268,11 @@ impl Provider for AniListProvider {
             .map(|(id, _)| *id)
             .min()
             .map(|i| i.to_string());
+        let order: Vec<String> = members.iter().map(|(id, _)| id.to_string()).collect();
+        let main = story::main_story(&story_nodes, &order);
         Ok(Franchise {
             key,
+            main,
             members: members
                 .iter()
                 .enumerate()
@@ -336,6 +346,12 @@ pub struct RelNode {
     pub id: i64,
     pub at: Option<i64>,
     pub related: Vec<i64>,
+    /// Вид (`format`: TV, MOVIE, SPECIAL, OVA, ONA, MUSIC…).
+    pub kind: Option<String>,
+    /// Из `related`: продолжения и предыстории (`PREQUEL`/`SEQUEL`) — звенья основной цепочки.
+    pub chain: Vec<i64>,
+    /// Есть связь `PARENT`: тайтл дочерний к другому (пересказ, дополнение) и в основную историю не входит.
+    pub child: bool,
 }
 
 /// Ответ `Page { media { id startDate relations { edges { relationType node { id type } } } } }`. Манга и связи вне [`FRANCHISE_RELATIONS`] отбрасываются.
@@ -379,7 +395,40 @@ pub fn parse_relations(json: &Value) -> Result<Vec<RelNode>, String> {
                     .collect()
             })
             .unwrap_or_default();
-        out.push(RelNode { id, at, related });
+        let chain = m
+            .pointer("/relations/edges")
+            .and_then(Value::as_array)
+            .map(|edges| {
+                edges
+                    .iter()
+                    .filter(|e| {
+                        e.pointer("/node/type").and_then(Value::as_str) == Some("ANIME")
+                            && matches!(
+                                e.get("relationType").and_then(Value::as_str),
+                                Some("PREQUEL" | "SEQUEL")
+                            )
+                    })
+                    .filter_map(|e| e.pointer("/node/id").and_then(Value::as_i64))
+                    .filter(|i| *i > 0)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let child = m
+            .pointer("/relations/edges")
+            .and_then(Value::as_array)
+            .is_some_and(|edges| {
+                edges
+                    .iter()
+                    .any(|e| e.get("relationType").and_then(Value::as_str) == Some("PARENT"))
+            });
+        out.push(RelNode {
+            id,
+            at,
+            related,
+            kind: m.get("format").and_then(Value::as_str).map(str::to_string),
+            chain,
+            child,
+        });
     }
     Ok(out)
 }

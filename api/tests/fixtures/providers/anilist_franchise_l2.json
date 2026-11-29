@@ -4,6 +4,7 @@
    "media": [
     {
      "id": 176496,
+     "format": "TV",
      "startDate": {
       "year": 2025,
       "month": 1,
@@ -44,6 +45,7 @@
     },
     {
      "id": 184694,
+     "format": "MOVIE",
      "startDate": {
       "year": 2024,
       "month": 11,

@@ -1196,6 +1196,20 @@ async fn anilist_franchise_walks_the_relations_level_by_level_and_orders_by_rele
         Some("151807"),
         "ключ — наименьший id франшизы"
     );
+    // основная история — цепочка TV → TV → фильм по продолжениям; фильм-пересказ (184694, связь SUMMARY) побочный
+    assert_eq!(
+        fr.main.as_deref(),
+        Some(
+            [
+                "151807".to_string(),
+                "176496".to_string(),
+                "213846".to_string()
+            ]
+            .as_slice()
+        ),
+        "{:?}",
+        fr.main
+    );
     assert!(
         fr.records.is_empty() && fr.name.is_none(),
         "записи берёт пакет по id, названия у франшизы нет"
@@ -1288,6 +1302,11 @@ async fn mal_franchise_walks_related_anime_with_the_client_id_and_orders_by_rele
     let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
     assert_eq!(ids, ["52299", "59841", "58567"], "{ids:?}");
     assert_eq!(fr.key.as_deref(), Some("52299"));
+    // основная история: сезоны 52299 и 58567 по `sequel`/`prequel`; 59841 связан как `parent_story` (пересказ) и в цепочку не входит
+    assert_eq!(
+        fr.main.as_deref(),
+        Some(["52299".to_string(), "58567".to_string()].as_slice())
+    );
     // по запросу на аниме, заголовок Client ID и нужные поля
     let seen = mock.seen();
     assert_eq!(seen.len(), 3, "{seen:?}");
@@ -1325,4 +1344,64 @@ async fn mal_franchise_edge_cases() {
         p.franchise(call(), "../x").await,
         Err(ProviderError::NotFound)
     ));
+}
+
+// ---------- основная история и побочные (Shikimori) ----------
+
+const SHIKI_STORY: &str = include_str!("fixtures/providers/shikimori_story.json");
+
+#[tokio::test]
+async fn shikimori_franchise_separates_the_main_story_by_sequel_chain_from_recap_special_and_promo()
+{
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(SHIKI_FRANCHISE)],
+    )
+    .on("POST /api/graphql", vec![Reply::json(SHIKI_STORY)]);
+    let reg = registry(&mock, "shikimori", &[], &prefix()).await;
+    let fr = reg
+        .get("shikimori")
+        .unwrap()
+        .franchise(call(), "52299")
+        .await
+        .unwrap();
+    // Solo Leveling: сезон 1 → сезон 2 → фильм-продолжение; фильм-пересказ ReAwakening, спешл «How to Get Stronger» и промо «Эхо» — побочные
+    assert_eq!(
+        fr.main.as_deref(),
+        Some(
+            [
+                "52299".to_string(),
+                "58567".to_string(),
+                "64546".to_string()
+            ]
+            .as_slice()
+        ),
+        "{:?}",
+        fr.main
+    );
+    // связи запрошены одним запросом GraphQL с видом и `relationKind`
+    let seen = mock.seen();
+    let q = seen.iter().find(|s| s.path == "/api/graphql").unwrap();
+    assert!(
+        q.body.contains("relationKind") && q.body.contains("kind"),
+        "{}",
+        q.body
+    );
+    // без связей (сбой запроса) состав всё равно отдаётся: правило по виду применит вызывающий
+    let broken = Mock::start().await;
+    broken
+        .on(
+            "GET /api/animes/52299/franchise",
+            vec![Reply::json(SHIKI_FRANCHISE)],
+        )
+        .on("POST /api/graphql", vec![Reply::status(500)]);
+    let reg2 = registry(&broken, "shikimori", &[], &prefix()).await;
+    let fr2 = reg2
+        .get("shikimori")
+        .unwrap()
+        .franchise(call(), "52299")
+        .await
+        .unwrap();
+    assert!(fr2.main.is_none() && fr2.members.len() == 6);
 }

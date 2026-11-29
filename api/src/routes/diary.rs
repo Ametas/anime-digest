@@ -10,7 +10,7 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::catalog::{
         self,
-        franchise_add::{self, AddAll, AddAllResult},
+        franchise_add::{self, AddAll, AddAllResult, AddFromSourceFranchise},
         source_add::{self, AddFromSource},
     },
     services::diary::{
@@ -159,8 +159,38 @@ pub async fn add_franchise(
             ctx.user_id,
             id,
             body.status.unwrap_or(Status::Planned),
+            body.main_only,
         )
         .await?,
+    ))
+}
+
+/// Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+/// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+/// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/franchises/from-source",
+    operation_id = "add_diary_franchise_from_source",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = AddFromSourceFranchise,
+    responses(
+        (status = 200, body = AddAllResult),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Источник не допущен или не отдаёт франшизы", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Квота запросов к источникам", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Источник недоступен", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn add_franchise_from_source(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<AddFromSourceFranchise>,
+) -> Result<Json<AddAllResult>, ApiError> {
+    Ok(Json(
+        franchise_add::add_from_source(&state, ctx.user_id, body).await?,
     ))
 }
 

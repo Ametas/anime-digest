@@ -159,6 +159,9 @@ pub struct SourceHit {
     /// Франшиза, к которой источник относит тайтл (`<источник>:<ключ>`); `null`, если источник франшизы не сообщил.
     /// Тайтлы с одинаковым ключом — одна франшиза.
     pub group_key: Option<String>,
+    /// Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
+    /// франшизы (`source-franchise`); в результатах поиска всегда `false`.
+    pub side_story: bool,
 }
 
 /// Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
@@ -202,26 +205,39 @@ pub struct SourceSearchPage {
 
 pub(super) fn group_by_franchise(items: &[SourceHit], lookup: bool) -> Vec<FranchiseGroup> {
     let mut groups: Vec<FranchiseGroup> = Vec::new();
+    // лучший по виду участник каждой группы (по нему называется группа и открывается франшиза): ТВ-сериал раньше спешла, клипа и саундтрека
+    let mut best: Vec<u8> = Vec::new();
     for h in items {
-        let found = h
+        let rank = crate::services::diary::groups::primary_rank(h.kind.as_deref());
+        let pos = h
             .group_key
             .as_ref()
-            .and_then(|k| groups.iter_mut().find(|g| g.group_key.as_ref() == Some(k)));
-        match found {
-            Some(g) => {
+            .and_then(|k| groups.iter().position(|g| g.group_key.as_ref() == Some(k)));
+        match pos {
+            Some(i) => {
+                let g = &mut groups[i];
                 g.titles += 1;
                 g.in_diary += i64::from(h.in_diary.is_some());
+                if rank < best[i] {
+                    best[i] = rank;
+                    g.name = h.display_name.clone();
+                    g.external_id = h.external_id.clone();
+                    g.title_id = h.title_id;
+                }
             }
-            None => groups.push(FranchiseGroup {
-                group_key: h.group_key.clone(),
-                name: h.display_name.clone(),
-                titles: 1,
-                in_diary: i64::from(h.in_diary.is_some()),
-                source: h.source.clone(),
-                external_id: h.external_id.clone(),
-                title_id: h.title_id,
-                lookup: lookup && h.group_key.is_none(),
-            }),
+            None => {
+                best.push(rank);
+                groups.push(FranchiseGroup {
+                    group_key: h.group_key.clone(),
+                    name: h.display_name.clone(),
+                    titles: 1,
+                    in_diary: i64::from(h.in_diary.is_some()),
+                    source: h.source.clone(),
+                    external_id: h.external_id.clone(),
+                    title_id: h.title_id,
+                    lookup: lookup && h.group_key.is_none(),
+                })
+            }
         }
     }
     groups
@@ -700,6 +716,7 @@ pub(super) async fn decorate(
                 known.is_some_and(|m| m.has_dub),
             ),
             group_key: t.franchise.as_ref().map(|f| format!("{}:{f}", t.provider)),
+            side_story: false,
         });
     }
     Ok(out)

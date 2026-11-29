@@ -143,7 +143,8 @@ macro_rules! groups_cte {
             from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
             where g.fid is not null and g.total >= 2 and f2.franchise_id = g.fid
               and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)
-            order by t2.aired_on nulls last, t2.id limit 1
+            order by (case when t2.kind = 'tv' then 0 when t2.kind in ('movie', 'ova', 'ona') then 1 else 2 end),
+                     t2.aired_on nulls last, t2.id limit 1
         ) f on true
     )"
     };
@@ -304,6 +305,16 @@ pub async fn list(
     Ok(GroupedPage { items, next_cursor })
 }
 
+/// Место вида тайтла при выборе основного тайтла франшизы (по нему называется франшиза): ТВ-сериал, затем фильм/OVA/ONA, затем остальное
+/// (спешлы, клипы, саундтреки не должны давать имя франшизе, даже если вышли раньше).
+pub fn primary_rank(kind: Option<&str>) -> u8 {
+    match kind {
+        Some("tv") => 0,
+        Some("movie" | "ova" | "ona") => 1,
+        _ => 2,
+    }
+}
+
 #[derive(FromRow)]
 struct TitleRow {
     id: i64,
@@ -366,6 +377,10 @@ pub async fn view(
         entries.iter_mut().map(|e| &mut e.title).collect(),
     )
     .await?;
+    // основной тайтл: первый ТВ-сериал, иначе первый фильм/OVA/ONA, иначе самый ранний (тайтлы идут в порядке выхода)
+    let primary = (0..rows.len())
+        .min_by_key(|i| (primary_rank(rows[*i].kind.as_deref()), *i))
+        .unwrap_or(0);
     let titles: Vec<FranchiseTitle> = rows
         .into_iter()
         .zip(briefs)
@@ -381,8 +396,8 @@ pub async fn view(
         .collect();
     Ok(FranchiseView {
         id: franchise_id,
-        // название франшизы — у первого по выходу сезона
-        name: titles[0].name.clone(),
+        // название франшизы — у основного тайтла (первый ТВ-сериал; не клип или саундтрек, вышедший раньше)
+        name: titles[primary].name.clone(),
         titles_total: titles.len() as i64,
         titles,
         entries,

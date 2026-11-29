@@ -185,7 +185,9 @@ type ActiveImport struct {
 
 // AddAll defines model for AddAll.
 type AddAll struct {
-	Status *Status `json:"status"`
+	// MainOnly Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
+	MainOnly *bool   `json:"main_only"`
+	Status   *Status `json:"status"`
 }
 
 // AddAllResult defines model for AddAllResult.
@@ -215,6 +217,19 @@ type AddFromSource struct {
 	Rating     *int32  `json:"rating"`
 
 	// Source Код источника из `GET /v1/catalog/sources`.
+	Source string  `json:"source"`
+	Status *Status `json:"status"`
+}
+
+// AddFromSourceFranchise Добавить состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге).
+type AddFromSourceFranchise struct {
+	// ExternalId Идентификатор любого тайтла франшизы у источника.
+	ExternalId string `json:"external_id"`
+
+	// MainOnly Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
+	MainOnly *bool `json:"main_only"`
+
+	// Source Код источника из `GET /v1/catalog/sources`; у него должны быть франшизы.
 	Source string  `json:"source"`
 	Status *Status `json:"status"`
 }
@@ -372,6 +387,10 @@ type DiarySettings struct {
 	// ListPublic Публичность списка (флаг хранится; публичных страниц пока нет).
 	ListPublic bool `json:"list_public"`
 
+	// MainStoryOnly Во франшизах только основная история: состав и «добавить весь состав» берут ТВ-сериалы и фильмы цепочки продолжений, без побочных историй,
+	// спешлов, пересказов, клипов и саундтреков (по умолчанию нет).
+	MainStoryOnly bool `json:"main_story_only"`
+
 	// NotifyNewEpisodes Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
 	NotifyNewEpisodes bool `json:"notify_new_episodes"`
 
@@ -523,21 +542,37 @@ type FranchisePage struct {
 	Attribution *Attribution `json:"attribution"`
 	HasMore     bool         `json:"has_more"`
 
+	// InDiary Сколько участников состава (с учётом фильтра) уже в дневнике пользователя.
+	InDiary int64 `json:"in_diary"`
+
 	// Items Участники страницы в порядке выхода, в том же формате, что и результаты поиска.
 	Items []SourceHit `json:"items"`
 
-	// Name Название франшизы: название для показа главного (самого «тяжёлого») участника.
+	// Kinds Участники состава (с учётом фильтра) по видам, по убыванию числа.
+	Kinds []KindCount `json:"kinds"`
+
+	// MainOnly Применён фильтр «только основная история» (запрос `main_only` или настройка пользователя `main_story_only`).
+	MainOnly bool `json:"main_only"`
+
+	// Name Название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал).
 	Name           *string `json:"name"`
 	Page           int64   `json:"page"`
 	RetryAfterSecs *int64  `json:"retry_after_secs"`
 	Retryable      bool    `json:"retryable"`
-	Source         string  `json:"source"`
+
+	// SideTotal Сколько в составе побочных историй (спешлы, пересказы, клипы, спин-оффы…) независимо от фильтра: при `main_only` они скрыты.
+	SideTotal int64  `json:"side_total"`
+	Source    string `json:"source"`
 
 	// Status Итог: `ok`, `empty` (франшизы нет или все участники скрыты), `unavailable`, `rate_limited`.
 	Status SearchStatus `json:"status"`
 
-	// Total Сколько участников показывается всего (без скрытых 18+).
+	// Total Сколько участников в составе (без скрытых 18+; при `main_only` — только основная история).
 	Total int64 `json:"total"`
+
+	// YearFrom Годы первого и последнего выхода среди участников состава (с учётом фильтра), если известны.
+	YearFrom *int32 `json:"year_from"`
+	YearTo   *int32 `json:"year_to"`
 }
 
 // FranchiseTitle Тайтл франшизы каталога с отметкой дневника пользователя.
@@ -670,6 +705,12 @@ type Invoice struct {
 // InvoiceRequest defines model for InvoiceRequest.
 type InvoiceRequest struct {
 	PlanCode string `json:"plan_code"`
+}
+
+// KindCount Сколько участников состава данного вида.
+type KindCount struct {
+	Count int64   `json:"count"`
+	Kind  *string `json:"kind"`
 }
 
 // PatchEntry Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.
@@ -900,8 +941,11 @@ type PurgeResult struct {
 // PutDiarySettings defines model for PutDiarySettings.
 type PutDiarySettings struct {
 	// GroupFranchises Отсутствует — не меняется.
-	GroupFranchises   *bool `json:"group_franchises"`
-	ListPublic        bool  `json:"list_public"`
+	GroupFranchises *bool `json:"group_franchises"`
+	ListPublic      bool  `json:"list_public"`
+
+	// MainStoryOnly Отсутствует — не меняется.
+	MainStoryOnly     *bool `json:"main_story_only"`
 	NotifyNewEpisodes bool  `json:"notify_new_episodes"`
 
 	// PreferredSource Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
@@ -1140,7 +1184,11 @@ type SourceHit struct {
 	InDiary  *Status   `json:"in_diary"`
 	Kind     *string   `json:"kind"`
 	Names    []HitName `json:"names"`
-	Source   string    `json:"source"`
+
+	// SideStory Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
+	// франшизы (`source-franchise`); в результатах поиска всегда `false`.
+	SideStory bool   `json:"side_story"`
+	Source    string `json:"source"`
 
 	// TitleId Тайтл уже есть в каталоге (определено по идентификаторам: своему и перекрёстным), иначе `null`.
 	TitleId *int64 `json:"title_id"`
@@ -1461,6 +1509,10 @@ type GetSourceFranchiseParams struct {
 
 	// Limit Размер страницы, 1..20 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// MainOnly Только основная история (ТВ-сериалы и фильмы цепочки продолжений, без побочных историй, спешлов, пересказов, клипов); по умолчанию — как в
+	// настройке пользователя `main_story_only`.
+	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
 }
 
 // SearchSourceParams defines parameters for SearchSource.
@@ -1553,6 +1605,9 @@ type CreateDiaryEntryFromSourceJSONRequestBody = AddFromSource
 
 // PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
 type PatchDiaryEntryJSONRequestBody = PatchEntry
+
+// AddDiaryFranchiseFromSourceJSONRequestBody defines body for AddDiaryFranchiseFromSource for application/json ContentType.
+type AddDiaryFranchiseFromSourceJSONRequestBody = AddFromSourceFranchise
 
 // AddDiaryFranchiseJSONRequestBody defines body for AddDiaryFranchise for application/json ContentType.
 type AddDiaryFranchiseJSONRequestBody = AddAll
@@ -1957,6 +2012,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDiaryFranchiseFromSourceWithBody Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+	AddDiaryFranchiseFromSourceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDiaryFranchiseFromSource Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+	AddDiaryFranchiseFromSource(ctx context.Context, body AddDiaryFranchiseFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDiaryFranchise Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
 	//
@@ -2943,6 +3016,44 @@ func (c *Client) PatchDiaryEntryWithBody(ctx context.Context, titleId int64, con
 // Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchDiaryEntryRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDiaryFranchiseFromSourceWithBody Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+func (c *Client) AddDiaryFranchiseFromSourceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDiaryFranchiseFromSourceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDiaryFranchiseFromSource Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+func (c *Client) AddDiaryFranchiseFromSource(ctx context.Context, body AddDiaryFranchiseFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDiaryFranchiseFromSourceRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4269,6 +4380,18 @@ func NewGetSourceFranchiseRequest(server string, params *GetSourceFranchiseParam
 
 		}
 
+		if params.MainOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "main_only", *params.MainOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -4997,6 +5120,46 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAddDiaryFranchiseFromSourceRequest calls the generic AddDiaryFranchiseFromSource builder with application/json body
+func NewAddDiaryFranchiseFromSourceRequest(server string, body AddDiaryFranchiseFromSourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddDiaryFranchiseFromSourceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAddDiaryFranchiseFromSourceRequestWithBody constructs an http.Request for the AddDiaryFranchiseFromSource method, with any body, and a specified content type
+func NewAddDiaryFranchiseFromSourceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/franchises/from-source"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -6305,6 +6468,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
+
+	// AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+	AddDiaryFranchiseFromSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseFromSourceResponse, error)
+
+	// AddDiaryFranchiseFromSourceWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+	AddDiaryFranchiseFromSourceWithResponse(ctx context.Context, body AddDiaryFranchiseFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseFromSourceResponse, error)
 
 	// GetDiaryFranchiseWithResponse Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
 	//
@@ -8540,6 +8721,82 @@ func (r PatchDiaryEntryResponse) ContentType() string {
 	return ""
 }
 
+type AddDiaryFranchiseFromSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AddAllResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetJSON200() *AddAllResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AddDiaryFranchiseFromSourceResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r AddDiaryFranchiseFromSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddDiaryFranchiseFromSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddDiaryFranchiseFromSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddDiaryFranchiseFromSourceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetDiaryFranchiseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10537,6 +10794,36 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+func (c *ClientWithResponses) AddDiaryFranchiseFromSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseFromSourceResponse, error) {
+	rsp, err := c.AddDiaryFranchiseFromSourceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDiaryFranchiseFromSourceResponse(rsp)
+}
+
+// AddDiaryFranchiseFromSourceWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/franchises/from-source (the `AddDiaryFranchiseFromSource` operationId).
+func (c *ClientWithResponses) AddDiaryFranchiseFromSourceWithResponse(ctx context.Context, body AddDiaryFranchiseFromSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseFromSourceResponse, error) {
+	rsp, err := c.AddDiaryFranchiseFromSource(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDiaryFranchiseFromSourceResponse(rsp)
+}
+
 // GetDiaryFranchiseWithResponse Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12458,6 +12745,67 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddDiaryFranchiseFromSourceResponse parses an HTTP response from a AddDiaryFranchiseFromSourceWithResponse call
+func ParseAddDiaryFranchiseFromSourceResponse(rsp *http.Response) (*AddDiaryFranchiseFromSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddDiaryFranchiseFromSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AddAllResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

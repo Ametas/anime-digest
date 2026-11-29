@@ -19,6 +19,7 @@ pub mod limiter;
 pub mod mal;
 pub mod names;
 pub mod shikimori;
+pub mod story;
 pub mod text;
 pub mod types;
 

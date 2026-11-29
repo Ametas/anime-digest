@@ -1,0 +1,122 @@
+{
+ "data": {
+  "animes": [
+   {
+    "id": "58567",
+    "kind": "tv",
+    "related": [
+     {
+      "relationKind": "prequel",
+      "anime": {
+       "id": "52299"
+      }
+     },
+     {
+      "relationKind": "sequel",
+      "anime": {
+       "id": "64546"
+      }
+     },
+     {
+      "relationKind": "adaptation",
+      "anime": null
+     }
+    ]
+   },
+   {
+    "id": "52299",
+    "kind": "tv",
+    "related": [
+     {
+      "relationKind": "sequel",
+      "anime": {
+       "id": "58567"
+      }
+     },
+     {
+      "relationKind": "adaptation",
+      "anime": null
+     },
+     {
+      "relationKind": "summary",
+      "anime": {
+       "id": "58224"
+      }
+     },
+     {
+      "relationKind": "summary",
+      "anime": {
+       "id": "59841"
+      }
+     },
+     {
+      "relationKind": "other",
+      "anime": {
+       "id": "51321"
+      }
+     }
+    ]
+   },
+   {
+    "id": "59841",
+    "kind": "movie",
+    "related": [
+     {
+      "relationKind": "adaptation",
+      "anime": null
+     },
+     {
+      "relationKind": "full_story",
+      "anime": {
+       "id": "52299"
+      }
+     }
+    ]
+   },
+   {
+    "id": "58224",
+    "kind": "tv_special",
+    "related": [
+     {
+      "relationKind": "full_story",
+      "anime": {
+       "id": "52299"
+      }
+     }
+    ]
+   },
+   {
+    "id": "51321",
+    "kind": "pv",
+    "related": [
+     {
+      "relationKind": "adaptation",
+      "anime": null
+     },
+     {
+      "relationKind": "other",
+      "anime": {
+       "id": "52299"
+      }
+     }
+    ]
+   },
+   {
+    "id": "64546",
+    "kind": "movie",
+    "related": [
+     {
+      "relationKind": "prequel",
+      "anime": {
+       "id": "58567"
+      }
+     },
+     {
+      "relationKind": "adaptation",
+      "anime": null
+     }
+    ]
+   }
+  ]
+ }
+}

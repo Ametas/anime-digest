@@ -161,6 +161,9 @@ pub struct SourceFranchiseParams {
     pub page: Option<i64>,
     /// Размер страницы, 1..20 (по умолчанию 8).
     pub limit: Option<i64>,
+    /// Только основная история (ТВ-сериалы и фильмы цепочки продолжений, без побочных историй, спешлов, пересказов, клипов); по умолчанию — как в
+    /// настройке пользователя `main_story_only`.
+    pub main_only: Option<bool>,
 }
 
 /// Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
@@ -193,6 +196,7 @@ pub async fn source_franchise(
                 external_id: &p.external_id,
                 page: p.page,
                 limit: p.limit,
+                main_only: p.main_only,
             },
         )
         .await?,

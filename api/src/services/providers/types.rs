@@ -282,6 +282,9 @@ pub struct Franchise {
     pub members: Vec<FranchiseMember>,
     /// Полные записи участников, если ответ источника уже их содержит (AniLiberty): тогда отдельный пакетный запрос не нужен.
     pub records: Vec<SourceTitle>,
+    /// Идентификаторы основной истории (ТВ-сериалы и фильмы цепочки продолжений, см. `providers::story`), если источник отдал связи между тайтлами
+    /// (Shikimori, AniList, MAL); `None` — связей нет (AniLiberty, Annict), тогда основной считается тайтл вида ТВ-сериал или фильм.
+    pub main: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

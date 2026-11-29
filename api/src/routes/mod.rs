@@ -74,6 +74,10 @@ pub fn router(state: AppState) -> Router {
             post(diary::add_franchise),
         )
         .route(
+            "/me/diary/franchises/from-source",
+            post(diary::add_franchise_from_source),
+        )
+        .route(
             "/me/diary/dub-subscriptions",
             get(diary::list_dub_subscriptions),
         )

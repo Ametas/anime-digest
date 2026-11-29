@@ -601,6 +601,14 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: main_only
+        in: query
+        description: |-
+          Только основная история (ТВ-сериалы и фильмы цепочки продолжений, без побочных историй, спешлов, пересказов, клипов); по умолчанию — как в
+          настройке пользователя `main_story_only`.
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           content:
@@ -1263,6 +1271,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/franchises/from-source:
+    post:
+      tags:
+      - diary
+      summary: |-
+        Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+        у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+        (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+      operationId: add_diary_franchise_from_source
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddFromSourceFranchise'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddAllResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Источник не допущен или не отдаёт франшизы
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Квота запросов к источникам
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Источник недоступен
           content:
             application/problem+json:
               schema:
@@ -2078,6 +2138,11 @@ components:
     AddAll:
       type: object
       properties:
+        main_only:
+          type:
+          - boolean
+          - 'null'
+          description: Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
         status:
           oneOf:
           - $ref: '#/components/schemas/Status'
@@ -2141,6 +2206,30 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Status'
             description: По умолчанию `planned`.
+          - type: 'null'
+      additionalProperties: false
+    AddFromSourceFranchise:
+      type: object
+      description: Добавить состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге).
+      required:
+      - source
+      - external_id
+      properties:
+        external_id:
+          type: string
+          description: Идентификатор любого тайтла франшизы у источника.
+        main_only:
+          type:
+          - boolean
+          - 'null'
+          description: Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
+        source:
+          type: string
+          description: Код источника из `GET /v1/catalog/sources`; у него должны быть франшизы.
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус новых записей; по умолчанию `planned`.
           - type: 'null'
       additionalProperties: false
     AdminUserView:
@@ -2444,6 +2533,7 @@ components:
       - list_public
       - notify_new_episodes
       - group_franchises
+      - main_story_only
       properties:
         group_franchises:
           type: boolean
@@ -2451,6 +2541,11 @@ components:
         list_public:
           type: boolean
           description: Публичность списка (флаг хранится; публичных страниц пока нет).
+        main_story_only:
+          type: boolean
+          description: |-
+            Во франшизах только основная история: состав и «добавить весь состав» берут ТВ-сериалы и фильмы цепочки продолжений, без побочных историй,
+            спешлов, пересказов, клипов и саундтреков (по умолчанию нет).
         notify_new_episodes:
           type: boolean
           description: Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
@@ -2731,6 +2826,10 @@ components:
       - status
       - retryable
       - total
+      - main_only
+      - side_total
+      - in_diary
+      - kinds
       - page
       - has_more
       - items
@@ -2741,16 +2840,28 @@ components:
           - type: 'null'
         has_more:
           type: boolean
+        in_diary:
+          type: integer
+          format: int64
+          description: Сколько участников состава (с учётом фильтра) уже в дневнике пользователя.
         items:
           type: array
           items:
             $ref: '#/components/schemas/SourceHit'
           description: Участники страницы в порядке выхода, в том же формате, что и результаты поиска.
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/KindCount'
+          description: Участники состава (с учётом фильтра) по видам, по убыванию числа.
+        main_only:
+          type: boolean
+          description: Применён фильтр «только основная история» (запрос `main_only` или настройка пользователя `main_story_only`).
         name:
           type:
           - string
           - 'null'
-          description: 'Название франшизы: название для показа главного (самого «тяжёлого») участника.'
+          description: 'Название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал).'
         page:
           type: integer
           format: int64
@@ -2762,6 +2873,10 @@ components:
           minimum: 0
         retryable:
           type: boolean
+        side_total:
+          type: integer
+          format: int64
+          description: 'Сколько в составе побочных историй (спешлы, пересказы, клипы, спин-оффы…) независимо от фильтра: при `main_only` они скрыты.'
         source:
           type: string
         status:
@@ -2770,7 +2885,18 @@ components:
         total:
           type: integer
           format: int64
-          description: Сколько участников показывается всего (без скрытых 18+).
+          description: Сколько участников в составе (без скрытых 18+; при `main_only` — только основная история).
+        year_from:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Годы первого и последнего выхода среди участников состава (с учётом фильтра), если известны.
+        year_to:
+          type:
+          - integer
+          - 'null'
+          format: int32
     FranchiseTitle:
       type: object
       description: Тайтл франшизы каталога с отметкой дневника пользователя.
@@ -3031,6 +3157,19 @@ components:
         plan_code:
           type: string
       additionalProperties: false
+    KindCount:
+      type: object
+      description: Сколько участников состава данного вида.
+      required:
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        kind:
+          type:
+          - string
+          - 'null'
     PatchEntry:
       type: object
       description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
@@ -3516,6 +3655,11 @@ components:
           description: Отсутствует — не меняется.
         list_public:
           type: boolean
+        main_story_only:
+          type:
+          - boolean
+          - 'null'
+          description: Отсутствует — не меняется.
         notify_new_episodes:
           type: boolean
         preferred_source:
@@ -3951,6 +4095,7 @@ components:
       - names
       - can_add
       - dub_subscription_available
+      - side_story
       properties:
         age_rating:
           type:
@@ -4004,6 +4149,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HitName'
+        side_story:
+          type: boolean
+          description: |-
+            Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
+            франшизы (`source-franchise`); в результатах поиска всегда `false`.
         source:
           type: string
         title_id:

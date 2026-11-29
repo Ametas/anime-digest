@@ -569,6 +569,17 @@ async fn settings_keep_old_clients_working_and_validate_the_preferred_source(poo
         (json!(false), json!("anilibria"), json!(true)),
         "старый клиент не сбрасывает новые настройки"
     );
+    // «только основная история»: по умолчанию выкл, старая форма запроса значение не сбрасывает
+    assert_eq!(d.body["main_story_only"], false);
+    let on =
+        put(json!({"list_public": true, "notify_new_episodes": false, "main_story_only": true}))
+            .await;
+    assert_eq!(on.body["main_story_only"], true);
+    let old_form = put(json!({"list_public": true, "notify_new_episodes": false})).await;
+    assert_eq!(
+        old_form.body["main_story_only"], true,
+        "старый клиент не сбрасывает настройку"
+    );
     // пустая строка сбрасывает источник; недопущенный и неизвестный — 400
     let cleared =
         put(json!({"list_public": true, "notify_new_episodes": false, "preferred_source": ""}))
@@ -937,5 +948,268 @@ async fn franchise_admin_endpoints_need_the_admin_scope_and_report_missing_thing
     assert_eq!(
         (d.status, d.body["franchise_id"].clone()),
         (StatusCode::OK, Value::Null)
+    );
+}
+
+#[sqlx::test]
+async fn the_franchise_is_named_after_its_main_series_not_an_earlier_clip(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 3).await;
+    link(&app, "shikimori", "a", &[t[0], t[1], t[2]]).await;
+    // самый ранний — промо-ролик (как «Эхо» у Solo Leveling), потом ТВ-сериал и его фильм
+    for (id, kind, date) in [
+        (t[0], "pv", "2023-12-01"),
+        (t[1], "tv", "2024-01-07"),
+        (t[2], "movie", "2024-11-29"),
+    ] {
+        sqlx::query("update catalog.titles set kind = $2, aired_on = $3::date where id = $1")
+            .bind(id)
+            .bind(kind)
+            .bind(date)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    for id in &t {
+        diary_add(&app, *id, "planned").await;
+    }
+    let g = groups(&app, "sort=name").await;
+    assert_eq!(g["items"][0]["franchise"]["name"], "Тайтл 1", "{g}");
+    let f = g["items"][0]["franchise"]["id"].as_i64().unwrap();
+    let v = app
+        .get(&format!("/v1/me/diary/franchises/{f}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(v.body["name"], "Тайтл 1", "{}", v.body);
+    // в порядке выхода ролик по-прежнему первый в списке, но имя франшизе он не даёт
+    assert_eq!(v.body["titles"][0]["name"], "Тайтл 0");
+    // без ТВ-сериала имя даёт фильм, без него — самый ранний
+    sqlx::query("update catalog.titles set kind = 'special' where id = $1")
+        .bind(t[1])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let v2 = app
+        .get(&format!("/v1/me/diary/franchises/{f}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(v2.body["name"], "Тайтл 2", "{}", v2.body);
+}
+
+// ---------- только основная история ----------
+
+const SHIKI_STORY: &str = include_str!("fixtures/providers/shikimori_story.json");
+
+/// Shikimori с настоящими связями Solo Leveling: первый запрос GraphQL — связи участников, остальные — их записи (SHIKI: 52299, 59841, 64546).
+async fn story_mock() -> Mock {
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::json(SHIKI_STORY), Reply::json(SHIKI)],
+    )
+    .on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE_JSON)],
+    );
+    m
+}
+
+async fn franchise_page(app: &TestApp, source: &str, id: &str, extra: &str) -> common::Resp {
+    app.get(
+        &format!("/v1/catalog/source-franchise?source={source}&external_id={id}{extra}"),
+        TOK_DIARY,
+        USER,
+    )
+    .await
+}
+
+fn source_requests(m: &Mock, path: &str) -> usize {
+    m.seen().iter().filter(|s| s.path == path).count()
+}
+
+async fn put_main_only(app: &TestApp, on: bool) {
+    let r = app
+        .put(
+            "/v1/me/diary/settings",
+            TOK_DIARY,
+            USER,
+            json!({"list_public": false, "notify_new_episodes": false, "main_story_only": on}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["main_story_only"], on);
+}
+
+#[sqlx::test]
+async fn the_composition_marks_side_stories_and_shows_only_the_main_story_on_request_or_by_setting(
+    pool: PgPool,
+) {
+    let m = story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let all = franchise_page(&app, "shikimori", "52299", "").await.body;
+    let side: Vec<(&str, bool)> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["external_id"].as_str().unwrap(),
+                i["side_story"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    // 59841 — фильм-пересказ (ReAwakening): побочный; сезон 1 и фильм-продолжение — основные
+    assert_eq!(
+        side,
+        [("52299", false), ("59841", true), ("64546", false)],
+        "{all}"
+    );
+    assert_eq!(
+        (
+            all["main_only"].as_bool(),
+            all["side_total"].as_i64(),
+            all["total"].as_i64()
+        ),
+        (Some(false), Some(1), Some(3))
+    );
+    // по запросу: побочные скрыты, общий счёт и сводка относятся к основной истории
+    let main = franchise_page(&app, "shikimori", "52299", "&main_only=true")
+        .await
+        .body;
+    let ids: Vec<&str> = main["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["external_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["52299", "64546"], "{main}");
+    assert_eq!(
+        (
+            main["main_only"].as_bool(),
+            main["total"].as_i64(),
+            main["side_total"].as_i64(),
+            main["in_diary"].as_i64()
+        ),
+        (Some(true), Some(2), Some(1), Some(0))
+    );
+    let kinds: Vec<(Option<&str>, i64)> = main["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| (k["kind"].as_str(), k["count"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(kinds.iter().map(|k| k.1).sum::<i64>(), 2);
+    assert!(main["year_from"].as_i64() <= main["year_to"].as_i64());
+    // настройка пользователя действует без параметра, явный параметр её перекрывает
+    put_main_only(&app, true).await;
+    let by_setting = franchise_page(&app, "shikimori", "52299", "").await.body;
+    assert_eq!(
+        (
+            by_setting["main_only"].as_bool(),
+            by_setting["total"].as_i64()
+        ),
+        (Some(true), Some(2)),
+        "{by_setting}"
+    );
+    let forced_all = franchise_page(&app, "shikimori", "52299", "&main_only=false")
+        .await
+        .body;
+    assert_eq!(forced_all["total"], 3);
+    // связи запрошены один раз (кеш состава), записи — один раз
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+}
+
+#[sqlx::test]
+async fn add_from_source_adds_a_franchise_missing_in_the_catalog_and_respects_main_only(
+    pool: PgPool,
+) {
+    let m = story_mock().await;
+    let me = app(pool, &m).await;
+    me.user_id(USER).await;
+    let post = |body: Value| {
+        let me = &me;
+        async move {
+            me.post("/v1/me/diary/franchises/from-source", TOK_DIARY, USER, body)
+                .await
+        }
+    };
+    // франшизы в каталоге ещё нет: только основная история — две записи, пересказ не добавлен
+    assert_eq!(me.count("select count(*) from catalog.franchises").await, 0);
+    let r = post(json!({"source": "shikimori", "external_id": "52299", "main_only": true, "status": "watching"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["added"].as_i64(), r.body["existing"].as_i64()),
+        (Some(2), Some(0)),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(me.count("select count(*) from diary.entries").await, 2);
+    assert_eq!(
+        me.count("select count(*) from diary.entries where status = 'watching'")
+            .await,
+        2
+    );
+    assert_eq!(
+        me.count("select count(*) from catalog.franchises").await,
+        1,
+        "франшиза создана при добавлении"
+    );
+    // без фильтра добавляется и побочное, ранее добавленное считается как уже было
+    let all =
+        post(json!({"source": "shikimori", "external_id": "52299", "main_only": false})).await;
+    assert_eq!(
+        (all.body["added"].as_i64(), all.body["existing"].as_i64()),
+        (Some(1), Some(2)),
+        "{:?}",
+        all.body
+    );
+    assert_eq!(me.count("select count(*) from diary.entries").await, 3);
+    // настройка работает, когда поле не задано
+    let m2 = story_mock().await;
+    let app2 = app(me.pool.clone(), &m2).await;
+    sqlx::query("delete from diary.entries")
+        .execute(&app2.pool)
+        .await
+        .unwrap();
+    put_main_only(&app2, true).await;
+    let by_setting = app2
+        .post(
+            "/v1/me/diary/franchises/from-source",
+            TOK_DIARY,
+            USER,
+            json!({"source": "shikimori", "external_id": "52299"}),
+        )
+        .await;
+    assert_eq!(by_setting.body["added"], 2, "{:?}", by_setting.body);
+    // источник без франшиз и мусорный идентификатор
+    let bad = post(json!({"source": "nope", "external_id": "1"})).await;
+    assert_eq!(bad.status, StatusCode::NOT_FOUND, "{:?}", bad.body);
+    let junk = post(json!({"source": "shikimori", "external_id": "x"})).await;
+    assert_eq!(junk.status, StatusCode::BAD_REQUEST, "{:?}", junk.body);
+}
+
+#[sqlx::test]
+async fn add_all_by_catalog_franchise_respects_main_only_too(pool: PgPool) {
+    let m = story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    // состав открывается первым: он тянет связи и записи (порядок ответов мока) и кладёт записи в кеш, по которому идёт добавление
+    franchise_page(&app, "shikimori", "52299", "").await;
+    let first = add(&app, "shikimori", "52299").await;
+    let f = franchise_of(&app, first.body["entry"]["title"]["id"].as_i64().unwrap())
+        .await
+        .unwrap();
+    let r = add_all(&app, f, json!({"main_only": true})).await;
+    assert_eq!(
+        (r.body["added"].as_i64(), r.body["existing"].as_i64()),
+        (Some(1), Some(1)),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(
+        app.count("select count(*) from diary.entries").await,
+        2,
+        "пересказ не добавлен"
     );
 }

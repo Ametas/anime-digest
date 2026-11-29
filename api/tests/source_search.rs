@@ -1087,8 +1087,8 @@ async fn the_franchise_is_cached_and_does_not_hit_the_source_twice(pool: PgPool)
     );
     assert_eq!(
         source_requests(&m, "/api/graphql"),
-        1,
-        "записи участников — одним пакетом"
+        2,
+        "записи участников — одним пакетом и связи для основной истории — вторым, оба раз на кеш"
     );
 }
 

@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::{
     BadRecord, Call, Capabilities, Franchise, FranchiseMember, Gate, GenreEntry, ListEntry,
     ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
-    ReleaseStatus, SourceTitle, read_json, text::clean_description, types::canonical_kind,
+    ReleaseStatus, SourceTitle, read_json, story, text::clean_description, types::canonical_kind,
 };
 
 const FIELDS: &str = "id,title,alternative_titles,start_date,synopsis,mean,popularity,num_list_users,nsfw,media_type,status,\
@@ -197,6 +197,7 @@ impl Provider for MalProvider {
         // обход в ширину: id → время выхода (секунды Unix) для уже запрошенных
         let mut found: std::collections::BTreeMap<i64, Option<i64>> =
             std::collections::BTreeMap::new();
+        let mut story_nodes: Vec<story::StoryNode> = Vec::new();
         found.insert(start, None);
         let mut queue = std::collections::VecDeque::from([start]);
         let mut fetched = 0usize;
@@ -208,7 +209,10 @@ impl Provider for MalProvider {
                 .get(
                     call,
                     &format!("/anime/{id}"),
-                    &[("fields", "id,start_date,related_anime".to_string())],
+                    &[(
+                        "fields",
+                        "id,start_date,media_type,related_anime".to_string(),
+                    )],
                 )
                 .await
             {
@@ -225,6 +229,12 @@ impl Provider for MalProvider {
                     return Err(ProviderError::BadResponse(e));
                 }
             };
+            story_nodes.push(story::StoryNode {
+                id: node.id.to_string(),
+                kind: node.kind.clone(),
+                chain: node.chain.iter().map(|i| i.to_string()).collect(),
+                side: node.child,
+            });
             found.insert(node.id, node.at);
             for r in node.related {
                 if !found.contains_key(&r) && found.len() < FRANCHISE_MAX_TITLES {
@@ -241,8 +251,11 @@ impl Provider for MalProvider {
             .map(|(id, _)| *id)
             .min()
             .map(|i| i.to_string());
+        let order: Vec<String> = members.iter().map(|(id, _)| id.to_string()).collect();
+        let main = story::main_story(&story_nodes, &order);
         Ok(Franchise {
             key,
+            main,
             members: members
                 .iter()
                 .enumerate()
@@ -360,6 +373,12 @@ pub fn parse_title_page(
 /// Аниме из ответа `GET /anime/{id}?fields=id,start_date,related_anime`: идентификатор, время выхода и связанные аниме по нужным франшизе связям.
 #[derive(Debug, PartialEq)]
 pub struct RelNode {
+    /// Вид (`media_type`: tv, movie, ova, ona, special, tv_special, music…).
+    pub kind: Option<String>,
+    /// Из `related_anime`: продолжения и предыстории (`sequel`/`prequel`) — звенья основной цепочки.
+    pub chain: Vec<i64>,
+    /// Есть связь `full_story` или `parent_story`: тайтл подчинён другому (пересказ, дополнение) и в основную историю не входит.
+    pub child: bool,
     pub id: i64,
     pub at: Option<i64>,
     pub related: Vec<i64>,
@@ -393,7 +412,41 @@ pub fn parse_related(json: &Value) -> Result<RelNode, String> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(RelNode { id, at, related })
+    let chain = json
+        .get("related_anime")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter(|r| {
+                    matches!(
+                        r.get("relation_type").and_then(Value::as_str),
+                        Some("sequel" | "prequel")
+                    )
+                })
+                .filter_map(|r| r.pointer("/node/id").and_then(Value::as_i64))
+                .filter(|i| *i > 0)
+                .collect()
+        })
+        .unwrap_or_default();
+    let child = json
+        .get("related_anime")
+        .and_then(Value::as_array)
+        .is_some_and(|list| {
+            list.iter().any(|r| {
+                matches!(
+                    r.get("relation_type").and_then(Value::as_str),
+                    Some("full_story" | "parent_story")
+                )
+            })
+        });
+    Ok(RelNode {
+        id,
+        at,
+        related,
+        kind: s(json, "/media_type").map(str::to_string),
+        chain,
+        child,
+    })
 }
 
 fn parse_start_date(raw: &str) -> Option<NaiveDate> {

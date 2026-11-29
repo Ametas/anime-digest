@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
     ListEntry, ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
-    ReleaseStatus, SourceTitle, read_json, text::clean_description, types::canonical_kind,
+    ReleaseStatus, SourceTitle, read_json, story, text::clean_description, types::canonical_kind,
 };
 
 const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
@@ -57,6 +57,35 @@ impl ShikimoriProvider {
         }
     }
 
+    /// Связи участников франшизы одним запросом GraphQL: вид и соседи по `sequel`/`prequel` (для `providers::story`).
+    async fn story_nodes(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Vec<story::StoryNode>, ProviderError> {
+        let ids: Vec<String> = clean_ids(ids).into_iter().take(PAGE as usize).collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = format!("{}/api/graphql", self.settings.base_url);
+        let query = format!(
+            "{{ animes(ids: {}, limit: {PAGE}, censored: false) {{ id kind related {{ relationKind anime {{ id }} }} }} }}",
+            gql_string(&ids.join(","))
+        );
+        let body = json!({ "query": query });
+        let response = self
+            .gate
+            .execute(call.class, call.wait, || self.http.post(&url).json(&body))
+            .await?;
+        if !response.status().is_success() {
+            let msg = format!("status {}", response.status());
+            self.gate.report_failure(&msg).await;
+            return Err(ProviderError::Unavailable(msg));
+        }
+        let json = read_json(&self.gate, response).await?;
+        parse_story_nodes(&json).map_err(ProviderError::BadResponse)
+    }
+
     async fn get_json(
         &self,
         call: Call,
@@ -100,6 +129,54 @@ fn gql_string(s: &str) -> String {
 }
 
 /// Идентификаторы Shikimori: цифры, у части записей без аналога в MAL — с буквенным префиксом. Остальное отбрасывается.
+/// Ответ GraphQL `animes { id kind related { relationKind anime { id } } }` → тайтлы для разбора основной истории: вид и соседи по `sequel`/`prequel`.
+pub fn parse_story_nodes(json: &Value) -> Result<Vec<story::StoryNode>, String> {
+    let list = json
+        .pointer("/data/animes")
+        .and_then(Value::as_array)
+        .ok_or("shikimori: no animes in relations response")?;
+    Ok(list
+        .iter()
+        .filter_map(|a| {
+            let id = a.get("id").and_then(Value::as_str)?.to_string();
+            let chain = a
+                .get("related")
+                .and_then(Value::as_array)
+                .map(|rel| {
+                    rel.iter()
+                        .filter(|r| {
+                            matches!(
+                                r.get("relationKind").and_then(Value::as_str),
+                                Some("sequel" | "prequel")
+                            )
+                        })
+                        .filter_map(|r| r.pointer("/anime/id").and_then(Value::as_str))
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            // подчинён другому тайтлу (пересказ полной истории): сам называет её `full_story` или `parent_story`
+            let side = a
+                .get("related")
+                .and_then(Value::as_array)
+                .is_some_and(|rel| {
+                    rel.iter().any(|r| {
+                        matches!(
+                            r.get("relationKind").and_then(Value::as_str),
+                            Some("full_story" | "parent_story")
+                        )
+                    })
+                });
+            Some(story::StoryNode {
+                id,
+                kind: a.get("kind").and_then(Value::as_str).map(str::to_string),
+                chain,
+                side,
+            })
+        })
+        .collect())
+}
+
 /// Ответ `GET /api/animes/{id}/franchise`: `nodes[]` с `id`, `weight`, `date`; участники в порядке выхода (по дате, затем по идентификатору).
 pub fn parse_franchise(json: &Value) -> Result<Franchise, String> {
     let nodes = json
@@ -208,7 +285,16 @@ impl Provider for ShikimoriProvider {
             _ => {}
         }
         let json = read_json(&self.gate, response).await?;
-        parse_franchise(&json).map_err(ProviderError::BadResponse)
+        let mut fr = parse_franchise(&json).map_err(ProviderError::BadResponse)?;
+        // связи между участниками (`sequel`/`prequel` и прочие) нужны, чтобы отделить основную историю; без них (сбой запроса) правило по виду
+        let order: Vec<String> = fr.members.iter().map(|m| m.external_id.clone()).collect();
+        match self.story_nodes(call, &order).await {
+            Ok(nodes) => fr.main = story::main_story(&nodes, &order),
+            Err(e) => {
+                tracing::warn!(error = %e, "shikimori: franchise relations unavailable, using the kind rule")
+            }
+        }
+        Ok(fr)
     }
 
     async fn get_many(

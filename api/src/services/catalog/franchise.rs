@@ -38,10 +38,21 @@ pub struct FranchisePage {
     pub status: SearchStatus,
     pub retryable: bool,
     pub retry_after_secs: Option<u64>,
-    /// Название франшизы: название для показа главного (самого «тяжёлого») участника.
+    /// Название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал).
     pub name: Option<String>,
-    /// Сколько участников показывается всего (без скрытых 18+).
+    /// Сколько участников в составе (без скрытых 18+; при `main_only` — только основная история).
     pub total: i64,
+    /// Применён фильтр «только основная история» (запрос `main_only` или настройка пользователя `main_story_only`).
+    pub main_only: bool,
+    /// Сколько в составе побочных историй (спешлы, пересказы, клипы, спин-оффы…) независимо от фильтра: при `main_only` они скрыты.
+    pub side_total: i64,
+    /// Сколько участников состава (с учётом фильтра) уже в дневнике пользователя.
+    pub in_diary: i64,
+    /// Годы первого и последнего выхода среди участников состава (с учётом фильтра), если известны.
+    pub year_from: Option<i32>,
+    pub year_to: Option<i32>,
+    /// Участники состава (с учётом фильтра) по видам, по убыванию числа.
+    pub kinds: Vec<KindCount>,
     pub page: i64,
     pub has_more: bool,
     pub attribution: Option<Attribution>,
@@ -49,12 +60,20 @@ pub struct FranchisePage {
     pub items: Vec<SourceHit>,
 }
 
+/// Сколько участников состава данного вида.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct KindCount {
+    pub kind: Option<String>,
+    pub count: i64,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Cached {
     /// Полные записи участников в порядке выхода.
     items: Vec<SourceTitle>,
-    /// Идентификатор главного участника (по весу у источника).
-    main: Option<String>,
+    /// Идентификаторы основной истории, если источник отдал связи (иначе основной считается тайтл вида ТВ-сериал или фильм).
+    #[serde(default)]
+    main: Option<Vec<String>>,
     /// Название франшизы, если источник его отдал (иначе название главного участника).
     #[serde(default)]
     name: Option<String>,
@@ -68,6 +87,19 @@ pub struct Request<'a> {
     pub external_id: &'a str,
     pub page: Option<i64>,
     pub limit: Option<i64>,
+    /// Только основная история; `None` — как в настройке пользователя `main_story_only`.
+    pub main_only: Option<bool>,
+}
+
+/// Настройка пользователя «только основная история во франшизах».
+pub async fn main_story_only(state: &AppState, user_id: i64) -> bool {
+    sqlx::query_scalar::<_, bool>("select main_story_only from diary.settings where user_id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
 }
 
 fn problem_page(
@@ -84,6 +116,12 @@ fn problem_page(
         retry_after_secs: retry_after,
         name: None,
         total: 0,
+        main_only: false,
+        side_total: 0,
+        in_diary: 0,
+        year_from: None,
+        year_to: None,
+        kinds: Vec::new(),
         page,
         has_more: false,
         attribution: settings.attribution.clone(),
@@ -207,17 +245,53 @@ pub async fn franchise(
     }
 
     let Cached {
-        items, main, name, ..
+        items,
+        name,
+        main: main_ids,
+        ..
     } = found.expect("set above");
     let lang = user_language(&state.db, user_id).await;
-    let hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    // побочные истории: по связям источника, а без них — по виду (основной — ТВ-сериал или фильм)
+    for h in &mut hits {
+        h.side_story = match &main_ids {
+            Some(ids) => !ids.contains(&h.external_id),
+            None => !crate::services::providers::story::is_main_kind(h.kind.as_deref()),
+        };
+    }
+    let side_total = hits.iter().filter(|h| h.side_story).count() as i64;
+    let main_only = match req.main_only {
+        Some(v) => v,
+        None => main_story_only(state, user_id).await,
+    };
+    if main_only {
+        hits.retain(|h| !h.side_story);
+    }
+    // название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал; клип или саундтрек, вышедший раньше, имени не даёт)
     let name = name.or_else(|| {
-        main.as_deref()
-            .and_then(|m| hits.iter().find(|h| h.external_id == m))
-            .or_else(|| hits.first())
-            .map(|h| h.display_name.clone())
+        (0..hits.len())
+            .min_by_key(|i| {
+                (
+                    crate::services::diary::groups::primary_rank(hits[*i].kind.as_deref()),
+                    *i,
+                )
+            })
+            .map(|i| hits[i].display_name.clone())
     });
     let total = hits.len() as i64;
+    let in_diary = hits.iter().filter(|h| h.in_diary.is_some()).count() as i64;
+    let years: Vec<i32> = hits.iter().filter_map(|h| h.year).collect();
+    let mut kinds: Vec<KindCount> = Vec::new();
+    for h in &hits {
+        match kinds.iter_mut().find(|k| k.kind == h.kind) {
+            Some(k) => k.count += 1,
+            None => kinds.push(KindCount {
+                kind: h.kind.clone(),
+                count: 1,
+            }),
+        }
+    }
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.count));
     let start = ((page - 1) * limit) as usize;
     let slice: Vec<SourceHit> = hits.into_iter().skip(start).take(limit as usize).collect();
     let has_more = (start + slice.len()) as i64 > 0 && ((start + slice.len()) as i64) < total;
@@ -232,6 +306,12 @@ pub async fn franchise(
         retry_after_secs: None,
         name,
         total,
+        main_only,
+        side_total,
+        in_diary,
+        year_from: years.iter().min().copied(),
+        year_to: years.iter().max().copied(),
+        kinds,
         page,
         has_more,
         attribution: settings.attribution.clone(),
@@ -256,11 +336,6 @@ async fn fetch(
         Err(ProviderError::NotFound) => return Err(Fetch::Empty),
         Err(e) => return Err(Fetch::Provider(e)),
     };
-    let main = fr
-        .members
-        .iter()
-        .max_by_key(|m| m.weight)
-        .map(|m| m.external_id.clone());
     let ids: Vec<String> = fr
         .members
         .iter()
@@ -289,7 +364,7 @@ async fn fetch(
     super::source_search::verify_adult(state, &mut items).await;
     Ok(Cached {
         items,
-        main,
+        main: fr.main,
         name: fr.name,
         key: fr.key,
     })
