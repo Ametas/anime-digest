@@ -661,6 +661,14 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: group
+        in: query
+        description: |-
+          Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
+          (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           content:

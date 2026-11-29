@@ -28,7 +28,7 @@ type HubAPI interface {
 	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
 	Search(ctx context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error)
 	SearchSources(ctx context.Context) (*apiclient.SourceList, error)
-	SearchSource(ctx context.Context, source, q string, page, limit int64) (*apiclient.SourceSearchPage, error)
+	SearchSource(ctx context.Context, source, q string, page, limit int64, group bool) (*apiclient.SourceSearchPage, error)
 	SourceFranchise(ctx context.Context, source, externalID string, page, limit int64) (*apiclient.FranchisePage, error)
 	SourceTitle(ctx context.Context, source, externalID string) (*apiclient.SourceCard, error)
 	DiaryAddFromSource(ctx context.Context, req apiclient.AddFromSource) (*apiclient.CreateResult, error)
@@ -284,6 +284,10 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
 	case actFranchiseView:
 		return b.showDiaryFranchise(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actSourcePick:
+		return b.showSourcePick(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actSourceSet:
+		return b.setSourceFromCard(ctx, s, cur, cb.Arg(0), cb.TitleID(1), cb.Arg(2))
 	case actFranchiseAdd:
 		return b.addFranchiseAll(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actPrefSource:
@@ -491,7 +495,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 	st = st.WithPage(active, page)
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
 
-	res, err := b.api.SearchSource(ctx, active, st.Query, int64(page), perPage)
+	res, err := b.api.SearchSource(ctx, active, st.Query, int64(page), perPage, effectiveMode(sources, active, st.Mode) == modeFranchises)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
 			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk)), toMenu(s.Lang)))
@@ -720,9 +724,71 @@ func (b *Bot) showCard(ctx context.Context, s *botmw.Session, cur msgRef, id int
 		b.render(ctx, s, cur, b.failView(s, err, back))
 		return ""
 	}
+	b.renderCard(ctx, s, cur, card, back, o)
+	return ""
+}
+
+func (b *Bot) renderCard(ctx context.Context, s *botmw.Session, cur msgRef, card *apiclient.TitleCard, back string, o cardOpts) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	_ = b.store.SetDub(ctx, s.TelegramID, id, card.DubSubscriptionAvailable, card.DubSubscribed)
+	_ = b.store.SetDub(ctx, s.TelegramID, card.Title.Id, card.DubSubscriptionAvailable, card.DubSubscribed)
 	b.render(ctx, s, cur, cardView(s.Lang, cardFromTitle(card), back, o))
+}
+
+// showSourcePick — выбор источника данных из карточки: тот же личный приоритет, что в настройках (действует для всех тайтлов). Нужно два источника и больше.
+func (b *Bot) showSourcePick(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+	if id == 0 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	sources, _ := b.sources(ctx)
+	if len(sources) < 2 {
+		return i18n.T(s.Lang, "diary.pick_single")
+	}
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	b.render(ctx, s, cur, sourcePickView(s.Lang, sources, st.PreferredSource, id, back))
+	return ""
+}
+
+// setSourceFromCard выбирает источник данных и возвращает на карточку; если у этого тайтла нет данных выбранного источника — подсказка, что показаны общие.
+func (b *Bot) setSourceFromCard(ctx context.Context, s *botmw.Session, cur msgRef, code string, id int64, back string) string {
+	if id == 0 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	st, err := b.api.DiarySettings(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	value := ""
+	if code != "-" {
+		sources, _ := b.sources(ctx)
+		if !hasSource(sources, code) {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		value = code
+	}
+	if _, err := b.api.DiarySetSettings(ctx, apiclient.PutDiarySettings{ListPublic: st.ListPublic, NotifyNewEpisodes: st.NotifyNewEpisodes, PreferredSource: &value}); err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	card, err := b.api.Title(ctx, id)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	b.renderCard(ctx, s, cur, card, back, cardOpts{})
+	if code != "-" {
+		for _, src := range card.Title.Sources {
+			if src.Code == code {
+				return ""
+			}
+		}
+		sources, _ := b.sources(ctx)
+		return i18n.T(s.Lang, "diary.pref_no_data", "source", sourceName(sources, code))
+	}
 	return ""
 }
 

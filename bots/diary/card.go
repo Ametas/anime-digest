@@ -141,7 +141,11 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 	if c.Score != nil {
 		score = i18n.T(lang, "diary.card_score", "score", fmt.Sprintf("%.1f", *c.Score))
 	}
-	rows = append(rows, []spa.RichCell{{Text: sourceRow(lang, c), Colspan: cols - 1}, {Text: score}})
+	srcCell := spa.RichCell{Text: sourceRow(lang, c), Colspan: cols - 1}
+	if c.SourceEdit != nil {
+		srcCell.HTML = spa.RichInlineButton(*c.SourceEdit)
+	}
+	rows = append(rows, []spa.RichCell{srcCell, {Text: score}})
 
 	var b strings.Builder
 	if head != "" {
@@ -165,10 +169,16 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 		if c.Rating != nil {
 			rating = i18n.T(lang, "diary.row_rating_value", "rating", *c.Rating)
 		}
+		// Сетка из шести колонок: подпись — две, значение — три, карандаш — одна (колонка с карандашом узкая, а не треть таблицы);
+		// полоска прогресса занимает значение и карандаш.
+		narrow := func(c spa.RichCell) spa.RichCell {
+			c.Colspan = 1
+			return c
+		}
 		mine := [][]spa.RichCell{
-			{{Text: i18n.T(lang, "diary.row_status"), Bold: true}, {Text: statusLabel(lang, c.Status)}, pencil(statusBtn)},
-			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 2}},
-			{{Text: i18n.T(lang, "diary.row_rating"), Bold: true}, {Text: rating}, pencil(rateBtn)},
+			{{Text: i18n.T(lang, "diary.row_status"), Bold: true, Colspan: 2}, {Text: statusLabel(lang, c.Status), Colspan: 3}, narrow(pencil(statusBtn))},
+			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}},
+			{{Text: i18n.T(lang, "diary.row_rating"), Bold: true, Colspan: 2}, {Text: rating, Colspan: 3}, narrow(pencil(rateBtn))},
 		}
 		b.WriteString(spa.RichTable(mine...))
 		b.WriteString(spa.RichButtons("center", inline...))

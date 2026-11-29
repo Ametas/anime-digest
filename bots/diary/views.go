@@ -90,6 +90,8 @@ type cardData struct {
 	SourceName string
 	// Sources — названия источников, давших данные тайтла каталога (пусто — прежняя подпись «Shikimori»).
 	Sources []string
+	// SourceEdit — кнопка-карандаш рядом с подписью источников (смена источника данных); nil у карточки результата поиска.
+	SourceEdit *Button
 	// FranchiseID — франшиза каталога, в которой не меньше двух тайтлов: по ней открывается экран франшизы (nil — кнопки нет).
 	FranchiseID *int64
 
@@ -146,6 +148,10 @@ type cardOpts struct {
 // cardView — карточка тайтла с кнопками. Для тайтла не из дневника — кнопки добавления.
 func cardView(lang string, c cardData, back string, o cardOpts) View {
 	id := strconv.FormatInt(c.ID, 10)
+	if c.ID > 0 && c.SourceName == "" && !(o.JustCompleted && c.InDiary) {
+		// у тайтла каталога источник данных можно сменить (личный приоритет источника): карандаш у подписи источников
+		c.SourceEdit = &Button{Text: i18n.T(lang, "diary.btn_edit"), Data: cbData(actSourcePick, id, back)}
+	}
 	head := ""
 	var inline []Button // «−1» и «+1 серия»: в rich встроены в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
@@ -175,6 +181,10 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
 		return v
 	}
+	if c.SourceEdit != nil {
+		// без Rich: тот же выбор источника обычной кнопкой (в Rich — карандаш в подписи источников)
+		v.ClassicOnly = append(v.ClassicOnly, row(btn(i18n.T(lang, "diary.btn_source"), actSourcePick, id, back)))
+	}
 	if !c.InDiary {
 		v.Rows = [][]Button{
 			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
@@ -187,10 +197,10 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
 	remove.Style = styleDanger
 	// В rich статус, оценка и заметка правятся карандашами в таблицах; без rich те же действия — обычные кнопки.
-	v.ClassicOnly = [][]Button{
+	v.ClassicOnly = append([][]Button{
 		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
-	}
+	}, v.ClassicOnly...)
 	v.Rows = [][]Button{row(remove)}
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
@@ -362,7 +372,7 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 			classic.Style = styleSuccess // уже в дневнике: цвет кнопки, а не значок
 		}
 		name := classic
-		name.Text = spa.Truncate(it.Name, richNameMax)
+		name.Text = spa.TruncateMiddle(it.Name, nameMaxColumn)
 		rows = append(rows, titleRow{Name: name, Kind: kindShort(lang, it.Kind), Year: yearText(it.Year), Classic: classic})
 	}
 	distinctRows(rows)
@@ -502,7 +512,7 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 			}
 			state = fmt.Sprintf("%s · %d/%s", statusLabel(lang, *ti.Status), prog, total)
 		}
-		name := spa.Truncate(ti.Name, richNameMax)
+		name := spa.TruncateMiddle(ti.Name, nameMaxFranchise)
 		key := name + "|" + yearText(ti.Year)
 		seen[key]++
 		if n := seen[key]; n > 1 {
@@ -811,4 +821,28 @@ func derefStr(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// sourcePickView — выбор источника данных из карточки: активный подсвечен, «По умолчанию» возвращает общий приоритет каталога.
+// Выбор общий для всех тайтлов; данные источника подставляются у тех тайтлов, у которых они есть. «Назад» — на карточку.
+func sourcePickView(lang string, sources []apiclient.SourceInfo, preferred *string, titleID int64, back string) View {
+	id := strconv.FormatInt(titleID, 10)
+	none := preferred == nil || *preferred == ""
+	def := btn(i18n.T(lang, "diary.pref_default"), actSourceSet, "-", id, back)
+	if none {
+		def.Style = stylePrimary
+	}
+	picks := []Button{def}
+	for _, src := range sources {
+		b := btn(src.Name, actSourceSet, src.Code, id, back)
+		if !none && *preferred == src.Code {
+			b.Style = stylePrimary
+		}
+		picks = append(picks, b)
+	}
+	text := i18n.T(lang, "diary.pick_source_title") + "\n\n" + i18n.T(lang, "diary.pick_source_note")
+	return View{
+		Text: spa.FitText(text, maxText),
+		Rows: [][]Button{picks, row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back), btn(i18n.T(lang, "diary.btn_menu"), actMenu))},
+	}
 }

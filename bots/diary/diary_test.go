@@ -835,9 +835,10 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 		t.Fatalf("три таблицы: тайтл, мои данные, заметка:\n%s", html)
 	}
 	for _, want := range []string{
-		`<td align="center"><b>Статус</b></td><td align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7:m">✏️</tg-button></td>`,
-		`<td align="center"><b>Прогресс</b></td><td colspan="2" align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
-		`<td align="center"><b>Моя оценка</b></td><td align="center">8 / 10</td><td align="center"><tg-button type="callback_data" data="rm:7:m">✏️</tg-button></td>`,
+		// сетка из шести колонок: подпись две, значение три, карандаш одна (узкая)
+		`<td colspan="2" align="center"><b>Статус</b></td><td colspan="3" align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7:m">✏️</tg-button></td>`,
+		`<td colspan="2" align="center"><b>Прогресс</b></td><td colspan="4" align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
+		`<td colspan="2" align="center"><b>Моя оценка</b></td><td colspan="3" align="center">8 / 10</td><td align="center"><tg-button type="callback_data" data="rm:7:m">✏️</tg-button></td>`,
 		`<tg-button-row align="center"><tg-button type="callback_data" data="p:7:13:m">−1 серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1 серия</tg-button></tg-button-row>`,
 		`<table bordered><tr><th>Заметка <tg-button type="callback_data" data="nt:7:m">✏️</tg-button></th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
 	} {
@@ -879,7 +880,7 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 	e.Note, e.Rating = nil, nil
 	h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich
 	if strings.Count(h, "<table") != 3 || !strings.Contains(h, `<tr><td align="center">—</td></tr></table>`) ||
-		!strings.Contains(h, `<td align="center">—</td><td align="center"><tg-button type="callback_data" data="rm:7:m">`) {
+		!strings.Contains(h, `<td colspan="3" align="center">—</td><td align="center"><tg-button type="callback_data" data="rm:7:m">`) {
 		t.Errorf("прочерки в таблицах: %s", h)
 	}
 }
@@ -904,19 +905,20 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"−1 серия", "+1 серия", "Статус", "Оценка", "Заметка", "Удалить", "← Назад"}
+	want := []string{"−1 серия", "+1 серия", "Статус", "Оценка", "Заметка", "Источник данных", "Удалить", "← Назад"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
-	// у тайтла не из дневника, на экране поздравления, выбора оценки и статуса карандашей нет
+	// у тайтла не из дневника, на экране поздравления, выбора оценки и статуса карандашей правки записи нет
+	// (у карточки тайтла каталога есть карандаш источника данных `so:`: он не про запись)
 	for name, s := range map[string]View{
 		"new":    cardView("ru", cardFromTitle(cardFix(7, nil)), "m", cardOpts{}),
 		"done":   cardView("ru", cardFromEntry(e), "m", cardOpts{JustCompleted: true}),
 		"rating": ratingView("ru", cardFromEntry(e), "m"),
 		"status": statusView("ru", cardFromEntry(e), "m"),
 	} {
-		if strings.Contains(s.Rich, "✏️") {
-			t.Errorf("%s: карандаши только на карточке записи: %s", name, s.Rich)
+		if strings.Contains(strings.ReplaceAll(s.Rich, `data="so:7:m">✏️`, ""), "✏️") {
+			t.Errorf("%s: карандаши правки записи только на карточке записи: %s", name, s.Rich)
 		}
 	}
 }
@@ -967,7 +969,7 @@ func TestButtonsOnARichCardEditItInPlace(t *testing.T) {
 		t.Fatalf("карточка записи правит то же сообщение, а не шлёт новое: rich=%d sent=%d", len(b.tg.riches), len(b.tg.sent))
 	}
 	last := b.tg.edits[len(b.tg.edits)-1]
-	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "<td align=\"center\">Запланировано</td>") {
+	if last.MessageID != live.ID || last.RichMessage == nil || !strings.Contains(last.RichMessage.HTML, "<td colspan=\"3\" align=\"center\">Запланировано</td>") {
 		t.Errorf("правка rich: %+v", last)
 	}
 }

@@ -47,6 +47,7 @@ type fakeAPI struct {
 	sourceRes   map[string]*apiclient.SourceSearchPage
 	sourceErr   error
 	sourceCalls []sourceCall
+	sourceGroup []bool // флаг «по франшизам» каждого вызова SearchSource
 	onSource    func() // вызывается внутри SearchSource (имитация медленного ответа)
 	// состав франшизы: ответы по ключу "источник:id", вызовы и ошибка
 	franchiseRes   map[string]*apiclient.FranchisePage
@@ -173,11 +174,12 @@ func (f *fakeAPI) SearchSources(context.Context) (*apiclient.SourceList, error) 
 	}
 	return f.sources, f.sourcesErr
 }
-func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int64) (*apiclient.SourceSearchPage, error) {
+func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int64, group bool) (*apiclient.SourceSearchPage, error) {
 	f.rec("SearchSource")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sourceCalls = append(f.sourceCalls, sourceCall{source, q, page})
+	f.sourceGroup = append(f.sourceGroup, group)
 	if f.onSource != nil {
 		f.mu.Unlock()
 		f.onSource()

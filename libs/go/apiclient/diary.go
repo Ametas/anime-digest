@@ -67,8 +67,13 @@ func (h *Hub) SearchSources(ctx context.Context) (*SourceList, error) {
 }
 
 // SearchSource — живой поиск в источнике. Сбой источника приходит как `200` со статусом в теле, а не ошибкой.
-func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit int64) (*SourceSearchPage, error) {
-	r, err := h.c.SearchSourceWithResponse(ctx, &SearchSourceParams{Source: source, Q: q, Page: &page, Limit: &limit})
+// group включает режим «по франшизам»: у источников без ключа франшизы в результатах строки одной франшизы склеиваются на стороне API.
+func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit int64, group bool) (*SourceSearchPage, error) {
+	p := &SearchSourceParams{Source: source, Q: q, Page: &page, Limit: &limit}
+	if group {
+		p.Group = &group
+	}
+	r, err := h.c.SearchSourceWithResponse(ctx, p)
 	if err != nil {
 		return nil, err
 	}

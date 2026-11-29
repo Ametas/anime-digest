@@ -1477,3 +1477,64 @@ fn japanese_text_is_recognised_by_kana_and_kanji() {
         assert!(!looks_japanese(s), "{s}");
     }
 }
+
+// ---------- режим «по франшизам» у источников без ключа франшизы в поиске ----------
+
+#[sqlx::test]
+async fn group_mode_merges_search_rows_of_one_anilibria_franchise_with_one_lookup(pool: PgPool) {
+    // состав франшизы — все релизы страницы поиска: они склеиваются в одну группу одним запросом состава
+    let found: Value = serde_json::from_str(LIBERTY).unwrap();
+    let releases: Vec<Value> = found.as_array().unwrap().clone();
+    let members: Vec<Value> = releases
+        .iter()
+        .enumerate()
+        .map(|(i, r)| json!({"sort_order": i + 1, "release_id": r["id"], "release": r}))
+        .collect();
+    let franchise = json!([{"id": "uuid-1", "name": "Франшиза", "franchise_releases": members}]);
+    let m = mock().await;
+    m.on(
+        "GET /anime/franchises/release/",
+        vec![Reply::json(&franchise.to_string())],
+    );
+    let app = app_dev(pool, &m).await;
+    app.user_id(USER).await;
+    // без режима состав не запрашивается: каждая строка — группа «открыть по запросу»
+    let plain = ok(&app, "anilibria", "solo leveling").await;
+    assert_eq!(
+        source_requests(&m, "/anime/franchises/release/9600")
+            + source_requests(&m, "/anime/franchises/release/9601"),
+        0
+    );
+    assert!(
+        plain["franchises"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["lookup"] == true && g["group_key"].is_null()),
+        "{plain}"
+    );
+    // в режиме «по франшизам» — одна группа на всех, ключ с кодом источника, `lookup` снят
+    let r = search(&app, "anilibria", "solo leveling", "&group=true").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let groups = r.body["franchises"].as_array().unwrap();
+    assert_eq!(groups.len(), 1, "{}", r.body);
+    assert_eq!(groups[0]["group_key"], "anilibria:uuid-1");
+    assert_eq!(groups[0]["titles"].as_i64(), Some(releases.len() as i64));
+    assert_eq!(groups[0]["lookup"], false);
+    let asked: usize = m
+        .seen()
+        .iter()
+        .filter(|s| s.path.starts_with("/anime/franchises/release/"))
+        .count();
+    assert_eq!(asked, 1, "один запрос состава на всю страницу");
+    // у источника с ключом франшизы в поиске (Shikimori) режим ничего не запрашивает
+    let sh = search(&app, "shikimori", "solo leveling", "&group=true").await;
+    assert_eq!(sh.status, StatusCode::OK);
+    assert_eq!(
+        m.seen()
+            .iter()
+            .filter(|s| s.path.starts_with("/anime/franchises/"))
+            .count(),
+        1
+    );
+}

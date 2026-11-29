@@ -346,6 +346,7 @@ async fn japanese_query(state: &AppState, user_id: i64, source: &str, query: &st
             query,
             page: Some(1),
             limit: Some(RESOLVE_TOP as i64),
+            group_franchises: false,
         },
     ))
     .await;
@@ -383,6 +384,38 @@ pub struct Request<'a> {
     pub query: &'a str,
     pub page: Option<i64>,
     pub limit: Option<i64>,
+    /// Режим «по франшизам»: у источника, не называющего франшизу в результатах поиска, строки одной франшизы склеиваются, узнав её состав
+    /// (не больше [`RESOLVE_LOOKUPS`] запросов состава на страницу, кеш Redis).
+    pub group_franchises: bool,
+}
+
+/// Сколько составов франшиз узнаётся на странице результатов в режиме «по франшизам»: оставшиеся строки остаются отдельными (открывают состав по нажатию).
+const RESOLVE_LOOKUPS: usize = 4;
+
+/// Склеивает результаты одной франшизы у источников без ключа франшизы в поиске: для первого неразобранного результата узнаётся состав его франшизы,
+/// результаты, входящие в него, получают общий `group_key` (`<источник>:<ключ франшизы>`). Так два сезона в выдаче AniLiberty становятся одной строкой «по франшизам».
+async fn resolve_lookup_groups(state: &AppState, source: &str, hits: &mut [SourceHit]) {
+    let mut lookups = 0;
+    for i in 0..hits.len() {
+        if hits[i].group_key.is_some() {
+            continue;
+        }
+        if lookups >= RESOLVE_LOOKUPS {
+            break;
+        }
+        lookups += 1;
+        let Some((key, ids)) =
+            super::franchise::composition(state, source, &hits[i].external_id).await
+        else {
+            continue;
+        };
+        let group_key = format!("{source}:{key}");
+        for h in hits.iter_mut() {
+            if h.group_key.is_none() && ids.contains(&h.external_id) {
+                h.group_key = Some(group_key.clone());
+            }
+        }
+    }
 }
 
 pub async fn search(
@@ -523,7 +556,13 @@ pub async fn search(
 
     let Cached { items, has_more } = found.expect("set above");
     let lang = user_language(&state.db, user_id).await;
-    let hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    if req.group_franchises {
+        let c = provider.capabilities();
+        if c.franchises && !c.franchise_in_search {
+            resolve_lookup_groups(state, settings.code, &mut hits).await;
+        }
+    }
     let status = if hits.is_empty() {
         SearchStatus::Empty
     } else {

@@ -311,36 +311,8 @@ async fn try_link_known_members(
     external_id: &str,
     title_id: i64,
 ) -> anyhow::Result<()> {
-    let cfg = state.providers.config();
-    let Some(settings) = cfg.settings(source).filter(|s| s.enabled) else {
+    let Some(cached) = load_cached(state, source, external_id).await? else {
         return Ok(());
-    };
-    let Some(provider) = state.providers.get(source) else {
-        return Ok(());
-    };
-    let caps = provider.capabilities();
-    // у источников с ключом в поиске (Shikimori) тайтл привязывается при приёме записи
-    if !caps.franchises || caps.franchise_in_search {
-        return Ok(());
-    }
-    let k = key(&state.config.rate.prefix, source, external_id);
-    let cached = match read(state, &k).await {
-        Some(c) => c,
-        None => match fetch(state, provider.as_ref(), external_id).await {
-            Ok(c) => {
-                if !settings.cache_ttl.is_zero()
-                    && let Ok(raw) = serde_json::to_string(&c)
-                {
-                    let mut conn = state.redis.clone();
-                    let _: Result<(), _> = conn
-                        .set_ex::<_, _, ()>(&k, raw, settings.cache_ttl.as_secs().max(1))
-                        .await;
-                }
-                c
-            }
-            Err(Fetch::Empty) => return Ok(()),
-            Err(Fetch::Provider(e)) => return Err(anyhow::anyhow!("{e}")),
-        },
     };
     let Some(franchise_key) = cached.key.as_deref() else {
         return Ok(());
@@ -371,4 +343,64 @@ async fn try_link_known_members(
     super::franchise_link::link(&mut tx, source, franchise_key, &known).await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Состав франшизы тайтла у источника без франшиз в результатах поиска (AniLiberty, Annict, AniList, MAL): из кеша Redis, иначе запросом к источнику
+/// (с записью в кеш; квота запросов пользователя не тратится, источник ограничивает сам шлюз). `None` — у источника нет франшиз или у тайтла её нет.
+async fn load_cached(
+    state: &AppState,
+    source: &str,
+    external_id: &str,
+) -> anyhow::Result<Option<Cached>> {
+    let cfg = state.providers.config();
+    let Some(settings) = cfg.settings(source).filter(|s| s.enabled) else {
+        return Ok(None);
+    };
+    let Some(provider) = state.providers.get(source) else {
+        return Ok(None);
+    };
+    let caps = provider.capabilities();
+    // у источников с ключом в поиске (Shikimori) состав не нужен: тайтл привязывается при приёме записи
+    if !caps.franchises || caps.franchise_in_search {
+        return Ok(None);
+    }
+    let k = key(&state.config.rate.prefix, source, external_id);
+    if let Some(c) = read(state, &k).await {
+        return Ok(Some(c));
+    }
+    match fetch(state, provider.as_ref(), external_id).await {
+        Ok(c) => {
+            if !settings.cache_ttl.is_zero()
+                && let Ok(raw) = serde_json::to_string(&c)
+            {
+                let mut conn = state.redis.clone();
+                let _: Result<(), _> = conn
+                    .set_ex::<_, _, ()>(&k, raw, settings.cache_ttl.as_secs().max(1))
+                    .await;
+            }
+            Ok(Some(c))
+        }
+        Err(Fetch::Empty) => Ok(None),
+        Err(Fetch::Provider(e)) => Err(anyhow::anyhow!("{e}")),
+    }
+}
+
+/// Ключ франшизы у источника и идентификаторы её участников у него (для склейки строк поиска в одну франшизу); `None` — состава нет или он недоступен.
+pub(super) async fn composition(
+    state: &AppState,
+    source: &str,
+    external_id: &str,
+) -> Option<(String, Vec<String>)> {
+    let c = load_cached(state, source, external_id)
+        .await
+        .ok()
+        .flatten()?;
+    let key = c.key?;
+    Some((
+        key,
+        c.items
+            .into_iter()
+            .map(|t| t.external_id)
+            .collect::<Vec<_>>(),
+    ))
 }

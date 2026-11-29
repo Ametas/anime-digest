@@ -308,3 +308,72 @@ func TestCardNamesTheRealSourcesOfTheTitle(t *testing.T) {
 		t.Errorf("запись дневника: %s", v.Rich)
 	}
 }
+
+func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *testing.T) {
+	// карточка тайтла каталога: карандаш в подписи источников; у карточки результата поиска его нет
+	v := cardView("ru", cardFromTitle(cardFix(7, nil)), "s.2", cardOpts{})
+	if !strings.Contains(v.Rich, `Источник: Shikimori <tg-button type="callback_data" data="so:7:s.2">✏️</tg-button>`) {
+		t.Errorf("карандаш у источников: %s", v.Rich)
+	}
+	if !hasData(v, "so:7:s.2") {
+		t.Errorf("без Rich — обычная кнопка выбора источника: %v", allButtons(v))
+	}
+	src := sourceCardView("ru", sourceCard(true, nil), "s.1")
+	if strings.Contains(src.Rich, "so:") {
+		t.Errorf("у карточки результата поиска источник не меняется: %s", src.Rich)
+	}
+	// экран выбора: активный подсвечен, «Назад» ведёт на карточку
+	b := twoSources()
+	b.api.card = cardFix(7, nil)
+	b.api.card.Title.Sources = []apiclient.TitleSource{{Code: "shikimori", Name: "Shikimori"}}
+	b.api.settings.PreferredSource = p("shikimori")
+	b.press("so:7:s.2", 50, false)
+	kb := lastKB(b)
+	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "← Назад|t:7:s.2|"} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет %q в\n%s", want, kb)
+		}
+	}
+	if !strings.Contains(b.tg.shownText(), "Источник названий, постера и описания") {
+		t.Errorf("текст экрана: %q", b.tg.shownText())
+	}
+	// выбор источника, у тайтла которого есть данные: настройка сохранена, карточка перерисована, подсказки нет
+	b.press("sz:shikimori:7:s.2", 50, false)
+	last := b.api.putReqs[len(b.api.putReqs)-1]
+	if last.PreferredSource == nil || *last.PreferredSource != "shikimori" {
+		t.Fatalf("настройка: %+v", last)
+	}
+	if !strings.Contains(lastKB(b), "Врата") && !strings.Contains(b.tg.shownText(), "Врата Штейна") {
+		t.Errorf("карточка перерисована: %q", b.tg.shownText())
+	}
+	// у тайтла нет данных выбранного источника: сохранено, показаны общие, подсказка
+	n := len(b.tg.answers)
+	b.press("sz:anilist:7:s.2", 50, false)
+	if got := b.tg.answers[len(b.tg.answers)-1]; len(b.tg.answers) == n || !strings.Contains(got, "нет данных источника «AniList»") {
+		t.Errorf("подсказка: %q", b.tg.answers)
+	}
+	if last := b.api.putReqs[len(b.api.putReqs)-1]; last.PreferredSource == nil || *last.PreferredSource != "anilist" {
+		t.Errorf("источник сохранён и без данных у тайтла: %+v", last)
+	}
+	// сброс; испорченные и недопущенные выборы до API не доходят
+	b.press("sz:-:7:s.2", 50, false)
+	if last := b.api.putReqs[len(b.api.putReqs)-1]; last.PreferredSource == nil || *last.PreferredSource != "" {
+		t.Errorf("сброс: %+v", last)
+	}
+	puts := len(b.api.putReqs)
+	for _, bad := range []string{"sz:nope:7:s.2", "sz:anilist:0:s.2", "so:0:s.2"} {
+		b.press(bad, 50, false)
+	}
+	if len(b.api.putReqs) != puts {
+		t.Error("испорченные кнопки выбора источника ничего не сохраняют")
+	}
+	// один источник: выбирать не из чего
+	one := newTestBot()
+	one.api.sources = &apiclient.SourceList{Sources: []apiclient.SourceInfo{src2("shikimori")}, DefaultSource: p("shikimori")}
+	one.press("so:7:m", 50, false)
+	if got := one.tg.answers; len(got) == 0 || !strings.Contains(got[len(got)-1], "только один источник") {
+		t.Errorf("подсказка при одном источнике: %q", got)
+	}
+}
+
+func src2(code string) apiclient.SourceInfo { return src(code, "Shikimori") }

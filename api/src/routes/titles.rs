@@ -90,6 +90,9 @@ pub struct SourceSearchParams {
     pub page: Option<i64>,
     /// Размер страницы, 1..20 (по умолчанию 8).
     pub limit: Option<i64>,
+    /// Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
+    /// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
+    pub group: Option<bool>,
 }
 
 /// Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
@@ -140,6 +143,7 @@ pub async fn source_search(
                 query: &p.q,
                 page: p.page,
                 limit: p.limit,
+                group_franchises: p.group.unwrap_or(false),
             },
         )
         .await?,

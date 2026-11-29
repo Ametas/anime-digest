@@ -8,6 +8,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 func src(code, name string) apiclient.SourceInfo {
@@ -819,17 +820,17 @@ func TestLongTitlesAreCutFromTheMiddleSoSeasonsStayApartAndSuffixStays(t *testin
 	if strings.Join(labels, "|") != "Одно и то же|Одно и то же (2)|Одно и то же (3)" {
 		t.Errorf("повторы различаются номером: %q", labels)
 	}
-	// в Rich-таблице название кнопки франшизы полностью, подпись «· франшиза» на месте
+	// в Rich-таблице кнопка франшизы укладывается в ширину одной колонки вместе с подписью «· франшиза»
 	long := strings.Repeat("Очень длинное название франшизы ", 4)
 	g := apiclient.FranchiseGroup{Name: long, Titles: 2, Source: "shikimori", ExternalId: "1", GroupKey: p("shikimori:x")}
-	if gb := groupButton("ru", g, 1); !strings.HasSuffix(gb.Text, "· франшиза") || !strings.Contains(gb.Text, strings.TrimSpace(long)) {
-		t.Errorf("кнопка франшизы: %q", gb.Text)
+	if gb := groupButton("ru", g, 1); !strings.HasSuffix(gb.Text, "· франшиза") || len([]rune(gb.Text)) > nameMaxWide || !strings.Contains(gb.Text, "…") {
+		t.Errorf("кнопка франшизы: %q (%d)", gb.Text, len([]rune(gb.Text)))
 	}
 }
 
 // ---------- таблица: название, тип, год ----------
 
-func TestResultsTableHasNameKindAndYearColumnsAndNeverCutsTheName(t *testing.T) {
+func TestResultsTableHasNameKindAndYearColumnsAndCutsOnlyTheMiddleOfAVeryLongName(t *testing.T) {
 	longName := "Непринуждённая жизнь в другом мире экс-рабов, вторая часть, сезон первый, продолжение"
 	a := hit("shikimori", "1", longName)
 	a.Kind, a.Year = p("tv"), p(int32(2024))
@@ -838,12 +839,17 @@ func TestResultsTableHasNameKindAndYearColumnsAndNeverCutsTheName(t *testing.T) 
 	v := searchScreenView(screen(okPage("shikimori", 1, false, a, b)))
 	for _, want := range []string{
 		`<tr><th>Название</th><th>Тип</th><th>Год</th></tr>`,
-		`>` + longName + `</tg-button></td><td align="center">ТВ</td><td align="center">2024</td></tr>`,
+		`</tg-button></td><td align="center">ТВ</td><td align="center">2024</td></tr>`,
 		`>Поднятие уровня в одиночку</tg-button></td><td align="center">Фильм</td><td align="center">—</td></tr>`,
 	} {
 		if !strings.Contains(v.Rich, want) {
 			t.Errorf("нет %q в\n%s", want, v.Rich)
 		}
+	}
+	// длинное название сокращено из середины до ширины колонки (Telegram режет кнопку сам, и конец с сезоном пропал бы): начало и конец на месте
+	cut := spa.TruncateMiddle(longName, nameMaxColumn)
+	if !strings.Contains(v.Rich, ">"+cut+"</tg-button>") || !strings.HasPrefix(cut, "Непринуждённая") || !strings.HasSuffix(cut, "продолжение") || len([]rune(cut)) > nameMaxColumn {
+		t.Errorf("сокращение из середины: %q", cut)
 	}
 	// тип и год не дублируются в кнопке: она несёт только название
 	if strings.Contains(v.Rich, "· ТВ") || strings.Contains(v.Rich, "· 2024") {
@@ -866,5 +872,27 @@ func TestResultsTableHasNameKindAndYearColumnsAndNeverCutsTheName(t *testing.T) 
 	empty := searchScreenView(screen(&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Empty, Page: 1})).Rich
 	if strings.Contains(empty, "<th>Тип</th>") {
 		t.Errorf("пустая выдача без колонок: %s", empty)
+	}
+}
+
+func TestFranchiseModeAsksTheApiToMergeRowsAndTitleModeDoesNot(t *testing.T) {
+	b := franchiseBot()
+	b.say("solo")
+	if g := b.api.sourceGroup; len(g) != 1 || g[0] {
+		t.Fatalf("по тайтлам склейка не запрашивается: %v", g)
+	}
+	b.press("sg:"+searchState(b).ID+":f", 50, false)
+	if g := b.api.sourceGroup; len(g) != 2 || !g[1] {
+		t.Fatalf("по франшизам API просят склеить строки: %v", g)
+	}
+	b.press("sg:"+searchState(b).ID+":t", 50, false)
+	if g := b.api.sourceGroup; len(g) != 3 || g[2] {
+		t.Fatalf("и обратно: %v", g)
+	}
+	// склеенная группа AniLiberty (ключ есть, `lookup` снят) подписана как франшиза и открывает состав
+	key := "anilibria:uuid-1"
+	g := apiclient.FranchiseGroup{GroupKey: &key, Name: "Поднятие уровня в одиночку", Titles: 2, Source: "anilibria", ExternalId: "9600"}
+	if bt := groupButton("ru", g, 1); bt.Data != "fr:anilibria:9600:1:1" || !strings.HasSuffix(bt.Text, "· франшиза") {
+		t.Errorf("склеенная группа: %+v", bt)
 	}
 }

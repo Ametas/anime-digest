@@ -1476,6 +1476,10 @@ type SearchSourceParams struct {
 
 	// Limit Размер страницы, 1..20 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Group Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
+	// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
+	Group *bool `form:"group,omitempty" json:"group,omitempty"`
 }
 
 // ListDiaryEntriesParams defines parameters for ListDiaryEntries.
@@ -4338,6 +4342,18 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Group != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "group", *params.Group, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

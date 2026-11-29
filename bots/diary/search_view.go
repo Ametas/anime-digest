@@ -166,15 +166,17 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 	var b Button
 	switch {
 	case g.GroupKey != nil || g.Lookup:
-		name := spa.Truncate(g.Name, richNameMax)
+		name := spa.TruncateMiddle(g.Name, nameMaxWide)
 		if g.GroupKey != nil {
-			name = i18n.T(lang, "diary.franchise_group", "name", name)
+			// подпись «· франшиза» — часть кнопки: название сокращается так, чтобы она поместилась
+			tag := i18n.T(lang, "diary.franchise_group", "name", "")
+			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, nameMaxWide-utf8.RuneCountInString(tag)))
 		}
 		b = btn(name, actFranchise, g.Source, g.ExternalId, "1", strconv.Itoa(searchPage))
 	case g.TitleId != nil:
-		b = btn(spa.Truncate(g.Name, richNameMax), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
+		b = btn(spa.TruncateMiddle(g.Name, nameMaxWide), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
-		b = btn(spa.Truncate(g.Name, richNameMax), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
+		b = btn(spa.TruncateMiddle(g.Name, nameMaxWide), actSourceItem, g.Source, g.ExternalId, backSearch(searchPage))
 	}
 	if g.InDiary > 0 && g.InDiary >= g.Titles {
 		b.Style = styleSuccess
@@ -212,9 +214,14 @@ func resultsTable(head string, cells []spa.RichCell) string {
 	return spa.RichTable(rows...)
 }
 
-// richNameMax — предел длины названия в ячейке таблицы, только чтобы одна строка не раздула сообщение. Название сами не режем: ширину и перенос строк
-// решает Telegram (тип и год вынесены в свои колонки, поэтому названию отдана вся ячейка). Если клиент обрезает слишком длинное, предел можно сузить здесь.
-const richNameMax = 200
+// Предельная длина названия на кнопке в ячейке Rich-таблицы. Telegram не переносит кнопку на вторую строку, а режет её сам с многоточием в конце
+// (на скриншоте владельца кнопка в таблице из одной колонки обрезалась на 56–57 знаках): поэтому длинное название сокращаем сами из середины,
+// чтобы остался виден конец (сезон, часть). Ширина зависит от клиента, значения взяты с запасом; подгоняются здесь.
+const (
+	nameMaxWide      = 52 // таблица из одной колонки: франшизы, строки-сообщения
+	nameMaxColumn    = 36 // таблица «Название / Тип / Год»: названию остаётся колонка рядом с типом и годом
+	nameMaxFranchise = 30 // экран франшизы «Название / Год / Статус»: статус занимает много места
+)
 
 // titleRow — строка таблицы результатов: кнопка с названием (в Rich), тип и год текстом в своих колонках и обычная кнопка для клавиатуры без Rich.
 type titleRow struct {
@@ -235,7 +242,7 @@ func yearText(y *int32) string {
 func hitRow(lang string, h apiclient.SourceHit, back string) titleRow {
 	classic := hitButton(lang, h, back)
 	name := classic
-	name.Text = spa.Truncate(h.DisplayName, richNameMax)
+	name.Text = spa.TruncateMiddle(h.DisplayName, nameMaxColumn)
 	return titleRow{Name: name, Kind: kindShort(lang, h.Kind), Year: yearText(h.Year), Classic: classic}
 }
 
