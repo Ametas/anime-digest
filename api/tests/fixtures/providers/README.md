@@ -8,6 +8,8 @@
 | `anilist_*.json` | живые ответы AniList GraphQL от 27.11.2026 (поиск, `airingSchedules`) |
 | `anilibria_*.json` | живые ответы AniLiberty API v1 от 27.11.2026; **поля `hls_*`, `rutube_id`, `youtube_id`, `external_player`, `preview` и всё про торренты вычищены** (проверяется тестом) |
 | `anilibria_franchise.json` | живой ответ `GET /anime/franchises/release/9000` от 28.11.2026, сокращён до четырёх релизов (порядок элементов перемешан, чтобы тест проверял `sort_order`) и полей, которые мы читаем |
+| `anilist_franchise_l*.json` | живые ответы AniList от 29.11.2026: три уровня обхода связей франшизы «Solo Leveling» (запрос `id_in` с `relations`) |
+| `mal_related_*.json` | **составлены по документации MAL API v2** (`related_anime`), живой проверки нет (нужен Client ID) |
 | `mal_*.json` | **составлены по публичной схеме MAL API v2, живой проверки не было** (нужен Client ID): набор полей и значения (`nsfw`, `media_type`, статусы) проверить `make providers-smoke` до включения источника |
 
 Файлы можно перезаписать живыми ответами (`make providers-smoke` с `RECORD=1`), если источник изменил формат.

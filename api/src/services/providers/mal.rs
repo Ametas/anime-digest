@@ -9,15 +9,30 @@ use chrono::NaiveDate;
 use serde_json::Value;
 
 use super::{
-    BadRecord, Call, Capabilities, Gate, GenreEntry, ListEntry, ListStatus, NameEntry, NameKind,
-    Page, Provider, ProviderError, ProviderSettings, ReleaseStatus, SourceTitle, read_json,
-    text::clean_description, types::canonical_kind,
+    BadRecord, Call, Capabilities, Franchise, FranchiseMember, Gate, GenreEntry, ListEntry,
+    ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
+    ReleaseStatus, SourceTitle, read_json, text::clean_description, types::canonical_kind,
 };
 
 const FIELDS: &str = "id,title,alternative_titles,start_date,synopsis,mean,popularity,num_list_users,nsfw,media_type,status,\
     genres,num_episodes,average_episode_duration,rating";
 const PAGE: u32 = 100;
 const MAX_LIST_PAGES: u32 = 50;
+
+/// Связи (`relation_type` у `related_anime`), по которым аниме считаются одной франшизой. Не берём `character` и `other`.
+const FRANCHISE_RELATIONS: [&str; 9] = [
+    "sequel",
+    "prequel",
+    "alternative_setting",
+    "alternative_version",
+    "side_story",
+    "parent_story",
+    "summary",
+    "full_story",
+    "spin_off",
+];
+/// Предел обхода: у MAL нет пакетного запроса связей, один запрос на аниме. Не больше этого числа участников (и запросов).
+const FRANCHISE_MAX_TITLES: usize = 25;
 
 pub struct MalProvider {
     settings: ProviderSettings,
@@ -98,7 +113,7 @@ impl Provider for MalProvider {
             images: false,
             adult_flag: true,
             cross_ids: false,
-            franchises: false,
+            franchises: true,
             franchise_in_search: false,
             search_japanese_only: false,
         }
@@ -171,6 +186,74 @@ impl Provider for MalProvider {
             }
         }
         Ok(out)
+    }
+
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        let start: i64 = external_id
+            .parse()
+            .ok()
+            .filter(|i| *i > 0)
+            .ok_or(ProviderError::NotFound)?;
+        // обход в ширину: id → время выхода (секунды Unix) для уже запрошенных
+        let mut found: std::collections::BTreeMap<i64, Option<i64>> =
+            std::collections::BTreeMap::new();
+        found.insert(start, None);
+        let mut queue = std::collections::VecDeque::from([start]);
+        let mut fetched = 0usize;
+        while let Some(id) = queue.pop_front() {
+            if fetched >= FRANCHISE_MAX_TITLES {
+                break;
+            }
+            let json = match self
+                .get(
+                    call,
+                    &format!("/anime/{id}"),
+                    &[("fields", "id,start_date,related_anime".to_string())],
+                )
+                .await
+            {
+                Ok(j) => j,
+                // стартовый тайтл не найден — франшизы нет; пропавший участник обхода не отменяет остальных
+                Err(ProviderError::NotFound) if id != start => continue,
+                Err(e) => return Err(e),
+            };
+            fetched += 1;
+            let node = match parse_related(&json) {
+                Ok(n) => n,
+                Err(e) => {
+                    self.gate.report_failure(&e).await;
+                    return Err(ProviderError::BadResponse(e));
+                }
+            };
+            found.insert(node.id, node.at);
+            for r in node.related {
+                if !found.contains_key(&r) && found.len() < FRANCHISE_MAX_TITLES {
+                    found.insert(r, None);
+                    queue.push_back(r);
+                }
+            }
+        }
+        let mut members: Vec<(i64, Option<i64>)> = found.into_iter().collect();
+        members.sort_by_key(|(id, at)| (at.unwrap_or(i64::MAX), *id));
+        // id MAL совпадают с id Shikimori; ключ франшизы — наименьший id в ней
+        let key = members
+            .iter()
+            .map(|(id, _)| *id)
+            .min()
+            .map(|i| i.to_string());
+        Ok(Franchise {
+            key,
+            members: members
+                .iter()
+                .enumerate()
+                .map(|(n, (id, at))| FranchiseMember {
+                    external_id: id.to_string(),
+                    weight: -(n as i64),
+                    at: *at,
+                })
+                .collect(),
+            ..Franchise::default()
+        })
     }
 
     async fn list_ongoing(
@@ -274,6 +357,45 @@ pub fn parse_title_page(
 }
 
 /// `start_date` у MAL бывает неполной: `2024`, `2024-01`, `2024-01-07`.
+/// Аниме из ответа `GET /anime/{id}?fields=id,start_date,related_anime`: идентификатор, время выхода и связанные аниме по нужным франшизе связям.
+#[derive(Debug, PartialEq)]
+pub struct RelNode {
+    pub id: i64,
+    pub at: Option<i64>,
+    pub related: Vec<i64>,
+}
+
+/// Разбор ответа со связями (формат по публичной схеме MAL API v2: `related_anime[] { node { id }, relation_type }`; живой проверки не было).
+pub fn parse_related(json: &Value) -> Result<RelNode, String> {
+    let id = json
+        .get("id")
+        .and_then(Value::as_i64)
+        .filter(|i| *i > 0)
+        .ok_or("mal: no id in anime response")?;
+    let at = json
+        .get("start_date")
+        .and_then(Value::as_str)
+        .and_then(parse_start_date)
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .map(|d| d.and_utc().timestamp());
+    let related = json
+        .get("related_anime")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter(|r| {
+                    r.get("relation_type")
+                        .and_then(Value::as_str)
+                        .is_some_and(|t| FRANCHISE_RELATIONS.contains(&t))
+                })
+                .filter_map(|r| r.pointer("/node/id").and_then(Value::as_i64))
+                .filter(|i| *i > 0)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(RelNode { id, at, related })
+}
+
 fn parse_start_date(raw: &str) -> Option<NaiveDate> {
     let mut parts = raw.split('-');
     let y: i32 = parts.next()?.parse().ok()?;

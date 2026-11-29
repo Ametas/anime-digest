@@ -1,0 +1,34 @@
+{
+ "data": {
+  "Page": {
+   "media": [
+    {
+     "id": 213846,
+     "startDate": {
+      "year": null,
+      "month": null,
+      "day": null
+     },
+     "relations": {
+      "edges": [
+       {
+        "relationType": "PREQUEL",
+        "node": {
+         "id": 176496,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "SOURCE",
+        "node": {
+         "id": 105398,
+         "type": "MANGA"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

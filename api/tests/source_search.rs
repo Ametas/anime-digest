@@ -1121,8 +1121,8 @@ async fn franchise_errors_are_explicit(pool: PgPool) {
     let m = franchise_mock().await;
     let app = app_dev(pool, &m).await;
     app.user_id(USER).await;
-    // источник без франшиз, неизвестный и недопущенный — 404; плохой запрос — 400
-    for src in ["anilist", "nope"] {
+    // неизвестный и недопущенный источник — 404 (франшизы отдают все источники, у каждого свой способ); плохой запрос — 400
+    for src in ["nope", "mal"] {
         let r = franchise(&app, src, "1", "").await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{src}: {:?}", r.body);
     }

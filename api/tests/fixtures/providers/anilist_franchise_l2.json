@@ -1,0 +1,81 @@
+{
+ "data": {
+  "Page": {
+   "media": [
+    {
+     "id": 176496,
+     "startDate": {
+      "year": 2025,
+      "month": 1,
+      "day": 5
+     },
+     "relations": {
+      "edges": [
+       {
+        "relationType": "SOURCE",
+        "node": {
+         "id": 105398,
+         "type": "MANGA"
+        }
+       },
+       {
+        "relationType": "PREQUEL",
+        "node": {
+         "id": 151807,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "PREQUEL",
+        "node": {
+         "id": 184694,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "SEQUEL",
+        "node": {
+         "id": 213846,
+         "type": "ANIME"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": 184694,
+     "startDate": {
+      "year": 2024,
+      "month": 11,
+      "day": 29
+     },
+     "relations": {
+      "edges": [
+       {
+        "relationType": "SEQUEL",
+        "node": {
+         "id": 176496,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "PARENT",
+        "node": {
+         "id": 151807,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "SOURCE",
+        "node": {
+         "id": 105398,
+         "type": "MANGA"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

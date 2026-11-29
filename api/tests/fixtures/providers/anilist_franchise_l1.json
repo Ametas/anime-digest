@@ -1,0 +1,41 @@
+{
+ "data": {
+  "Page": {
+   "media": [
+    {
+     "id": 151807,
+     "startDate": {
+      "year": 2024,
+      "month": 1,
+      "day": 7
+     },
+     "relations": {
+      "edges": [
+       {
+        "relationType": "SOURCE",
+        "node": {
+         "id": 105398,
+         "type": "MANGA"
+        }
+       },
+       {
+        "relationType": "SEQUEL",
+        "node": {
+         "id": 176496,
+         "type": "ANIME"
+        }
+       },
+       {
+        "relationType": "SUMMARY",
+        "node": {
+         "id": 184694,
+         "type": "ANIME"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

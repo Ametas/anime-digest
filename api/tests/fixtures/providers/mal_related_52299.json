@@ -1,0 +1,30 @@
+{
+ "id": 52299,
+ "start_date": "2024-01-07",
+ "related_anime": [
+  {
+   "node": {
+    "id": 58567,
+    "title": "Ore dake Level Up na Ken: Season 2"
+   },
+   "relation_type": "sequel",
+   "relation_type_formatted": "Sequel"
+  },
+  {
+   "node": {
+    "id": 59841,
+    "title": "ReAwakening"
+   },
+   "relation_type": "summary",
+   "relation_type_formatted": "Summary"
+  },
+  {
+   "node": {
+    "id": 9999,
+    "title": "Crossover"
+   },
+   "relation_type": "character",
+   "relation_type_formatted": "Character"
+  }
+ ]
+}

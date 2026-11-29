@@ -7,16 +7,32 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Gate, GenreEntry, ListEntry, ListStatus, NameEntry,
-    NameKind, Page, Provider, ProviderError, ProviderSettings, ReleaseStatus, ScheduleEvent,
-    ScheduleKind, SourceTitle, TimePrecision, read_json, text::clean_description,
-    types::canonical_kind,
+    BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
+    ListEntry, ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
+    ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision, read_json,
+    text::clean_description, types::canonical_kind,
 };
 
 const MEDIA_FIELDS: &str = "id idMal title { romaji english native } synonyms format status episodes duration isAdult genres \
     seasonYear startDate { year month day } averageScore popularity description(asHtml: false) coverImage { large } \
     nextAiringEpisode { episode airingAt } siteUrl";
 const PAGE: u32 = 50;
+
+/// Связи, по которым аниме считаются одной франшизой. Не берём `CHARACTER` (общие персонажи сшивают несвязанные франшизы), `OTHER`, `ADAPTATION`, `SOURCE` (манга) и `CONTAINS`.
+const FRANCHISE_RELATIONS: [&str; 8] = [
+    "PREQUEL",
+    "SEQUEL",
+    "PARENT",
+    "SIDE_STORY",
+    "SPIN_OFF",
+    "ALTERNATIVE",
+    "SUMMARY",
+    "COMPILATION",
+];
+/// Предел обхода связей: участников франшизы и запросов (по одному на уровень). У AniList нет запроса «вся франшиза»: граф обходится по уровням,
+/// на каждом уровне все новые аниме берутся одним пакетным запросом.
+const FRANCHISE_MAX_TITLES: usize = 40;
+const FRANCHISE_MAX_LEVELS: usize = 6;
 
 pub struct AniListProvider {
     settings: ProviderSettings,
@@ -139,7 +155,7 @@ impl Provider for AniListProvider {
             images: true,
             adult_flag: true,
             cross_ids: true,
-            franchises: false,
+            franchises: true,
             franchise_in_search: false,
             search_japanese_only: false,
         }
@@ -188,6 +204,77 @@ impl Provider for AniListProvider {
             PAGE,
         )
         .await
+    }
+
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        let start: i64 = external_id
+            .parse()
+            .ok()
+            .filter(|i| *i > 0)
+            .ok_or(ProviderError::NotFound)?;
+        // найденные аниме: id → дата выхода (если уже запрашивалось)
+        let mut found: std::collections::BTreeMap<i64, Option<i64>> =
+            std::collections::BTreeMap::new();
+        found.insert(start, None);
+        let mut frontier = vec![start];
+        for level in 0..FRANCHISE_MAX_LEVELS {
+            if frontier.is_empty() {
+                break;
+            }
+            let mut next: Vec<i64> = Vec::new();
+            for chunk in frontier.chunks(PAGE as usize) {
+                let json = self
+                    .query(
+                        call,
+                        "query($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) { id startDate { year month day } \
+                         relations { edges { relationType(version: 2) node { id type } } } } } }",
+                        json!({ "ids": chunk }),
+                    )
+                    .await?;
+                let nodes = match parse_relations(&json) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        self.gate.report_failure(&e).await;
+                        return Err(ProviderError::BadResponse(e));
+                    }
+                };
+                if level == 0 && nodes.is_empty() {
+                    return Err(ProviderError::NotFound);
+                }
+                for n in nodes {
+                    found.insert(n.id, n.at);
+                    for r in n.related {
+                        if !found.contains_key(&r) && found.len() < FRANCHISE_MAX_TITLES {
+                            found.insert(r, None);
+                            next.push(r);
+                        }
+                    }
+                }
+            }
+            frontier = next;
+        }
+        let mut members: Vec<(i64, Option<i64>)> = found.into_iter().collect();
+        members.sort_by_key(|(id, at)| (at.unwrap_or(i64::MAX), *id));
+        // ключ франшизы — наименьший id аниме в ней: один и тот же из любого её тайтла
+        let key = members
+            .iter()
+            .map(|(id, _)| *id)
+            .min()
+            .map(|i| i.to_string());
+        Ok(Franchise {
+            key,
+            members: members
+                .iter()
+                .enumerate()
+                .map(|(n, (id, at))| FranchiseMember {
+                    external_id: id.to_string(),
+                    // «главной» работы у AniList нет: вес убывает по порядку выхода
+                    weight: -(n as i64),
+                    at: *at,
+                })
+                .collect(),
+            ..Franchise::default()
+        })
     }
 
     async fn list_ongoing(
@@ -243,6 +330,60 @@ fn str_of<'a>(v: &'a Value, ptr: &str) -> Option<&'a str> {
 }
 
 /// Страница `Page.media` → записи; битые уходят в `bad`.
+/// Одно аниме из ответа на запрос связей: идентификатор, время выхода (секунды Unix) и аниме, с которыми оно связано нужными для франшизы связями.
+#[derive(Debug, PartialEq)]
+pub struct RelNode {
+    pub id: i64,
+    pub at: Option<i64>,
+    pub related: Vec<i64>,
+}
+
+/// Ответ `Page { media { id startDate relations { edges { relationType node { id type } } } } }`. Манга и связи вне [`FRANCHISE_RELATIONS`] отбрасываются.
+pub fn parse_relations(json: &Value) -> Result<Vec<RelNode>, String> {
+    let media = json
+        .pointer("/data/Page/media")
+        .and_then(Value::as_array)
+        .ok_or("anilist: no media in relations response")?;
+    let mut out = Vec::new();
+    for m in media {
+        let Some(id) = m.get("id").and_then(Value::as_i64).filter(|i| *i > 0) else {
+            continue;
+        };
+        let at = (|| {
+            let y = i32::try_from(m.pointer("/startDate/year")?.as_i64()?).ok()?;
+            let mo = m
+                .pointer("/startDate/month")
+                .and_then(Value::as_u64)
+                .unwrap_or(1) as u32;
+            let d = m
+                .pointer("/startDate/day")
+                .and_then(Value::as_u64)
+                .unwrap_or(1) as u32;
+            let date = NaiveDate::from_ymd_opt(y, mo.max(1), d.max(1))?;
+            Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp())
+        })();
+        let related = m
+            .pointer("/relations/edges")
+            .and_then(Value::as_array)
+            .map(|edges| {
+                edges
+                    .iter()
+                    .filter(|e| {
+                        e.pointer("/node/type").and_then(Value::as_str) == Some("ANIME")
+                            && e.get("relationType")
+                                .and_then(Value::as_str)
+                                .is_some_and(|r| FRANCHISE_RELATIONS.contains(&r))
+                    })
+                    .filter_map(|e| e.pointer("/node/id").and_then(Value::as_i64))
+                    .filter(|i| *i > 0)
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push(RelNode { id, at, related });
+    }
+    Ok(out)
+}
+
 pub fn parse_media_page(json: &Value) -> Result<Page<SourceTitle>, ProviderError> {
     let list = json
         .pointer("/data/Page/media")

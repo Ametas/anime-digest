@@ -225,7 +225,8 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `GET/PATCH/DELETE /v1/me/diary/entries/{title_id}` | чтение, изменение абсолютными значениями, удаление |
 | `GET /v1/me/diary/stats?period=all\|year` | статистика |
 | `GET /v1/me/diary/groups` | тот же список, сгруппированный по франшизам: франшиза с 2+ записями пользователя — одна строка (`franchise`), остальные — записи (`entry`) |
-| `GET /v1/me/diary/franchises/{id}` | записи пользователя в франшизе в порядке выхода и сколько тайтлов во франшизе каталога |
+| `GET /v1/me/diary/franchises/{id}` | экран франшизы: все видимые тайтлы каталога в порядке выхода с отметками дневника (`titles`), записи пользователя (`entries`) |
+| `POST /v1/me/diary/franchises/{id}/add-all` | добавить в дневник весь состав франшизы (состав берётся у источника; лимит тарифа проверяется на каждом тайтле: `limit_reached`) |
 | `GET/PUT /v1/me/diary/settings` | флаги модуля; `group_franchises` (по умолчанию да) и `preferred_source` (источник названий, постера и описания) |
 | `POST /v1/me/diary/imports`, `GET …/imports/{id}`, `GET …/imports/active` | импорт и его прогресс |
 

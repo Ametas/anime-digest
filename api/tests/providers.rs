@@ -965,7 +965,10 @@ async fn shikimori_anilibria_and_annict_declare_franchises_and_shikimori_returns
     for p in reg.all() {
         assert_eq!(
             p.capabilities().franchises,
-            matches!(p.code(), "shikimori" | "anilibria" | "annict"),
+            matches!(
+                p.code(),
+                "shikimori" | "anilibria" | "annict" | "anilist" | "mal"
+            ),
             "{}",
             p.code()
         );
@@ -976,7 +979,10 @@ async fn shikimori_anilibria_and_annict_declare_franchises_and_shikimori_returns
             "{}",
             p.code()
         );
-        if !matches!(p.code(), "shikimori" | "anilibria" | "annict") {
+        if !matches!(
+            p.code(),
+            "shikimori" | "anilibria" | "annict" | "anilist" | "mal"
+        ) {
             let err = p.franchise(call(), "1").await.unwrap_err();
             assert!(
                 matches!(err, ProviderError::Unsupported(_)),
@@ -1159,4 +1165,164 @@ async fn annict_franchise_edge_cases_and_failures() {
         Err(ProviderError::NotFound)
     ));
     assert_eq!(mock.seen().len(), 4);
+}
+
+// ---------- франшизы AniList ----------
+
+const AL_FR1: &str = include_str!("fixtures/providers/anilist_franchise_l1.json");
+const AL_FR2: &str = include_str!("fixtures/providers/anilist_franchise_l2.json");
+const AL_FR3: &str = include_str!("fixtures/providers/anilist_franchise_l3.json");
+
+#[tokio::test]
+async fn anilist_franchise_walks_the_relations_level_by_level_and_orders_by_release() {
+    let mock = Mock::start().await;
+    // три уровня обхода: сам тайтл → продолжение и сводка → следующий сезон без даты
+    mock.on(
+        "POST /",
+        vec![
+            Reply::json(AL_FR1),
+            Reply::json(AL_FR2),
+            Reply::json(AL_FR3),
+        ],
+    );
+    let reg = registry(&mock, "anilist", &[], &prefix()).await;
+    let p = reg.get("anilist").unwrap();
+    let fr = p.franchise(call(), "151807").await.unwrap();
+    // в порядке выхода (дата, затем id); у тайтла без даты место в конце; манга и связи не из франшизы не попали
+    let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
+    assert_eq!(ids, ["151807", "184694", "176496", "213846"]);
+    assert_eq!(
+        fr.key.as_deref(),
+        Some("151807"),
+        "ключ — наименьший id франшизы"
+    );
+    assert!(
+        fr.records.is_empty() && fr.name.is_none(),
+        "записи берёт пакет по id, названия у франшизы нет"
+    );
+    // три пакетных запроса (по одному на уровень), а не по запросу на тайтл
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(seen[0].body.contains("id_in") && seen[0].body.contains("151807"));
+    assert!(seen[1].body.contains("176496") && seen[1].body.contains("184694"));
+    // тот же ключ из любого тайтла франшизы
+    let again = Mock::start().await;
+    again.on(
+        "POST /",
+        vec![
+            Reply::json(AL_FR2),
+            Reply::json(AL_FR1),
+            Reply::json(AL_FR3),
+        ],
+    );
+    let reg2 = registry(&again, "anilist", &[], &prefix()).await;
+    let fr2 = reg2
+        .get("anilist")
+        .unwrap()
+        .franchise(call(), "176496")
+        .await
+        .unwrap();
+    assert_eq!(fr2.key, fr.key);
+}
+
+#[tokio::test]
+async fn anilist_franchise_edge_cases_stop_at_the_caps_and_report_failures() {
+    use anime_api::services::providers::anilist::parse_relations;
+    // манга, CHARACTER и OTHER не считаются; пустая дата — без времени
+    let json: serde_json::Value = serde_json::from_str(
+        r#"{"data":{"Page":{"media":[{"id":1,"startDate":{"year":null,"month":null,"day":null},"relations":{"edges":[
+            {"relationType":"CHARACTER","node":{"id":2,"type":"ANIME"}},
+            {"relationType":"OTHER","node":{"id":3,"type":"ANIME"}},
+            {"relationType":"SEQUEL","node":{"id":4,"type":"MANGA"}},
+            {"relationType":"SIDE_STORY","node":{"id":5,"type":"ANIME"}}]}}]}}}"#,
+    )
+    .unwrap();
+    let nodes = parse_relations(&json).unwrap();
+    assert_eq!(
+        (nodes.len(), nodes[0].related.clone(), nodes[0].at),
+        (1, vec![5], None)
+    );
+    assert!(parse_relations(&serde_json::json!({"data": {}})).is_err());
+    // тайтла нет у источника — «франшизы нет»; мусорный id до источника не доходит; сбой источника — недоступность
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /",
+        vec![
+            Reply::json(r#"{"data":{"Page":{"media":[]}}}"#),
+            Reply::status(500),
+        ],
+    );
+    let reg = registry(&mock, "anilist", &[], &prefix()).await;
+    let p = reg.get("anilist").unwrap();
+    assert!(matches!(
+        p.franchise(call(), "5").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        p.franchise(call(), "6").await,
+        Err(ProviderError::Unavailable(_))
+    ));
+    assert!(matches!(
+        p.franchise(call(), "x; drop").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert_eq!(mock.seen().len(), 2);
+}
+
+// ---------- франшизы MyAnimeList (по документации API v2: живой проверки нет) ----------
+
+const MAL_REL_52299: &str = include_str!("fixtures/providers/mal_related_52299.json");
+const MAL_REL_58567: &str = include_str!("fixtures/providers/mal_related_58567.json");
+const MAL_REL_59841: &str = include_str!("fixtures/providers/mal_related_59841.json");
+
+#[tokio::test]
+async fn mal_franchise_walks_related_anime_with_the_client_id_and_orders_by_release() {
+    let mock = Mock::start().await;
+    mock.on("GET /anime/52299", vec![Reply::json(MAL_REL_52299)])
+        .on("GET /anime/58567", vec![Reply::json(MAL_REL_58567)])
+        .on("GET /anime/59841", vec![Reply::json(MAL_REL_59841)]);
+    let reg = registry(&mock, "mal", &[], &prefix()).await;
+    let p = reg.get("mal").unwrap();
+    let fr = p.franchise(call(), "58567").await.unwrap();
+    // связи character и other не сшивают франшизы; порядок — по дате выхода (у 59841 только год-месяц), ключ — наименьший id
+    let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
+    assert_eq!(ids, ["52299", "59841", "58567"], "{ids:?}");
+    assert_eq!(fr.key.as_deref(), Some("52299"));
+    // по запросу на аниме, заголовок Client ID и нужные поля
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(seen.iter().all(|s| {
+        s.headers
+            .iter()
+            .any(|(k, v)| k == "x-mal-client-id" && v == "test-client-id")
+    }));
+    assert!(seen[0].query.contains("related_anime"), "{}", seen[0].query);
+    // из любого участника тот же ключ
+    let again = p.franchise(call(), "59841").await.unwrap();
+    assert_eq!(again.key, fr.key);
+}
+
+#[tokio::test]
+async fn mal_franchise_edge_cases() {
+    use anime_api::services::providers::mal::parse_related;
+    assert!(parse_related(&serde_json::json!({"title": "x"})).is_err());
+    let one = parse_related(&serde_json::json!({"id": 5, "related_anime": []})).unwrap();
+    assert_eq!((one.id, one.at, one.related.len()), (5, None, 0));
+    let mock = Mock::start().await;
+    mock.on("GET /anime/1", vec![Reply::status(404)])
+        .on("GET /anime/2", vec![Reply::status(503)]);
+    let reg = registry(&mock, "mal", &[], &prefix()).await;
+    let p = reg.get("mal").unwrap();
+    assert!(matches!(
+        p.franchise(call(), "1").await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        p.franchise(call(), "2").await,
+        Err(ProviderError::Unavailable(_))
+    ));
+    assert!(matches!(
+        p.franchise(call(), "../x").await,
+        Err(ProviderError::NotFound)
+    ));
 }

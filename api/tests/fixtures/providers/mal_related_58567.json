@@ -1,0 +1,14 @@
+{
+ "id": 58567,
+ "start_date": "2025-01-05",
+ "related_anime": [
+  {
+   "node": {
+    "id": 52299,
+    "title": "Ore dake Level Up na Ken"
+   },
+   "relation_type": "prequel",
+   "relation_type_formatted": "Prequel"
+  }
+ ]
+}

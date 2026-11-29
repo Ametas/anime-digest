@@ -1,0 +1,22 @@
+{
+ "id": 59841,
+ "start_date": "2024-11",
+ "related_anime": [
+  {
+   "node": {
+    "id": 52299,
+    "title": "Ore dake Level Up na Ken"
+   },
+   "relation_type": "parent_story",
+   "relation_type_formatted": "Parent story"
+  },
+  {
+   "node": {
+    "id": 7777,
+    "title": "Other"
+   },
+   "relation_type": "other",
+   "relation_type_formatted": "Other"
+  }
+ ]
+}
