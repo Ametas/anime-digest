@@ -249,7 +249,13 @@ pub fn parse_franchise(json: &Value) -> Result<Option<Franchise>, String> {
             })
         })
         .collect();
+    let key = series
+        .get("annictId")
+        .and_then(Value::as_i64)
+        .filter(|i| *i > 0)
+        .map(|i| i.to_string());
     Ok(Some(Franchise {
+        key,
         name,
         members,
         ..Franchise::default()

@@ -2,6 +2,7 @@
 
 pub mod dub;
 pub mod entries;
+pub mod groups;
 pub mod imports;
 pub mod rules;
 pub mod settings;

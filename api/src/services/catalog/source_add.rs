@@ -287,6 +287,9 @@ pub async fn add(
         }
     };
 
+    // франшиза у источников, не называющих её в поиске (AniLiberty, Annict): привязка к франшизе каталога по составу; не влияет на результат
+    super::franchise::link_known_members(state, settings.code, &req.external_id, title_id).await;
+
     create_with(
         &state.db,
         user_id,

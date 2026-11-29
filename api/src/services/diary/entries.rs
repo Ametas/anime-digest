@@ -41,6 +41,8 @@ pub struct TitleBrief {
     pub episodes_aired: i32,
     pub score: Option<f64>,
     pub poster_url: Option<String>,
+    /// Допущенные источники, давшие данные тайтла (заполняется при выдаче).
+    pub sources: Vec<crate::services::catalog::personal::TitleSource>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -179,6 +181,7 @@ impl EntryRow {
                 episodes_aired: self.t_episodes_aired,
                 score: self.t_score,
                 poster_url: self.t_poster_url,
+                sources: Vec::new(),
             },
             status: self.status,
             progress: self.progress,
@@ -592,6 +595,51 @@ fn decode_cursor(s: &str) -> Result<Cursor, ApiError> {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| ApiError::invalid("invalid cursor"))
+}
+
+/// Записи пользователя по списку тайтлов (видимые), в порядке `title_ids`. Для группированного списка.
+pub(super) async fn entries_by_titles(
+    db: &PgPool,
+    user_id: i64,
+    title_ids: &[i64],
+) -> Result<Vec<Entry>, ApiError> {
+    let rows: Vec<EntryRow> = sqlx::query_as(concat!(
+        entry_select!(""),
+        " where e.user_id = $1 and e.title_id = any($2) and ",
+        visible!("t")
+    ))
+    .bind(user_id)
+    .bind(title_ids)
+    .fetch_all(db)
+    .await?;
+    let mut entries: Vec<Entry> = rows.into_iter().map(|r| r.into_entry(false)).collect();
+    entries.sort_by_key(|e| {
+        title_ids
+            .iter()
+            .position(|id| *id == e.title.id)
+            .unwrap_or(usize::MAX)
+    });
+    Ok(entries)
+}
+
+/// Все видимые записи пользователя по тайтлам одной франшизы в порядке выхода (по дате, затем по id тайтла).
+pub(super) async fn franchise_entries(
+    db: &PgPool,
+    user_id: i64,
+    franchise_id: i64,
+) -> Result<Vec<Entry>, ApiError> {
+    let rows: Vec<EntryRow> = sqlx::query_as(concat!(
+        entry_select!(""),
+        " join catalog.franchise_titles ft on ft.title_id = t.id
+          where e.user_id = $1 and ft.franchise_id = $2 and ",
+        visible!("t"),
+        " order by t.aired_on nulls last, t.id"
+    ))
+    .bind(user_id)
+    .bind(franchise_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.into_entry(false)).collect())
 }
 
 pub async fn list(

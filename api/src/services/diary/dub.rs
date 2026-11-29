@@ -83,6 +83,7 @@ impl From<Row> for DubSubscription {
                 episodes_aired: r.episodes_aired,
                 score: r.score,
                 poster_url: r.poster_url,
+                sources: Vec::new(),
             },
             subscribed_at: r.subscribed_at,
         }

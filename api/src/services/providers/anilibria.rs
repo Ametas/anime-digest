@@ -315,6 +315,12 @@ pub fn parse_franchise(json: &Value, origin: &str) -> Result<Franchise, String> 
             .unwrap_or(i64::MAX)
     });
     let mut out = Franchise {
+        key: first
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .map(str::to_string),
         name: first
             .get("name")
             .and_then(Value::as_str)

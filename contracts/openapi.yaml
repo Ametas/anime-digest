@@ -1166,6 +1166,92 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/franchises/{id}:
+    get:
+      tags:
+      - diary
+      summary: 'Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.'
+      operationId: get_diary_franchise
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор франшизы каталога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FranchiseView'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/groups:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
+        обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
+      operationId: list_diary_groups
+      parameters:
+      - name: status
+        in: query
+        description: Фильтр по статусу.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Status'
+      - name: sort
+        in: query
+        description: '`recent` (по умолчанию) или `name`.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Sort'
+      - name: cursor
+        in: query
+        description: Курсор из `next_cursor` предыдущей страницы.
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Размер страницы, 1..50 (по умолчанию 8).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupedPage'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/imports:
     post:
       tags:
@@ -2097,13 +2183,22 @@ components:
       required:
       - list_public
       - notify_new_episodes
+      - group_franchises
       properties:
+        group_franchises:
+          type: boolean
+          description: Группировать сезоны одной франшизы в списке дневника (по умолчанию да).
         list_public:
           type: boolean
           description: Публичность списка (флаг хранится; публичных страниц пока нет).
         notify_new_episodes:
           type: boolean
           description: Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
+        preferred_source:
+          type:
+          - string
+          - 'null'
+          description: Источник, чьи названия, постер и описание пользователь предпочитает; `null` — по общему приоритету каталога.
         updated_at:
           type:
           - string
@@ -2397,6 +2492,28 @@ components:
           type: integer
           format: int64
           description: Сколько участников показывается всего (без скрытых 18+).
+    FranchiseView:
+      type: object
+      description: 'Экран франшизы: все записи пользователя в ней в порядке выхода.'
+      required:
+      - id
+      - name
+      - entries
+      - titles_total
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        titles_total:
+          type: integer
+          format: int64
+          description: Сколько видимых тайтлов во франшизе каталога (записей пользователя может быть меньше).
     GenreCount:
       type: object
       required:
@@ -2426,6 +2543,32 @@ components:
           type: string
           description: 'Причина: попадает в аудит.'
       additionalProperties: false
+    GroupedItem:
+      type: object
+      description: 'Строка сгруппированного списка: либо запись, либо франшиза (ровно одно из полей).'
+      properties:
+        entry:
+          oneOf:
+          - $ref: '#/components/schemas/Entry'
+          - type: 'null'
+        franchise:
+          oneOf:
+          - $ref: '#/components/schemas/FranchiseGroup'
+          - type: 'null'
+    GroupedPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupedItem'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: 'Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть.'
     Health:
       type: object
       required:
@@ -3043,10 +3186,20 @@ components:
       - list_public
       - notify_new_episodes
       properties:
+        group_franchises:
+          type:
+          - boolean
+          - 'null'
+          description: Отсутствует — не меняется.
         list_public:
           type: boolean
         notify_new_episodes:
           type: boolean
+        preferred_source:
+          type:
+          - string
+          - 'null'
+          description: Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
       additionalProperties: false
     PutSettings:
       type: object
@@ -3854,6 +4007,7 @@ components:
       - name_orig
       - release_status
       - episodes_aired
+      - sources
       properties:
         episodes_aired:
           type: integer
@@ -3886,6 +4040,11 @@ components:
           - number
           - 'null'
           format: double
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleSource'
+          description: Допущенные источники, давшие данные тайтла (заполняется при выдаче).
         year:
           type:
           - integer
@@ -3921,6 +4080,7 @@ components:
       - episodes_aired
       - genres
       - links
+      - sources
       properties:
         age_rating:
           type:
@@ -3987,6 +4147,11 @@ components:
           - number
           - 'null'
           format: double
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleSource'
+          description: Допущенные источники, давшие данные тайтла (в порядке приоритета).
         url:
           type:
           - string
@@ -4008,6 +4173,18 @@ components:
           type: string
         url:
           type: string
+    TitleSource:
+      type: object
+      description: Источник, давший данные тайтла.
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+          description: Официальное название источника.
     UnlinkBody:
       type: object
       required:

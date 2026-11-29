@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use crate::error::ApiError;
+use crate::{error::ApiError, services::providers::ProvidersConfig};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DiarySettings {
@@ -14,6 +14,10 @@ pub struct DiarySettings {
     pub list_public: bool,
     /// Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются).
     pub notify_new_episodes: bool,
+    /// Группировать сезоны одной франшизы в списке дневника (по умолчанию да).
+    pub group_franchises: bool,
+    /// Источник, чьи названия, постер и описание пользователь предпочитает; `null` — по общему приоритету каталога.
+    pub preferred_source: Option<String>,
     pub updated_at: Option<DateTime<Utc>>,
 }
 
@@ -22,50 +26,92 @@ pub struct DiarySettings {
 pub struct PutDiarySettings {
     pub list_public: bool,
     pub notify_new_episodes: bool,
+    /// Отсутствует — не меняется.
+    pub group_franchises: Option<bool>,
+    /// Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
+    pub preferred_source: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    list_public: bool,
+    notify_new_episodes: bool,
+    group_franchises: bool,
+    preferred_source: Option<String>,
+    updated_at: DateTime<Utc>,
+}
+
+impl From<Row> for DiarySettings {
+    fn from(r: Row) -> Self {
+        Self {
+            list_public: r.list_public,
+            notify_new_episodes: r.notify_new_episodes,
+            group_franchises: r.group_franchises,
+            preferred_source: r.preferred_source,
+            updated_at: Some(r.updated_at),
+        }
+    }
 }
 
 pub async fn get(db: &PgPool, user_id: i64) -> Result<DiarySettings, ApiError> {
-    let row: Option<(bool, bool, DateTime<Utc>)> = sqlx::query_as(
-        "select list_public, notify_new_episodes, updated_at from diary.settings where user_id = $1",
+    let row: Option<Row> = sqlx::query_as(
+        "select list_public, notify_new_episodes, group_franchises, preferred_source, updated_at
+         from diary.settings where user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(db)
     .await?;
     Ok(match row {
-        Some((list_public, notify_new_episodes, updated_at)) => DiarySettings {
-            list_public,
-            notify_new_episodes,
-            updated_at: Some(updated_at),
-        },
+        Some(r) => r.into(),
         // Строки ещё нет: значения по умолчанию из схемы.
         None => DiarySettings {
             list_public: false,
             notify_new_episodes: false,
+            group_franchises: true,
+            preferred_source: None,
             updated_at: None,
         },
     })
 }
 
-/// Заменяет настройки целиком (абсолютные значения: повтор безопасен).
+/// Заменяет настройки (абсолютные значения: повтор безопасен). Новые поля необязательны: старый клиент, который их не шлёт, их не затирает.
+/// `preferred_source` должен быть допущенным и включённым источником.
 pub async fn put(
     db: &PgPool,
+    cfg: &ProvidersConfig,
     user_id: i64,
     req: PutDiarySettings,
 ) -> Result<DiarySettings, ApiError> {
-    let (list_public, notify_new_episodes, updated_at): (bool, bool, DateTime<Utc>) = sqlx::query_as(
-        "insert into diary.settings (user_id, list_public, notify_new_episodes) values ($1, $2, $3)
-         on conflict (user_id) do update set list_public = excluded.list_public,
-                                             notify_new_episodes = excluded.notify_new_episodes
-         returning list_public, notify_new_episodes, updated_at",
+    // None — не менять; Some("") — сбросить; иначе проверенный код
+    let source: Option<Option<String>> = match req.preferred_source.as_deref() {
+        None => None,
+        Some("") => Some(None),
+        Some(code) => {
+            if !cfg.searchable().iter().any(|s| s.code == code) {
+                return Err(ApiError::invalid(
+                    "preferred_source is not an available source",
+                ));
+            }
+            Some(Some(code.to_string()))
+        }
+    };
+    let row: Row = sqlx::query_as(
+        "insert into diary.settings (user_id, list_public, notify_new_episodes, group_franchises, preferred_source)
+         values ($1, $2, $3, coalesce($4, true), case when $5 then $6 else null end)
+         on conflict (user_id) do update set
+             list_public = excluded.list_public,
+             notify_new_episodes = excluded.notify_new_episodes,
+             group_franchises = coalesce($4, diary.settings.group_franchises),
+             preferred_source = case when $5 then $6 else diary.settings.preferred_source end
+         returning list_public, notify_new_episodes, group_franchises, preferred_source, updated_at",
     )
     .bind(user_id)
     .bind(req.list_public)
     .bind(req.notify_new_episodes)
+    .bind(req.group_franchises)
+    .bind(source.is_some())
+    .bind(source.flatten())
     .fetch_one(db)
     .await?;
-    Ok(DiarySettings {
-        list_public,
-        notify_new_episodes,
-        updated_at: Some(updated_at),
-    })
+    Ok(row.into())
 }

@@ -58,6 +58,9 @@ struct Cached {
     /// Название франшизы, если источник его отдал (иначе название главного участника).
     #[serde(default)]
     name: Option<String>,
+    /// Ключ франшизы у источника (uuid AniLiberty, id серии Annict) — для склейки франшиз каталога.
+    #[serde(default)]
+    key: Option<String>,
 }
 
 pub struct Request<'a> {
@@ -203,7 +206,9 @@ pub async fn franchise(
         }
     }
 
-    let Cached { items, main, name } = found.expect("set above");
+    let Cached {
+        items, main, name, ..
+    } = found.expect("set above");
     let lang = user_language(&state.db, user_id).await;
     let hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
     let name = name.or_else(|| {
@@ -286,5 +291,84 @@ async fn fetch(
         items,
         main,
         name: fr.name,
+        key: fr.key,
     })
+}
+
+/// После добавления тайтла из источника, который не называет франшизу в результатах поиска (AniLiberty, Annict): состав франшизы у источника
+/// сопоставляется с каталогом по идентификаторам (свои и перекрёстные), и добавленный тайтл вместе с уже известными каталогу участниками
+/// привязывается к франшизе каталога. Франшизы, которым эти тайтлы уже принадлежат (например, по слагу Shikimori), сливаются в одну.
+/// Каталог не пополняется: берутся только тайтлы, которые в нём уже есть. Это best effort: сбой источника или базы не отменяет добавление.
+pub async fn link_known_members(state: &AppState, source: &str, external_id: &str, title_id: i64) {
+    if let Err(err) = try_link_known_members(state, source, external_id, title_id).await {
+        tracing::warn!(source, external_id, error = %err, "franchise linking skipped");
+    }
+}
+
+async fn try_link_known_members(
+    state: &AppState,
+    source: &str,
+    external_id: &str,
+    title_id: i64,
+) -> anyhow::Result<()> {
+    let cfg = state.providers.config();
+    let Some(settings) = cfg.settings(source).filter(|s| s.enabled) else {
+        return Ok(());
+    };
+    let Some(provider) = state.providers.get(source) else {
+        return Ok(());
+    };
+    let caps = provider.capabilities();
+    // у источников с ключом в поиске (Shikimori) тайтл привязывается при приёме записи
+    if !caps.franchises || caps.franchise_in_search {
+        return Ok(());
+    }
+    let k = key(&state.config.rate.prefix, source, external_id);
+    let cached = match read(state, &k).await {
+        Some(c) => c,
+        None => match fetch(state, provider.as_ref(), external_id).await {
+            Ok(c) => {
+                if !settings.cache_ttl.is_zero()
+                    && let Ok(raw) = serde_json::to_string(&c)
+                {
+                    let mut conn = state.redis.clone();
+                    let _: Result<(), _> = conn
+                        .set_ex::<_, _, ()>(&k, raw, settings.cache_ttl.as_secs().max(1))
+                        .await;
+                }
+                c
+            }
+            Err(Fetch::Empty) => return Ok(()),
+            Err(Fetch::Provider(e)) => return Err(anyhow::anyhow!("{e}")),
+        },
+    };
+    let Some(franchise_key) = cached.key.as_deref() else {
+        return Ok(());
+    };
+    // участники франшизы, которые каталог уже знает: по собственному и перекрёстным идентификаторам
+    let mut providers: Vec<String> = Vec::new();
+    let mut ids: Vec<String> = Vec::new();
+    for t in &cached.items {
+        providers.push(t.provider.clone());
+        ids.push(t.external_id.clone());
+        for c in &t.cross_ids {
+            providers.push(c.provider.clone());
+            ids.push(c.id.clone());
+        }
+    }
+    let mut known: Vec<i64> = sqlx::query_scalar(
+        "select distinct title_id from catalog.title_external_ids
+         where media_type = 'anime' and (provider, external_id) in (select * from unnest($1::text[], $2::text[]))",
+    )
+    .bind(&providers)
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
+    if !known.contains(&title_id) {
+        known.push(title_id);
+    }
+    let mut tx = state.db.begin().await?;
+    super::franchise_link::link(&mut tx, source, franchise_key, &known).await?;
+    tx.commit().await?;
+    Ok(())
 }

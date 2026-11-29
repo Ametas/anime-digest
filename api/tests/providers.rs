@@ -1045,6 +1045,11 @@ async fn anilibria_franchise_comes_in_watch_order_with_full_records_and_the_fran
     let p = reg.get("anilibria").unwrap();
     let fr = p.franchise(call(), "9000").await.unwrap();
     assert_eq!(fr.name.as_deref(), Some("Истории монстров"));
+    assert_eq!(
+        fr.key.as_deref(),
+        Some("00651e7c-edaa-46b8-a095-804cc428f69d"),
+        "ключ франшизы — её uuid"
+    );
     // порядок просмотра — по sort_order, а не в порядке ответа
     let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
     assert_eq!(ids, ["8896", "8998", "9000", "6180"]);
@@ -1091,6 +1096,7 @@ async fn annict_franchise_is_read_from_graphql_series_with_the_token_and_the_wor
     let ids: Vec<&str> = fr.members.iter().map(|m| m.external_id.as_str()).collect();
     assert_eq!(ids, ["5056", "5118", "5674", "8645", "17643", "8632"]);
     assert_eq!(fr.name.as_deref(), Some("Youjo Senki"));
+    assert_eq!(fr.key.as_deref(), Some("444"), "ключ франшизы — id серии");
     assert!(fr.records.is_empty(), "записи берёт пакет REST, не GraphQL");
     // запрос: токен, граф серий, поле ребра `item` (документированное `node` у живого API отвечает 500), идентификатор из цифр
     let seen = mock.seen();

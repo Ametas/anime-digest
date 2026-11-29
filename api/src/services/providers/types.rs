@@ -274,6 +274,9 @@ pub struct Capabilities {
 pub struct Franchise {
     /// Название франшизы, если источник его отдаёт (иначе берётся название главного участника).
     pub name: Option<String>,
+    /// Идентификатор франшизы у источника (uuid AniLiberty, id серии Annict): ключ, по которому каталог склеивает франшизы разных источников.
+    /// У Shikimori `None`: его ключ (слаг) приходит в записях тайтлов.
+    pub key: Option<String>,
     pub members: Vec<FranchiseMember>,
     /// Полные записи участников, если ответ источника уже их содержит (AniLiberty): тогда отдельный пакетный запрос не нужен.
     pub records: Vec<SourceTitle>,

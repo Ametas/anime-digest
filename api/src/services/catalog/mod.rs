@@ -6,8 +6,10 @@
 
 pub mod admin;
 pub mod franchise;
+pub mod franchise_link;
 pub mod ingest;
 pub mod merge;
+pub mod personal;
 pub mod source_add;
 pub mod source_search;
 pub mod visibility;
@@ -301,6 +303,8 @@ pub struct TitleDetails {
     pub links: Vec<TitleLink>,
     /// Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены.
     pub url: Option<String>,
+    /// Допущенные источники, давшие данные тайтла (в порядке приоритета).
+    pub sources: Vec<personal::TitleSource>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -414,7 +418,7 @@ pub async fn card(
         } else {
             (false, false)
         };
-    Ok(TitleCard {
+    let mut card = TitleCard {
         title: TitleDetails {
             id: r.id,
             name: r.name,
@@ -434,9 +438,12 @@ pub async fn card(
             genres: r.genres,
             links,
             url,
+            sources: Vec::new(),
         },
         entry,
         dub_subscription_available,
         dub_subscribed,
-    })
+    };
+    personal::decorate_card(db, providers, user_id, &mut card.title).await?;
+    Ok(card)
 }

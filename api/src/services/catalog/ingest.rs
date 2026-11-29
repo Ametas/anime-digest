@@ -110,6 +110,20 @@ async fn try_ingest(
     enabled: &(dyn Fn(&str) -> bool + Sync),
     rec: &SourceTitle,
 ) -> Result<Outcome> {
+    let outcome = try_ingest_record(tx, cfg, enabled, rec).await?;
+    // Франшиза, о которой сообщила сама запись (слаг Shikimori): тайтл привязывается к ней в той же транзакции, старые тайтлы подтягиваются.
+    if let (Some(title_id), Some(key)) = (outcome.title_id(), rec.franchise.as_deref()) {
+        super::franchise_link::link(tx, &rec.provider, key, &[title_id]).await?;
+    }
+    Ok(outcome)
+}
+
+async fn try_ingest_record(
+    tx: &mut PgConnection,
+    cfg: &ProvidersConfig,
+    enabled: &(dyn Fn(&str) -> bool + Sync),
+    rec: &SourceTitle,
+) -> Result<Outcome> {
     if rec.external_id.trim().is_empty() {
         bail!("record without external id");
     }

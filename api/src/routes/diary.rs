@@ -8,17 +8,36 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
-    services::catalog::source_add::{self, AddFromSource},
+    services::catalog::{
+        self,
+        source_add::{self, AddFromSource},
+    },
     services::diary::{
         Status,
         dub::{self, DubSubscribeResult, DubSubscriptions},
         entries::{self, CreateEntry, CreateResult, Entry, EntryPage, PatchEntry, Sort, Summary},
+        groups::{self, FranchiseView, GroupedPage},
         imports::{self, ActiveImport, ImportJob, StartImport},
         settings::{self, DiarySettings, PutDiarySettings},
         stats::{self, Period, Stats},
     },
     state::AppState,
 };
+
+/// Источники и личный приоритет источника для записей в ответе (подпись источников, подмена названия, постера).
+async fn decorate(
+    state: &AppState,
+    user_id: i64,
+    entries: Vec<&mut Entry>,
+) -> Result<(), ApiError> {
+    catalog::personal::decorate_briefs(
+        &state.db,
+        state.providers.config(),
+        user_id,
+        entries.into_iter().map(|e| &mut e.title).collect(),
+    )
+    .await
+}
 
 /// Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 #[utoipa::path(
@@ -49,6 +68,64 @@ pub struct ListParams {
     pub limit: Option<i64>,
 }
 
+/// Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
+/// обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/groups",
+    operation_id = "list_diary_groups",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(ListParams),
+    responses(
+        (status = 200, body = GroupedPage),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_groups(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<ListParams>,
+) -> Result<Json<GroupedPage>, ApiError> {
+    Ok(Json(
+        groups::list(
+            &state.db,
+            state.providers.config(),
+            ctx.user_id,
+            p.status,
+            p.sort.unwrap_or(Sort::Recent),
+            p.cursor.as_deref(),
+            p.limit,
+        )
+        .await?,
+    ))
+}
+
+/// Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/franchises/{id}",
+    operation_id = "get_diary_franchise",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога")),
+    responses(
+        (status = 200, body = FranchiseView),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn get_franchise(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<FranchiseView>, ApiError> {
+    Ok(Json(
+        groups::view(&state.db, state.providers.config(), ctx.user_id, id).await?,
+    ))
+}
+
 /// Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
 #[utoipa::path(
     get,
@@ -68,17 +145,17 @@ pub async fn list(
     ctx: AuthContext,
     ApiQuery(p): ApiQuery<ListParams>,
 ) -> Result<Json<EntryPage>, ApiError> {
-    Ok(Json(
-        entries::list(
-            &state.db,
-            ctx.user_id,
-            p.status,
-            p.sort.unwrap_or(Sort::Recent),
-            p.cursor.as_deref(),
-            p.limit,
-        )
-        .await?,
-    ))
+    let mut page = entries::list(
+        &state.db,
+        ctx.user_id,
+        p.status,
+        p.sort.unwrap_or(Sort::Recent),
+        p.cursor.as_deref(),
+        p.limit,
+    )
+    .await?;
+    decorate(&state, ctx.user_id, page.items.iter_mut().collect()).await?;
+    Ok(Json(page))
 }
 
 /// Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
@@ -103,7 +180,8 @@ pub async fn create(
     ctx: AuthContext,
     ApiJson(body): ApiJson<CreateEntry>,
 ) -> Result<(StatusCode, Json<CreateResult>), ApiError> {
-    let result = entries::create(&state.db, ctx.user_id, body).await?;
+    let mut result = entries::create(&state.db, ctx.user_id, body).await?;
+    decorate(&state, ctx.user_id, vec![&mut result.entry]).await?;
     let code = if result.created {
         StatusCode::CREATED
     } else {
@@ -137,7 +215,8 @@ pub async fn create_from_source(
     ctx: AuthContext,
     ApiJson(body): ApiJson<AddFromSource>,
 ) -> Result<(StatusCode, Json<CreateResult>), ApiError> {
-    let result = source_add::add(&state, ctx.user_id, body).await?;
+    let mut result = source_add::add(&state, ctx.user_id, body).await?;
+    decorate(&state, ctx.user_id, vec![&mut result.entry]).await?;
     let code = if result.created {
         StatusCode::CREATED
     } else {
@@ -161,7 +240,9 @@ pub async fn get(
     ctx: AuthContext,
     ApiPath(title_id): ApiPath<i64>,
 ) -> Result<Json<Entry>, ApiError> {
-    Ok(Json(entries::get(&state.db, ctx.user_id, title_id).await?))
+    let mut entry = entries::get(&state.db, ctx.user_id, title_id).await?;
+    decorate(&state, ctx.user_id, vec![&mut entry]).await?;
+    Ok(Json(entry))
 }
 
 /// Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
@@ -186,9 +267,9 @@ pub async fn patch(
     ApiPath(title_id): ApiPath<i64>,
     ApiJson(body): ApiJson<PatchEntry>,
 ) -> Result<Json<Entry>, ApiError> {
-    Ok(Json(
-        entries::patch(&state.db, ctx.user_id, title_id, body).await?,
-    ))
+    let mut entry = entries::patch(&state.db, ctx.user_id, title_id, body).await?;
+    decorate(&state, ctx.user_id, vec![&mut entry]).await?;
+    Ok(Json(entry))
 }
 
 /// Убрать тайтл из дневника (место на тарифе освобождается).
@@ -269,7 +350,9 @@ pub async fn put_settings(
     ctx: AuthContext,
     ApiJson(body): ApiJson<PutDiarySettings>,
 ) -> Result<Json<DiarySettings>, ApiError> {
-    Ok(Json(settings::put(&state.db, ctx.user_id, body).await?))
+    Ok(Json(
+        settings::put(&state.db, state.providers.config(), ctx.user_id, body).await?,
+    ))
 }
 
 /// Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
@@ -347,9 +430,15 @@ pub async fn list_dub_subscriptions(
     State(state): State<AppState>,
     ctx: AuthContext,
 ) -> Result<Json<DubSubscriptions>, ApiError> {
-    Ok(Json(
-        dub::list(&state.db, state.providers.config(), ctx.user_id).await?,
-    ))
+    let mut list = dub::list(&state.db, state.providers.config(), ctx.user_id).await?;
+    catalog::personal::decorate_briefs(
+        &state.db,
+        state.providers.config(),
+        ctx.user_id,
+        list.items.iter_mut().map(|i| &mut i.title).collect(),
+    )
+    .await?;
+    Ok(Json(list))
 }
 
 /// Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`).
