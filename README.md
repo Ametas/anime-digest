@@ -226,8 +226,9 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `GET /v1/me/diary/stats?period=all\|year` | статистика |
 | `GET /v1/me/diary/groups` | тот же список, сгруппированный по франшизам: франшиза с 2+ записями пользователя — одна строка (`franchise`), остальные — записи (`entry`) |
 | `GET /v1/me/diary/franchises/{id}` | экран франшизы: все видимые тайтлы каталога в порядке выхода с отметками дневника (`titles`), записи пользователя (`entries`) |
+| `POST /v1/me/diary/franchises/from-source` | добавить состав франшизы, найденной в поиске по источнику (`source`, `external_id`, `status`, `main_only`) |
 | `POST /v1/me/diary/franchises/{id}/add-all` | добавить в дневник весь состав франшизы (состав берётся у источника; лимит тарифа проверяется на каждом тайтле: `limit_reached`) |
-| `GET/PUT /v1/me/diary/settings` | флаги модуля; `group_franchises` (по умолчанию да) и `preferred_source` (источник названий, постера и описания) |
+| `GET/PUT /v1/me/diary/settings` | флаги модуля; `group_franchises` (по умолчанию да), `main_story_only` (во франшизах только основная история) и `preferred_source` (источник названий, постера и описания) |
 | `POST /v1/me/diary/imports`, `GET …/imports/{id}`, `GET …/imports/active` | импорт и его прогресс |
 
 **Подписка на русскую озвучку** (за флагом `DUB_SUBSCRIPTIONS_ENABLED`, по умолчанию выключена; нужен допущенный AniLiberty): `GET/PUT/DELETE /v1/me/diary/dub-subscriptions[/{title_id}]`,
