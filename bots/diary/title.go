@@ -30,6 +30,23 @@ func (b *Bot) renderCard(ctx context.Context, s *botmw.Session, cur msgRef, card
 	b.render(ctx, s, cur, cardView(s.Lang, c, back, o))
 }
 
+// showCardPages показывает карточку с развёрткой номеров записей франшизы (блок номеров — block, с нуля).
+func (b *Bot) showCardPages(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string, block int) string {
+	if id == 0 {
+		return staleToast(s)
+	}
+	card, err := b.api.Title(ctx, id)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	_ = b.store.SetDub(ctx, s.TelegramID, card.Title.Id, card.DubSubscriptionAvailable, card.DubSubscribed)
+	c := cardFromTitle(card)
+	b.fillNeighbors(ctx, &c)
+	b.render(ctx, s, cur, cardGridView(s.Lang, c, back, cardOpts{}, block))
+	return ""
+}
+
 // fillNeighbors спрашивает у API соседей записи по франшизе для кнопок «Пред / След». Только для записи дневника, у тайтла которой есть франшиза;
 // без ответа кнопок просто нет.
 func (b *Bot) fillNeighbors(ctx context.Context, c *cardData) {
@@ -260,6 +277,12 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 		return b.addFromSource(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3)), true
 	case actTitle:
 		return b.showCard(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cardOpts{}), true
+	case actCardPages:
+		block, ok := cb.Int(2)
+		if !ok || block < 0 {
+			return staleToast(s), true
+		}
+		return b.showCardPages(ctx, s, cur, cb.TitleID(0), cb.Arg(1), block), true
 	case actAdd:
 		return b.addEntry(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cb.Arg(2)), true
 	case actProgress:

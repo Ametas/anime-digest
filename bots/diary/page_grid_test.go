@@ -206,3 +206,115 @@ func TestASingleFranchisePageHasNothingToExpandAndBrokenGridButtonsAreStale(t *t
 		t.Errorf("испорченные кнопки до API не доходят: %+v", b.api.franchiseCalls[calls:])
 	}
 }
+
+// ---------- номера записей франшизы в карточке ----------
+
+func neighborsOf(total, index int) *apiclient.EntryNeighbors {
+	var ids []int64
+	for i := 1; i <= total; i++ {
+		ids = append(ids, int64(1000+i))
+	}
+	n := &apiclient.EntryNeighbors{Index: int32(index), Total: int32(total), TitleIds: ids}
+	if index > 1 {
+		n.PrevTitleId = &ids[index-2]
+	}
+	if index < total {
+		n.NextTitleId = &ids[index]
+	}
+	return n
+}
+
+func entryCard(total, index int) cardData {
+	fid := int64(5)
+	e := entryFix(int64(1000+index), apiclient.Watching, 3, p(int32(12)))
+	e.Title.FranchiseId = &fid
+	c := cardFromEntry(e)
+	c.Neighbors = neighborsOf(total, index)
+	return c
+}
+
+func TestTheMiddleNavButtonOpensTheEntryNumbersAndANumberOpensThatEntry(t *testing.T) {
+	c := entryCard(6, 4)
+	nav := navRow("ru", c, "m")
+	if len(nav) != 3 || nav[1].Text != "4 / 6" || nav[1].Data != "fh:1004:m:0" {
+		t.Fatalf("середина ряда ведёт к развёртке номеров: %+v", nav)
+	}
+	v := cardGridView("ru", c, "m", cardOpts{}, 0)
+	rows := v.Rows
+	if len(rows) != 1 || len(rows[0]) != 6 {
+		t.Fatalf("шесть номеров одним рядом: %+v", rows)
+	}
+	for i, b := range rows[0] {
+		if b.Text != strconv.Itoa(i+1) || b.Data != "t:"+strconv.Itoa(1001+i)+":m" {
+			t.Errorf("кнопка %d: %+v", i+1, b)
+		}
+		if (i+1 == 4) != (b.Style == stylePrimary) {
+			t.Errorf("текущая запись выделена: %+v", b)
+		}
+	}
+	if len(v.ClassicOnly) != 0 || len(v.Inline) != 0 {
+		t.Error("в клавиатуре развёртки только номера")
+	}
+	// без списка записей от API (старый ответ) — обычная карточка и неактивная середина
+	old := entryCard(6, 4)
+	old.Neighbors.TitleIds = nil
+	if nv := navRow("ru", old, "m"); nv[1].Data != actNop {
+		t.Errorf("без списка записей середина ничего не делает: %+v", nv[1])
+	}
+	if got := cardGridView("ru", old, "m", cardOpts{}, 0); len(got.Rows) == 1 && got.Rows[0][0].Text == "1" {
+		t.Error("без списка записей развёртки нет")
+	}
+}
+
+func TestTheCardGridNeverExceedsTheKeyboardLimitsForAnyNumberOfEntries(t *testing.T) {
+	for _, total := range []int{2, 9, 10, 11, 49, 50, 51, 100, 101, 300} {
+		blocks := (total + gridPerBlock - 1) / gridPerBlock
+		for block := 0; block < blocks; block++ {
+			c := entryCard(total, min(total, 1+block*gridPerBlock))
+			v := cardGridView("ru", c, "m", cardOpts{}, block)
+			full := withNav("ru", v, "l.a.r.1").Rows
+			checkKeyboardLimits(t, fmt.Sprintf("entries=%d block=%d", total, block), full)
+		}
+	}
+}
+
+func TestTheNavMiddleButtonOnTheCardOpensTheGridInTheBot(t *testing.T) {
+	b := newTestBot()
+	fid := int64(5)
+	card := cardFix(1004, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3})
+	card.Title.FranchiseId = &fid
+	card.Title.PosterUrl = nil // без постера экран правится текстом: клавиатуру видно в правке
+	b.api.card = card
+	b.api.neighbors = neighborsOf(6, 4)
+	b.press("t:1004:m", 50, false)
+	kb := lastKB(b)
+	if !strings.Contains(kb, "4 / 6|fh:1004:m:0|") {
+		t.Fatalf("середина ряда ведёт к развёртке: %s", kb)
+	}
+	b.press("fh:1004:m:0", 50, false)
+	kb = lastKB(b)
+	for _, want := range []string{"1|t:1001:m|", "4|t:1004:m|primary", "6|t:1006:m|", "← Назад|"} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет %q в\n%s", want, kb)
+		}
+	}
+	if strings.Contains(kb, "|dl:") || strings.Contains(kb, "|rm:") {
+		t.Errorf("пока выбираем запись, остальных кнопок нет:\n%s", kb)
+	}
+	// выбранный номер — карточка этой записи
+	next := cardFix(1002, &apiclient.EntryData{Status: apiclient.Planned})
+	next.Title.PosterUrl = nil
+	b.api.card = next
+	b.press("t:1002:m", 50, false)
+	if b.api.called("Title") < 3 {
+		t.Error("карточка выбранной записи запрошена")
+	}
+	// испорченные кнопки до API не доходят
+	calls := b.api.called("Title")
+	for _, bad := range []string{"fh:0:m:0", "fh:1004:m:x", "fh:1004:m:-2"} {
+		b.press(bad, 50, false)
+	}
+	if b.api.called("Title") != calls {
+		t.Errorf("испорченные кнопки не должны запрашивать карточку: %d -> %d", calls, b.api.called("Title"))
+	}
+}

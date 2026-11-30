@@ -26,7 +26,7 @@ var inPlace = map[string]bool{
 	actNoteClear: true, actDelYes: true, actSetFlag: true, actPrefSource: true, actSourceSet: true, actFranchiseSource: true,
 	actNotifySet: true, actNotifyDub: true, actNotifyOpen: true, actNotifyOff: true, actDubSet: true,
 	actListGenre: true, actListRating: true, actMainOnlyCard: true, actMainOnlyDiary: true, actFranchiseAdd: true, actFranchiseSrcAdd: true,
-	actSourceSw: true, actSearchMode: true, actFranchisePages: true,
+	actSourceSw: true, actSearchMode: true, actFranchisePages: true, actCardPages: true,
 	actFriendLevel: true, actFriendAccept: true, actShareAccept: true, actShareDecline: true, actShareSend: true,
 	actFriendDelYes: true, actFriendBlkYes: true, actInviteYes: true,
 }

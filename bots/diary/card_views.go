@@ -202,7 +202,11 @@ func navRow(lang string, c cardData, back string) []Button {
 	if n.NextTitleId != nil {
 		next = btn(i18n.T(lang, "diary.btn_next"), actTitle, strconv.FormatInt(*n.NextTitleId, 10), back)
 	}
+	// номер записи раскрывает клавиатуру номеров: переход сразу на нужную запись франшизы
 	pos := Button{Text: fmt.Sprintf("%d / %d", n.Index, n.Total), Data: actNop}
+	if len(n.TitleIds) == int(n.Total) {
+		pos.Data = cbData(actCardPages, strconv.FormatInt(c.ID, 10), back, strconv.Itoa(blockOf(int(n.Index))))
+	}
 	return []Button{prev, pos, next}
 }
 
@@ -355,4 +359,22 @@ func franchiseSourceAskView(lang, sourceName string, offer *apiclient.FranchiseO
 // titlesOf — «у 1 тайтла», «у 3 тайтлов»: количество тайтлов в родительном падеже.
 func titlesOf(n int64) string {
 	return fmt.Sprintf("%d %s", n, plural(int(n), "тайтла", "тайтлов", "тайтлов"))
+}
+
+// cardGridView — карточка с развёрткой номеров записей франшизы вместо обычных кнопок: номера идут по gridRowButtons в ряду (см. [pageGrid]),
+// выбранный открывает карточку своей записи, а текущая выделена. Без списка записей от API (старый ответ) возвращается обычная карточка.
+func cardGridView(lang string, c cardData, back string, o cardOpts, block int) View {
+	v := cardView(lang, c, back, o)
+	n := c.Neighbors
+	if n == nil || n.Total < 2 || len(n.TitleIds) != int(n.Total) {
+		return v
+	}
+	id := strconv.FormatInt(c.ID, 10)
+	page := func(i int) string { return cbData(actTitle, strconv.FormatInt(n.TitleIds[i-1], 10), back) }
+	more := func(b int) string { return cbData(actCardPages, id, back, strconv.Itoa(b)) }
+	// в клавиатуре только номера: действия записи и встроенные кнопки (в обычном виде они тоже клавиатура) скрыты, чтобы вместе с рядом
+	// навигации она не выходила за лимиты Telegram
+	v.Rows = pageGrid(lang, int(n.Total), int(n.Index), block, page, more)
+	v.ClassicOnly, v.Inline = nil, nil
+	return v
 }
