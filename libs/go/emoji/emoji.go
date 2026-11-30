@@ -29,11 +29,11 @@ const (
 
 // Names — словарь: имя → обычный эмодзи (запасной вариант и ключ поиска в наборе). Добавлять имена только здесь.
 var Names = map[string]string{
-	"home": "🏠", "back": "◀️", "next": "▶️", "search": "🔎", "stats": "📊", "import": "📥", "settings": "⚙️", "list": "📋",
+	"home": "🏠", "prev": "◀️", "next": "▶️", "search": "🔎", "stats": "📊", "import": "📥", "settings": "⚙️", "list": "📋",
 	"notify": "🔔", "mute": "🔕", "dub": "🎙", "friends": "👥", "friend": "👤", "mail": "📬", "add": "➕", "book": "📖", "note": "📝",
 	"edit": "✏️", "ok": "✅", "star": "⭐", "party": "🎉", "finish": "🏁", "fire": "🔥", "wait": "⏱", "clock": "🕘", "alarm": "⏰",
 	"tv": "📺", "popcorn": "🍿", "sparkles": "✨", "wave": "👋", "robot": "🤖", "help": "❓", "repeat": "🔁", "globe": "🌍", "moon": "🌙",
-	"boom": "💥", "tea": "🍵", "web": "🌐", "cross": "✕",
+	"boom": "💥", "tea": "🍵", "web": "🌐",
 }
 
 var shortcode = regexp.MustCompile(`:([a-z][a-z0-9_]{1,24}):`)

@@ -895,7 +895,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			rich = append(rich, b.Text)
 		}
 	}
-	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|👥 Другу|Удалить" {
+	if strings.Join(rich, "|") != "Оценить|:note: Добавить заметку|:friends: Другу|Удалить" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "👥 Другу", "Удалить"}
+	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", ":note: Добавить заметку", ":friends: Другу", "Удалить"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
@@ -1123,13 +1123,13 @@ func TestNoteTableAppearsWithTheNoteAndTheAddButtonDisappears(t *testing.T) {
 	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
 	e.Note = nil
 	without := cardView("ru", cardFromEntry(e), "m", cardOpts{})
-	if strings.Contains(without.Rich, "Заметка") || !strings.Contains(strings.Join(buttonTexts(without.RichMarkup()), "|"), "📝 Добавить заметку") {
+	if strings.Contains(without.Rich, "Заметка") || !strings.Contains(strings.Join(buttonTexts(without.RichMarkup()), "|"), ":note: Добавить заметку") {
 		t.Errorf("нет заметки: таблицы нет, кнопка есть: %s", without.Rich)
 	}
 	// кнопка ведёт туда же, куда карандаш: к вводу заметки
 	var add string
 	for _, b := range allButtons(without) {
-		if b.Text == "📝 Добавить заметку" {
+		if b.Text == ":note: Добавить заметку" {
 			add = b.Data
 		}
 	}

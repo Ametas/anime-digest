@@ -11,6 +11,7 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/emoji"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
@@ -92,6 +93,9 @@ type Bot struct {
 	mw    *botmw.Middleware
 	log   *slog.Logger
 
+	// emoji — премиум-эмодзи (nil — обычные символы); шорткоды `:имя:` в текстах превращает слой экранов.
+	emoji *emoji.Library
+
 	// gate помнит отказы Rich Messages (общий на бота); noRich выключает их (RICH_MESSAGES=false): карточка идёт MarkdownV2-таблицей.
 	gate   spa.RichGate
 	noRich bool
@@ -135,12 +139,12 @@ func refOf(m *models.Message) msgRef { return spa.RefOf(m) }
 
 // screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
 func (b *Bot) screen() *spa.Screen {
-	return &spa.Screen{TG: b.tg, Store: b.store, Log: b.log, Gate: &b.gate, NoRich: b.noRich}
+	return &spa.Screen{TG: b.tg, Store: b.store, Log: b.log, Gate: &b.gate, NoRich: b.noRich, Emoji: b.emoji}
 }
 
 // render показывает экран: правит cur (сообщение с нажатой кнопкой или живое сообщение чата), а при смене типа
 // (текст ↔ фото) или невозможной правке заменяет его, так что в чате остаётся один экран.
-// Внизу экрана добавляется ряд «← Назад · 🏠 Меню» ([withNav]); экраны сами этих кнопок не рисуют.
+// Внизу экрана добавляется ряд «← Назад · :home: Меню» ([withNav]); экраны сами этих кнопок не рисуют.
 func (b *Bot) render(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
 	return b.screen().Show(ctx, s.ChatID, cur, withNav(s.Lang, v, b.navPrev(ctx, s)))
 }

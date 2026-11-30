@@ -396,12 +396,12 @@ func TestDeleteIsAlwaysTheRowRightAboveBack(t *testing.T) {
 	}
 	n := len(order)
 	// «Удалить» — последний ряд самой карточки; «Назад · Меню» добавляет под ним withNav (см. TestWithNavAlwaysAddsBackAndMenuAtTheBottom)
-	if n < 3 || order[n-1] != "Удалить" || order[n-2] != "👥 Другу" || order[n-3] != "Франшиза" {
+	if n < 3 || order[n-1] != "Удалить" || order[n-2] != ":friends: Другу" || order[n-3] != "Франшиза" {
 		t.Errorf("порядок рядов карточки: %v", order)
 	}
 	nv := withNav("ru", v, "t:1:m")
 	last := nv.Rows[len(nv.Rows)-2:]
-	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" || last[1][1].Text != "🏠 Меню" {
+	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" || last[1][1].Text != ":home: Меню" {
 		t.Errorf("«Удалить» над рядом навигации: %v", nv.Rows)
 	}
 }

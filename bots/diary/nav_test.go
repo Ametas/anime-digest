@@ -32,7 +32,7 @@ func TestWithNavAlwaysAddsBackAndMenuAtTheBottomInThatOrder(t *testing.T) {
 	v := View{Text: "x", Rows: [][]Button{row(btn("Раз", actSettings)), row(btn("Два", actImport))}}
 	got := withNav("ru", v, "t:7:m")
 	last := got.Rows[len(got.Rows)-1]
-	if len(got.Rows) != 3 || len(last) != 2 || last[0].Text != "← Назад" || last[0].Data != actBack || last[1].Text != "🏠 Меню" || last[1].Data != actMenu {
+	if len(got.Rows) != 3 || len(last) != 2 || last[0].Text != "← Назад" || last[0].Data != actBack || last[1].Text != ":home: Меню" || last[1].Data != actMenu {
 		t.Fatalf("внизу «Назад», затем «Меню»: %+v", got.Rows)
 	}
 	if len(v.Rows) != 2 {

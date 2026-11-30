@@ -17,6 +17,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/config"
+	"github.com/ametas/anime-digest/libs/go/emoji"
 	"github.com/ametas/anime-digest/libs/go/health"
 	"github.com/ametas/anime-digest/libs/go/logger"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
@@ -82,6 +83,10 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		return fmt.Errorf("telegram bot: %w", err)
 	}
 	b.tg = tg
+	if cfg.PremiumEmoji {
+		b.emoji = emoji.New(cfg.EmojiSet, stickerSetFetcher(tg), redisEmojiCache{c: rdb})
+		startEmoji(ctx, b.emoji, log)
+	}
 
 	host, _ := os.Hostname()
 	consumer := &redisconsumer.Consumer{

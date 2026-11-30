@@ -331,6 +331,7 @@ func reminderView(d notifyData) View {
 // sendNotice отправляет уведомление в чат: ограничитель скорости общий с уведомлениями об озвучке. Заблокированный бот — не ошибка.
 func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID string, env string) error {
 	b.dubs.wait(ctx)
+	v = View(b.screen().Prepare(spa.View(v))) // шорткоды эмодзи и иконки кнопок
 	_, err := b.tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: chatID, Text: v.Text, ReplyMarkup: spa.View(v).Markup()})
 	if err != nil {
 		if isBlocked(err) {
@@ -403,7 +404,7 @@ func (b *Bot) showNotifyAll(ctx context.Context, s *botmw.Session, cur msgRef) {
 	b.render(ctx, s, cur, notifyAllView(s.Lang, subs, dubs))
 }
 
-// notifyAllView — список тайтлов с отметками: 🔔 — выход серий, 🎙 — русская озвучка. Строка открывает меню уведомлений тайтла.
+// notifyAllView — список тайтлов с отметками: :notify: — выход серий, :dub: — русская озвучка. Строка открывает меню уведомлений тайтла.
 func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.DubSubscriptions) View {
 	type entry struct {
 		id    int64
@@ -447,10 +448,10 @@ func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.D
 		e := byID[id]
 		marks := ""
 		if e.serie {
-			marks += "🔔"
+			marks += ":notify:"
 		}
 		if e.dub {
-			marks += "🎙"
+			marks += ":dub:"
 		}
 		v.Rows = append(v.Rows, row(btn(marks+" "+spa.Truncate(e.name, 40), actNotifyMenu, strconv.FormatInt(id, 10), "na")))
 	}
