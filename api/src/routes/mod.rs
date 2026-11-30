@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod catalog;
 pub mod diary;
+pub mod friends;
 pub mod me;
 pub mod notify;
 pub mod payments;
@@ -103,6 +104,36 @@ pub fn router(state: AppState) -> Router {
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
+        .route("/me/friends", get(friends::list))
+        .route(
+            "/me/friends/settings",
+            get(friends::get_settings).put(friends::put_settings),
+        )
+        .route("/me/friends/blocks", get(friends::list_blocks))
+        .route("/me/friends/blocks/{id}", delete(friends::unblock))
+        .route(
+            "/me/friends/invites",
+            get(friends::list_invites).post(friends::create_invite),
+        )
+        .route("/me/friends/invites/preview", post(friends::preview_invite))
+        .route("/me/friends/invites/accept", post(friends::accept_invite))
+        .route("/me/friends/invites/{id}", delete(friends::revoke_invite))
+        .route(
+            "/me/friends/{link_id}",
+            get(friends::get).delete(friends::remove),
+        )
+        .route("/me/friends/shares", get(friends::incoming_shares))
+        .route(
+            "/me/friends/shares/{id}/accept",
+            post(friends::accept_share),
+        )
+        .route(
+            "/me/friends/shares/{id}/decline",
+            post(friends::decline_share),
+        )
+        .route("/me/friends/{link_id}/shares", post(friends::send_share))
+        .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
+        .route("/me/friends/{link_id}/block", post(friends::block))
         .route("/me/notify/subscriptions", get(notify::list))
         .route(
             "/me/notify/titles/{title_id}",

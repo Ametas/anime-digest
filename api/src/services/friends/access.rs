@@ -1,0 +1,89 @@
+//! Единственное место проверки прав на данные друга. Все чтения чужих данных идут через [`resolve`]: связь должна существовать, не быть
+//! заблокированной ни в одну сторону, а уровень видимости задаёт сам владелец. Никакого кеша: отзыв действует сразу.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use super::friend_not_found;
+use crate::error::ApiError;
+
+/// Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    /// Ничего.
+    None,
+    /// Тайтлы, статус и прогресс.
+    List,
+    /// Плюс собственные оценки.
+    Ratings,
+    /// Плюс лента событий (добавил, сменил статус, отметил серию).
+    History,
+}
+
+impl Level {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::List => "list",
+            Self::Ratings => "ratings",
+            Self::History => "history",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "list" => Self::List,
+            "ratings" => Self::Ratings,
+            "history" => Self::History,
+            _ => Self::None,
+        }
+    }
+}
+
+/// Собеседник по связи и что он разрешил смотреть спрашивающему.
+#[derive(Debug, Clone, Copy)]
+pub struct Resolved {
+    pub other: i64,
+    /// Уровень, который `other` выдал `viewer`.
+    pub level: Level,
+}
+
+/// Проверить связь `link_id` для `viewer`: она есть, `viewer` в ней участник, ни одна сторона не блокирует другую. Иначе — единый `friend_not_found`.
+pub async fn resolve(db: &PgPool, viewer: i64, link_id: i64) -> Result<Resolved, ApiError> {
+    let row: Option<(i64, Option<String>)> = sqlx::query_as(
+        "select case when l.user_a = $1 then l.user_b else l.user_a end as other, g.level
+         from friends.links l
+         left join friends.grants g on g.owner_id = case when l.user_a = $1 then l.user_b else l.user_a end and g.friend_id = $1
+         where l.id = $2 and (l.user_a = $1 or l.user_b = $1)
+           and not exists (select 1 from friends.blocks b
+                           where (b.blocker_id = $1 and b.blocked_id = case when l.user_a = $1 then l.user_b else l.user_a end)
+                              or (b.blocked_id = $1 and b.blocker_id = case when l.user_a = $1 then l.user_b else l.user_a end))",
+    )
+    .bind(viewer)
+    .bind(link_id)
+    .fetch_optional(db)
+    .await?;
+    let (other, level) = row.ok_or_else(friend_not_found)?;
+    Ok(Resolved {
+        other,
+        level: level.as_deref().map(Level::parse).unwrap_or(Level::None),
+    })
+}
+
+/// Связь есть и не заблокирована, без чтения уровня (для отправки тайтла, настроек).
+pub async fn require_friend(db: &PgPool, viewer: i64, link_id: i64) -> Result<i64, ApiError> {
+    Ok(resolve(db, viewer, link_id).await?.other)
+}
+
+/// Заблокированы ли пользователи друг для друга (в любую сторону).
+pub async fn is_blocked(db: &PgPool, a: i64, b: i64) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar(
+        "select exists (select 1 from friends.blocks where (blocker_id = $1 and blocked_id = $2) or (blocker_id = $2 and blocked_id = $1))",
+    )
+    .bind(a)
+    .bind(b)
+    .fetch_one(db)
+    .await?)
+}

@@ -1,0 +1,1044 @@
+//! Друзья, M1: приглашения, связи, блокировка, лимиты, видимость по умолчанию, неразличимость отказов, гонки, каскад.
+//! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::{Resp, TOK_DIARY, TestApp};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+pub const A: i64 = 7001;
+pub const B: i64 = 7002;
+pub const C: i64 = 7003;
+
+pub async fn call(app: &TestApp, m: Method, path: &str, user: i64, body: Option<Value>) -> Resp {
+    app.call(m, path, Some(TOK_DIARY), Some(user), body).await
+}
+
+pub async fn invite(app: &TestApp, user: i64, body: Value) -> String {
+    let r = call(
+        app,
+        Method::POST,
+        "/v1/me/friends/invites",
+        user,
+        Some(body),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    r.body["code"].as_str().unwrap().to_string()
+}
+
+pub async fn accept(app: &TestApp, user: i64, code: &str) -> Resp {
+    call(
+        app,
+        Method::POST,
+        "/v1/me/friends/invites/accept",
+        user,
+        Some(json!({"code": code})),
+    )
+    .await
+}
+
+/// Подружить двоих: A приглашает, B принимает. Возвращает `link_id`.
+pub async fn befriend(app: &TestApp, a: i64, b: i64) -> i64 {
+    let code = invite(app, a, json!({})).await;
+    let r = accept(app, b, &code).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r.body["link_id"].as_i64().unwrap()
+}
+
+pub async fn friends(app: &TestApp, user: i64) -> Value {
+    call(app, Method::GET, "/v1/me/friends", user, None)
+        .await
+        .body
+}
+
+async fn setup(pool: PgPool) -> TestApp {
+    let app = TestApp::new(pool).await;
+    for (tg, name) in [(A, "Аня"), (B, "Боря"), (C, "Вика")] {
+        let id = app.user_id(tg).await;
+        sqlx::query("update hub.users set display_name = $2 where id = $1")
+            .bind(id)
+            .bind(name)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    app
+}
+
+#[sqlx::test]
+async fn an_invite_is_previewed_then_accepted_consciously_and_makes_one_symmetric_link(
+    pool: PgPool,
+) {
+    let app = setup(pool).await;
+    let code = invite(&app, A, json!({})).await;
+    let pre = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/invites/preview",
+        B,
+        Some(json!({"code": code})),
+    )
+    .await;
+    assert_eq!(pre.status, StatusCode::OK, "{:?}", pre.body);
+    assert_eq!(pre.body["inviter_name"].as_str(), Some("Аня"));
+    assert_eq!(
+        friends(&app, B).await["items"].as_array().unwrap().len(),
+        0,
+        "предпросмотр ничего не создаёт"
+    );
+    let r = accept(&app, B, &code).await;
+    assert_eq!(
+        (r.status, r.body["created"].as_bool()),
+        (StatusCode::OK, Some(true)),
+        "{:?}",
+        r.body
+    );
+    let (fa, fb) = (friends(&app, A).await, friends(&app, B).await);
+    assert_eq!(fa["items"][0]["name"].as_str(), Some("Боря"), "{fa}");
+    assert_eq!(fb["items"][0]["name"].as_str(), Some("Аня"), "{fb}");
+    assert_eq!(
+        fa["items"][0]["link_id"], fb["items"][0]["link_id"],
+        "одна связь на пару"
+    );
+    // по умолчанию всё закрыто в обе стороны
+    for f in [&fa, &fb] {
+        assert_eq!(
+            (
+                f["items"][0]["i_show"].as_str(),
+                f["items"][0]["they_show"].as_str()
+            ),
+            (Some("none"), Some("none")),
+            "{f}"
+        );
+    }
+    // идемпотентно: повторное принятие не создаёт ничего нового и не тратит использование
+    let again = accept(&app, B, &code).await;
+    assert_eq!(
+        (again.status, again.body["created"].as_bool()),
+        (StatusCode::OK, Some(false)),
+        "{:?}",
+        again.body
+    );
+    assert_eq!(app.count("select count(*) from friends.links").await, 1);
+    assert_eq!(
+        app.count("select uses::bigint from friends.invites").await,
+        1
+    );
+    // никаких Telegram-данных в ответах
+    let text = fa.to_string();
+    assert!(
+        !text.contains("7001") && !text.contains("7002") && !text.contains("username"),
+        "{text}"
+    );
+}
+
+#[sqlx::test]
+async fn every_reason_for_a_bad_invite_looks_the_same(pool: PgPool) {
+    let app = setup(pool).await;
+    let valid = invite(&app, A, json!({})).await;
+    let expired = invite(&app, A, json!({})).await;
+    sqlx::query("update friends.invites set expires_at = now() - interval '1 minute' where id = (select max(id) from friends.invites)").execute(&app.pool).await.unwrap();
+    let revoked = invite(&app, A, json!({})).await;
+    let rid: i64 = sqlx::query_scalar("select max(id) from friends.invites")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(
+            &app,
+            Method::DELETE,
+            &format!("/v1/me/friends/invites/{rid}"),
+            A,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    let used = invite(&app, A, json!({})).await;
+    assert_eq!(accept(&app, C, &used).await.status, StatusCode::OK);
+    let mut seen = Vec::new();
+    for code in [
+        expired.as_str(),
+        revoked.as_str(),
+        used.as_str(),
+        "aaaaaaaaaaaaaaaa",
+        "not-a-code",
+        "",
+    ] {
+        let r = accept(&app, B, code).await;
+        seen.push((r.status, r.body.to_string()));
+    }
+    assert!(
+        seen.iter().all(|s| s.0 == StatusCode::NOT_FOUND),
+        "{seen:?}"
+    );
+    // тело ответа одинаково для всех причин (поле request_id может отличаться)
+    let strip = |s: &str| -> Value {
+        let mut v: Value = serde_json::from_str(s).unwrap();
+        v.as_object_mut().unwrap().remove("request_id");
+        v
+    };
+    for s in &seen[1..] {
+        assert_eq!(strip(&s.1), strip(&seen[0].1), "{seen:?}");
+    }
+    // своё приглашение и заблокированный тоже неотличимы
+    let own = accept(&app, A, &valid).await;
+    assert_eq!(strip(&own.body.to_string()), strip(&seen[0].1));
+    // валидный код всё ещё работает
+    assert_eq!(accept(&app, B, &valid).await.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn invites_have_a_limited_number_of_uses_a_term_and_can_be_revoked(pool: PgPool) {
+    let app = setup(pool).await;
+    let code = invite(&app, A, json!({"max_uses": 2, "days": 3})).await;
+    assert_eq!(accept(&app, B, &code).await.status, StatusCode::OK);
+    assert_eq!(accept(&app, C, &code).await.status, StatusCode::OK);
+    let d = app.user_id(7004).await;
+    let _ = d;
+    assert_eq!(
+        accept(&app, 7004, &code).await.status,
+        StatusCode::NOT_FOUND,
+        "использования исчерпаны"
+    );
+    let list = call(&app, Method::GET, "/v1/me/friends/invites", A, None)
+        .await
+        .body;
+    assert_eq!(
+        (
+            list[0]["uses"].as_i64(),
+            list[0]["max_uses"].as_i64(),
+            list[0]["active"].as_bool()
+        ),
+        (Some(2), Some(2), Some(false)),
+        "{list}"
+    );
+    assert!(
+        !list.to_string().contains(&code),
+        "список приглашений без кодов"
+    );
+    for bad in [
+        json!({"days": 0}),
+        json!({"days": 31}),
+        json!({"max_uses": 0}),
+        json!({"max_uses": 11}),
+    ] {
+        assert_eq!(
+            call(&app, Method::POST, "/v1/me/friends/invites", A, Some(bad))
+                .await
+                .status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+}
+
+#[sqlx::test]
+async fn parallel_accepts_of_a_single_use_invite_make_exactly_one_friend(pool: PgPool) {
+    let app = setup(pool).await;
+    let code = invite(&app, A, json!({})).await;
+    let (app1, app2) = (app.clone_for_tasks(), app.clone_for_tasks());
+    let (c1, c2) = (code.clone(), code.clone());
+    let (r1, r2) = tokio::join!(accept(&app1, B, &c1), accept(&app2, C, &c2));
+    let ok = [r1.status, r2.status]
+        .iter()
+        .filter(|s| **s == StatusCode::OK)
+        .count();
+    assert_eq!(ok, 1, "{:?} {:?}", r1.body, r2.body);
+    assert_eq!(app.count("select count(*) from friends.links").await, 1);
+}
+
+#[sqlx::test]
+async fn mutual_invites_do_not_create_duplicates_even_in_parallel(pool: PgPool) {
+    let app = setup(pool).await;
+    let (ca, cb) = (
+        invite(&app, A, json!({})).await,
+        invite(&app, B, json!({})).await,
+    );
+    let (app1, app2) = (app.clone_for_tasks(), app.clone_for_tasks());
+    let (r1, r2) = tokio::join!(accept(&app1, B, &ca), accept(&app2, A, &cb));
+    assert!(
+        r1.status == StatusCode::OK && r2.status == StatusCode::OK,
+        "{:?} {:?}",
+        r1.body,
+        r2.body
+    );
+    assert_eq!(app.count("select count(*) from friends.links").await, 1);
+    assert_eq!(r1.body["link_id"], r2.body["link_id"]);
+    assert_eq!(app.count("select count(*) from friends.grants").await, 2);
+}
+
+#[sqlx::test]
+async fn code_guessing_is_rate_limited(pool: PgPool) {
+    let app = setup(pool).await;
+    let mut limited = 0;
+    for _ in 0..14 {
+        let r = accept(&app, B, "aaaaaaaaaaaaaaaa").await;
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            limited += 1;
+        } else {
+            assert_eq!(r.status, StatusCode::NOT_FOUND);
+        }
+    }
+    assert!(limited >= 3, "после 10 попыток в минуту — 429: {limited}");
+}
+
+#[sqlx::test]
+async fn visibility_is_set_per_friend_and_revoked_at_once(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let put = |level: &str| {
+        let app = &app;
+        let path = format!("/v1/me/friends/{link}/prefs");
+        let body = json!({"level": level});
+        async move { call(app, Method::PUT, &path, A, Some(body)).await }
+    };
+    let r = put("ratings").await;
+    assert_eq!(
+        (r.status, r.body["i_show"].as_str()),
+        (StatusCode::OK, Some("ratings")),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(
+        friends(&app, B).await["items"][0]["they_show"].as_str(),
+        Some("ratings")
+    );
+    assert_eq!(
+        friends(&app, A).await["items"][0]["they_show"].as_str(),
+        Some("none"),
+        "обратное направление не затронуто"
+    );
+    assert_eq!(put("none").await.body["i_show"].as_str(), Some("none"));
+    assert_eq!(
+        friends(&app, B).await["items"][0]["they_show"].as_str(),
+        Some("none"),
+        "отзыв сразу"
+    );
+    assert_eq!(
+        call(
+            &app,
+            Method::PUT,
+            &format!("/v1/me/friends/{link}/prefs"),
+            A,
+            Some(json!({"level": "everything"}))
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    // чужая и несуществующая связь: один и тот же 404
+    let stranger = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        C,
+        Some(json!({"level": "list"})),
+    )
+    .await;
+    let missing = call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/99999/prefs",
+        C,
+        Some(json!({"level": "list"})),
+    )
+    .await;
+    assert_eq!(
+        (stranger.status, missing.status),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
+    assert_eq!(stranger.body["detail"], missing.body["detail"]);
+}
+
+#[sqlx::test]
+async fn removing_a_friend_ends_access_for_both(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        A,
+        Some(json!({"level": "list"})),
+    )
+    .await;
+    assert_eq!(
+        call(
+            &app,
+            Method::DELETE,
+            &format!("/v1/me/friends/{link}"),
+            B,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    for u in [A, B] {
+        assert_eq!(friends(&app, u).await["items"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            call(
+                &app,
+                Method::GET,
+                &format!("/v1/me/friends/{link}"),
+                u,
+                None
+            )
+            .await
+            .status,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(app.count("select count(*) from friends.grants").await, 0);
+    assert_eq!(
+        call(
+            &app,
+            Method::DELETE,
+            &format!("/v1/me/friends/{link}"),
+            B,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
+async fn blocking_ends_access_and_stops_invites_without_telling_the_blocked(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let before_b = app.events("friends.blocked").await;
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("/v1/me/friends/{link}/block"),
+            A,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(app.events("friends.blocked").await, before_b + 1);
+    // заблокированный видит то же, что чужой: нет друга
+    assert_eq!(friends(&app, B).await["items"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        call(
+            &app,
+            Method::GET,
+            &format!("/v1/me/friends/{link}"),
+            B,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    // старые и новые приглашения блокирующего заблокированному не подходят
+    let fresh = invite(&app, A, json!({})).await;
+    assert_eq!(accept(&app, B, &fresh).await.status, StatusCode::NOT_FOUND);
+    // и наоборот: приглашение заблокированного блокирующему тоже
+    let from_b = invite(&app, B, json!({})).await;
+    assert_eq!(accept(&app, A, &from_b).await.status, StatusCode::NOT_FOUND);
+    // ни одного уведомления заблокированному
+    assert_eq!(
+        app.count("select count(*) from friends.notices where kind <> 'invite_accepted'")
+            .await,
+        0
+    );
+    // снятие блокировки дружбу не возвращает
+    let blocks = call(&app, Method::GET, "/v1/me/friends/blocks", A, None)
+        .await
+        .body;
+    assert_eq!(blocks.as_array().unwrap().len(), 1);
+    let id = blocks[0]["id"].as_i64().unwrap();
+    assert_eq!(
+        call(
+            &app,
+            Method::DELETE,
+            &format!("/v1/me/friends/blocks/{id}"),
+            A,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(friends(&app, A).await["items"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        accept(&app, B, &fresh).await.status,
+        StatusCode::OK,
+        "после снятия новое принятие возможно"
+    );
+}
+
+#[sqlx::test]
+async fn plan_limits_cap_friends_and_daily_invites_and_free_the_slot_on_removal(pool: PgPool) {
+    let app = setup(pool).await;
+    sqlx::query("update billing.plan_features set int_limit = 1 where plan_code = 'free' and feature_key = 'friends.max_friends'").execute(&app.pool).await.unwrap();
+    let link = befriend(&app, A, B).await;
+    // у A место кончилось: C (с местом) не может принять его приглашение, и причина неотличима от «недействительно»
+    let code = invite(&app, A, json!({})).await;
+    let r = accept(&app, C, &code).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    // у принимающего лимит исчерпан — понятный отказ
+    let from_c = invite(&app, C, json!({})).await;
+    let r = accept(&app, B, &from_c).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+    // после удаления место свободно
+    call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/me/friends/{link}"),
+        A,
+        None,
+    )
+    .await;
+    assert_eq!(accept(&app, C, &code).await.status, StatusCode::OK);
+    // суточный лимит приглашений
+    sqlx::query("update billing.plan_features set int_limit = 2 where plan_code = 'free' and feature_key = 'friends.invites_day'").execute(&app.pool).await.unwrap();
+    let d = 7010;
+    app.user_id(d).await;
+    invite(&app, d, json!({})).await;
+    invite(&app, d, json!({})).await;
+    let r = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/invites",
+        d,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+}
+
+#[sqlx::test]
+async fn alias_replaces_the_hub_name_and_nothing_private_leaks(pool: PgPool) {
+    let app = setup(pool).await;
+    befriend(&app, A, B).await;
+    let r = call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"alias": "  Бора  ", "accept_shares": true})),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.body["alias"].as_str()),
+        (StatusCode::OK, Some("Бора")),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Бора")
+    );
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"alias": "", "accept_shares": true})),
+    )
+    .await;
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Боря"),
+        "пустой alias возвращает имя из хаба"
+    );
+    let long = "я".repeat(33);
+    assert_eq!(
+        call(
+            &app,
+            Method::PUT,
+            "/v1/me/friends/settings",
+            B,
+            Some(json!({"alias": long, "accept_shares": true}))
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test]
+async fn deleting_an_account_removes_every_trace_of_friendship(pool: PgPool) {
+    let app = setup(pool).await;
+    let b_id = app.user_id(B).await;
+    let link = befriend(&app, A, B).await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        B,
+        Some(json!({"level": "history"})),
+    )
+    .await;
+    invite(&app, B, json!({})).await;
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"alias": "x", "accept_shares": false})),
+    )
+    .await;
+    sqlx::query("delete from hub.users where id = $1")
+        .bind(b_id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    for (table, filter) in [
+        ("links", "user_a = $1 or user_b = $1"),
+        ("grants", "owner_id = $1 or friend_id = $1"),
+        ("invites", "owner_id = $1"),
+        ("invite_uses", "user_id = $1"),
+        ("settings", "user_id = $1"),
+        ("blocks", "blocker_id = $1 or blocked_id = $1"),
+        ("shares", "sender_id = $1 or recipient_id = $1"),
+        ("notices", "user_id = $1"),
+    ] {
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "select count(*) from friends.{table} where {filter}"
+        )))
+        .bind(b_id)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 0, "{table}: следы удалённого пользователя");
+    }
+    assert_eq!(
+        friends(&app, A).await["items"].as_array().unwrap().len(),
+        0,
+        "у A друга больше нет"
+    );
+    // у A не осталось ничего, связанного с B (кроме уведомления, адресованного самому A)
+    assert_eq!(app.count("select count(*) from friends.grants").await, 0);
+}
+
+#[sqlx::test]
+async fn events_are_written_once_per_action_without_names_or_diaries(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        A,
+        Some(json!({"level": "list"})),
+    )
+    .await;
+    assert_eq!(app.events("friends.invite_created").await, 1);
+    assert_eq!(app.events("friends.link_created").await, 1);
+    assert_eq!(app.events("friends.visibility_changed").await, 1);
+    // откат: приглашение недействительно — событий не прибавилось
+    let n = app.events("friends.link_created").await;
+    let _ = accept(&app, C, "aaaaaaaaaaaaaaaa").await;
+    assert_eq!(app.events("friends.link_created").await, n);
+    let all: Vec<Value> =
+        sqlx::query_scalar("select payload from hub.outbox where topic like 'friends.%'")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    let text = serde_json::to_string(&all).unwrap();
+    for secret in ["Аня", "Боря", "7001", "7002", "alias"] {
+        assert!(!text.contains(secret), "{secret} в событиях: {text}");
+    }
+}
+
+// ---------- M2: отправка тайтла другу ----------
+
+use common::shiki::Fixture;
+
+async fn title(app: &TestApp, id: i64) -> i64 {
+    app.seed(&Fixture::new(
+        id,
+        &format!("Show {id}"),
+        &format!("Шоу {id}"),
+        "ongoing",
+    ))
+    .await
+}
+
+async fn send(app: &TestApp, user: i64, link: i64, title: i64) -> Resp {
+    call(
+        app,
+        Method::POST,
+        &format!("/v1/me/friends/{link}/shares"),
+        user,
+        Some(json!({"title_id": title})),
+    )
+    .await
+}
+
+async fn incoming(app: &TestApp, user: i64) -> Value {
+    call(app, Method::GET, "/v1/me/friends/shares", user, None)
+        .await
+        .body
+}
+
+#[sqlx::test]
+async fn a_sent_title_is_accepted_into_the_diary_by_the_usual_rules(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 30001).await;
+    let r = send(&app, A, link, t).await;
+    assert_eq!(
+        (r.status, r.body["created"].as_bool()),
+        (StatusCode::CREATED, Some(true)),
+        "{:?}",
+        r.body
+    );
+    // повтор той же рекомендации идемпотентен и лимит не тратит
+    let again = send(&app, A, link, t).await;
+    assert_eq!(
+        (again.body["created"].as_bool(), &again.body["share_id"]),
+        (Some(false), &r.body["share_id"])
+    );
+    let inc = incoming(&app, B).await;
+    assert_eq!(
+        (
+            inc.as_array().unwrap().len(),
+            inc[0]["from_name"].as_str(),
+            inc[0]["title"]["id"].as_i64()
+        ),
+        (1, Some("Аня"), Some(t)),
+        "{inc}"
+    );
+    let id = inc[0]["id"].as_i64().unwrap();
+    let acc = call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/shares/{id}/accept"),
+        B,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (acc.status, acc.body["added"].as_bool()),
+        (StatusCode::OK, Some(true)),
+        "{:?}",
+        acc.body
+    );
+    assert_eq!(
+        app.count("select count(*) from diary.entries where status = 'planned'")
+            .await,
+        1
+    );
+    // повторное нажатие — тот же успех без нового добавления
+    let dup = call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/shares/{id}/accept"),
+        B,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (dup.status, dup.body["added"].as_bool()),
+        (StatusCode::OK, Some(false))
+    );
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
+    assert_eq!(app.events("friends.share_sent").await, 1);
+    assert_eq!(app.events("friends.share_accepted").await, 1);
+    assert_eq!(
+        app.count("select count(*) from friends.notices where kind = 'share_received'")
+            .await,
+        1
+    );
+}
+
+#[sqlx::test]
+async fn the_diary_limit_and_duplicates_apply_to_accepted_titles(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    sqlx::query("update billing.plan_features set int_limit = 1 where plan_code = 'free' and feature_key = 'diary.max_entries'").execute(&app.pool).await.unwrap();
+    let (t1, t2) = (title(&app, 30011).await, title(&app, 30012).await);
+    for t in [t1, t2] {
+        send(&app, A, link, t).await;
+    }
+    let inc = incoming(&app, B).await;
+    let ids: Vec<i64> = inc
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("/v1/me/friends/shares/{}/accept", ids[0]),
+            B,
+            None
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    let over = call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/shares/{}/accept", ids[1]),
+        B,
+        None,
+    )
+    .await;
+    assert_eq!(
+        over.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "лимит дневника: {:?}",
+        over.body
+    );
+    assert_eq!(
+        incoming(&app, B).await.as_array().unwrap().len(),
+        1,
+        "отказ оставляет рекомендацию ожидающей"
+    );
+}
+
+#[sqlx::test]
+async fn adult_titles_are_never_sent_but_violent_ones_are(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let adult = app
+        .seed(&Fixture::new(30021, "Adult", "Взрослое", "released").rating("rx"))
+        .await;
+    let violent = app
+        .seed(&Fixture::new(30022, "Violent", "Жестокое", "released").rating("r_plus"))
+        .await;
+    let r = send(&app, A, link, adult).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+    let missing = send(&app, A, link, 987_654_321).await;
+    assert_eq!(
+        (missing.status, &missing.body["detail"]),
+        (StatusCode::CONFLICT, &r.body["detail"]),
+        "скрытый и несуществующий неразличимы"
+    );
+    assert_eq!(
+        send(&app, A, link, violent).await.status,
+        StatusCode::CREATED,
+        "насилие допустимо"
+    );
+    assert_eq!(app.count("select count(*) from friends.shares").await, 1);
+}
+
+#[sqlx::test]
+async fn only_friends_can_send_and_blocking_or_removal_withdraws_everything_pending(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 30031).await;
+    // посторонний (C) через чужую связь и несуществующая связь — один и тот же 404
+    let s1 = send(&app, C, link, t).await;
+    let s2 = send(&app, C, 99999, t).await;
+    assert_eq!(
+        (s1.status, s2.status),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
+    assert_eq!(s1.body["detail"], s2.body["detail"]);
+    send(&app, A, link, t).await;
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 1);
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/{link}/block"),
+        B,
+        None,
+    )
+    .await;
+    assert_eq!(
+        incoming(&app, B).await.as_array().unwrap().len(),
+        0,
+        "блокировка гасит ожидающие"
+    );
+    assert_eq!(app.count("select count(*) from friends.notices where state = 'skipped' and skip_reason = 'unfriended'").await, 1);
+    assert_eq!(
+        send(&app, A, link, t).await.status,
+        StatusCode::NOT_FOUND,
+        "заблокированному отправлять нельзя"
+    );
+}
+
+#[sqlx::test]
+async fn daily_and_per_friend_limits_cap_the_sender(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    sqlx::query("update billing.plan_features set int_limit = 2 where plan_code = 'free' and feature_key = 'friends.shares_day'").execute(&app.pool).await.unwrap();
+    let ts: Vec<i64> = {
+        let mut v = Vec::new();
+        for i in 0..4 {
+            v.push(title(&app, 30040 + i).await);
+        }
+        v
+    };
+    assert_eq!(send(&app, A, link, ts[0]).await.status, StatusCode::CREATED);
+    assert_eq!(
+        send(&app, A, link, ts[0]).await.body["created"].as_bool(),
+        Some(false),
+        "повтор лимит не тратит"
+    );
+    assert_eq!(send(&app, A, link, ts[1]).await.status, StatusCode::CREATED);
+    let over = send(&app, A, link, ts[2]).await;
+    assert_eq!(
+        over.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "суточный лимит: {:?}",
+        over.body
+    );
+    // ожидающих от одного друга к одному получателю не больше пяти
+    sqlx::query("update billing.plan_features set int_limit = 50 where plan_code = 'free' and feature_key = 'friends.shares_day'").execute(&app.pool).await.unwrap();
+    for i in 0..4 {
+        let t = title(&app, 30050 + i).await;
+        send(&app, A, link, t).await;
+    }
+    let extra = title(&app, 30060).await;
+    let r = send(&app, A, link, extra).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+}
+
+#[sqlx::test]
+async fn disabling_acceptance_hides_shares_from_the_recipient_and_the_sender_cannot_tell(
+    pool: PgPool,
+) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let (t1, t2) = (title(&app, 30071).await, title(&app, 30072).await);
+    // общий выключатель
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"accept_shares": false})),
+    )
+    .await;
+    let r1 = send(&app, A, link, t1).await;
+    assert_eq!(r1.status, StatusCode::CREATED);
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
+    // выключатель по конкретному другу
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"accept_shares": true})),
+    )
+    .await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        B,
+        Some(json!({"accept_shares": false})),
+    )
+    .await;
+    let r2 = send(&app, A, link, t2).await;
+    assert_eq!(
+        (r2.status, r2.body["created"].as_bool()),
+        (r1.status, r1.body["created"].as_bool()),
+        "ответ отправителю одинаков"
+    );
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
+    assert_eq!(
+        app.count("select count(*) from friends.notices where kind = 'share_received'")
+            .await,
+        0,
+        "уведомлений нет"
+    );
+}
+
+#[sqlx::test]
+async fn decline_is_idempotent_private_and_shares_expire(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 30081).await;
+    let id = send(&app, A, link, t).await.body["share_id"]
+        .as_i64()
+        .unwrap();
+    // чужая (отправитель не получатель) и несуществующая рекомендация — один и тот же 404
+    let foreign = call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/shares/{id}/decline"),
+        A,
+        None,
+    )
+    .await;
+    let missing = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/shares/99999/decline",
+        B,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (foreign.status, missing.status),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            call(
+                &app,
+                Method::POST,
+                &format!("/v1/me/friends/shares/{id}/decline"),
+                B,
+                None
+            )
+            .await
+            .status,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
+    assert_eq!(
+        app.events("friends.share_declined").await,
+        1,
+        "одно событие на действие"
+    );
+    // истечение
+    let t2 = title(&app, 30082).await;
+    let id2 = send(&app, A, link, t2).await.body["share_id"]
+        .as_i64()
+        .unwrap();
+    sqlx::query("update friends.shares set expires_at = now() - interval '1 minute' where id = $1")
+        .bind(id2)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        incoming(&app, B).await.as_array().unwrap().len(),
+        0,
+        "истёкшая не показывается"
+    );
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("/v1/me/friends/shares/{id2}/accept"),
+            B,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        anime_api::services::friends::shares::expire_due(&app.pool)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        app.count("select count(*) from friends.shares where state = 'expired'")
+            .await,
+        1
+    );
+}
