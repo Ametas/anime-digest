@@ -1,0 +1,240 @@
+// Package emoji — единое место эмодзи ботов. В коде и текстах эмодзи не пишут символом: пишут шорткод `:имя:` (см. [Names]) или зовут
+// [Library.Char], [Library.HTML], [Library.Icon]. Библиотека подставляет обычный символ или, если у бота есть доступ к премиум-эмодзи
+// и набор загружен, премиум-эмодзи из набора (по умолчанию `tgiosicons`): в Rich/HTML-тексте — `<tg-emoji>`, в кнопке — иконку кнопки.
+//
+// Идентификаторы премиум-эмодзи в коде не хранятся: набор читается через Bot API (`getStickerSet`) и кешируется в памяти и (необязательно)
+// в Redis, чтобы рестарт и недоступность Telegram не оставляли экраны без эмодзи — тогда работает обычный символ.
+package emoji
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+// DefaultSet — набор премиум-эмодзи по умолчанию.
+const DefaultSet = "tgiosicons"
+
+// Mode — во что превратить шорткод.
+type Mode int
+
+const (
+	// Plain — обычный символ (классическое сообщение, подпись кнопки).
+	Plain Mode = iota
+	// HTML — `<tg-emoji emoji-id="…">символ</tg-emoji>`, если премиум-эмодзи известно, иначе символ (Rich Message и HTML-режим).
+	HTML
+)
+
+// Names — словарь: имя → обычный эмодзи (запасной вариант и ключ поиска в наборе). Добавлять имена только здесь.
+var Names = map[string]string{
+	"home": "🏠", "back": "◀️", "next": "▶️", "search": "🔎", "stats": "📊", "import": "📥", "settings": "⚙️", "list": "📋",
+	"notify": "🔔", "mute": "🔕", "dub": "🎙", "friends": "👥", "friend": "👤", "mail": "📬", "add": "➕", "book": "📖", "note": "📝",
+	"edit": "✏️", "ok": "✅", "star": "⭐", "party": "🎉", "finish": "🏁", "fire": "🔥", "wait": "⏱", "clock": "🕘", "alarm": "⏰",
+	"tv": "📺", "popcorn": "🍿", "sparkles": "✨", "wave": "👋", "robot": "🤖", "help": "❓", "repeat": "🔁", "globe": "🌍", "moon": "🌙",
+	"boom": "💥", "tea": "🍵", "web": "🌐", "cross": "✕",
+}
+
+var shortcode = regexp.MustCompile(`:([a-z][a-z0-9_]{1,24}):`)
+
+// Item — эмодзи набора: символ, с которым оно связано, и идентификатор.
+type Item struct {
+	Emoji string
+	ID    string
+}
+
+// Fetcher читает набор премиум-эмодзи (в боте — `getStickerSet`).
+type Fetcher func(ctx context.Context, set string) ([]Item, error)
+
+// Cache — необязательный общий кеш между рестартами (Redis).
+type Cache interface {
+	Get(ctx context.Context, key string) (string, bool)
+	Set(ctx context.Context, key, value string, ttl time.Duration)
+}
+
+// Library — кеш набора премиум-эмодзи. Нулевой указатель допустим: все методы отдают обычные символы.
+type Library struct {
+	set   string
+	fetch Fetcher
+	cache Cache
+	ttl   time.Duration
+
+	mu  sync.RWMutex
+	ids map[string]string // символ без селектора вариации → id
+}
+
+// New создаёт библиотеку набора set. fetch == nil — премиум выключен (всегда обычные символы); cache == nil — только память.
+func New(set string, fetch Fetcher, cache Cache) *Library {
+	if set == "" {
+		set = DefaultSet
+	}
+	return &Library{set: set, fetch: fetch, cache: cache, ttl: 24 * time.Hour, ids: map[string]string{}}
+}
+
+// norm убирает селектор вариации: набор и словарь могут писать один и тот же эмодзи по-разному («⚙» и «⚙️»).
+func norm(s string) string { return strings.ReplaceAll(s, "️", "") }
+
+// Char — обычный эмодзи по имени; неизвестное имя даёт пустую строку.
+func Char(name string) string { return Names[name] }
+
+// Load загружает набор: из кеша, а если там пусто — из Telegram (и кладёт в кеш). Ошибка не стирает уже загруженное.
+func (l *Library) Load(ctx context.Context) error {
+	if l == nil || l.fetch == nil {
+		return nil
+	}
+	key := "emoji:set:" + l.set
+	if l.cache != nil {
+		if raw, ok := l.cache.Get(ctx, key); ok && l.parse(raw) {
+			return nil
+		}
+	}
+	items, err := l.fetch(ctx, l.set)
+	if err != nil {
+		return err
+	}
+	ids := map[string]string{}
+	var lines []string
+	for _, it := range items {
+		k := norm(it.Emoji)
+		if k == "" || it.ID == "" {
+			continue
+		}
+		if _, dup := ids[k]; !dup { // первый стикер на символ
+			ids[k] = it.ID
+			lines = append(lines, k+"\t"+it.ID)
+		}
+	}
+	l.mu.Lock()
+	l.ids = ids
+	l.mu.Unlock()
+	if l.cache != nil && len(lines) > 0 {
+		l.cache.Set(ctx, key, strings.Join(lines, "\n"), l.ttl)
+	}
+	return nil
+}
+
+func (l *Library) parse(raw string) bool {
+	ids := map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		if k, id, ok := strings.Cut(line, "\t"); ok && k != "" && id != "" {
+			ids[k] = id
+		}
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	l.mu.Lock()
+	l.ids = ids
+	l.mu.Unlock()
+	return true
+}
+
+// Run обновляет набор раз в `every`, пока жив ctx (ошибки не страшны: остаётся прежний набор).
+func (l *Library) Run(ctx context.Context, every time.Duration, onErr func(error)) {
+	if l == nil || l.fetch == nil {
+		return
+	}
+	for {
+		if err := l.Load(ctx); err != nil && onErr != nil {
+			onErr(err)
+		}
+		select {
+		case <-time.After(every):
+			// принудительное обновление: кеш мог устареть раньше TTL
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// ID — идентификатор премиум-эмодзи для имени; пусто, если набор не загружен или в нём нет такого эмодзи.
+func (l *Library) ID(name string) string {
+	if l == nil {
+		return ""
+	}
+	return l.idOfChar(Names[name])
+}
+
+func (l *Library) idOfChar(char string) string {
+	if l == nil || char == "" {
+		return ""
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.ids[norm(char)]
+}
+
+// Icon — идентификатор для иконки кнопки (`icon_custom_emoji_id`); пусто — без иконки.
+func (l *Library) Icon(name string) string { return l.ID(name) }
+
+// HTML — эмодзи для Rich/HTML-текста по имени.
+func (l *Library) HTML(name string) string {
+	char := Names[name]
+	if id := l.ID(name); id != "" {
+		return `<tg-emoji emoji-id="` + id + `">` + char + `</tg-emoji>`
+	}
+	return char
+}
+
+// Expand заменяет известные шорткоды `:имя:`; неизвестные остаются как есть («12:30:45», «Re:Zero» не трогаются).
+func (l *Library) Expand(s string, m Mode) string {
+	if !strings.Contains(s, ":") {
+		return s
+	}
+	return shortcode.ReplaceAllStringFunc(s, func(code string) string {
+		name := code[1 : len(code)-1]
+		char, ok := Names[name]
+		if !ok {
+			return code
+		}
+		if m == HTML {
+			return l.HTML(name)
+		}
+		return char
+	})
+}
+
+// Leading отделяет эмодзи в начале подписи кнопки (шорткод или обычный символ из словаря): icon — идентификатор иконки (пусто, если набора нет
+// или в нём нет такого эмодзи), rest — подпись без эмодзи. Нет эмодзи в начале или нет иконки — подпись возвращается с обычным символом.
+func (l *Library) Leading(text string) (icon, rest string) {
+	text = l.Expand(text, Plain)
+	for _, char := range leadingChars() {
+		if strings.HasPrefix(text, char) {
+			if id := l.idOfChar(char); id != "" {
+				return id, strings.TrimLeft(strings.TrimPrefix(text, char), " ")
+			}
+			return "", text
+		}
+	}
+	return "", text
+}
+
+var (
+	leadOnce sync.Once
+	lead     []string
+)
+
+// leadingChars — эмодзи словаря от самых длинных (с селектором вариации) к коротким, чтобы «◀️» не принимали за «◀».
+func leadingChars() []string {
+	leadOnce.Do(func() {
+		seen := map[string]bool{}
+		for _, c := range Names {
+			for _, v := range []string{c, norm(c)} {
+				if v != "" && !seen[v] {
+					seen[v] = true
+					lead = append(lead, v)
+				}
+			}
+		}
+		// длинные первыми
+		for i := range lead {
+			for j := i + 1; j < len(lead); j++ {
+				if len(lead[j]) > len(lead[i]) {
+					lead[i], lead[j] = lead[j], lead[i]
+				}
+			}
+		}
+	})
+	return lead
+}

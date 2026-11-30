@@ -15,6 +15,8 @@ import (
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/emoji"
 )
 
 // Лимиты Telegram: подпись к фото — 1024, текст сообщения — 4096 (в UTF-16 кодовых единицах, после разбора разметки).
@@ -24,7 +26,12 @@ const (
 )
 
 // Button — кнопка: либо Data (callback), либо URL. Style — цвет: "danger" (красная), "success" (зелёная), "primary" (синяя); пусто — обычная.
-type Button struct{ Text, Data, URL, Style string }
+type Button struct {
+	Text, Data, URL, Style string
+	// Icon — идентификатор премиум-эмодзи иконки кнопки (`icon_custom_emoji_id`); пусто — без иконки. Заполняет [Screen] из шорткода
+	// или эмодзи в начале подписи (см. [Screen.Emoji]).
+	Icon string
+}
 
 // View — один экран: текст, ряды кнопок и необязательный постер.
 type View struct {
@@ -55,9 +62,9 @@ func markupOf(rows [][]Button) *models.InlineKeyboardMarkup {
 		var out []models.InlineKeyboardButton
 		for _, b := range row {
 			if b.URL != "" {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL, Style: b.Style})
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, URL: b.URL, Style: b.Style, IconCustomEmojiID: b.Icon})
 			} else {
-				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data, Style: b.Style})
+				out = append(out, models.InlineKeyboardButton{Text: b.Text, CallbackData: b.Data, Style: b.Style, IconCustomEmojiID: b.Icon})
 			}
 		}
 		m.InlineKeyboard = append(m.InlineKeyboard, out)
@@ -110,6 +117,9 @@ type Screen struct {
 	// Gate — память об отказах Rich Messages, общая на бота (см. [RichGate]); NoRich выключает их совсем.
 	Gate   *RichGate
 	NoRich bool
+	// Emoji — библиотека эмодзи ([emoji]): шорткоды `:имя:` в текстах и подписях кнопок превращаются в обычные символы или, когда набор
+	// премиум-эмодзи загружен, в `<tg-emoji>` (Rich) и иконки кнопок. nil — обычные символы.
+	Emoji *emoji.Library
 }
 
 func (s *Screen) log() *slog.Logger {
@@ -230,10 +240,11 @@ func (s *Screen) sendText(ctx context.Context, chat int64, v View) Ref {
 
 func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
 	if !s.NoRich {
-		if ref, ok := s.renderRich(ctx, chat, cur, v); ok {
+		if ref, ok := s.renderRich(ctx, chat, cur, s.emojiButtons(v)); ok {
 			return ref
 		}
 	}
+	v = s.emojiClassic(v)
 	src, cached := s.photoSource(ctx, v)
 	if src == "" {
 		if cur.ID != 0 && !cur.Photo && !cur.Rich {
@@ -291,4 +302,47 @@ func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
 		_ = s.Store.SetFileID(ctx, v.TitleID, m.Photo[len(m.Photo)-1].FileID)
 	}
 	return RefOf(m)
+}
+
+// emojiKeys — подписи кнопок клавиатуры: эмодзи в начале (шорткод или символ) уходит в иконку кнопки, если премиум-набор его знает;
+// иначе остаётся обычным символом. Встроенные в текст кнопки (Inline) иконок не имеют: у них только обычные символы.
+func (s *Screen) emojiButtons(v View) View {
+	conv := func(rows [][]Button, icons bool) [][]Button {
+		if len(rows) == 0 {
+			return rows
+		}
+		out := make([][]Button, len(rows))
+		for i, r := range rows {
+			out[i] = make([]Button, len(r))
+			for j, b := range r {
+				if icons {
+					b.Icon, b.Text = s.Emoji.Leading(b.Text)
+				} else {
+					b.Text = s.Emoji.Expand(b.Text, emoji.Plain)
+				}
+				out[i][j] = b
+			}
+		}
+		return out
+	}
+	v.Rows = conv(v.Rows, true)
+	v.ClassicOnly = conv(v.ClassicOnly, true)
+	v.Inline = conv(v.Inline, false)
+	return v
+}
+
+// emojiClassic — экран для обычного сообщения: шорткоды в тексте становятся обычными символами (подписи кнопок уже обработаны).
+func (s *Screen) emojiClassic(v View) View {
+	v = s.emojiButtons(v)
+	v.Text = s.Emoji.Expand(v.Text, emoji.Plain)
+	v.Plain = s.Emoji.Expand(v.Plain, emoji.Plain)
+	return v
+}
+
+// Prepare — экран для отправки в обычное сообщение мимо Screen (уведомления): шорткоды и иконки кнопок обработаны.
+func (s *Screen) Prepare(v View) View { return s.emojiClassic(v) }
+
+// html — Rich HTML экрана: шорткоды превращаются в `<tg-emoji>` (или обычный символ, если премиум-набора нет).
+func (s *Screen) html(v View, withPoster bool) string {
+	return s.Emoji.Expand(richHTML(v, withPoster), emoji.HTML)
 }

@@ -13,6 +13,8 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/ametas/anime-digest/libs/go/emoji"
 )
 
 type fakeTG struct {
@@ -685,5 +687,93 @@ func TestTruncateMiddleKeepsTheEndThatTellsSeasonsApart(t *testing.T) {
 	// слишком малая ширина: обычное усечение, без паники на многобайтных рунах
 	if got := TruncateMiddle("Поднятие уровня в одиночку", 5); len([]rune(got)) > 5 {
 		t.Errorf("узкая ширина: %q", got)
+	}
+}
+
+// ---------- эмодзи ----------
+
+func premiumLib(t *testing.T) *emoji.Library {
+	t.Helper()
+	l := emoji.New("tgiosicons", func(context.Context, string) ([]emoji.Item, error) {
+		return []emoji.Item{{Emoji: "🏠", ID: "111"}, {Emoji: "🔔", ID: "333"}}, nil
+	}, nil)
+	if err := l.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+func emojiView() View {
+	return View{
+		Text: ":home: Главная и :stats: цифры",
+		Rows: [][]Button{{{Text: ":home: Меню", Data: "m"}, {Text: "📊 Итоги", Data: "st"}}, {{Text: "🔔 Звонок", Data: "n"}}},
+	}
+}
+
+func TestPremiumEmojiBecomeButtonIconsAndTgEmojiInRichText(t *testing.T) {
+	s, tg, _ := newRichScreen()
+	s.Emoji = premiumLib(t)
+	s.ShowLive(context.Background(), chat, emojiView())
+	if len(tg.richSent) != 1 {
+		t.Fatalf("rich не отправлен: %d", len(tg.richSent))
+	}
+	html := tg.richSent[0].RichMessage.HTML
+	if !strings.Contains(html, `<tg-emoji emoji-id="111">🏠</tg-emoji> Главная и 📊 цифры`) {
+		t.Errorf("в тексте — премиум там, где он есть, и символ там, где его нет: %s", html)
+	}
+	kb := tg.richSent[0].ReplyMarkup.(*models.InlineKeyboardMarkup).InlineKeyboard
+	got := [][2]string{{kb[0][0].Text, kb[0][0].IconCustomEmojiID}, {kb[0][1].Text, kb[0][1].IconCustomEmojiID}, {kb[1][0].Text, kb[1][0].IconCustomEmojiID}}
+	want := [][2]string{{"Меню", "111"}, {"📊 Итоги", ""}, {"Звонок", "333"}}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("кнопка %d: %v, ждали %v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestWithoutAPremiumSetEverythingIsAPlainSymbolInRichAndClassic(t *testing.T) {
+	for _, lib := range []*emoji.Library{nil, emoji.New("", nil, nil)} {
+		s, tg, _ := newRichScreen()
+		s.Emoji = lib
+		s.ShowLive(context.Background(), chat, emojiView())
+		html := tg.richSent[0].RichMessage.HTML
+		if strings.Contains(html, "tg-emoji") || !strings.Contains(html, "🏠 Главная и 📊 цифры") {
+			t.Errorf("rich: %s", html)
+		}
+		for _, r := range tg.richSent[0].ReplyMarkup.(*models.InlineKeyboardMarkup).InlineKeyboard {
+			for _, b := range r {
+				if b.IconCustomEmojiID != "" || strings.Contains(b.Text, ":") {
+					t.Errorf("кнопка без иконки и без шорткода: %+v", b)
+				}
+			}
+		}
+		c, ctg, _ := newScreen() // классический режим (NoRich)
+		c.Emoji = lib
+		c.ShowLive(context.Background(), chat, emojiView())
+		var text string
+		if len(ctg.sent) > 0 {
+			text = ctg.sent[0].Text
+		}
+		if text != "🏠 Главная и 📊 цифры" {
+			t.Errorf("классический текст: %q", text)
+		}
+	}
+}
+
+func TestClassicMessagesGetPlainSymbolsAndButtonIconsEvenWithAPremiumSet(t *testing.T) {
+	s, tg, _ := newScreen()
+	s.Emoji = premiumLib(t)
+	s.ShowLive(context.Background(), chat, emojiView())
+	if len(tg.sent) != 1 || strings.Contains(tg.sent[0].Text, "tg-emoji") || tg.sent[0].Text != "🏠 Главная и 📊 цифры" {
+		t.Fatalf("в обычном тексте нет тегов: %+v", tg.sent)
+	}
+	kb := tg.sent[0].ReplyMarkup.(*models.InlineKeyboardMarkup).InlineKeyboard
+	if kb[0][0].IconCustomEmojiID != "111" || kb[0][0].Text != "Меню" {
+		t.Errorf("иконка кнопки работает и в обычном сообщении: %+v", kb[0][0])
+	}
+	// Prepare — для уведомлений мимо Screen
+	p := s.Prepare(emojiView())
+	if p.Text != "🏠 Главная и 📊 цифры" || p.Rows[0][0].Icon != "111" {
+		t.Errorf("%+v", p)
 	}
 }

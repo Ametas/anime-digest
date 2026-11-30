@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+
+	"github.com/ametas/anime-digest/libs/go/emoji"
 )
 
 // Rich Messages (Bot API 10.1+) — сообщения с настоящей вёрсткой: таблицы с рамками, фото-блок, абзацы; к ним можно приложить inline-клавиатуру.
@@ -276,7 +278,7 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 
 	if cur.ID != 0 && !cur.Photo && s.Gate.editAllowed() {
 		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
-			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richHTML(v, withPoster)}, ReplyMarkup: markup,
+			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: s.html(v, withPoster)}, ReplyMarkup: markup,
 		})
 		switch {
 		case err == nil:
@@ -292,7 +294,7 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 
 	send := func(poster bool) (*models.Message, error) {
 		return rs.SendRichMessage(ctx, &bot.SendRichMessageParams{
-			ChatID: chat, RichMessage: models.InputRichMessage{HTML: richHTML(v, poster)}, ReplyMarkup: markup,
+			ChatID: chat, RichMessage: models.InputRichMessage{HTML: s.html(v, poster)}, ReplyMarkup: markup,
 		})
 	}
 	m, err := send(withPoster)
@@ -323,12 +325,13 @@ func (s *Screen) Update(ctx context.Context, chat int64, cur Ref, v View) Ref {
 		return Ref{}
 	}
 	if _, ok := s.TG.(RichSender); ok && !s.NoRich && (cur.Rich || s.Gate.allowed()) && s.Gate.editAllowed() {
+		rv := s.emojiButtons(v)
 		var markup models.ReplyMarkup
-		if len(v.Rows) > 0 {
-			markup = v.RichMarkup()
+		if len(rv.Rows) > 0 {
+			markup = rv.RichMarkup()
 		}
 		_, err := s.TG.EditMessageText(ctx, &bot.EditMessageTextParams{
-			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: richBody(v)}, ReplyMarkup: markup,
+			ChatID: chat, MessageID: cur.ID, RichMessage: &models.InputRichMessage{HTML: s.Emoji.Expand(richBody(rv), emoji.HTML)}, ReplyMarkup: markup,
 		})
 		switch {
 		case err == nil:
@@ -342,6 +345,7 @@ func (s *Screen) Update(ctx context.Context, chat int64, cur Ref, v View) Ref {
 	if cur.Rich {
 		return Ref{} // rich-сообщение обычным текстом не правим
 	}
+	v = s.emojiClassic(v)
 	p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(plainText(v), MaxText)}
 	if len(v.classicRows()) > 0 {
 		p.ReplyMarkup = v.Markup()
