@@ -51,6 +51,8 @@ func commandScreen(cmd string) string {
 		return actListMem
 	case "/dub":
 		return actDubList
+	case "/notify":
+		return actNotifyAll
 	case "/stats":
 		return cbData(actStats, "a")
 	case "/import":
@@ -82,6 +84,8 @@ func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string)
 		b.showList(ctx, s, cur, "w", "r", 1)
 	case "/dub":
 		b.showDubList(ctx, s, cur)
+	case "/notify":
+		b.showNotifyAll(ctx, s, cur)
 	case "/stats":
 		b.showStats(ctx, s, cur, "a", "o")
 	case "/import":

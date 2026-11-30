@@ -39,6 +39,7 @@ const (
 	actProgress        = "p"   // p:<тайтл>:<серия>:<назад>
 	actResetAsk        = "pz"  // pz:<тайтл>:<назад> — спросить, сбросить ли прогресс на 0
 	actResetYes        = "py"  // py:<тайтл>:<назад> — подтверждено «с нуля»
+	actNotifyAll       = "na"  // единое окно: все тайтлы, на которые включены уведомления (выход серий и озвучка)
 	actNotifyMenu      = "nm"  // nm:<тайтл>:<назад> — подменю «Уведомления» тайтла
 	actNotifySet       = "nv"  // nv:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода серий (целевое значение)
 	actNotifyDub       = "nd"  // nd:<тайтл>:<0|1>:<назад> — добавлять в уведомление абзац об озвучке (целевое значение)
@@ -123,7 +124,7 @@ func (c callback) Int(i int) (int, bool) {
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
-	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actResetAsk: 2, actResetYes: 2, actNotifyAll: 0, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0, actBack: 0,
 	actFriends: 0, actFriendOpen: 1, actFriendDiary: 1, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,
 	actInviteNew: 0, actShares: 0, actShareAccept: 1, actShareDecline: 1, actSharePick: 2, actShareSend: 3, actInviteYes: 1,
@@ -163,6 +164,8 @@ func backCallback(token string) string {
 		return cbData(actList, p[1], p[2], p[3])
 	case len(p) == 1 && p[0] == "d":
 		return actDubList
+	case len(p) == 1 && p[0] == "na":
+		return actNotifyAll
 	case len(p) >= 3 && p[0] == "v" && isDigits(p[1]) && validOrigin(strings.Join(p[2:], ".")):
 		// из карточки тайтла — назад на экран франшизы, откуда пришли: fv:<франшиза>:<исходный токен>
 		return cbData(actFranchiseView, p[1], strings.Join(p[2:], "."))

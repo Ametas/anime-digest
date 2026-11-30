@@ -359,3 +359,70 @@ func TestReminderEventIsSentOnceWithTheOpenButtonOnly(t *testing.T) {
 		t.Errorf("лишние сообщения: %d", len(b.tg.sent))
 	}
 }
+
+// ---------- единое окно уведомлений ----------
+
+func subOf(id int64, name string) apiclient.Subscription {
+	return apiclient.Subscription{State: "active", Title: titleBrief(id, name, nil, 0, "ongoing")}
+}
+
+func TestOneWindowListsEveryTitleWithNotificationsAndMarksTheKinds(t *testing.T) {
+	b := newTestBot()
+	b.api.notifyList = &apiclient.Subscriptions{Items: []apiclient.Subscription{subOf(7, "Врата Штейна"), subOf(8, "Берсерк")}, Used: 2, Limit: p(int64(15))}
+	b.api.dubList = &apiclient.DubSubscriptions{Items: []apiclient.DubSubscription{{Title: titleBrief(8, "Берсерк", nil, 0, "ongoing")}, {Title: titleBrief(9, "Ванпанчмен", nil, 0, "ongoing")}}, Used: 2}
+	b.press("na", 50, false)
+	text := b.tg.shownText()
+	for _, want := range []string{"Выход серий: 2 из 15", "Русская озвучка: 2 из без предела"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("нет %q: %q", want, text)
+		}
+	}
+	kb := lastKB(b)
+	// один тайтл в обоих списках — одна строка с двумя отметками; кнопка ведёт в меню уведомлений тайтла
+	for _, want := range []string{"🔔 Врата Штейна|nm:7:na|", "🔔🎙 Берсерк|nm:8:na|", "🎙 Ванпанчмен|nm:9:na|"} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет %q в\n%s", want, kb)
+		}
+	}
+	if strings.Count(kb, "Берсерк") != 1 {
+		t.Errorf("тайтл в обоих списках показан один раз:\n%s", kb)
+	}
+}
+
+func TestOneWindowWorksWhenDubIsOffAndSaysSoWhenEmpty(t *testing.T) {
+	b := newTestBot()
+	b.api.dubListErr = problem("not_found", 404, nil) // функция озвучки выключена: окно всё равно работает
+	b.api.notifyList = &apiclient.Subscriptions{Items: []apiclient.Subscription{subOf(7, "Врата Штейна")}, Used: 1}
+	b.press("na", 50, false)
+	if kb := lastKB(b); !strings.Contains(kb, "🔔 Врата Штейна|nm:7:na|") || strings.Contains(b.tg.shownText(), "Русская озвучка") {
+		t.Errorf("озвучка выключена: %s / %q", kb, b.tg.shownText())
+	}
+	empty := newTestBot()
+	empty.api.dubListErr = problem("not_found", 404, nil)
+	empty.press("na", 50, false)
+	if !strings.Contains(empty.tg.shownText(), "пока не включены") {
+		t.Errorf("пустое окно объясняет, что делать: %q", empty.tg.shownText())
+	}
+	// сбой API — понятный экран, не пустое окно
+	bad := newTestBot()
+	bad.api.notifyListErr = problem("internal", 500, nil)
+	bad.press("na", 50, false)
+	if strings.Contains(bad.tg.shownText(), "пока не включены") || !strings.Contains(bad.tg.shownText(), "Не получилось") {
+		t.Errorf("сбой API: %q", bad.tg.shownText())
+	}
+}
+
+func TestTheMainMenuAndTheNotifyCommandOpenTheNotificationWindow(t *testing.T) {
+	b := newTestBot()
+	b.press("m", 50, false)
+	if !strings.Contains(lastKB(b), "🔔 Уведомления|na|") {
+		t.Errorf("в меню есть кнопка окна уведомлений: %s", lastKB(b))
+	}
+	b.say("/notify")
+	if !strings.Contains(b.tg.shownText(), "Уведомления пока не включены") && !strings.Contains(b.tg.shownText(), "🔔 Уведомления") {
+		t.Errorf("команда открывает окно: %q", b.tg.shownText())
+	}
+	if b.api.called("NotifySubscriptions") == 0 {
+		t.Error("окно строится по данным API")
+	}
+}

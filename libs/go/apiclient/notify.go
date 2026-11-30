@@ -62,3 +62,12 @@ func (h *Hub) NotifyAck(ctx context.Context, deliveryID int64, action AckAction)
 	}
 	return decode[AckResult](r.Body, r.StatusCode())
 }
+
+// NotifySubscriptions — все подписки на выход серий (активные и завершающиеся) с остатком лимита тарифа.
+func (h *Hub) NotifySubscriptions(ctx context.Context) (*Subscriptions, error) {
+	r, err := h.c.ListNotifySubscriptionsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[Subscriptions](r.Body, r.StatusCode())
+}

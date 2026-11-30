@@ -125,6 +125,9 @@ type fakeAPI struct {
 
 	fr *fakeFriends // друзья (friends_test.go)
 
+	notifyList    *apiclient.Subscriptions // подписки на выход серий
+	notifyListErr error
+
 	// источник данных тайтла и франшизы
 	titleSrcOffer *apiclient.FranchiseOffer
 	titleSrcErr   error
@@ -815,4 +818,17 @@ func (f *fakeAPI) FranchiseSetSource(_ context.Context, id int64, source string)
 	defer f.mu.Unlock()
 	f.frSrcCalls = append(f.frSrcCalls, strconv.FormatInt(id, 10)+":"+source)
 	return &apiclient.FranchiseSourceResult{Updated: 3}, nil
+}
+
+func (f *fakeAPI) NotifySubscriptions(context.Context) (*apiclient.Subscriptions, error) {
+	f.rec("NotifySubscriptions")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.notifyListErr != nil {
+		return nil, f.notifyListErr
+	}
+	if f.notifyList == nil {
+		return &apiclient.Subscriptions{}, nil
+	}
+	return f.notifyList, nil
 }

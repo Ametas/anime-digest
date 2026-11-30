@@ -47,6 +47,7 @@ func (b *Bot) setCommands(ctx context.Context, tg *bot.Bot) {
 		{Command: "search", Description: "Найти аниме"},
 		{Command: "list", Description: "Мои списки"},
 		{Command: "stats", Description: "Статистика"},
+		{Command: "notify", Description: "Мои уведомления"},
 		{Command: "import", Description: "Импорт из Shikimori"},
 		{Command: "help", Description: "Справка"},
 	}

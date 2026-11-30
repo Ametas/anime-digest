@@ -348,6 +348,9 @@ func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID stri
 // routeNotify выполняет кнопки группы «уведомления о выходе серий»; ok=false — это кнопка другой группы.
 func (b *Bot) routeNotify(ctx context.Context, s *botmw.Session, cur msgRef, cb callback) (toast string, ok bool) {
 	switch cb.Action {
+	case actNotifyAll:
+		b.showNotifyAll(ctx, s, cur)
+		return "", true
 	case actNotifyMenu:
 		return b.showNotifyMenu(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actNotifySet:
@@ -378,4 +381,86 @@ func (b *Bot) routeNotify(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 	default:
 		return "", false
 	}
+}
+
+// showNotifyAll — единое окно уведомлений: все тайтлы, на которые включены уведомления о выходе серий и/или о русской озвучке.
+func (b *Bot) showNotifyAll(ctx context.Context, s *botmw.Session, cur msgRef) {
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	subs, err := b.api.NotifySubscriptions(ctx)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, ""))
+		return
+	}
+	// подписок на озвучку может не быть вовсе (функция выключена: API отвечает not_found) — это не ошибка
+	dubs, err := b.api.DubSubscriptions(ctx)
+	if err != nil {
+		if !apiclient.IsCode(err, "not_found") {
+			b.render(ctx, s, cur, b.failView(s, err, ""))
+			return
+		}
+		dubs = nil
+	}
+	b.render(ctx, s, cur, notifyAllView(s.Lang, subs, dubs))
+}
+
+// notifyAllView — список тайтлов с отметками: 🔔 — выход серий, 🎙 — русская озвучка. Строка открывает меню уведомлений тайтла.
+func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.DubSubscriptions) View {
+	type entry struct {
+		id    int64
+		name  string
+		serie bool
+		dub   bool
+	}
+	var order []int64
+	byID := map[int64]*entry{}
+	add := func(t apiclient.TitleBrief) *entry {
+		if e, ok := byID[t.Id]; ok {
+			return e
+		}
+		e := &entry{id: t.Id, name: t.Name}
+		byID[t.Id] = e
+		order = append(order, t.Id)
+		return e
+	}
+	if subs != nil {
+		for _, it := range subs.Items {
+			add(it.Title).serie = true
+		}
+	}
+	if dubs != nil {
+		for _, it := range dubs.Items {
+			add(it.Title).dub = true
+		}
+	}
+	text := i18n.T(lang, "diary.notify_all_title")
+	if subs != nil {
+		text += "\n" + i18n.T(lang, "diary.notify_all_series", "used", subs.Used, "limit", limitText(subs.Limit))
+	}
+	if dubs != nil {
+		text += "\n" + i18n.T(lang, "diary.notify_all_dub", "used", dubs.Used, "limit", limitText(dubs.Limit))
+	}
+	if len(order) == 0 {
+		text += "\n\n" + i18n.T(lang, "diary.notify_all_empty")
+	}
+	v := View{Text: spa.FitText(text, maxText)}
+	for _, id := range order {
+		e := byID[id]
+		marks := ""
+		if e.serie {
+			marks += "🔔"
+		}
+		if e.dub {
+			marks += "🎙"
+		}
+		v.Rows = append(v.Rows, row(btn(marks+" "+spa.Truncate(e.name, 40), actNotifyMenu, strconv.FormatInt(id, 10), "na")))
+	}
+	return v
+}
+
+// limitText — «из 15» или «без предела».
+func limitText(limit *int64) string {
+	if limit == nil {
+		return i18n.T("ru", "diary.limit_none")
+	}
+	return strconv.FormatInt(*limit, 10)
 }

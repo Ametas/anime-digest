@@ -40,7 +40,7 @@ func menuView(lang string, s *apiclient.Summary) View {
 	rows = append(rows,
 		row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_stats"), actStats, "a")),
 		row(btn(i18n.T(lang, "diary.btn_import"), actImport), btn(i18n.T(lang, "diary.btn_settings"), actSettings)),
-		row(btn(i18n.T(lang, "diary.btn_friends"), actFriends)),
+		row(btn(i18n.T(lang, "diary.btn_notify_all"), actNotifyAll), btn(i18n.T(lang, "diary.btn_friends"), actFriends)),
 	)
 	return View{Text: text, Rows: rows}
 }

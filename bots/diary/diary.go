@@ -30,6 +30,7 @@ type HubAPI interface {
 	DubSubscribe(ctx context.Context, titleID int64) (*apiclient.DubSubscribeResult, error)
 	DubUnsubscribe(ctx context.Context, titleID int64) error
 	NotifyTitle(ctx context.Context, titleID int64) (*apiclient.TitleNotify, error)
+	NotifySubscriptions(ctx context.Context) (*apiclient.Subscriptions, error)
 	NotifySubscribe(ctx context.Context, titleID int64, withDub *bool) (*apiclient.TitleNotify, error)
 	NotifyUnsubscribe(ctx context.Context, titleID int64) error
 	NotifySettings(ctx context.Context) (*apiclient.NotifySettings, error)
