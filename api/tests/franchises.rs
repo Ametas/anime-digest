@@ -1442,6 +1442,19 @@ async fn neighbors_are_the_users_entries_of_the_same_franchise_in_release_order(
         (Some(t[0]), Some(t[3]), Some(2), Some(3)),
         "t[2] не в дневнике, поэтому следующий — t[3]: {mid}"
     );
+    // все записи франшизы в порядке выхода: по номеру можно перейти сразу на нужную запись
+    let ids: Vec<i64> = mid["title_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![t[0], t[1], t[3]], "{mid}");
+    assert_eq!(
+        ids[mid["index"].as_i64().unwrap() as usize - 1],
+        t[1],
+        "title_ids[index - 1] — эта запись"
+    );
     let first = get(t[0]).await;
     assert_eq!(
         (first["prev_title_id"].as_i64(), first["index"].as_i64()),
@@ -1462,5 +1475,6 @@ async fn neighbors_are_the_users_entries_of_the_same_franchise_in_release_order(
             (Some(0), None, None),
             "{r}"
         );
+        assert!(r["title_ids"].as_array().unwrap().is_empty(), "{r}");
     }
 }

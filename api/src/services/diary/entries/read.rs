@@ -118,6 +118,7 @@ pub async fn neighbors(
         next_title_id: None,
         index: 0,
         total: 0,
+        title_ids: Vec::new(),
     };
     Ok(match pos {
         Some(i) if ids.len() > 1 => EntryNeighbors {
@@ -125,6 +126,7 @@ pub async fn neighbors(
             next_title_id: ids.get(i + 1).copied(),
             index: i as i32 + 1,
             total: ids.len() as i32,
+            title_ids: ids,
         },
         _ => none,
     })
