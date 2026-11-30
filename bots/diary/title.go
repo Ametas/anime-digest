@@ -120,7 +120,11 @@ func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur ms
 	if toast := b.showCardAfterSource(ctx, s, cur, id, back, ""); toast != "" {
 		return toast
 	}
-	return i18n.T(s.Lang, "diary.franchise_source_done", "titles", titlesOf(res.Updated), "source", sourceName(sources, code))
+	key := "diary.franchise_source_done"
+	if res.Missing > 0 {
+		key = "diary.franchise_source_partial"
+	}
+	return i18n.T(s.Lang, key, "titles", titlesOf(res.Updated), "source", sourceName(sources, code))
 }
 
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.

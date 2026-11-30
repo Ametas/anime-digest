@@ -24,14 +24,7 @@ pub async fn put_title_source(
     ApiJson(body): ApiJson<PutTitleSource>,
 ) -> Result<Json<TitleSourceResult>, ApiError> {
     Ok(Json(
-        title_source::set(
-            &state.db,
-            state.providers.config(),
-            ctx.user_id,
-            title_id,
-            body,
-        )
-        .await?,
+        title_source::set(&state, ctx.user_id, title_id, body).await?,
     ))
 }
 
@@ -58,7 +51,6 @@ pub async fn put_franchise_source(
     ApiJson(body): ApiJson<PutTitleSource>,
 ) -> Result<Json<FranchiseSourceResult>, ApiError> {
     Ok(Json(
-        title_source::set_franchise(&state.db, state.providers.config(), ctx.user_id, id, body)
-            .await?,
+        title_source::set_franchise(&state, ctx.user_id, id, body).await?,
     ))
 }

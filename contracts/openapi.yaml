@@ -3932,7 +3932,9 @@ components:
         titles:
           type: integer
           format: int64
-          description: Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (у них есть его записи и выбор ещё не такой).
+          description: |-
+            Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (выбор у них ещё не такой). Данных источника у части из них
+            может не быть: при применении API попробует подтянуть их, а у кого не вышло — оставит общие.
     FranchisePage:
       type: object
       required:
@@ -4015,7 +4017,12 @@ components:
       type: object
       required:
       - updated
+      - missing
       properties:
+        missing:
+          type: integer
+          format: int64
+          description: 'Сколько тайтлов остались без данных этого источника (он их не знает или недоступен): у них показаны общие данные.'
         updated:
           type: integer
           format: int64
@@ -6312,12 +6319,18 @@ components:
       type: object
       required:
       - title_id
+      - has_data
       properties:
         franchise:
           oneOf:
           - $ref: '#/components/schemas/FranchiseOffer'
             description: Есть ли смысл предложить применить выбор ко всей франшизе; `null` — нет (нет франшизы, нечего переключать, выбор сброшен).
           - type: 'null'
+        has_data:
+          type: boolean
+          description: |-
+            У тайтла есть данные выбранного источника: они были или подтянуты сейчас (поиск тайтла у источника по названию и перекрёстным id).
+            `false` — выбор сохранён, но данных пока нет (источник не знает тайтл или недоступен): показаны общие.
         source:
           type:
           - string

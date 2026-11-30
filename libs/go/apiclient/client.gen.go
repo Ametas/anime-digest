@@ -658,7 +658,8 @@ type FranchiseOffer struct {
 	// Id Франшиза каталога.
 	Id int64 `json:"id"`
 
-	// Titles Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (у них есть его записи и выбор ещё не такой).
+	// Titles Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (выбор у них ещё не такой). Данных источника у части из них
+	// может не быть: при применении API попробует подтянуть их, а у кого не вышло — оставит общие.
 	Titles int64 `json:"titles"`
 }
 
@@ -702,6 +703,9 @@ type FranchisePage struct {
 
 // FranchiseSourceResult defines model for FranchiseSourceResult.
 type FranchiseSourceResult struct {
+	// Missing Сколько тайтлов остались без данных этого источника (он их не знает или недоступен): у них показаны общие данные.
+	Missing int64 `json:"missing"`
+
 	// Updated Сколько тайтлов франшизы теперь используют этот источник (включая те, где он уже был выбран).
 	Updated int64 `json:"updated"`
 }
@@ -1865,6 +1869,10 @@ type TitleSource struct {
 // TitleSourceResult defines model for TitleSourceResult.
 type TitleSourceResult struct {
 	Franchise *FranchiseOffer `json:"franchise"`
+
+	// HasData У тайтла есть данные выбранного источника: они были или подтянуты сейчас (поиск тайтла у источника по названию и перекрёстным id).
+	// `false` — выбор сохранён, но данных пока нет (источник не знает тайтл или недоступен): показаны общие.
+	HasData bool `json:"has_data"`
 
 	// Source Выбранный для тайтла источник; `null` — выбор сброшен.
 	Source  *string `json:"source"`

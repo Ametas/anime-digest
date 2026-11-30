@@ -563,7 +563,7 @@ mod tests {
         // R18_PLUS у AniLiberty ставят и этти, и насилию: голос «18+» — только хентай (решение владельца)
         let liberty = rec("anilibria", |r| r.adult = Some(true));
         assert!(!adult_vote(&liberty.record, &cfg(&[])));
-        assert!(!merge(&base(), &[liberty.clone()], &cfg(&[]), &all).is_adult);
+        assert!(!merge(&base(), std::slice::from_ref(&liberty), &cfg(&[]), &all).is_adult);
         // а флаг другого источника по-прежнему скрывает тайтл, даже если AniLiberty с ним рядом
         let shiki = rec("shikimori", |r| r.adult = Some(true));
         assert!(merge(&base(), &[liberty.clone(), shiki], &cfg(&[]), &all).is_adult);

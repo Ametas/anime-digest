@@ -213,7 +213,7 @@ async fn check_room(state: &AppState, user_id: i64, title_id: Option<i64>) -> Re
 }
 
 /// Приём записи источника в каталог (тот же путь, что у воркера). Возвращает id тайтла.
-async fn ingest_one(state: &AppState, rec: &SourceTitle) -> Result<i64, ApiError> {
+pub(super) async fn ingest_one(state: &AppState, rec: &SourceTitle) -> Result<i64, ApiError> {
     let cfg = state.providers.config();
     let enabled = |p: &str| state.providers.is_enabled(p);
     let outcome = ingest::ingest_title(&state.db, cfg, &enabled, rec)

@@ -582,7 +582,7 @@ func TestAfterTheChoiceTheBotAsksWhetherToRebindTheWholeFranchiseAndAppliesItOnl
 	b.api.titleSrcOffer = &apiclient.FranchiseOffer{Id: 3, Titles: 2}
 	b.press("sz:anilist:7:s.2", 50, false)
 	text := b.tg.shownText()
-	if !strings.Contains(text, "Перепривязать к нему всю франшизу") || !strings.Contains(text, "ещё у 2 тайтлов") {
+	if !strings.Contains(text, "Перепривязать к нему всю франшизу") || !strings.Contains(text, "Подходят ещё: 2 тайтлов") {
 		t.Fatalf("вопрос про франшизу: %q", text)
 	}
 	if len(b.api.frSrcCalls) != 0 {
@@ -606,6 +606,12 @@ func TestAfterTheChoiceTheBotAsksWhetherToRebindTheWholeFranchiseAndAppliesItOnl
 	}
 	if got := b.tg.answers[len(b.tg.answers)-1]; !strings.Contains(got, "выбран у 3 тайтлов") {
 		t.Errorf("итог: %q", got)
+	}
+	// часть тайтлов осталась без данных источника: итог говорит об этом
+	b.api.frSrcMissing = 1
+	b.press("fz:3:anilist:7:s.2", 50, false)
+	if got := b.tg.answers[len(b.tg.answers)-1]; !strings.Contains(got, "у остальных его данных нет") {
+		t.Errorf("частичный итог: %q", got)
 	}
 	// предложения нет (нет франшизы или нечего переключать): сразу карточка
 	b2 := twoSources()

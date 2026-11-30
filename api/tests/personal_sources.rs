@@ -419,3 +419,71 @@ async fn after_a_choice_the_api_offers_the_franchise_and_applies_it_only_on_requ
         StatusCode::NOT_FOUND
     );
 }
+
+// ---------- выбор источника подтягивает данные тайтла ----------
+
+#[sqlx::test]
+async fn choosing_a_source_fetches_the_title_from_it_when_the_catalog_has_no_record(pool: PgPool) {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(SHIKI)])
+        .on("GET /app/search/releases", vec![Reply::json(LIBERTY)])
+        .on("GET /anime/releases/list", vec![Reply::json(LIBERTY)]);
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let first = add(&app, "shikimori", "52299").await;
+    let title = first.body["entry"]["title"]["id"].as_i64().unwrap();
+    let before: i64 = sqlx::query_scalar("select count(*) from catalog.source_records where title_id = $1 and provider = 'anilibria'")
+        .bind(title)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(before, 0, "у тайтла только Shikimori");
+    let r = put_title_source(&app, title, json!("anilibria")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["has_data"], true, "{:?}", r.body);
+    let after: i64 = sqlx::query_scalar("select count(*) from catalog.source_records where title_id = $1 and provider = 'anilibria'")
+        .bind(title)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        after, 1,
+        "запись AniLiberty подтянута и слита в тот же тайтл"
+    );
+    let c = card(&app, title).await;
+    assert_eq!(c["chosen_source"], "anilibria");
+    assert!(
+        codes(&c["sources"]).contains(&"anilibria".to_string()),
+        "{c}"
+    );
+    // повторный выбор не плодит записей и поисков
+    assert_eq!(
+        put_title_source(&app, title, json!("anilibria")).await.body["has_data"],
+        true
+    );
+}
+
+#[sqlx::test]
+async fn a_source_that_does_not_know_the_title_keeps_the_choice_but_says_there_is_no_data(
+    pool: PgPool,
+) {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(SHIKI)])
+        .on("GET /app/search/releases", vec![Reply::json("[]")]);
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let title = add(&app, "shikimori", "52299").await.body["entry"]["title"]["id"]
+        .as_i64()
+        .unwrap();
+    let r = put_title_source(&app, title, json!("anilibria")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["source"].as_str(), r.body["has_data"].as_bool()),
+        (Some("anilibria"), Some(false))
+    );
+    assert_eq!(
+        card(&app, title).await["chosen_source"],
+        "anilibria",
+        "выбор сохранён"
+    );
+}

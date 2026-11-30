@@ -133,6 +133,7 @@ type fakeAPI struct {
 	titleSrcErr   error
 	titleSrcCalls []string // «<тайтл>:<источник>»
 	frSrcCalls    []string // «<франшиза>:<источник>»
+	frSrcMissing  int64    // сколько тайтлов остались без данных источника
 }
 
 type sourceCall struct {
@@ -817,7 +818,7 @@ func (f *fakeAPI) FranchiseSetSource(_ context.Context, id int64, source string)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.frSrcCalls = append(f.frSrcCalls, strconv.FormatInt(id, 10)+":"+source)
-	return &apiclient.FranchiseSourceResult{Updated: 3}, nil
+	return &apiclient.FranchiseSourceResult{Updated: 3, Missing: f.frSrcMissing}, nil
 }
 
 func (f *fakeAPI) NotifySubscriptions(context.Context) (*apiclient.Subscriptions, error) {
