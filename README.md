@@ -193,6 +193,12 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.diary` | `diary.entry_completed` | запись перешла в «Просмотрено» (ровно одно событие на переход; импорт его не шлёт) | поля записи и `finished_at` |
 | `events.diary` | `diary.entry_removed` | запись убрана из дневника | `entry_id`, `title_id`, `status`, `progress` |
 | `events.diary` | `diary.dub_released` | вышла серия с русской озвучкой у тайтла, на который подписан пользователь (за флагом `DUB_SUBSCRIPTIONS_ENABLED`) | `title_id`, `name`, `episode`, `at`, `chat_id`, `lang`, `kind`, `provider` |
+| `events.diary` | `diary.friend_notice` | адресное уведомление о дружбе: приглашение принято или другу прислали тайтл (воркер `friends`, с учётом выключателя, статуса бота и тихих часов) | `kind` (`invite_accepted`, `share_received`), `ref_id`, `friend` (имя как у друзей), `title_id`, `title`, `chat_id`, `lang`, `tz` |
+| `events.friends` | `friends.invite_created` / `friends.invite_revoked` | приглашение создано / отозвано (код не передаётся) | `invite_id` |
+| `events.friends` | `friends.link_created` / `friends.link_removed` | дружба создана / снята (в том числе блокировкой) | `link_id` |
+| `events.friends` | `friends.blocked` / `friends.unblocked` | пользователь заблокировал / разблокировал другого (без имён) | — (в конверте `user_id`) |
+| `events.friends` | `friends.visibility_changed` | владелец сменил уровень видимости для друга | `link_id`, `level` |
+| `events.friends` | `friends.share_sent` / `friends.share_accepted` / `friends.share_declined` | тайтл отправлен другу / принят / отклонён (без текста и имён) | `share_id`, `title_id` (у `share_sent`) |
 
 Уважайте тихие часы пользователя и `notifications_enabled` из `GET /v1/me`, когда по событию пишете человеку.
 
