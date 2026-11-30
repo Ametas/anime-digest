@@ -215,11 +215,19 @@ pub async fn franchise(
             }
             match fetched {
                 Ok(c) => {
+                    // У источника со связями `main = None` значит «связи получить не удалось»: такой состав кешируем ненадолго, иначе
+                    // временный сбой на весь TTL оставил бы приблизительную основную историю.
+                    let cache_for = if c.main.is_none() && has_story_relations(settings.code) {
+                        ttl.min(RELATIONS_RETRY_TTL)
+                    } else {
+                        ttl
+                    };
                     if !ttl.is_zero()
                         && let Ok(raw) = serde_json::to_string(&c)
                     {
-                        let _: Result<(), _> =
-                            conn.set_ex::<_, _, ()>(&k, raw, ttl.as_secs().max(1)).await;
+                        let _: Result<(), _> = conn
+                            .set_ex::<_, _, ()>(&k, raw, cache_for.as_secs().max(1))
+                            .await;
                         for t in &c.items {
                             cache_record(state, settings, t).await;
                         }
@@ -258,6 +266,11 @@ pub async fn franchise(
             Some(ids) => !ids.contains(&h.external_id),
             None => !crate::services::providers::story::is_main_kind(h.kind.as_deref()),
         };
+    }
+    // Признак по связям источника запоминаем в каталоге: экраны чтения (франшиза в дневнике) фильтруют по нему без обращения к источнику.
+    // Догадку по виду (связей нет) не сохраняем: она не должна затирать данные источника со связями.
+    if main_ids.is_some() {
+        store_side_flags(state, &hits).await;
     }
     let side_total = hits.iter().filter(|h| h.side_story).count() as i64;
     let main_only = match req.main_only {
@@ -317,6 +330,37 @@ pub async fn franchise(
         attribution: settings.attribution.clone(),
         items: slice,
     })
+}
+
+/// Через сколько повторить запрос связей, если он не удался (составу без связей долгий TTL не даём).
+const RELATIONS_RETRY_TTL: Duration = Duration::from_secs(60);
+
+/// Источники, у которых тайтлы связаны между собой (`main = None` у них — сбой, а не отсутствие связей).
+fn has_story_relations(source: &str) -> bool {
+    matches!(source, "shikimori" | "anilist" | "mal")
+}
+
+/// Запомнить в каталоге, какие тайтлы франшизы побочные (только известные каталогу участники; ошибка записи не мешает ответу).
+async fn store_side_flags(state: &AppState, hits: &[SourceHit]) {
+    let (ids, flags): (Vec<i64>, Vec<bool>) = hits
+        .iter()
+        .filter_map(|h| h.title_id.map(|id| (id, h.side_story)))
+        .unzip();
+    if ids.is_empty() {
+        return;
+    }
+    if let Err(err) = sqlx::query(
+        "update catalog.franchise_titles ft set side_story = v.side
+         from unnest($1::bigint[], $2::boolean[]) as v(title_id, side)
+         where ft.title_id = v.title_id and ft.side_story is distinct from v.side",
+    )
+    .bind(&ids)
+    .bind(&flags)
+    .execute(&state.db)
+    .await
+    {
+        tracing::warn!(error = %err, "story flags were not stored");
+    }
 }
 
 enum Fetch {

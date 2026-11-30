@@ -1214,28 +1214,56 @@ async fn add_all_by_catalog_franchise_respects_main_only_too(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
-async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_only(pool: PgPool) {
-    let m = story_mock().await;
-    let app = app(pool, &m).await;
-    app.user_id(USER).await;
-    // состав открывается первым (кладёт связи и записи в кеш), затем добавляется целиком: в каталоге три тайтла
-    franchise_page(&app, "shikimori", "52299", "").await;
-    let first = add(&app, "shikimori", "52299").await;
-    let f = franchise_of(&app, first.body["entry"]["title"]["id"].as_i64().unwrap())
+/// Мок, который отвечает один раз, а потом «падает» (500): так воспроизводится источник, недоступный, когда кеш состава уже протух.
+async fn flaky_story_mock() -> Mock {
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![
+            Reply::json(SHIKI_STORY),
+            Reply::json(SHIKI),
+            Reply::status(500),
+        ],
+    )
+    .on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE_JSON), Reply::status(500)],
+    );
+    m
+}
+
+/// Забыть кеш состава в Redis (как будто TTL истёк).
+async fn expire_composition_cache(app: &TestApp) {
+    let mut conn = app.redis.clone();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{}srcfr:*", app.config.rate.prefix))
+        .query_async(&mut conn)
         .await
         .unwrap();
-    let r = add_all(&app, f, json!({"main_only": false})).await;
+    for k in keys {
+        let _: () = redis::cmd("DEL")
+            .arg(k)
+            .query_async(&mut conn)
+            .await
+            .unwrap();
+    }
+}
+
+async fn diary_view(app: &TestApp, f: i64, q: &str) -> Value {
+    app.get(&format!("/v1/me/diary/franchises/{f}{q}"), TOK_DIARY, USER)
+        .await
+        .body
+}
+
+/// Каталог с тремя тайтлами франшизы (52299, 59841 — пересказ, 64546); пересказ в дневнике не нужен. Возвращает франшизу.
+async fn story_franchise_in_catalog(app: &TestApp) -> i64 {
+    franchise_page(app, "shikimori", "52299", "").await;
+    let first = add(app, "shikimori", "52299").await;
+    let f = franchise_of(app, first.body["entry"]["title"]["id"].as_i64().unwrap())
+        .await
+        .unwrap();
+    let r = add_all(app, f, json!({"main_only": false})).await;
     assert_eq!(r.body["added"].as_i64(), Some(2), "{:?}", r.body);
-    let view = |q: &'static str| {
-        let app = &app;
-        async move {
-            app.get(&format!("/v1/me/diary/franchises/{f}{q}"), TOK_DIARY, USER)
-                .await
-                .body
-        }
-    };
-    // пересказ (59841) пользователь не смотрит: убираем его из дневника, в каталоге он остаётся
     sqlx::query(
         "delete from diary.entries where title_id =
            (select title_id from catalog.title_external_ids where external_id = '59841' limit 1)",
@@ -1243,7 +1271,16 @@ async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_o
     .execute(&app.pool)
     .await
     .unwrap();
-    let all = view("").await;
+    f
+}
+
+#[sqlx::test]
+async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_only(pool: PgPool) {
+    let m = story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let f = story_franchise_in_catalog(&app).await;
+    let all = diary_view(&app, f, "").await;
     assert_eq!(
         (
             all["titles"].as_array().unwrap().len(),
@@ -1253,24 +1290,25 @@ async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_o
         (3, Some(false), Some(0)),
         "по умолчанию настройка выключена — весь состав: {all}"
     );
-    let main = view("?main_only=true").await;
+    let main = diary_view(&app, f, "?main_only=true").await;
     assert_eq!(
         (
             main["titles"].as_array().unwrap().len(),
             main["titles_total"].as_i64(),
             main["main_only"].as_bool(),
+            main["approximate"].as_bool(),
             main["hidden"].as_i64()
         ),
-        (2, Some(2), Some(true), Some(1)),
+        (2, Some(2), Some(true), Some(false), Some(1)),
         "побочный тайтл вне дневника скрыт: {main}"
     );
     // по настройке — то же самое без параметра
     put_main_only(&app, true).await;
-    let by_setting = view("").await;
+    let by_setting = diary_view(&app, f, "").await;
     assert_eq!(by_setting["hidden"].as_i64(), Some(1), "{by_setting}");
     // свои записи не прячем: добавили пересказ обратно — он виден даже с фильтром
     add_all(&app, f, json!({"main_only": false})).await;
-    let with_mine = view("").await;
+    let with_mine = diary_view(&app, f, "").await;
     assert_eq!(
         (
             with_mine["titles"].as_array().unwrap().len(),
@@ -1278,5 +1316,92 @@ async fn the_diary_franchise_view_hides_side_titles_not_in_the_diary_when_main_o
         ),
         (3, Some(0)),
         "{with_mine}"
+    );
+}
+
+/// Регрессия: кеш состава протух, а источник не отвечает — экран франшизы дневника всё равно обязан отфильтровать побочные тайтлы
+/// (раньше он молча показывал весь состав). Признак «побочная история» хранится в каталоге.
+#[sqlx::test]
+async fn the_main_story_filter_of_the_diary_survives_an_expired_cache_and_a_dead_source(
+    pool: PgPool,
+) {
+    let m = flaky_story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let f = story_franchise_in_catalog(&app).await;
+    // признак сохранён в каталоге при чтении состава
+    assert_eq!(
+        app.count("select count(*) from catalog.franchise_titles where side_story is not null")
+            .await,
+        3
+    );
+    expire_composition_cache(&app).await;
+    let calls_before = m.count("/api/");
+    let main = diary_view(&app, f, "?main_only=true").await;
+    assert_eq!(
+        (
+            main["titles"].as_array().unwrap().len(),
+            main["hidden"].as_i64(),
+            main["main_only"].as_bool(),
+            main["approximate"].as_bool()
+        ),
+        (2, Some(1), Some(true), Some(false)),
+        "фильтр работает без источника: {main}"
+    );
+    assert_eq!(
+        m.count("/api/"),
+        calls_before,
+        "при известных признаках источник не спрашивают"
+    );
+}
+
+#[sqlx::test]
+async fn without_stored_flags_and_with_a_dead_source_the_filter_still_applies_by_kind_and_says_so(
+    pool: PgPool,
+) {
+    let m = flaky_story_mock().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let f = story_franchise_in_catalog(&app).await;
+    sqlx::query("update catalog.franchise_titles set side_story = null")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    expire_composition_cache(&app).await;
+    let main = diary_view(&app, f, "?main_only=true").await;
+    // по виду пересказ-фильм считается основным, поэтому скрывать нечего; важно, что фильтр включён и ответ честно «приблизительный»
+    assert_eq!(
+        (main["main_only"].as_bool(), main["approximate"].as_bool()),
+        (Some(true), Some(true)),
+        "{main}"
+    );
+}
+
+#[sqlx::test]
+async fn a_failed_relations_lookup_is_not_cached_for_the_whole_ttl(pool: PgPool) {
+    // GraphQL связей падает, записи участников приходят: состав показываем, но в кеш он попадает ненадолго и признаки в каталог не пишутся
+    let m = Mock::start().await;
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::status(500), Reply::json(SHIKI)],
+    )
+    .on(
+        "GET /api/animes/52299/franchise",
+        vec![Reply::json(FRANCHISE_JSON)],
+    );
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let page = franchise_page(&app, "shikimori", "52299", "").await;
+    assert_eq!(page.status, StatusCode::OK, "{:?}", page.body);
+    let mut conn = app.redis.clone();
+    let key = format!("{}srcfr:shikimori:52299", app.config.rate.prefix);
+    let ttl: i64 = redis::cmd("TTL")
+        .arg(&key)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert!(
+        (1..=60).contains(&ttl),
+        "состав без связей кешируется не дольше минуты, TTL = {ttl}"
     );
 }

@@ -116,7 +116,7 @@ func cardTail(lang string, c cardData) []string {
 //  1. таблица тайтла: четыре колонки (вид, год, серии, статус выхода), последняя строка — «Источник: Shikimori» и оценка справа;
 //  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка» с кнопками-карандашами в третьей колонке;
 //  3. кнопки inline, вставленные прямо в текст: ряд «−1 / +1 серия» и ряд «С нуля / Просмотрено» (сразу к началу и сразу до конца);
-//  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» с карандашом сверху, текст (или прочерк) снизу.
+//  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» с карандашом сверху, текст снизу; без заметки таблицы нет (её добавляет кнопка «Добавить заметку» под карточкой).
 //
 // Все ячейки таблиц, включая заметку, выровнены по центру.
 func cardRich(lang string, c cardData, head string, inline [][]Button, edit *cardEdit) string {
@@ -185,15 +185,14 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 			b.WriteString(spa.RichButtons("center", r...))
 		}
 		// Заметка — отдельная таблица из двух ячеек: заголовок с карандашом сверху, текст (или прочерк) снизу.
-		note := "—"
+		// Таблицы заметки нет, пока самой заметки нет: добавляется кнопкой «Добавить заметку» внизу (см. cardView), после чего появляется таблица с карандашом.
 		if c.Note != nil && *c.Note != "" {
-			note = *c.Note
+			header := spa.RichCell{Text: i18n.T(lang, "diary.row_note"), Header: true}
+			if edit != nil {
+				header.HTML = spa.RichInlineButton(noteBtn)
+			}
+			b.WriteString(spa.RichTable([]spa.RichCell{header}, []spa.RichCell{{Text: *c.Note}}))
 		}
-		header := spa.RichCell{Text: i18n.T(lang, "diary.row_note"), Header: true}
-		if edit != nil {
-			header.HTML = spa.RichInlineButton(noteBtn)
-		}
-		b.WriteString(spa.RichTable([]spa.RichCell{header}, []spa.RichCell{{Text: note}}))
 	}
 	return b.String()
 }

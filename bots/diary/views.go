@@ -209,12 +209,20 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
 	remove.Style = styleDanger
 	// В rich статус, оценка и заметка правятся карандашами в таблицах; без rich те же действия — обычные кнопки.
+	rateRow := row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back))
+	if c.Note != nil && *c.Note != "" { // без заметки её добавляет кнопка «Добавить заметку» внизу, дублировать не нужно
+		rateRow = append(rateRow, btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back))
+	}
 	v.ClassicOnly = append([][]Button{
 		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
-		row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back), btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back)),
+		rateRow,
 	}, v.ClassicOnly...)
 	// Порядок рядов: дополнительные действия (озвучка, франшиза), затем «Удалить», затем «Назад»: «Удалить» всегда стоит прямо над «Назад».
-	v.Rows = appendDub(lang, nil, c, id, back)
+	// «Добавить заметку» — пока заметки нет; когда она есть, кнопка пропадает, а заметка показывается таблицей с карандашом.
+	if c.Note == nil || *c.Note == "" {
+		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_note_add"), actNoteAsk, id, back)))
+	}
+	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
 	v.Rows = append(v.Rows, row(remove), backRow)
 	return v
@@ -543,9 +551,10 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 	switch {
 	case f.MainOnly && f.Hidden > 0:
 		summary += " " + i18n.T(lang, "diary.franchise_hidden", "hidden", f.Hidden)
-	case mainOnly && !f.MainOnly:
-		// настройка включена, а основную историю определить не удалось (источник недоступен): показан весь состав каталога
-		summary += " " + i18n.T(lang, "diary.franchise_main_unknown")
+	}
+	if f.MainOnly && f.Approximate {
+		// у части тайтлов признака от источника ещё нет (он не отвечал): они отнесены по виду, и это нужно сказать
+		summary += " " + i18n.T(lang, "diary.franchise_main_approx")
 	}
 	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
 	v.Rich = spa.RichTable(t...) + spa.RichParagraph(summary)

@@ -128,8 +128,15 @@ pub async fn get_franchise(
         Some(v) => v,
         None => catalog::franchise::main_story_only(&state, ctx.user_id).await,
     };
-    if main_only && let Some(main) = franchise_add::main_title_ids(&state, ctx.user_id, id).await {
-        view.keep_main(&main);
+    if main_only {
+        // фильтр по признаку, сохранённому в каталоге: источник нужен только для тайтлов без признака, и его сбой фильтр не отключает
+        view.load_side_flags(&state.db).await?;
+        if view.has_unknown_side()
+            && franchise_add::refresh_story_flags(&state, ctx.user_id, id).await
+        {
+            view.load_side_flags(&state.db).await?;
+        }
+        view.keep_main();
     }
     Ok(Json(view))
 }

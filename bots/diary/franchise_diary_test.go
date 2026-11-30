@@ -555,15 +555,16 @@ func TestDiaryFranchiseViewTellsHowManySideTitlesAreHiddenOrThatTheFilterCouldNo
 	if !strings.Contains(v.Text, "Скрыто побочных тайтлов: 3.") {
 		t.Errorf("сколько скрыто: %q", v.Text)
 	}
-	// настройка включена, но API не смог определить основную историю: честно говорим, что показан весь состав
+	// у части тайтлов признака от источника нет (он не отвечал): отнесены по виду, и экран говорит об этом честно
 	f2 := franchiseFix()
+	f2.MainOnly, f2.Approximate = true, true
 	v2 := franchiseDiaryView("ru", f2, "m", backFranchiseView(7, "m"), true)
-	if !strings.Contains(v2.Text, "Основную историю определить не удалось") || strings.Contains(v2.Text, "Скрыто") {
-		t.Errorf("фильтр не применён: %q", v2.Text)
+	if !strings.Contains(v2.Text, "отнесена к основной истории по виду") {
+		t.Errorf("приблизительный фильтр: %q", v2.Text)
 	}
 	// фильтр выключен — ни той, ни другой строки
 	v3 := franchiseDiaryView("ru", franchiseFix(), "m", backFranchiseView(7, "m"), false)
-	if strings.Contains(v3.Text, "Скрыто") || strings.Contains(v3.Text, "не удалось") {
+	if strings.Contains(v3.Text, "Скрыто") || strings.Contains(v3.Text, "по виду") {
 		t.Errorf("фильтр выключен: %q", v3.Text)
 	}
 }

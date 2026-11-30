@@ -876,26 +876,26 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 	if h := cardView("ru", cardFromEntry(eEnd), "m", cardOpts{}).Rich; strings.Contains(h, "+1") || !strings.Contains(h, "−1 серия") {
 		t.Errorf("последняя серия: %s", h)
 	}
-	// без заметки и оценки таблицы остаются (в них кнопки-карандаши), значения — прочерки
+	// без оценки таблица остаётся (в ней карандаш), значение — прочерк; без заметки таблицы заметки нет совсем
 	e.Note, e.Rating = nil, nil
 	h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich
-	if strings.Count(h, "<table") != 3 || !strings.Contains(h, `<tr><td align="center">—</td></tr></table>`) ||
+	if strings.Count(h, "<table") != 2 || strings.Contains(h, "Заметка") ||
 		!strings.Contains(h, `<td colspan="3" align="center">—</td><td align="center"><tg-button type="callback_data" data="rm:7:m">`) {
-		t.Errorf("прочерки в таблицах: %s", h)
+		t.Errorf("без заметки таблицы заметки нет, оценка — прочерк: %s", h)
 	}
 }
 
 func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
 	v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
-	// клавиатура под rich-сообщением: только «Удалить» и «Назад»
+	// клавиатура под rich-сообщением: «Добавить заметку» (заметки нет), «Удалить» и «Назад»
 	var rich []string
 	for _, r := range v.RichMarkup().InlineKeyboard {
 		for _, b := range r {
 			rich = append(rich, b.Text)
 		}
 	}
-	if len(rich) != 2 || rich[0] != "Удалить" || rich[1] != "← Назад" {
+	if strings.Join(rich, "|") != "📝 Добавить заметку|Удалить|← Назад" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"−1 серия", "+1 серия", "⏮ С нуля", "Просмотрено ⏭", "Статус", "Оценка", "Заметка", "Источник данных", "Удалить", "← Назад"}
+	want := []string{"−1 серия", "+1 серия", "⏮ С нуля", "Просмотрено ⏭", "Статус", "Оценка", "Источник данных", "📝 Добавить заметку", "Удалить", "← Назад"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
@@ -1117,4 +1117,41 @@ func TestWatchedSendsTheCompletedStatusAndFromStartAsksBeforeResetting(t *testin
 	if len(b3.api.patches) != 0 {
 		t.Errorf("испорченные кнопки: %+v", b3.api.patches)
 	}
+}
+
+func TestNoteTableAppearsWithTheNoteAndTheAddButtonDisappears(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 3, p(int32(12)))
+	e.Note = nil
+	without := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+	if strings.Contains(without.Rich, "Заметка") || !strings.Contains(strings.Join(buttonTexts(without.RichMarkup()), "|"), "📝 Добавить заметку") {
+		t.Errorf("нет заметки: таблицы нет, кнопка есть: %s", without.Rich)
+	}
+	// кнопка ведёт туда же, куда карандаш: к вводу заметки
+	var add string
+	for _, b := range allButtons(without) {
+		if b.Text == "📝 Добавить заметку" {
+			add = b.Data
+		}
+	}
+	if add != "nt:7:m" {
+		t.Errorf("добавить заметку: %q", add)
+	}
+	e.Note = p("помню с первой серии")
+	with := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+	if !strings.Contains(with.Rich, `<th>Заметка <tg-button type="callback_data" data="nt:7:m">✏️</tg-button></th>`) || !strings.Contains(with.Rich, "помню с первой серии") {
+		t.Errorf("с заметкой таблица с карандашом: %s", with.Rich)
+	}
+	if strings.Contains(strings.Join(buttonTexts(with.RichMarkup()), "|"), "Добавить заметку") {
+		t.Errorf("после добавления кнопка пропадает: %v", buttonTexts(with.RichMarkup()))
+	}
+}
+
+func buttonTexts(m *models.InlineKeyboardMarkup) []string {
+	var out []string
+	for _, r := range m.InlineKeyboard {
+		for _, b := range r {
+			out = append(out, b.Text)
+		}
+	}
+	return out
 }

@@ -98,39 +98,25 @@ async fn composition_anchor(
         })
 }
 
-/// Тайтлы каталога, входящие в основную историю франшизы (по составу у источника, с фильтром «только основная история»).
-/// `None` — определить не удалось (нет источника с франшизами, сбой источника): вызывающий показывает всё.
-pub async fn main_title_ids(
-    state: &AppState,
-    user_id: i64,
-    franchise_id: i64,
-) -> Option<std::collections::HashSet<i64>> {
-    let (source, anchor) = composition_anchor(state, franchise_id).await.ok()?;
-    let mut ids = std::collections::HashSet::new();
-    let mut page = 1;
-    loop {
-        let p = franchise::franchise(
-            state,
-            user_id,
-            Request {
-                source: &source,
-                external_id: &anchor,
-                page: Some(page),
-                limit: Some(MAX_PAGE.min(20)),
-                main_only: Some(true),
-            },
-        )
-        .await
-        .ok()?;
-        if !matches!(p.status, SearchStatus::Ok) {
-            return None;
-        }
-        ids.extend(p.items.iter().filter_map(|h| h.title_id));
-        if !p.has_more || page >= 10 {
-            return Some(ids);
-        }
-        page += 1;
-    }
+/// Обновить в каталоге признак «побочная история» у тайтлов франшизы: запрашивает состав у источника (признак сохраняет сам `franchise::franchise`).
+/// `false` — не удалось (нет источника с франшизами, сбой, лимит запросов): вызывающий пользуется тем, что уже есть в каталоге.
+pub async fn refresh_story_flags(state: &AppState, user_id: i64, franchise_id: i64) -> bool {
+    let Ok((source, anchor)) = composition_anchor(state, franchise_id).await else {
+        return false;
+    };
+    franchise::franchise(
+        state,
+        user_id,
+        Request {
+            source: &source,
+            external_id: &anchor,
+            page: Some(1),
+            limit: Some(1),
+            main_only: Some(false),
+        },
+    )
+    .await
+    .is_ok_and(|p| matches!(p.status, SearchStatus::Ok))
 }
 
 pub async fn add_all(
@@ -171,7 +157,34 @@ pub async fn add_from_source(
 }
 
 /// Общая часть: состав у источника страницами, участники добавляются как результаты поиска (с учётом фильтра «только основная история»).
+/// В конце состав читается ещё раз (из кеша): добавленные тайтлы теперь известны каталогу, и признак «побочная история» у них сохраняется.
 async fn add_composition(
+    state: &AppState,
+    user_id: i64,
+    source: &str,
+    anchor: &str,
+    status: Status,
+    main_only: Option<bool>,
+) -> Result<AddAllResult, ApiError> {
+    let out = add_members(state, user_id, source, anchor, status, main_only).await?;
+    if out.added > 0 {
+        let _ = franchise::franchise(
+            state,
+            user_id,
+            Request {
+                source,
+                external_id: anchor,
+                page: Some(1),
+                limit: Some(1),
+                main_only: Some(false),
+            },
+        )
+        .await;
+    }
+    Ok(out)
+}
+
+async fn add_members(
     state: &AppState,
     user_id: i64,
     source: &str,

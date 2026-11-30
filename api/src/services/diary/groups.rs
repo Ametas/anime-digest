@@ -65,6 +65,9 @@ pub struct FranchiseTitle {
     /// Статус записи пользователя; `null`, если тайтла нет в дневнике.
     pub status: Option<Status>,
     pub progress: Option<i32>,
+    /// Побочная история по данным источника (`null` — не известно); наружу не отдаётся.
+    #[serde(skip)]
+    pub side: Option<bool>,
 }
 
 /// Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя.
@@ -80,8 +83,10 @@ pub struct FranchiseView {
     /// Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
     pub titles_total: i64,
     /// Применён фильтр «только основная история»: из `titles` убраны побочные тайтлы, которых нет в дневнике.
-    /// `false`, если фильтр выключен или основную историю определить не удалось (источник недоступен): тогда показан весь состав каталога.
+    /// Фильтр не зависит от того, отвечает ли источник: признак хранится в каталоге.
     pub main_only: bool,
+    /// Для части тайтлов признака от источника нет (источник со связями ещё не отвечал), они отнесены по виду: ТВ-сериал и фильм — основные.
+    pub approximate: bool,
     /// Сколько побочных тайтлов каталога скрыто фильтром.
     pub hidden: i64,
 }
@@ -332,11 +337,39 @@ struct TitleRow {
 }
 
 impl FranchiseView {
-    /// Оставить основную историю: тайтлы вне `main` скрываются, кроме тех, что уже в дневнике (свои записи не прячем).
-    pub fn keep_main(&mut self, main: &std::collections::HashSet<i64>) {
+    /// Подтянуть из каталога признак «побочная история» у тайтлов франшизы.
+    pub async fn load_side_flags(&mut self, db: &PgPool) -> Result<(), ApiError> {
+        let rows: Vec<(i64, Option<bool>)> = sqlx::query_as(
+            "select title_id, side_story from catalog.franchise_titles where franchise_id = $1",
+        )
+        .bind(self.id)
+        .fetch_all(db)
+        .await?;
+        for t in &mut self.titles {
+            t.side = rows
+                .iter()
+                .find(|(id, _)| *id == t.id)
+                .and_then(|(_, s)| *s);
+        }
+        Ok(())
+    }
+
+    /// У каких-то тайтлов признака ещё нет.
+    pub fn has_unknown_side(&self) -> bool {
+        self.titles.iter().any(|t| t.side.is_none())
+    }
+
+    /// Оставить основную историю: побочные скрываются, кроме тех, что уже в дневнике (свои записи не прячем). Без признака от источника тайтл
+    /// считается основным, если он ТВ-сериал или фильм; тогда `approximate`.
+    pub fn keep_main(&mut self) {
         let before = self.titles.len();
-        self.titles
-            .retain(|t| t.status.is_some() || main.contains(&t.id));
+        self.approximate = self.titles.iter().any(|t| t.side.is_none());
+        self.titles.retain(|t| {
+            t.status.is_some()
+                || !t.side.unwrap_or_else(|| {
+                    !crate::services::providers::story::is_main_kind(t.kind.as_deref())
+                })
+        });
         self.hidden = (before - self.titles.len()) as i64;
         self.titles_total = self.titles.len() as i64;
         self.main_only = true;
@@ -409,6 +442,7 @@ pub async fn view(
             episodes_total: r.episodes_total,
             status: r.status,
             progress: r.progress,
+            side: None,
         })
         .collect();
     Ok(FranchiseView {
@@ -419,6 +453,7 @@ pub async fn view(
         titles,
         entries,
         main_only: false,
+        approximate: false,
         hidden: 0,
     })
 }
