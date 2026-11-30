@@ -63,7 +63,7 @@ use crate::{
         diary::entries::Sort, diary::stats::Period, diary::stats::GenreCount, diary::stats::Stats,
         notify::Subscription, notify::Subscriptions, notify::NotifySettings, notify::TitleNotify, notify::PutSubscription, notify::PutNotifySettings,
         notify::AckAction, notify::AckRequest, notify::AckResult,
-        diary::entries::EntryNeighbors, diary::list_view::ListView, diary::list_view::DiaryFacets, diary::list_view::GenreFacet,
+        diary::entries::EntryNeighbors, diary::stats::MonthPoint, diary::list_view::ListView, diary::list_view::DiaryFacets, diary::list_view::GenreFacet,
         diary::dub::DubSubscription, diary::dub::DubSubscriptions, diary::dub::DubSubscribeResult,
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,
         diary::imports::StartImport, diary::imports::ImportJob, diary::imports::ActiveImport,

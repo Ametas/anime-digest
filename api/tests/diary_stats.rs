@@ -174,6 +174,18 @@ async fn dataset(app: &TestApp) -> Ids {
     ids
 }
 
+/// Любимые жанры без идентификаторов (id зависят от порядка создания жанров в БД).
+fn genre_pairs(s: &Value) -> Value {
+    Value::Array(
+        s["top_genres"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| json!({"name": g["name"], "count": g["count"]}))
+            .collect(),
+    )
+}
+
 async fn stats(app: &TestApp, user: i64, period: &str) -> Value {
     let r = app
         .get(
@@ -215,7 +227,7 @@ async fn all_time_statistics_match_the_hand_computed_numbers(pool: PgPool) {
     );
     // начатые тайтлы (без планов): Экшен — A,B; Комедия — A,D; Драма — C,E; по два, при равенстве по названию
     assert_eq!(
-        s["top_genres"],
+        genre_pairs(&s),
         json!([{"name": "Драма", "count": 2}, {"name": "Комедия", "count": 2}, {"name": "Экшен", "count": 2}])
     );
 }
@@ -246,7 +258,7 @@ async fn year_statistics_come_from_the_journal(pool: PgPool) {
         json!([0, 0, 1, 0, 0, 0, 1, 0, 1, 0])
     );
     assert_eq!(
-        s["top_genres"],
+        genre_pairs(&s),
         json!([{"name": "Экшен", "count": 2}, {"name": "Драма", "count": 1}, {"name": "Комедия", "count": 1}])
     );
 }
@@ -437,4 +449,126 @@ async fn settings_reject_partial_and_unknown_bodies(pool: PgPool) {
         );
     }
     assert_eq!(app.count("select count(*) from diary.settings").await, 0);
+}
+
+#[sqlx::test]
+async fn the_month_period_and_the_monthly_dynamics_come_from_the_journal(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    dataset(&app).await;
+    let m = stats(&app, U, "month").await;
+    assert_eq!(m["period"], "month");
+    // за 30 дней журнал даёт тех же A, B, E, F, что и за год (набор не содержит событий старше месяца у этих тайтлов)
+    assert!(m["total"].as_i64().unwrap() <= 4, "{m}");
+    // динамика: ровно 12 месяцев от старого к новому, последний — текущий; не зависит от периода
+    let months = m["by_month"].as_array().unwrap();
+    assert_eq!(months.len(), 12, "{m}");
+    let keys: Vec<&str> = months
+        .iter()
+        .map(|p| p["month"].as_str().unwrap())
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(keys, sorted, "от старого к новому");
+    let total_eps: i64 = months.iter().map(|p| p["episodes"].as_i64().unwrap()).sum();
+    assert!(
+        total_eps >= 20,
+        "серии из журнала попали в динамику: {total_eps}"
+    );
+    assert_eq!(stats(&app, U, "all").await["by_month"], m["by_month"]);
+    // пустой дневник: двенадцать нулевых месяцев
+    let empty = stats(&app, U + 1, "all").await;
+    let zeros = empty["by_month"].as_array().unwrap();
+    assert!(
+        zeros.len() == 12
+            && zeros
+                .iter()
+                .all(|p| p["episodes"] == 0 && p["completed"] == 0),
+        "{empty}"
+    );
+}
+
+#[sqlx::test]
+async fn completions_are_counted_per_month_and_genres_carry_ids_that_filter_the_list(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let ids = dataset(&app).await;
+    let uid = app.user_id(U).await;
+    // событие «завершено» сейчас и 40 дней назад (прошлый месяц)
+    event(
+        &app,
+        uid,
+        ids.a,
+        "status",
+        json!({"from": "watching", "to": "completed"}),
+        0,
+    )
+    .await;
+    event(
+        &app,
+        uid,
+        ids.c,
+        "status",
+        json!({"from": "watching", "to": "completed"}),
+        40,
+    )
+    .await;
+    let s = stats(&app, U, "all").await;
+    let done: i64 = s["by_month"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["completed"].as_i64().unwrap())
+        .sum();
+    assert_eq!(done, 2, "{s}");
+    // id жанра из статистики открывает список с фильтром
+    let action = s["top_genres"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["name"] == "Экшен")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let list = app
+        .get(
+            &format!("/v1/me/diary/entries?genre_id={action}"),
+            TOK_DIARY,
+            U,
+        )
+        .await
+        .body;
+    assert_eq!(
+        list["items"].as_array().unwrap().len(),
+        2,
+        "A и B в жанре Экшен: {list}"
+    );
+    // фильтр по оценке: у A и C оценка 9
+    let nine = app
+        .get("/v1/me/diary/entries?rating=9", TOK_DIARY, U)
+        .await
+        .body;
+    assert_eq!(nine["items"].as_array().unwrap().len(), 2, "{nine}");
+    let grouped = app
+        .get("/v1/me/diary/groups?rating=9", TOK_DIARY, U)
+        .await
+        .body;
+    assert_eq!(grouped["items"].as_array().unwrap().len(), 2, "{grouped}");
+    // жанр и оценка вместе
+    let both = app
+        .get(
+            &format!("/v1/me/diary/entries?genre_id={action}&rating=9"),
+            TOK_DIARY,
+            U,
+        )
+        .await
+        .body;
+    assert_eq!(both["items"].as_array().unwrap().len(), 1, "{both}");
+    // оценка вне 1..10 — 400
+    for bad in ["0", "11"] {
+        let r = app
+            .get(&format!("/v1/me/diary/entries?rating={bad}"), TOK_DIARY, U)
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
 }

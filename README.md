@@ -223,7 +223,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `GET /v1/me/diary/summary` | счётчики по статусам и остаток лимита |
 | `GET/POST /v1/me/diary/entries` | список (курсорная пагинация, фильтр, сортировка) и создание |
 | `GET/PATCH/DELETE /v1/me/diary/entries/{title_id}` | чтение, изменение абсолютными значениями, удаление |
-| `GET /v1/me/diary/stats?period=all\|year` | статистика |
+| `GET /v1/me/diary/stats?period=all\|year\|month` | статистика |
 | `GET /v1/me/diary/groups` | тот же список, сгруппированный по франшизам: франшиза с 2+ записями пользователя — одна строка (`franchise`), остальные — записи (`entry`) |
 | `GET /v1/me/diary/franchises/{id}` | экран франшизы: все видимые тайтлы каталога в порядке выхода с отметками дневника (`titles`), записи пользователя (`entries`) |
 | `POST /v1/me/diary/franchises/from-source` | добавить состав франшизы, найденной в поиске по источнику (`source`, `external_id`, `status`, `main_only`) |

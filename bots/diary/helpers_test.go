@@ -134,6 +134,7 @@ type listCall struct {
 	Sort   apiclient.Sort
 	Cursor string
 	Genre  int64
+	Rating int64
 }
 
 type patchCall struct {
@@ -256,9 +257,9 @@ func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")
 	return f.card, f.cardErr
 }
-func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, _ int64) (*apiclient.EntryPage, error) {
+func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, _ int64) (*apiclient.EntryPage, error) {
 	f.rec("DiaryList")
-	c := listCall{Sort: sort, Cursor: cursor, Genre: genre}
+	c := listCall{Sort: sort, Cursor: cursor, Genre: genre, Rating: rating}
 	if st != nil {
 		c.Status = string(*st)
 	}
@@ -335,9 +336,9 @@ func (f *fakeAPI) DiarySetSettings(_ context.Context, req apiclient.PutDiarySett
 	return &st, nil
 }
 
-func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, _ int64) (*apiclient.GroupedPage, error) {
+func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, _ int64) (*apiclient.GroupedPage, error) {
 	f.rec("DiaryGroups")
-	c := listCall{Sort: sort, Cursor: cursor, Genre: genre}
+	c := listCall{Sort: sort, Cursor: cursor, Genre: genre, Rating: rating}
 	if st != nil {
 		c.Status = string(*st)
 	}

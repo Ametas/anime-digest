@@ -106,8 +106,12 @@ func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
 }
 
 // DiaryList — страница записей. status == nil — все статусы; cursor пустой — первая страница.
-func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, genre int64, cursor string, limit int64) (*EntryPage, error) {
+func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, genre, rating int64, cursor string, limit int64) (*EntryPage, error) {
 	p := &ListDiaryEntriesParams{Status: status, Sort: &sort, Limit: &limit}
+	if rating > 0 {
+		r := int32(rating)
+		p.Rating = &r
+	}
 	if genre > 0 {
 		p.GenreId = &genre
 	}
@@ -122,8 +126,12 @@ func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, genre in
 }
 
 // DiaryGroups — страница списка, сгруппированного по франшизам: франшиза с двумя и более записями пользователя — одна строка, остальные записи — обычные.
-func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, genre int64, cursor string, limit int64) (*GroupedPage, error) {
+func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, genre, rating int64, cursor string, limit int64) (*GroupedPage, error) {
 	p := &ListDiaryGroupsParams{Status: status, Sort: &sort, Limit: &limit}
+	if rating > 0 {
+		r := int32(rating)
+		p.Rating = &r
+	}
 	if genre > 0 {
 		p.GenreId = &genre
 	}
@@ -295,7 +303,7 @@ func (h *Hub) DiaryDelete(ctx context.Context, titleID int64) error {
 	return nil
 }
 
-// DiaryStats — статистика за период (All или Year).
+// DiaryStats — статистика за период (All, Year или Month).
 func (h *Hub) DiaryStats(ctx context.Context, period Period) (*Stats, error) {
 	r, err := h.c.DiaryStatsWithResponse(ctx, &DiaryStatsParams{Period: &period})
 	if err != nil {

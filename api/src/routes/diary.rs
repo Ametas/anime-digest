@@ -17,8 +17,8 @@ use crate::{
         Status,
         dub::{self, DubSubscribeResult, DubSubscriptions},
         entries::{
-            self, CreateEntry, CreateResult, Entry, EntryNeighbors, EntryPage, PatchEntry, Sort,
-            Summary,
+            self, CreateEntry, CreateResult, Entry, EntryNeighbors, EntryPage, ListFilter,
+            PatchEntry, Sort, Summary,
         },
         groups::{self, FranchiseView, GroupedPage},
         imports::{self, ActiveImport, ImportJob, StartImport},
@@ -69,6 +69,8 @@ pub struct ListParams {
     pub sort: Option<Sort>,
     /// Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
     pub genre_id: Option<i64>,
+    /// Фильтр по своей оценке записи, 1..10; отсутствует — любые.
+    pub rating: Option<i16>,
     /// Курсор из `next_cursor` предыдущей страницы.
     pub cursor: Option<String>,
     /// Размер страницы, 1..50 (по умолчанию 8).
@@ -109,9 +111,12 @@ pub async fn list_groups(
             &state.db,
             state.providers.config(),
             ctx.user_id,
-            p.status,
+            ListFilter {
+                status: p.status,
+                genre: p.genre_id,
+                rating: p.rating,
+            },
             p.sort.unwrap_or(Sort::Recent),
-            p.genre_id,
             p.cursor.as_deref(),
             p.limit,
         )
@@ -311,9 +316,12 @@ pub async fn list(
     let mut page = entries::list(
         &state.db,
         ctx.user_id,
-        p.status,
+        ListFilter {
+            status: p.status,
+            genre: p.genre_id,
+            rating: p.rating,
+        },
         p.sort.unwrap_or(Sort::Recent),
-        p.genre_id,
         p.cursor.as_deref(),
         p.limit,
     )

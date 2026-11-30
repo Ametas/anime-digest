@@ -20,10 +20,14 @@ pub enum Period {
     All,
     /// За последние 365 дней (по журналу).
     Year,
+    /// За последние 30 дней (по журналу).
+    Month,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct GenreCount {
+    /// Идентификатор жанра каталога: по нему открывается список дневника с фильтром `genre_id`.
+    pub id: i64,
     pub name: String,
     pub count: i64,
 }
@@ -46,6 +50,17 @@ pub struct Stats {
     pub rating_distribution: Vec<i64>,
     /// Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.
     pub top_genres: Vec<GenreCount>,
+    /// Динамика за последние 12 месяцев (от старого к новому, месяцы без событий — нули); не зависит от выбранного периода.
+    pub by_month: Vec<MonthPoint>,
+}
+
+/// Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MonthPoint {
+    /// `YYYY-MM`.
+    pub month: String,
+    pub episodes: i64,
+    pub completed: i64,
 }
 
 /// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL). Видимость тайтла — общий предикат.
@@ -93,6 +108,7 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
     let since: Option<DateTime<Utc>> = match period {
         Period::All => None,
         Period::Year => Some(Utc::now() - Duration::days(365)),
+        Period::Month => Some(Utc::now() - Duration::days(30)),
     };
     let a: Agg = sqlx::query_as(concat!(
         base_cte!(),
@@ -117,9 +133,9 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
     .fetch_one(db)
     .await?;
 
-    let genres: Vec<(String, i64)> = sqlx::query_as(concat!(
+    let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         base_cte!(),
-        " select g.name_ru, count(*) as n
+        " select g.id, g.name_ru, count(*) as n
           from base
           join catalog.title_genres tg on tg.title_id = base.title_id
           join catalog.genres g on g.id = tg.genre_id
@@ -177,7 +193,57 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
         rating_distribution: vec![a.r1, a.r2, a.r3, a.r4, a.r5, a.r6, a.r7, a.r8, a.r9, a.r10],
         top_genres: genres
             .into_iter()
-            .map(|(name, count)| GenreCount { name, count })
+            .map(|(id, name, count)| GenreCount { id, name, count })
             .collect(),
+        by_month: by_month(db, user_id).await?,
     })
+}
+
+/// Динамика за 12 календарных месяцев (UTC) по журналу: серии (как в подсчёте за период) и завершённые тайтлы. Пропущенные месяцы — нули.
+async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError> {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(concat!(
+        "select to_char(date_trunc('month', ev.created_at at time zone 'utc'), 'YYYY-MM') as month,
+                coalesce(sum(case ev.kind
+                    when 'added' then coalesce((ev.payload->>'progress')::int, 0)
+                    when 'progress' then greatest(0, (ev.payload->>'to')::int - (ev.payload->>'from')::int)
+                    else 0 end), 0)::bigint as episodes,
+                count(*) filter (where ev.kind = 'status' and ev.payload->>'to' = 'completed') as completed
+         from diary.events ev
+         join catalog.titles t on t.id = ev.title_id and ",
+        visible!("t"),
+        " where ev.user_id = $1
+           and ev.created_at >= date_trunc('month', (now() at time zone 'utc') - interval '11 months') at time zone 'utc'
+           and ev.kind in ('added', 'progress', 'status')
+           and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
+         group by 1"
+    ))
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    let today = Utc::now().date_naive();
+    let (mut year, mut month) = (
+        chrono::Datelike::year(&today),
+        chrono::Datelike::month(&today) as i32,
+    );
+    let mut out = Vec::with_capacity(12);
+    for _ in 0..12 {
+        let key = format!("{year:04}-{month:02}");
+        let (episodes, completed) = rows
+            .iter()
+            .find(|r| r.0 == key)
+            .map(|r| (r.1, r.2))
+            .unwrap_or((0, 0));
+        out.push(MonthPoint {
+            month: key,
+            episodes,
+            completed,
+        });
+        month -= 1;
+        if month == 0 {
+            month = 12;
+            year -= 1;
+        }
+    }
+    out.reverse();
+    Ok(out)
 }

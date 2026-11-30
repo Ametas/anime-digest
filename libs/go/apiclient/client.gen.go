@@ -84,14 +84,17 @@ func (e BreakerState) Valid() bool {
 
 // Defines values for Period.
 const (
-	All  Period = "all"
-	Year Period = "year"
+	All   Period = "all"
+	Month Period = "month"
+	Year  Period = "year"
 )
 
 // Valid indicates whether the value is a known member of the Period enum.
 func (e Period) Valid() bool {
 	switch e {
 	case All:
+		return true
+	case Month:
 		return true
 	case Year:
 		return true
@@ -672,8 +675,11 @@ type FranchiseView struct {
 
 // GenreCount defines model for GenreCount.
 type GenreCount struct {
-	Count int64  `json:"count"`
-	Name  string `json:"name"`
+	Count int64 `json:"count"`
+
+	// Id Идентификатор жанра каталога: по нему открывается список дневника с фильтром `genre_id`.
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // GenreFacet defines model for GenreFacet.
@@ -794,9 +800,21 @@ type ListView struct {
 	// GenreId Жанр каталога; `null` — все жанры.
 	GenreId *int64 `json:"genre_id"`
 
+	// Rating Своя оценка записей, 1..10; `null` или отсутствует — любые.
+	Rating *int32 `json:"rating"`
+
 	// Sort Сортировка (по умолчанию `recent`).
 	Sort   Sort    `json:"sort"`
 	Status *Status `json:"status"`
+}
+
+// MonthPoint Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.
+type MonthPoint struct {
+	Completed int64 `json:"completed"`
+	Episodes  int64 `json:"episodes"`
+
+	// Month `YYYY-MM`.
+	Month string `json:"month"`
 }
 
 // NotifySettings Настройки времени уведомления пользователя.
@@ -1378,8 +1396,11 @@ type StartImport struct {
 // Stats defines model for Stats.
 type Stats struct {
 	// AvgRating Средняя оценка; пусто, если оценок нет.
-	AvgRating *float64     `json:"avg_rating"`
-	ByStatus  StatusCounts `json:"by_status"`
+	AvgRating *float64 `json:"avg_rating"`
+
+	// ByMonth Динамика за последние 12 месяцев (от старого к новому, месяцы без событий — нули); не зависит от выбранного периода.
+	ByMonth  []MonthPoint `json:"by_month"`
+	ByStatus StatusCounts `json:"by_status"`
 
 	// Episodes Просмотрено серий.
 	Episodes int64 `json:"episodes"`
@@ -1703,6 +1724,9 @@ type ListDiaryEntriesParams struct {
 	// GenreId Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
 	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
 
+	// Rating Фильтр по своей оценке записи, 1..10; отсутствует — любые.
+	Rating *int32 `form:"rating,omitempty" json:"rating,omitempty"`
+
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -1736,6 +1760,9 @@ type ListDiaryGroupsParams struct {
 
 	// GenreId Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
 	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
+
+	// Rating Фильтр по своей оценке записи, 1..10; отсутствует — любые.
+	Rating *int32 `form:"rating,omitempty" json:"rating,omitempty"`
 
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -5436,6 +5463,18 @@ func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (
 
 		}
 
+		if params.Rating != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rating", *params.Rating, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -5972,6 +6011,18 @@ func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*h
 		if params.GenreId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genre_id", *params.GenreId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Rating != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rating", *params.Rating, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

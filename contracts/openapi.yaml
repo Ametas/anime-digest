@@ -1054,6 +1054,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: rating
+        in: query
+        description: Фильтр по своей оценке записи, 1..10; отсутствует — любые.
+        required: false
+        schema:
+          type: integer
+          format: int32
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -1527,6 +1534,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: rating
+        in: query
+        description: Фильтр по своей оценке записи, 1..10; отсутствует — любые.
+        required: false
+        schema:
+          type: integer
+          format: int32
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -3384,12 +3398,17 @@ components:
     GenreCount:
       type: object
       required:
+      - id
       - name
       - count
       properties:
         count:
           type: integer
           format: int64
+        id:
+          type: integer
+          format: int64
+          description: 'Идентификатор жанра каталога: по нему открывается список дневника с фильтром `genre_id`.'
         name:
           type: string
     GenreFacet:
@@ -3615,6 +3634,12 @@ components:
           - 'null'
           format: int64
           description: Жанр каталога; `null` — все жанры.
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Своя оценка записей, 1..10; `null` или отсутствует — любые.
         sort:
           $ref: '#/components/schemas/Sort'
           description: Сортировка (по умолчанию `recent`).
@@ -3624,6 +3649,23 @@ components:
             description: 'Вкладка: статус записей; `null` — все.'
           - type: 'null'
       additionalProperties: false
+    MonthPoint:
+      type: object
+      description: 'Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.'
+      required:
+      - month
+      - episodes
+      - completed
+      properties:
+        completed:
+          type: integer
+          format: int64
+        episodes:
+          type: integer
+          format: int64
+        month:
+          type: string
+          description: '`YYYY-MM`.'
     NotifySettings:
       type: object
       description: Настройки времени уведомления пользователя.
@@ -3778,6 +3820,7 @@ components:
       enum:
       - all
       - year
+      - month
     PinBody:
       type: object
       required:
@@ -4791,6 +4834,7 @@ components:
       - minutes_is_estimate
       - rating_distribution
       - top_genres
+      - by_month
       properties:
         avg_rating:
           type:
@@ -4798,6 +4842,11 @@ components:
           - 'null'
           format: double
           description: Средняя оценка; пусто, если оценок нет.
+        by_month:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonthPoint'
+          description: Динамика за последние 12 месяцев (от старого к новому, месяцы без событий — нули); не зависит от выбранного периода.
         by_status:
           $ref: '#/components/schemas/StatusCounts'
         episodes:

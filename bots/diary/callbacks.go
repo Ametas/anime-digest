@@ -47,6 +47,9 @@ const (
 	actEpisodeAsk      = "pn"  // pn:<тайтл>:<назад> — ввести номер серии текстом
 	actListMem         = "lm"  // lm — список в том виде, в каком его оставил пользователь (кнопка «Дневник» на главной)
 	actListGenre       = "lg"  // lg:<жанр|0> — фильтр списка по жанру (целевое значение, 0 — все жанры); запоминается в API
+	actListRating      = "lq"  // lq:<оценка|0> — фильтр списка по своей оценке (целевое значение, 0 — любые); запоминается в API
+	actStatsView       = "sv"  // sv:<период a|y|m>:<раздел o|r|g|d> — панель статистики
+	actStatsDrill      = "sd"  // sd:<g|r|s>:<значение> — переход из статистики в список с фильтром по жанру, оценке или статусу
 	actStatusMenu      = "sm"  // sm:<тайтл>:<назад>
 	actStatusSet       = "ss"  // ss:<тайтл>:<статус>:<назад>
 	actStatusYes       = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
@@ -56,7 +59,7 @@ const (
 	actNoteClear       = "nx"  // nx:<тайтл>:<назад>
 	actDelAsk          = "dl"  // dl:<тайтл>:<назад>
 	actDelYes          = "dy"  // dy:<тайтл>:<назад>
-	actStats           = "st"  // st:<a|y> — статистика за всё время / за год
+	actStats           = "st"  // st:<a|y|m> — статистика за всё время / год / месяц (раздел «Обзор»)
 	actSettings        = "se"  // настройки модуля
 	actSetFlag         = "sf"  // sf:<p|n>:<0|1> — выставить флаг (абсолютное значение)
 	actImport          = "im"  // экран импорта (источник или прогресс активной задачи)
@@ -116,7 +119,7 @@ func (c callback) Int(i int) (int, bool) {
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
-	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
 

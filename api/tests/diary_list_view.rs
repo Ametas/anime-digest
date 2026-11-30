@@ -221,3 +221,38 @@ async fn the_list_view_is_remembered_and_validated(pool: PgPool) {
         "{settings}"
     );
 }
+
+#[sqlx::test]
+async fn the_rating_filter_is_part_of_the_remembered_view_and_old_clients_may_omit_it(
+    pool: PgPool,
+) {
+    let app = TestApp::new(pool).await;
+    app.user_id(USER).await;
+    let put = |body: Value| {
+        let app = &app;
+        async move {
+            app.call(
+                Method::PUT,
+                "/v1/me/diary/list-view",
+                Some(TOK_DIARY),
+                Some(USER),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let r = put(json!({"status": null, "sort": "recent", "genre_id": null, "rating": 9})).await;
+    assert_eq!(r.body["rating"].as_i64(), Some(9), "{:?}", r.body);
+    assert_eq!(
+        get(&app, "/v1/me/diary/list-view").await["rating"].as_i64(),
+        Some(9)
+    );
+    // клиент без поля rating сбрасывает его (значение целиком)
+    let r = put(json!({"status": null, "sort": "name", "genre_id": null})).await;
+    assert!(r.body["rating"].is_null(), "{:?}", r.body);
+    for bad in [0, 11] {
+        let r =
+            put(json!({"status": null, "sort": "recent", "genre_id": null, "rating": bad})).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}

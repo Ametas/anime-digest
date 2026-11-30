@@ -416,7 +416,7 @@ func statsFix() *apiclient.Stats {
 }
 
 func TestStatsScreenShowsEveryFigureAndMarksTimeAsAnEstimate(t *testing.T) {
-	v := statsView("ru", statsFix())
+	v := statsView("ru", statsFix(), "o")
 	checkScreen(t, "stats", v, maxText)
 	for _, want := range []string{
 		"за всё время", "Тайтлов: 6", "смотрю 1", "просмотрено 2", "Просмотрено серий: 25",
@@ -426,28 +426,40 @@ func TestStatsScreenShowsEveryFigureAndMarksTimeAsAnEstimate(t *testing.T) {
 			t.Errorf("нет %q:\n%s", want, v.Text)
 		}
 	}
-	if !hasData(v, "st:y") || !hasData(v, "st:a") {
-		t.Error("переключатель «за год / за всё время»")
+	if !hasData(v, "sv:y:o") || !hasData(v, "sv:a:o") || !hasData(v, "sv:m:o") {
+		t.Error("переключатель периода: всё время, год, месяц")
 	}
-	if !strings.Contains(texts(v), "● За всё время") {
-		t.Error("активный период отмечен")
+	green := func(v View) []string {
+		var out []string
+		for _, r := range v.Inline {
+			for _, b := range r {
+				if b.Style == styleSuccess {
+					out = append(out, b.Text)
+				}
+			}
+		}
+		return out
+	}
+	if g := strings.Join(green(v), "|"); g != "За всё время|Обзор" {
+		t.Errorf("активные период и раздел зелёные: %q", g)
 	}
 	year := statsFix()
 	year.Period = apiclient.Year
-	if v := statsView("ru", year); !strings.Contains(v.Text, "за год") || !strings.Contains(texts(v), "● За год") {
-		t.Errorf("год: %s", v.Text)
+	yv := statsView("ru", year, "o")
+	if !strings.Contains(yv.Text, "за год") || strings.Join(green(yv), "|") != "За год|Обзор" {
+		t.Errorf("год: %s %v", yv.Text, green(yv))
 	}
 }
 
 func TestStatsOfAnEmptyDiaryExplainsAndHasNoNumbers(t *testing.T) {
-	v := statsView("ru", &apiclient.Stats{Period: apiclient.All, RatingDistribution: make([]int64, 10)})
+	v := statsView("ru", &apiclient.Stats{Period: apiclient.All, RatingDistribution: make([]int64, 10)}, "o")
 	if !strings.Contains(v.Text, "нечего считать") || strings.Contains(v.Text, "Средняя") {
 		t.Errorf("%s", v.Text)
 	}
 	// без оценок нет ни средней, ни распределения
 	st := statsFix()
 	st.AvgRating, st.RatingDistribution = nil, make([]int64, 10)
-	if v := statsView("ru", st); strings.Contains(v.Text, "Средняя оценка") || strings.Contains(v.Text, "Оценки:") {
+	if v := statsView("ru", st, "o"); strings.Contains(v.Text, "Средняя оценка") || strings.Contains(v.Text, "Оценки:") {
 		t.Errorf("%s", v.Text)
 	}
 }

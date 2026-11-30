@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     Status,
-    entries::{self, Entry, MAX_PAGE, Sort},
+    entries::{self, Entry, ListFilter, MAX_PAGE, Sort},
 };
 use crate::{
     error::ApiError,
@@ -131,7 +131,8 @@ macro_rules! groups_cte {
         select e.title_id, e.updated_at, e.status, ft.franchise_id,
                coalesce(ft.franchise_id, -e.title_id) as gid,
                ((($2::text is null) or e.status = $2)
-               and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = e.title_id and tg.genre_id = $6))) as matches,
+               and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = e.title_id and tg.genre_id = $6))
+               and ($7::smallint is null or e.rating = $7)) as matches,
                t.poster_url, coalesce(t.name_ru, t.name_orig) as title_name
         from diary.entries e
         join catalog.titles t on t.id = e.title_id
@@ -200,17 +201,17 @@ async fn personalize_groups(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)] // фильтры списка (статус, сортировка, жанр, курсор, размер страницы) — отдельные параметры запроса
 pub async fn list(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
-    status: Option<Status>,
+    filter: ListFilter,
     sort: Sort,
-    genre: Option<i64>,
     cursor: Option<&str>,
     limit: Option<i64>,
 ) -> Result<GroupedPage, ApiError> {
+    filter.validate()?;
+    let (status, genre, rating) = (filter.status, filter.genre, filter.rating);
     let limit = limit.unwrap_or(DEFAULT_PAGE);
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
@@ -241,6 +242,7 @@ pub async fn list(
             .bind(cur.as_ref().map(|c| c.id))
             .bind(limit + 1)
             .bind(genre)
+            .bind(rating)
             .fetch_all(db)
             .await?
         }
@@ -259,6 +261,7 @@ pub async fn list(
             .bind(cur.as_ref().map(|c| c.id))
             .bind(limit + 1)
             .bind(genre)
+            .bind(rating)
             .fetch_all(db)
             .await?
         }

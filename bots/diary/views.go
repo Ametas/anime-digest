@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
@@ -521,6 +522,7 @@ func groupedListView(lang, status, sort string, pageNo int, p *apiclient.Grouped
 // listExtra — то, что бот узнаёт у API для фильтров списка: выбранный жанр (0 — все) и жанровые фасеты со счётчиками.
 type listExtra struct {
 	Genre  int64
+	Rating int64 // фильтр по своей оценке (0 — любые)
 	Facets *apiclient.DiaryFacets
 }
 
@@ -663,7 +665,14 @@ func listFilters(lang, code, sort string, ex listExtra) ([][]Button, []Button) {
 	} else {
 		byRecent.Style = styleSuccess
 	}
-	return genreRows, []Button{byRecent, byName}
+	sortRow := []Button{byRecent, byName}
+	if ex.Rating > 0 {
+		// фильтр по оценке пришёл из статистики: его видно и можно снять одним нажатием
+		chip := btn(i18n.T(lang, "diary.list_rating_chip", "rating", ex.Rating), actListRating, "0")
+		chip.Style = styleSuccess
+		sortRow = append(sortRow, chip)
+	}
+	return genreRows, sortRow
 }
 
 // franchiseDiaryView — экран франшизы: таблица всех тайтлов франшизы в порядке выхода (кнопка с названием и годом, рядом статус и прогресс записи
@@ -816,12 +825,168 @@ func humanTime(lang string, minutes int64) string {
 	return i18n.T(lang, "diary.time_m", "minutes", minutes)
 }
 
-// statsView — статистика за период; переключатель периода и меню.
-func statsView(lang string, st *apiclient.Stats) View {
-	period, titleKey := "a", "diary.stats_title_all"
-	if st.Period == apiclient.Year {
-		period, titleKey = "y", "diary.stats_title_year"
+// statsPeriods и statsSections — переключатели панели статистики: период (всё время · год · месяц) и раздел (обзор · оценки · жанры · динамика).
+var (
+	statsPeriods  = []struct{ Code, Key string }{{"a", "diary.btn_period_all"}, {"y", "diary.btn_period_year"}, {"m", "diary.btn_period_month"}}
+	statsSections = []struct{ Code, Key string }{{"o", "diary.stats_sec_overview"}, {"r", "diary.stats_sec_ratings"}, {"g", "diary.stats_sec_genres"}, {"d", "diary.stats_sec_dynamics"}}
+)
+
+// statsBar — столбик из блоков, длина пропорциональна максимуму (у ненулевого значения не короче одного блока).
+func statsBar(n, max int64, width int) string {
+	if n <= 0 || max <= 0 {
+		return ""
 	}
+	k := int((n*int64(width) + max/2) / max)
+	return strings.Repeat("▰", min(max64(k, 1), width))
+}
+
+func max64(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// monthLabel — «ноя 2026» из `2026-11`.
+func monthLabel(lang, ym string) string {
+	t, err := time.Parse("2006-01", ym)
+	if err != nil {
+		return ym
+	}
+	return i18n.T(lang, "diary.month_"+strconv.Itoa(int(t.Month()))) + " " + strconv.Itoa(t.Year())
+}
+
+// statsView — панель статистики в сообщении: заголовок, переключатели периода и раздела (кнопки внутри сообщения, активные зелёные), разделитель и тело
+// выбранного раздела таблицей со столбиками из блоков. Названия жанров, оценки и статусы — кнопки: они открывают дневник с этим фильтром.
+// Без Rich остаётся текстовая сводка и те же переключатели обычной клавиатурой.
+func statsView(lang string, st *apiclient.Stats, section string) View {
+	period, titleKey := "a", "diary.stats_title_all"
+	switch st.Period {
+	case apiclient.Year:
+		period, titleKey = "y", "diary.stats_title_year"
+	case apiclient.Month:
+		period, titleKey = "m", "diary.stats_title_month"
+	}
+	if !validStatsSection(section) {
+		section = "o"
+	}
+	chips := func(items []struct{ Code, Key string }, active string, data func(code string) []string) []Button {
+		var out []Button
+		for _, it := range items {
+			a := data(it.Code)
+			b := btn(i18n.T(lang, it.Key), actStatsView, a...)
+			if it.Code == active {
+				b.Style = styleSuccess
+			}
+			out = append(out, b)
+		}
+		return out
+	}
+	periodRow := chips(statsPeriods, period, func(code string) []string { return []string{code, section} })
+	sectionRow := chips(statsSections, section, func(code string) []string { return []string{period, code} })
+
+	var rich strings.Builder
+	rich.WriteString(spa.RichParagraph(i18n.T(lang, titleKey)))
+	rich.WriteString(spa.RichButtons("center", periodRow...))
+	rich.WriteString(spa.RichButtons("center", sectionRow...))
+	rich.WriteString(spa.RichDivider)
+	if st.Total == 0 {
+		rich.WriteString(spa.RichParagraph(i18n.T(lang, "diary.stats_empty")))
+	} else {
+		rich.WriteString(statsBody(lang, st, section))
+	}
+	v := View{Text: spa.FitText(statsText(lang, st, titleKey), maxText), Rich: rich.String()}
+	v.Inline = [][]Button{periodRow, sectionRow}
+	v.Rows = [][]Button{toMenu(lang)}
+	return v
+}
+
+func statsBody(lang string, st *apiclient.Stats, section string) string {
+	two := func(rows ...[]spa.RichCell) string { return spa.RichTable(rows...) }
+	label := func(k, v string) []spa.RichCell {
+		return []spa.RichCell{{Text: k, Bold: true}, textCell(v)}
+	}
+	switch section {
+	case "r":
+		var max int64
+		for _, n := range st.RatingDistribution {
+			max = maxInt64(max, n)
+		}
+		var rows [][]spa.RichCell
+		for i := len(st.RatingDistribution) - 1; i >= 0; i-- {
+			if n := st.RatingDistribution[i]; n > 0 {
+				b := btn(strconv.Itoa(i+1), actStatsDrill, "r", strconv.Itoa(i+1))
+				rows = append(rows, []spa.RichCell{buttonCell(b), textCell(statsBar(n, max, 8) + " " + strconv.FormatInt(n, 10))})
+			}
+		}
+		if len(rows) == 0 {
+			return spa.RichParagraph(i18n.T(lang, "diary.stats_no_ratings"))
+		}
+		out := two(rows...)
+		if st.AvgRating != nil {
+			out += spa.RichParagraph(i18n.T(lang, "diary.stats_avg", "avg", fmt.Sprintf("%.1f", *st.AvgRating)))
+		}
+		return out
+	case "g":
+		var max int64
+		for _, g := range st.TopGenres {
+			max = maxInt64(max, g.Count)
+		}
+		var rows [][]spa.RichCell
+		for _, g := range st.TopGenres {
+			b := btn(spa.Truncate(g.Name, 24), actStatsDrill, "g", strconv.FormatInt(g.Id, 10))
+			rows = append(rows, []spa.RichCell{buttonCell(b), textCell(statsBar(g.Count, max, 8) + " " + strconv.FormatInt(g.Count, 10))})
+		}
+		if len(rows) == 0 {
+			return spa.RichParagraph(i18n.T(lang, "diary.stats_no_genres"))
+		}
+		return two(rows...)
+	case "d":
+		var max int64
+		for _, m := range st.ByMonth {
+			max = maxInt64(max, m.Episodes)
+		}
+		var rows [][]spa.RichCell
+		for _, m := range st.ByMonth {
+			bar := statsBar(m.Episodes, max, 8)
+			rows = append(rows, []spa.RichCell{textCell(monthLabel(lang, m.Month)), textCell(strings.TrimSpace(bar + " " + strconv.FormatInt(m.Episodes, 10))), textCell(i18n.T(lang, "diary.stats_done", "n", m.Completed))})
+		}
+		return two(rows...) + spa.RichParagraph(i18n.T(lang, "diary.stats_dyn_note"))
+	}
+	// обзор: сводка и статусы с переходом в список
+	rows := [][]spa.RichCell{
+		label(i18n.T(lang, "diary.stats_l_titles"), strconv.FormatInt(st.Total, 10)),
+		label(i18n.T(lang, "diary.stats_l_episodes"), strconv.FormatInt(st.Episodes, 10)),
+		label(i18n.T(lang, "diary.stats_l_time"), "≈ "+humanTime(lang, st.Minutes)),
+	}
+	if st.AvgRating != nil {
+		rows = append(rows, label(i18n.T(lang, "diary.stats_l_avg"), fmt.Sprintf("%.1f", *st.AvgRating)))
+	}
+	out := two(rows...)
+	var max int64
+	sum := &apiclient.Summary{Counts: st.ByStatus}
+	for _, s := range statusOrder {
+		max = maxInt64(max, countFor(sum, s))
+	}
+	var statusRows [][]spa.RichCell
+	for _, s := range statusOrder {
+		if n := countFor(sum, s); n > 0 {
+			b := btn(statusLabel(lang, s), actStatsDrill, "s", statusCode(string(s)))
+			statusRows = append(statusRows, []spa.RichCell{buttonCell(b), textCell(statsBar(n, max, 8) + " " + strconv.FormatInt(n, 10))})
+		}
+	}
+	return out + two(statusRows...)
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// statsText — текстовая сводка (запасной вариант без Rich).
+func statsText(lang string, st *apiclient.Stats, titleKey string) string {
 	lines := []string{i18n.T(lang, titleKey)}
 	if st.Total == 0 {
 		lines = append(lines, "", i18n.T(lang, "diary.stats_empty"))
@@ -851,17 +1016,7 @@ func statsView(lang string, st *apiclient.Stats) View {
 			lines = append(lines, "", i18n.T(lang, "diary.stats_genres", "genres", strings.Join(g, ", ")))
 		}
 	}
-	label := func(code, key string) Button {
-		text := i18n.T(lang, key)
-		if code == period {
-			text = "● " + text
-		}
-		return btn(text, actStats, code)
-	}
-	return View{
-		Text: spa.FitText(strings.Join(lines, "\n"), maxText),
-		Rows: [][]Button{row(label("a", "diary.btn_period_all"), label("y", "diary.btn_period_year")), toMenu(lang)},
-	}
+	return strings.Join(lines, "\n")
 }
 
 // ratingBars — столбики распределения оценок (только непустые, от высокой к низкой), длина пропорциональна максимуму.

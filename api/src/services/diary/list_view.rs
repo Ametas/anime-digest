@@ -20,6 +20,9 @@ pub struct ListView {
     pub sort: Sort,
     /// Жанр каталога; `null` — все жанры.
     pub genre_id: Option<i64>,
+    /// Своя оценка записей, 1..10; `null` или отсутствует — любые.
+    #[serde(default)]
+    pub rating: Option<i16>,
 }
 
 fn sort_text(s: Sort) -> &'static str {
@@ -29,14 +32,32 @@ fn sort_text(s: Sort) -> &'static str {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct ViewRow {
+    list_status: Option<String>,
+    list_sort: String,
+    list_genre: Option<i64>,
+    list_rating: Option<i16>,
+}
+
 pub async fn get(db: &PgPool, user_id: i64) -> Result<ListView, ApiError> {
-    let row: Option<(Option<String>, String, Option<i64>)> = sqlx::query_as(
-        "select list_status, list_sort, list_genre from diary.settings where user_id = $1",
+    let row: Option<ViewRow> = sqlx::query_as(
+        "select list_status, list_sort, list_genre, list_rating from diary.settings where user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let (status, sort, genre_id) = row.unwrap_or((None, "recent".into(), None));
+    let ViewRow {
+        list_status: status,
+        list_sort: sort,
+        list_genre: genre_id,
+        list_rating: rating,
+    } = row.unwrap_or(ViewRow {
+        list_status: None,
+        list_sort: "recent".into(),
+        list_genre: None,
+        list_rating: None,
+    });
     Ok(ListView {
         status: status.and_then(|s| serde_json::from_value(serde_json::Value::String(s)).ok()),
         sort: if sort == "name" {
@@ -45,11 +66,15 @@ pub async fn get(db: &PgPool, user_id: i64) -> Result<ListView, ApiError> {
             Sort::Recent
         },
         genre_id,
+        rating,
     })
 }
 
 /// Запомнить вид списка (все три значения целиком). Неизвестный жанр — `400`.
 pub async fn put(db: &PgPool, user_id: i64, v: ListView) -> Result<ListView, ApiError> {
+    if v.rating.is_some_and(|r| !(1..=10).contains(&r)) {
+        return Err(ApiError::invalid("rating must be between 1 and 10"));
+    }
     if let Some(g) = v.genre_id {
         let known: bool =
             sqlx::query_scalar("select exists (select 1 from catalog.genres where id = $1)")
@@ -61,14 +86,15 @@ pub async fn put(db: &PgPool, user_id: i64, v: ListView) -> Result<ListView, Api
         }
     }
     sqlx::query(
-        "insert into diary.settings (user_id, list_status, list_sort, list_genre) values ($1, $2, $3, $4)
+        "insert into diary.settings (user_id, list_status, list_sort, list_genre, list_rating) values ($1, $2, $3, $4, $5)
          on conflict (user_id) do update set list_status = excluded.list_status, list_sort = excluded.list_sort,
-                                             list_genre = excluded.list_genre, updated_at = now()",
+                                             list_genre = excluded.list_genre, list_rating = excluded.list_rating, updated_at = now()",
     )
     .bind(user_id)
     .bind(v.status)
     .bind(sort_text(v.sort))
     .bind(v.genre_id)
+    .bind(v.rating)
     .execute(db)
     .await?;
     get(db, user_id).await
