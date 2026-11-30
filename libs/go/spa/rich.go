@@ -25,17 +25,21 @@ type RichSender interface {
 // они на время отключаются (экраны идут запасным способом), а если не удаётся именно правка, экран заменяется новым сообщением.
 // Нулевое значение готово к работе; общий на бота (хранить в самом боте, а не создавать на каждый апдейт). nil — без памяти.
 type RichGate struct {
-	mu          sync.Mutex
-	failures    int
-	offUntil    time.Time
-	editOffTill time.Time
-	now         func() time.Time
+	mu           sync.Mutex
+	failures     int
+	offUntil     time.Time
+	editFailures int
+	editOffTill  time.Time
+	now          func() time.Time
 }
 
 const (
 	richFailuresToPause = 3
 	richPause           = 10 * time.Minute
-	richEditPause       = 30 * time.Minute
+	// Правка отключается только после нескольких неудач подряд: одиночный отказ (сообщение удалено, устарело, сеть) не должен
+	// на полчаса превращать каждый экран в «удалить и отправить заново». Любая удавшаяся правка счётчик сбрасывает.
+	richEditFailuresToPause = 3
+	richEditPause           = 5 * time.Minute
 )
 
 func (g *RichGate) clock() time.Time {
@@ -86,14 +90,28 @@ func (g *RichGate) fail(log *slog.Logger) {
 	}
 }
 
+// editOK — правка удалась: счётчик неудач правки сбрасывается.
+func (g *RichGate) editOK() {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	g.editFailures = 0
+	g.mu.Unlock()
+}
+
 func (g *RichGate) editFailed(log *slog.Logger) {
 	if g == nil {
 		return
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.editOffTill = g.clock().Add(richEditPause)
-	log.Warn("editing rich messages failed: screens are replaced by new messages for a while", "for", richEditPause.String())
+	g.editFailures++
+	if g.editFailures >= richEditFailuresToPause {
+		g.editFailures = 0
+		g.editOffTill = g.clock().Add(richEditPause)
+		log.Warn("editing rich messages failed repeatedly: screens are replaced by new messages for a while", "for", richEditPause.String())
+	}
 }
 
 // HTMLEscape экранирует текст для Rich HTML: `& < > "` — именованными сущностями, которые документированы для этого режима.
@@ -263,11 +281,12 @@ func (s *Screen) renderRich(ctx context.Context, chat int64, cur Ref, v View) (R
 		switch {
 		case err == nil:
 			s.Gate.ok()
+			s.Gate.editOK()
 			return Ref{ID: cur.ID, Rich: true}, true
 		case isNotModified(err):
 			return cur, true
 		}
-		s.log().Warn("edit rich message failed, sending a new one", "err", err)
+		s.log().Warn("edit rich message failed, sending a new one for this screen", "err", err)
 		s.Gate.editFailed(s.log())
 	}
 

@@ -506,12 +506,52 @@ func TestRichEditFailureSendsANewMessageThenRemovesTheOldOne(t *testing.T) {
 	if len(tg.richSent) != 2 || r2.ID == r1.ID || len(tg.deleted) != 1 || tg.deleted[0] != r1.ID {
 		t.Fatalf("правка не вышла: новое сообщение, старое убрано: sent=%d deleted=%v", len(tg.richSent), tg.deleted)
 	}
-	// после сбоя правки следующий экран сразу идёт новым сообщением, без лишней неудачной попытки
-	tg.richEditErr = errors.New("must not be called")
+	// одиночный сбой правки не отключает правку: следующий экран снова правится на месте
+	tg.richEditErr = nil
 	before := len(tg.edits)
-	s.ShowLive(ctx, chat, rich("<p>3</p>"))
-	if len(tg.richSent) != 3 || len(tg.edits) != before {
-		t.Errorf("правка не пробуется: sent=%d edits=%d", len(tg.richSent), len(tg.edits))
+	r3 := s.ShowLive(ctx, chat, rich("<p>3</p>"))
+	if len(tg.richSent) != 2 || len(tg.edits) != before+1 || r3.ID != r2.ID {
+		t.Errorf("после одиночного сбоя правка работает: sent=%d edits=%d (было %d) r3=%v r2=%v", len(tg.richSent), len(tg.edits), before, r3, r2)
+	}
+}
+
+func TestRichEditIsPausedOnlyAfterRepeatedEditFailuresAndResumes(t *testing.T) {
+	now := time.Now()
+	s, tg, _ := newRichScreen()
+	s.Gate = &RichGate{now: func() time.Time { return now }}
+	ctx := context.Background()
+	s.ShowLive(ctx, chat, rich("<p>0</p>"))
+	tg.richEditErr = errors.New("Bad Request: text is empty")
+	for i := 0; i < richEditFailuresToPause; i++ {
+		s.ShowLive(ctx, chat, rich("<p>x</p>"))
+	}
+	// пауза правки: экран идёт новым сообщением, неудачная правка не пробуется
+	before := len(tg.edits)
+	s.ShowLive(ctx, chat, rich("<p>y</p>"))
+	if len(tg.edits) != before {
+		t.Fatalf("пока пауза правки, её не пробуем: %d -> %d", before, len(tg.edits))
+	}
+	tg.richEditErr = nil
+	now = now.Add(richEditPause + time.Second)
+	before = len(tg.edits)
+	s.ShowLive(ctx, chat, rich("<p>z</p>"))
+	if len(tg.edits) != before+1 {
+		t.Errorf("после паузы правка снова пробуется: %d -> %d", before, len(tg.edits))
+	}
+	// удавшаяся правка сбрасывает счётчик: два сбоя, успех, два сбоя — паузы нет
+	tg.richEditErr = errors.New("Bad Request: boom")
+	s.ShowLive(ctx, chat, rich("<p>a</p>"))
+	s.ShowLive(ctx, chat, rich("<p>b</p>"))
+	tg.richEditErr = nil
+	s.ShowLive(ctx, chat, rich("<p>c</p>"))
+	tg.richEditErr = errors.New("Bad Request: boom")
+	s.ShowLive(ctx, chat, rich("<p>d</p>"))
+	s.ShowLive(ctx, chat, rich("<p>e</p>"))
+	tg.richEditErr = nil
+	before = len(tg.edits)
+	s.ShowLive(ctx, chat, rich("<p>f</p>"))
+	if len(tg.edits) != before+1 {
+		t.Errorf("успех между сбоями сбрасывает счётчик, паузы нет: %d -> %d", before, len(tg.edits))
 	}
 }
 
