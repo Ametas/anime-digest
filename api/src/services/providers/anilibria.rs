@@ -398,14 +398,17 @@ pub fn parse_release(el: &Value, origin: &str) -> Result<SourceTitle, String> {
         }
     }
     let is_ongoing = el.get("is_ongoing").and_then(Value::as_bool);
-    // AniLiberty не голосует «18+»: их рейтинг R18_PLUS ставят и обычным тайтлам с насилием и этти, а 18+ в экосистеме — только хентай
-    // (решение владельца, SPECS «Решение: что считается 18+»); хентай ловят флаги и жанры остальных источников при слиянии. Есть рейтинг —
-    // «не взрослый» (флаг известен), нет рейтинга — флага нет вовсе.
+    // Флаг записи — как у источника (`R18_PLUS` и `is_adult`). Считается ли он голосом «18+», решает единственное место правила — `merge::adult_vote`
+    // (AniLiberty голосом не считается: этим рейтингом помечают и этти, и насилие).
     let age_value = s(el, "/age_rating/value");
-    let adult = el
-        .pointer("/age_rating")
-        .filter(|a| !a.is_null())
-        .map(|_| false);
+    let adult = match (
+        el.pointer("/age_rating/is_adult").and_then(Value::as_bool),
+        age_value,
+    ) {
+        (Some(true), _) | (_, Some("R18_PLUS")) => Some(true),
+        (Some(false), _) => Some(false),
+        _ => None,
+    };
     let mut cross_ids = Vec::new();
     for (ptr, provider) in [("/shikimori/id", "shikimori"), ("/mal/id", "mal")] {
         if let Some(n) = el.pointer(ptr).and_then(Value::as_i64).filter(|n| *n > 0) {
@@ -631,19 +634,19 @@ mod tests {
     }
 
     #[test]
-    fn the_age_rating_never_votes_adult_because_only_hentai_is_hidden() {
+    fn adult_votes_from_the_age_rating() {
         let rel = |age: Value| {
             let mut v =
                 json!({"id": 1, "name": {"main": "Т", "english": "T"}, "is_ongoing": false});
             v["age_rating"] = age;
             parse_release(&v, ORIGIN).unwrap().adult
         };
-        // R18_PLUS — это и этти, и насилие: не голос «18+» (решение владельца: скрывается только хентай)
+        // флаг записи — как у источника; голосом «18+» он не считается (см. merge::adult_vote)
         assert_eq!(
             rel(json!({"value": "R18_PLUS", "is_adult": true})),
-            Some(false)
+            Some(true)
         );
-        assert_eq!(rel(json!({"value": "R18_PLUS"})), Some(false));
+        assert_eq!(rel(json!({"value": "R18_PLUS"})), Some(true));
         assert_eq!(
             rel(json!({"value": "R16_PLUS", "is_adult": false})),
             Some(false)

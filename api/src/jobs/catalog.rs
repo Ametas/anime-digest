@@ -253,6 +253,24 @@ pub async fn sync_schedule(db: &PgPool, reg: &Registry) -> Result<usize> {
     Ok(total)
 }
 
+/// Пересборка тайтлов, помеченных 18+ только из-за записи AniLiberty: после смены правила (R18_PLUS больше не голос «18+») такие тайтлы
+/// снова становятся видимыми, а настоящий хентай остаётся скрытым по флагам и жанрам других источников. Без сети. Возвращает число пересобранных.
+pub async fn remerge_liberty_adult(db: &PgPool, reg: &Registry, batch: i64) -> Result<usize> {
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "select t.id from catalog.titles t
+         where t.is_adult and exists (select 1 from catalog.source_records r where r.title_id = t.id and r.provider = 'anilibria')
+         order by t.merged_at nulls first, t.id limit $1",
+    )
+    .bind(batch)
+    .fetch_all(db)
+    .await?;
+    let enabled = |p: &str| reg.is_enabled(p);
+    for id in &ids {
+        ingest::remerge_title(db, reg.config(), &enabled, *id).await?;
+    }
+    Ok(ids.len())
+}
+
 /// Повторное сопоставление записей, ждавших свой тайтл. Возвращает число разобранных.
 pub async fn resolve_quarantine(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let enabled = |p: &str| reg.is_enabled(p);

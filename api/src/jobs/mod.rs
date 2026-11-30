@@ -287,6 +287,12 @@ pub async fn run(
             || j.with_sources(catalog::sync_schedule(db, registry))
         ),
         j.every(
+            "catalog_remerge_adult",
+            cfg.catalog_quarantine_interval,
+            &stats.catalog,
+            || catalog::remerge_liberty_adult(db, registry, 100)
+        ),
+        j.every(
             "catalog_quarantine",
             cfg.catalog_quarantine_interval,
             &stats.catalog,

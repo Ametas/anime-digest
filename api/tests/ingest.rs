@@ -732,7 +732,9 @@ async fn adult_content_never_leaks_for_any_combination_of_sources(pool: PgPool) 
                         .fetch_one(&pool)
                         .await
                         .unwrap();
-                let expect = [a, b, c].contains(&Some(true));
+                // голос AniLiberty не считается (R18_PLUS ставят и этти, и насилию): скрывает только флаг других источников
+                let expect = [a, b].contains(&Some(true));
+                let _ = c;
                 assert_eq!(adult, expect, "{name}");
                 // и поиск, и карточка, и проверка видимости (дневник, импорт) видят одно и то же
                 let mut tx = pool.begin().await.unwrap();
@@ -1029,4 +1031,79 @@ async fn stream_links_and_torrents_are_stored_nowhere(pool: PgPool) {
         .await
             >= 1
     );
+}
+
+/// R18_PLUS у AniLiberty — не голос «18+» (решение владельца: скрывается только хентай): тайтл с такой записью виден, а уже сохранённая пометка
+/// 18+ после смены правила снимается пересборкой; хентай по флагу другого источника остаётся скрытым.
+#[sqlx::test]
+async fn the_anilibria_18_plus_rating_does_not_hide_a_title_and_old_marks_heal_on_rebuild(
+    pool: PgPool,
+) {
+    let key = "52299";
+    let shiki = rec("shikimori", key, |r| {
+        r.names = vec![name_orig("Mato")];
+        r.adult = Some(false);
+        r.cross_ids = mal(key);
+    });
+    ingest(&pool, &shiki).await;
+    let liberty = rec("anilibria", "9606", |r| {
+        r.names = vec![name_orig("Mato")];
+        r.adult = Some(true); // R18_PLUS у источника
+        r.cross_ids = vec![CrossId {
+            provider: "shikimori".into(),
+            id: key.into(),
+        }];
+    });
+    ingest(&pool, &liberty).await;
+    let (id, adult): (i64, bool) =
+        sqlx::query_as("select id, is_adult from catalog.titles where name_orig = 'Mato'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!adult, "голос AniLiberty не скрывает тайтл");
+    assert!(
+        visibility::require_visible(&mut pool.acquire().await.unwrap(), id)
+            .await
+            .is_ok()
+    );
+    // старая пометка из времён прежнего правила снимается пересборкой из сохранённых записей
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ingest::remerge_title(&pool, &cfg(&[]), &all, id)
+        .await
+        .unwrap();
+    let healed: bool = sqlx::query_scalar("select is_adult from catalog.titles where id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!healed);
+    // настоящий хентай (флаг Shikimori) рядом с той же записью AniLiberty остаётся скрытым
+    let hentai = rec("shikimori", "7777", |r| {
+        r.names = vec![name_orig("Explicit")];
+        r.adult = Some(true);
+        r.cross_ids = mal("7777");
+    });
+    ingest(&pool, &hentai).await;
+    ingest(
+        &pool,
+        &rec("anilibria", "9999", |r| {
+            r.names = vec![name_orig("Explicit")];
+            r.adult = Some(true);
+            r.cross_ids = vec![CrossId {
+                provider: "shikimori".into(),
+                id: "7777".into(),
+            }];
+        }),
+    )
+    .await;
+    let hidden: bool =
+        sqlx::query_scalar("select is_adult from catalog.titles where name_orig = 'Explicit'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(hidden);
 }

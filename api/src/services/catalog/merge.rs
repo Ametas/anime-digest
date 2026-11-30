@@ -118,14 +118,19 @@ fn pick<'a, T>(
 /// Голос одной записи источника «18+»: флаг самого источника, жанр из списка 18+ или рейтинг `r_plus` при настройке `CATALOG_HIDE_R_PLUS`.
 /// Единственное место этого правила: им пользуются и слияние, и живой поиск.
 pub fn adult_vote(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
+    // флаг AniLiberty (`R18_PLUS`) ставят и этти, и насилию, а 18+ в экосистеме — только хентай (решение владельца): его флаг не голос
+    let flag = r.adult == Some(true) && !UNRELIABLE_ADULT_FLAG.contains(&r.provider.as_str());
     let by_genre = r
         .genres
         .iter()
         .filter_map(|g| g.name_en.as_deref())
         .any(|n| ADULT_GENRE_CODES.contains(&genre_slug(n).as_str()));
     let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
-    r.adult == Some(true) || by_genre || by_rating
+    flag || by_genre || by_rating
 }
+
+/// Источники, чей собственный флаг «18+» шире хентая и голосом не считается (жанры и рейтинг записи по-прежнему считаются).
+const UNRELIABLE_ADULT_FLAG: [&str; 1] = ["anilibria"];
 
 /// Скрывать ли запись источника, которой нет в каталоге (живой поиск): осторожное правило. Скрываем, если запись голосует «18+»
 /// **или источник не дал флага вовсе** (`adult = None`): неизвестное считается взрослым, пока не доказано обратное.
@@ -460,10 +465,10 @@ mod tests {
     #[test]
     fn disabled_providers_do_not_affect_visible_fields_but_their_adult_vote_stays() {
         let shiki = rec("shikimori", |r| r.score = Some(8.0));
-        let liberty = rec("anilibria", |r| {
+        let liberty = rec("anilist", |r| {
             r.score = Some(9.9);
             r.adult = Some(true);
-            r.poster_url = Some("https://lib/p.jpg".into());
+            r.poster_url = Some("https://anilist/p.jpg".into());
         });
         let only_shiki = |p: &str| p == "shikimori";
         let m = merge(
@@ -481,9 +486,9 @@ mod tests {
             m.is_adult,
             "а его голос «18+» учитывается: осторожный вариант"
         );
-        assert_eq!(m.field_sources["adult"], json!(["anilibria"]));
+        assert_eq!(m.field_sources["adult"], json!(["anilist"]));
         let m = merge(&base(), &[shiki, liberty], &cfg(&[]), &all);
-        assert_eq!(m.poster_url.as_deref(), Some("https://lib/p.jpg"));
+        assert_eq!(m.poster_url.as_deref(), Some("https://anilist/p.jpg"));
     }
 
     #[test]
@@ -506,7 +511,9 @@ mod tests {
                             _ => mask & 4 != 0,
                         };
                         let m = merge(&base(), &recs, &cfg(&[]), &enabled);
-                        let expect = [a, b, c].contains(&Some(true));
+                        // голос AniLiberty не считается (см. adult_vote): её R18_PLUS ставят и этти, и насилию
+                        let expect = [a, b].contains(&Some(true));
+                        let _ = c;
                         assert_eq!(
                             m.is_adult, expect,
                             "голоса {a:?} {b:?} {c:?}, включены {mask:03b}"
@@ -549,6 +556,29 @@ mod tests {
             }]
         });
         assert!(!merge(&base(), &[ecchi], &cfg(&[]), &all).is_adult);
+    }
+
+    #[test]
+    fn the_anilibria_18_plus_flag_is_not_a_vote_but_other_sources_flags_and_its_genres_are() {
+        // R18_PLUS у AniLiberty ставят и этти, и насилию: голос «18+» — только хентай (решение владельца)
+        let liberty = rec("anilibria", |r| r.adult = Some(true));
+        assert!(!adult_vote(&liberty.record, &cfg(&[])));
+        assert!(!merge(&base(), &[liberty.clone()], &cfg(&[]), &all).is_adult);
+        // а флаг другого источника по-прежнему скрывает тайтл, даже если AniLiberty с ним рядом
+        let shiki = rec("shikimori", |r| r.adult = Some(true));
+        assert!(merge(&base(), &[liberty.clone(), shiki], &cfg(&[]), &all).is_adult);
+        // жанр Hentai у записи AniLiberty голос остаётся
+        let hentai = rec("anilibria", |r| {
+            r.adult = Some(true);
+            r.genres = vec![GenreEntry {
+                key: "Hentai".into(),
+                name_ru: None,
+                name_en: Some("Hentai".into()),
+            }];
+        });
+        assert!(adult_vote(&hentai.record, &cfg(&[])));
+        // живой поиск: запись AniLiberty с R18_PLUS показывается (флаг известен и не голосует)
+        assert!(!hidden_in_live_search(&liberty.record, &cfg(&[])));
     }
 
     #[test]
