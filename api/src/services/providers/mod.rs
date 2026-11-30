@@ -168,6 +168,24 @@ pub trait Provider: Send + Sync {
     }
 }
 
+/// События выхода японских серий из записей провайдера: у записи с известным временем и номером следующей серии — одно событие.
+/// Так расписание берётся из обычного пакетного запроса (Shikimori, AniList), без отдельного запроса «расписания».
+pub fn air_events(provider: &str, items: &[SourceTitle]) -> Vec<ScheduleEvent> {
+    items
+        .iter()
+        .filter_map(|t| {
+            Some(ScheduleEvent {
+                provider: provider.to_string(),
+                external_id: t.external_id.clone(),
+                kind: ScheduleKind::AirJp,
+                episode: f64::from(t.next_episode?),
+                at: t.next_episode_at?,
+                precision: TimePrecision::Exact,
+            })
+        })
+        .collect()
+}
+
 /// Включённые провайдеры. Дёшево клонируется.
 #[derive(Clone)]
 pub struct Registry {

@@ -25,6 +25,10 @@ pub mod topic {
     pub const DIARY_ENTRY_REMOVED: &str = "diary.entry_removed";
     /// Вышла серия с русской озвучкой у тайтла, на который подписан пользователь (адресное событие: `chat_id` в данных).
     pub const DIARY_DUB_RELEASED: &str = "diary.dub_released";
+    /// Скоро выйдет (или уже вышла) серия тайтла, на который подписан пользователь (адресное событие: `chat_id` в данных; домен `diary` — стрим бота).
+    pub const DIARY_NOTIFY_RELEASE: &str = "diary.notify_release";
+    /// Напоминание: тайтл завершён, а пользователь не отреагировал на последнее уведомление.
+    pub const DIARY_NOTIFY_REMINDER: &str = "diary.notify_reminder";
 }
 
 pub async fn emit(

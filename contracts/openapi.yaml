@@ -1717,6 +1717,212 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/notify/deliveries/{id}/ack:
+    post:
+      tags:
+      - notify
+      summary: 'Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.'
+      operationId: ack_notify_delivery
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор уведомления из события
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AckRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckResult'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/notify/settings:
+    get:
+      tags:
+      - notify
+      summary: Время уведомления пользователя (с учётом тарифа).
+      operationId: get_notify_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifySettings'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - notify
+      summary: |-
+        Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+        Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+      operationId: put_notify_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutNotifySettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifySettings'
+        '400':
+          description: Время не разобрано или вне 0..180 минут
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Тариф не позволяет менять время (feature_disabled)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/notify/subscriptions:
+    get:
+      tags:
+      - notify
+      summary: Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа.
+      operationId: list_notify_subscriptions
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscriptions'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/notify/titles/{title_id}:
+    get:
+      tags:
+      - notify
+      summary: 'Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.'
+      operationId: get_title_notify
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleNotify'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - notify
+      summary: Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+      operationId: subscribe_title_notify
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSubscription'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleNotify'
+        '404':
+          description: Тайтла нет, он скрыт или 18+
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Тайтл завершён (notify_unavailable) или абзац об озвучке недоступен (dub_unavailable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Лимит подписок тарифа (limit_exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - notify
+      summary: Отписаться от выхода серий тайтла (идемпотентно).
+      operationId: unsubscribe_title_notify
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Подписки нет
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/referrals:
     get:
       tags:
@@ -2135,6 +2341,31 @@ paths:
       - service_token: []
 components:
   schemas:
+    AckAction:
+      type: string
+      enum:
+      - open
+      - unsubscribe
+    AckRequest:
+      type: object
+      required:
+      - action
+      properties:
+        action:
+          $ref: '#/components/schemas/AckAction'
+      additionalProperties: false
+    AckResult:
+      type: object
+      required:
+      - title_id
+      - unsubscribed
+      properties:
+        title_id:
+          type: integer
+          format: int64
+        unsubscribed:
+          type: boolean
+          description: Подписка снята этим вызовом (или уже была снята).
     ActiveImport:
       type: object
       properties:
@@ -3193,6 +3424,29 @@ components:
           type:
           - string
           - 'null'
+    NotifySettings:
+      type: object
+      description: Настройки времени уведомления пользователя.
+      required:
+      - lead_minutes
+      - custom_lead_allowed
+      - default_lead_minutes
+      - max_lead_minutes
+      properties:
+        custom_lead_allowed:
+          type: boolean
+          description: Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.
+        default_lead_minutes:
+          type: integer
+          format: int32
+        lead_minutes:
+          type: integer
+          format: int32
+          description: За сколько минут до выхода серии придёт уведомление сейчас (0 — в момент выхода).
+        max_lead_minutes:
+          type: integer
+          format: int32
+          description: Наибольшее допустимое значение (минуты).
     PatchEntry:
       type: object
       description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
@@ -3691,6 +3945,21 @@ components:
           - 'null'
           description: Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
       additionalProperties: false
+    PutNotifySettings:
+      type: object
+      properties:
+        lead:
+          type:
+          - string
+          - 'null'
+          description: 'Время текстом: «3ч», «1ч34м», «час 25», «1 час 25 минут», «45 минут», «0» — в момент выхода. Разбор делает API.'
+        lead_minutes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
+      additionalProperties: false
     PutSettings:
       type: object
       required:
@@ -3709,6 +3978,15 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    PutSubscription:
+      type: object
+      properties:
+        with_dub:
+          type:
+          - boolean
+          - 'null'
+          description: Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
       additionalProperties: false
     QuarantineItem:
       type: object
@@ -4383,6 +4661,26 @@ components:
         watching:
           type: integer
           format: int64
+    Subscription:
+      type: object
+      description: Подписка на тайтл (в списке).
+      required:
+      - title
+      - state
+      - with_dub
+      - subscribed_at
+      properties:
+        state:
+          type: string
+          description: '`active`, `finishing` (тайтл завершён, ждём реакцию) — отменённые и закрытые в списке не показываются.'
+        subscribed_at:
+          type: string
+          format: date-time
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+        with_dub:
+          type: boolean
+          description: В уведомление добавляется абзац о русской озвучке, если её время известно.
     SubscriptionInfo:
       type: object
       required:
@@ -4414,6 +4712,30 @@ components:
         status:
           type: string
           description: '`active`, `expired`, `canceled`, `refunded`.'
+    Subscriptions:
+      type: object
+      required:
+      - items
+      - used
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subscription'
+        limit:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предел активных подписок по тарифу; пусто — без предела.
+        remaining:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        used:
+          type: integer
+          format: int64
     SuccessfulPaymentRequest:
       type: object
       required:
@@ -4692,6 +5014,41 @@ components:
           type: string
         url:
           type: string
+    TitleNotify:
+      type: object
+      description: 'Состояние уведомлений по тайтлу: что показать в подменю тайтла.'
+      required:
+      - title_id
+      - available
+      - subscribed
+      - with_dub
+      - dub_available
+      - dub_subscribed
+      - settings
+      properties:
+        available:
+          type: boolean
+          description: 'Подписаться можно: тайтл виден и не завершён.'
+        dub_available:
+          type: boolean
+          description: 'Абзац об озвучке можно включить: функция включена и AniLiberty знает тайтл.'
+        dub_subscribed:
+          type: boolean
+          description: Подписка на сам выход русской озвучки (отдельная, по факту выхода серии).
+        settings:
+          $ref: '#/components/schemas/NotifySettings'
+        subscribed:
+          type: boolean
+        title_id:
+          type: integer
+          format: int64
+        unavailable_reason:
+          type:
+          - string
+          - 'null'
+          description: 'Почему нельзя: `finished` (тайтл завершён) или `not_found`.'
+        with_dub:
+          type: boolean
     TitleSource:
       type: object
       description: Источник, давший данные тайтла.
@@ -4788,6 +5145,8 @@ tags:
   description: Платежи Telegram Stars (scope payments, только бот-хаб)
 - name: diary
   description: 'Дневник просмотра: записи, статистика, настройки, импорт'
+- name: notify
+  description: 'Уведомления о выходе серий: подписка, время уведомления, реакция'
 - name: catalog
   description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: admin

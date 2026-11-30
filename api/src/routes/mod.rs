@@ -4,6 +4,7 @@ pub mod admin;
 pub mod catalog;
 pub mod diary;
 pub mod me;
+pub mod notify;
 pub mod payments;
 pub mod system;
 pub mod titles;
@@ -93,6 +94,18 @@ pub fn router(state: AppState) -> Router {
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
+        .route("/me/notify/subscriptions", get(notify::list))
+        .route(
+            "/me/notify/titles/{title_id}",
+            get(notify::get_title)
+                .put(notify::subscribe)
+                .delete(notify::unsubscribe),
+        )
+        .route(
+            "/me/notify/settings",
+            get(notify::get_settings).put(notify::put_settings),
+        )
+        .route("/me/notify/deliveries/{id}/ack", post(notify::ack))
         .route("/catalog/search", get(titles::search))
         .route("/catalog/sources", get(titles::sources))
         .route("/catalog/source-search", get(titles::source_search))

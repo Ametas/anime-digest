@@ -1210,8 +1210,8 @@ async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
     );
     assert_eq!(
         scalar_i64(&pool, "select count(*) from billing.plan_features").await,
-        6,
-        "два тарифа × (лимит записей и импорт) и лимит подписок на озвучку"
+        10,
+        "два тарифа × (лимит записей, импорт, подписки на озвучку, подписки на выход серий, свой момент уведомления)"
     );
 
     // стартовая таблица из 0001 заменена hub.users

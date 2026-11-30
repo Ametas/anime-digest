@@ -7,7 +7,9 @@ use crate::{
     auth::{ON_BEHALF_OF_HEADER, SERVICE_TOKEN_HEADER},
     error::Problem,
     routes::system,
-    services::{admin as admin_svc, billing, bots, catalog, diary, entitlements, referrals, users},
+    services::{
+        admin as admin_svc, billing, bots, catalog, diary, entitlements, notify, referrals, users,
+    },
 };
 
 #[derive(OpenApi)]
@@ -30,6 +32,8 @@ use crate::{
         crate::routes::payments::auto_renew,
         crate::routes::diary::summary, crate::routes::diary::list, crate::routes::diary::list_groups, crate::routes::diary::get_franchise, crate::routes::diary::add_franchise, crate::routes::diary::add_franchise_from_source, crate::routes::diary::create, crate::routes::diary::get,
         crate::routes::diary::create_from_source, crate::routes::diary::list_dub_subscriptions,
+        crate::routes::notify::list, crate::routes::notify::get_title, crate::routes::notify::subscribe, crate::routes::notify::unsubscribe,
+        crate::routes::notify::get_settings, crate::routes::notify::put_settings, crate::routes::notify::ack,
         crate::routes::diary::subscribe_dub, crate::routes::diary::unsubscribe_dub, crate::routes::diary::patch, crate::routes::diary::delete, crate::routes::diary::stats,
         crate::routes::diary::get_settings, crate::routes::diary::put_settings,
         crate::routes::diary::start_import, crate::routes::diary::active_import, crate::routes::diary::get_import,
@@ -57,6 +61,8 @@ use crate::{
         diary::entries::TitleBrief, diary::entries::Entry, diary::entries::CreateResult, diary::entries::CreateEntry,
         diary::entries::PatchEntry, diary::groups::GroupedPage, diary::groups::GroupedItem, diary::groups::DiaryFranchise, diary::groups::FranchiseView, diary::groups::FranchiseTitle, diary::entries::StatusCounts, diary::entries::Summary, diary::entries::EntryPage,
         diary::entries::Sort, diary::stats::Period, diary::stats::GenreCount, diary::stats::Stats,
+        notify::Subscription, notify::Subscriptions, notify::NotifySettings, notify::TitleNotify, notify::PutSubscription, notify::PutNotifySettings,
+        notify::AckAction, notify::AckRequest, notify::AckResult,
         diary::dub::DubSubscription, diary::dub::DubSubscriptions, diary::dub::DubSubscribeResult,
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,
         diary::imports::StartImport, diary::imports::ImportJob, diary::imports::ActiveImport,
@@ -76,6 +82,7 @@ use crate::{
         (name = "billing", description = "Тарифы"),
         (name = "payments", description = "Платежи Telegram Stars (scope payments, только бот-хаб)"),
         (name = "diary", description = "Дневник просмотра: записи, статистика, настройки, импорт"),
+        (name = "notify", description = "Уведомления о выходе серий: подписка, время уведомления, реакция"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
         (name = "admin", description = "Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия"),
     )

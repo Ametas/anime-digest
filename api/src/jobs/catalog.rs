@@ -49,7 +49,7 @@ fn stop(provider: &str, job: &str, err: &ProviderError) {
 }
 
 /// Принимает страницу записей провайдера. Возвращает число принятых записей (привязанных к тайтлу).
-async fn ingest_page(
+pub(crate) async fn ingest_page(
     db: &PgPool,
     reg: &Registry,
     provider: &str,

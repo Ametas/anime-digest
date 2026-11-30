@@ -32,6 +32,7 @@ pub mod catalog;
 pub mod diary;
 pub mod entitlements;
 pub mod events;
+pub mod notify;
 pub mod payload;
 pub mod providers;
 pub mod referrals;

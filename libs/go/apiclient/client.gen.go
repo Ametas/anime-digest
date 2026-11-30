@@ -16,6 +16,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AckAction.
+const (
+	AckActionOpen        AckAction = "open"
+	AckActionUnsubscribe AckAction = "unsubscribe"
+)
+
+// Valid indicates whether the value is a known member of the AckAction enum.
+func (e AckAction) Valid() bool {
+	switch e {
+	case AckActionOpen:
+		return true
+	case AckActionUnsubscribe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotEvent.
 const (
 	Blocked   BotEvent = "blocked"
@@ -45,19 +63,19 @@ func (e BotEvent) Valid() bool {
 
 // Defines values for BreakerState.
 const (
-	Closed   BreakerState = "closed"
-	HalfOpen BreakerState = "half_open"
-	Open     BreakerState = "open"
+	BreakerStateClosed   BreakerState = "closed"
+	BreakerStateHalfOpen BreakerState = "half_open"
+	BreakerStateOpen     BreakerState = "open"
 )
 
 // Valid indicates whether the value is a known member of the BreakerState enum.
 func (e BreakerState) Valid() bool {
 	switch e {
-	case Closed:
+	case BreakerStateClosed:
 		return true
-	case HalfOpen:
+	case BreakerStateHalfOpen:
 		return true
-	case Open:
+	case BreakerStateOpen:
 		return true
 	default:
 		return false
@@ -176,6 +194,22 @@ func (e Status) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AckAction defines model for AckAction.
+type AckAction string
+
+// AckRequest defines model for AckRequest.
+type AckRequest struct {
+	Action AckAction `json:"action"`
+}
+
+// AckResult defines model for AckResult.
+type AckResult struct {
+	TitleId int64 `json:"title_id"`
+
+	// Unsubscribed Подписка снята этим вызовом (или уже была снята).
+	Unsubscribed bool `json:"unsubscribed"`
 }
 
 // ActiveImport defines model for ActiveImport.
@@ -723,6 +757,19 @@ type KindCount struct {
 	Kind  *string `json:"kind"`
 }
 
+// NotifySettings Настройки времени уведомления пользователя.
+type NotifySettings struct {
+	// CustomLeadAllowed Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.
+	CustomLeadAllowed  bool  `json:"custom_lead_allowed"`
+	DefaultLeadMinutes int32 `json:"default_lead_minutes"`
+
+	// LeadMinutes За сколько минут до выхода серии придёт уведомление сейчас (0 — в момент выхода).
+	LeadMinutes int32 `json:"lead_minutes"`
+
+	// MaxLeadMinutes Наибольшее допустимое значение (минуты).
+	MaxLeadMinutes int32 `json:"max_lead_minutes"`
+}
+
 // PatchEntry Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.
 type PatchEntry struct {
 	Note *string `json:"note"`
@@ -962,12 +1009,27 @@ type PutDiarySettings struct {
 	PreferredSource *string `json:"preferred_source"`
 }
 
+// PutNotifySettings defines model for PutNotifySettings.
+type PutNotifySettings struct {
+	// Lead Время текстом: «3ч», «1ч34м», «час 25», «1 час 25 минут», «45 минут», «0» — в момент выхода. Разбор делает API.
+	Lead *string `json:"lead"`
+
+	// LeadMinutes То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
+	LeadMinutes *int32 `json:"lead_minutes"`
+}
+
 // PutSettings defines model for PutSettings.
 type PutSettings struct {
 	DigestTime           string  `json:"digest_time"`
 	NotificationsEnabled bool    `json:"notifications_enabled"`
 	QuietFrom            *string `json:"quiet_from"`
 	QuietTo              *string `json:"quiet_to"`
+}
+
+// PutSubscription defines model for PutSubscription.
+type PutSubscription struct {
+	// WithDub Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
+	WithDub *bool `json:"with_dub"`
 }
 
 // QuarantineItem defines model for QuarantineItem.
@@ -1309,6 +1371,19 @@ type StatusCounts struct {
 	Watching  int64 `json:"watching"`
 }
 
+// Subscription Подписка на тайтл (в списке).
+type Subscription struct {
+	// State `active`, `finishing` (тайтл завершён, ждём реакцию) — отменённые и закрытые в списке не показываются.
+	State        string    `json:"state"`
+	SubscribedAt time.Time `json:"subscribed_at"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+
+	// WithDub В уведомление добавляется абзац о русской озвучке, если её время известно.
+	WithDub bool `json:"with_dub"`
+}
+
 // SubscriptionInfo defines model for SubscriptionInfo.
 type SubscriptionInfo struct {
 	AutoRenew bool       `json:"auto_renew"`
@@ -1322,6 +1397,16 @@ type SubscriptionInfo struct {
 
 	// Status `active`, `expired`, `canceled`, `refunded`.
 	Status string `json:"status"`
+}
+
+// Subscriptions defines model for Subscriptions.
+type Subscriptions struct {
+	Items []Subscription `json:"items"`
+
+	// Limit Предел активных подписок по тарифу; пусто — без предела.
+	Limit     *int64 `json:"limit"`
+	Remaining *int64 `json:"remaining"`
+	Used      int64  `json:"used"`
 }
 
 // SuccessfulPaymentRequest defines model for SuccessfulPaymentRequest.
@@ -1446,6 +1531,27 @@ type TitleDetails struct {
 type TitleLink struct {
 	Provider string `json:"provider"`
 	Url      string `json:"url"`
+}
+
+// TitleNotify Состояние уведомлений по тайтлу: что показать в подменю тайтла.
+type TitleNotify struct {
+	// Available Подписаться можно: тайтл виден и не завершён.
+	Available bool `json:"available"`
+
+	// DubAvailable Абзац об озвучке можно включить: функция включена и AniLiberty знает тайтл.
+	DubAvailable bool `json:"dub_available"`
+
+	// DubSubscribed Подписка на сам выход русской озвучки (отдельная, по факту выхода серии).
+	DubSubscribed bool `json:"dub_subscribed"`
+
+	// Settings Настройки времени уведомления пользователя.
+	Settings   NotifySettings `json:"settings"`
+	Subscribed bool           `json:"subscribed"`
+	TitleId    int64          `json:"title_id"`
+
+	// UnavailableReason Почему нельзя: `finished` (тайтл завершён) или `not_found`.
+	UnavailableReason *string `json:"unavailable_reason"`
+	WithDub           bool    `json:"with_dub"`
 }
 
 // TitleSource Источник, давший данные тайтла.
@@ -1634,6 +1740,15 @@ type StartDiaryImportJSONRequestBody = StartImport
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
+
+// AckNotifyDeliveryJSONRequestBody defines body for AckNotifyDelivery for application/json ContentType.
+type AckNotifyDeliveryJSONRequestBody = AckRequest
+
+// PutNotifySettingsJSONRequestBody defines body for PutNotifySettings for application/json ContentType.
+type PutNotifySettingsJSONRequestBody = PutNotifySettings
+
+// SubscribeTitleNotifyJSONRequestBody defines body for SubscribeTitleNotify for application/json ContentType.
+type SubscribeTitleNotifyJSONRequestBody = PutSubscription
 
 // PutSettingsJSONRequestBody defines body for PutSettings for application/json ContentType.
 type PutSettingsJSONRequestBody = PutSettings
@@ -2142,6 +2257,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 	GetFeature(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AckNotifyDeliveryWithBody Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+	AckNotifyDeliveryWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AckNotifyDelivery Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+	AckNotifyDelivery(ctx context.Context, id int64, body AckNotifyDeliveryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNotifySettings Время уведомления пользователя (с учётом тарифа).
+	//
+	// Corresponds with GET /v1/me/notify/settings (the `GetNotifySettings` operationId).
+	GetNotifySettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutNotifySettingsWithBody Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+	// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+	PutNotifySettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutNotifySettings Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+	// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+	PutNotifySettings(ctx context.Context, body PutNotifySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListNotifySubscriptions Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа.
+	//
+	// Corresponds with GET /v1/me/notify/subscriptions (the `ListNotifySubscriptions` operationId).
+	ListNotifySubscriptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnsubscribeTitleNotify Отписаться от выхода серий тайтла (идемпотентно).
+	//
+	// Corresponds with DELETE /v1/me/notify/titles/{title_id} (the `UnsubscribeTitleNotify` operationId).
+	UnsubscribeTitleNotify(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTitleNotify Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.
+	//
+	// Corresponds with GET /v1/me/notify/titles/{title_id} (the `GetTitleNotify` operationId).
+	GetTitleNotify(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubscribeTitleNotifyWithBody Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+	SubscribeTitleNotifyWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubscribeTitleNotify Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+	SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetReferrals Мой код приглашения и статистика приглашённых.
 	//
@@ -3316,6 +3495,170 @@ func (c *Client) GetEntitlements(ctx context.Context, reqEditors ...RequestEdito
 // Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 func (c *Client) GetFeature(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFeatureRequest(c.Server, key)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AckNotifyDeliveryWithBody Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+func (c *Client) AckNotifyDeliveryWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAckNotifyDeliveryRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AckNotifyDelivery Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+func (c *Client) AckNotifyDelivery(ctx context.Context, id int64, body AckNotifyDeliveryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAckNotifyDeliveryRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetNotifySettings Время уведомления пользователя (с учётом тарифа).
+//
+// Corresponds with GET /v1/me/notify/settings (the `GetNotifySettings` operationId).
+func (c *Client) GetNotifySettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetNotifySettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutNotifySettingsWithBody Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+func (c *Client) PutNotifySettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutNotifySettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutNotifySettings Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+func (c *Client) PutNotifySettings(ctx context.Context, body PutNotifySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutNotifySettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListNotifySubscriptions Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа.
+//
+// Corresponds with GET /v1/me/notify/subscriptions (the `ListNotifySubscriptions` operationId).
+func (c *Client) ListNotifySubscriptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListNotifySubscriptionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnsubscribeTitleNotify Отписаться от выхода серий тайтла (идемпотентно).
+//
+// Corresponds with DELETE /v1/me/notify/titles/{title_id} (the `UnsubscribeTitleNotify` operationId).
+func (c *Client) UnsubscribeTitleNotify(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnsubscribeTitleNotifyRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTitleNotify Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.
+//
+// Corresponds with GET /v1/me/notify/titles/{title_id} (the `GetTitleNotify` operationId).
+func (c *Client) GetTitleNotify(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTitleNotifyRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubscribeTitleNotifyWithBody Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+func (c *Client) SubscribeTitleNotifyWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubscribeTitleNotifyRequestWithBody(c.Server, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubscribeTitleNotify Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubscribeTitleNotifyRequest(c.Server, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5694,6 +6037,262 @@ func NewGetFeatureRequest(server string, key string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewAckNotifyDeliveryRequest calls the generic AckNotifyDelivery builder with application/json body
+func NewAckNotifyDeliveryRequest(server string, id int64, body AckNotifyDeliveryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAckNotifyDeliveryRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAckNotifyDeliveryRequestWithBody constructs an http.Request for the AckNotifyDelivery method, with any body, and a specified content type
+func NewAckNotifyDeliveryRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/deliveries/" + pathParam0 + "/ack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetNotifySettingsRequest constructs an http.Request for the GetNotifySettings method
+func NewGetNotifySettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutNotifySettingsRequest calls the generic PutNotifySettings builder with application/json body
+func NewPutNotifySettingsRequest(server string, body PutNotifySettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutNotifySettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutNotifySettingsRequestWithBody constructs an http.Request for the PutNotifySettings method, with any body, and a specified content type
+func NewPutNotifySettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListNotifySubscriptionsRequest constructs an http.Request for the ListNotifySubscriptions method
+func NewListNotifySubscriptionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/subscriptions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnsubscribeTitleNotifyRequest constructs an http.Request for the UnsubscribeTitleNotify method
+func NewUnsubscribeTitleNotifyRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/titles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTitleNotifyRequest constructs an http.Request for the GetTitleNotify method
+func NewGetTitleNotifyRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/titles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSubscribeTitleNotifyRequest calls the generic SubscribeTitleNotify builder with application/json body
+func NewSubscribeTitleNotifyRequest(server string, titleId int64, body SubscribeTitleNotifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSubscribeTitleNotifyRequestWithBody(server, titleId, "application/json", bodyReader)
+}
+
+// NewSubscribeTitleNotifyRequestWithBody constructs an http.Request for the SubscribeTitleNotify method, with any body, and a specified content type
+func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/notify/titles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetReferralsRequest constructs an http.Request for the GetReferrals method
 func NewGetReferralsRequest(server string) (*http.Request, error) {
 	var err error
@@ -6643,6 +7242,78 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 	GetFeatureWithResponse(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*GetFeatureResponse, error)
+
+	// AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+	AckNotifyDeliveryWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AckNotifyDeliveryResponse, error)
+
+	// AckNotifyDeliveryWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+	AckNotifyDeliveryWithResponse(ctx context.Context, id int64, body AckNotifyDeliveryJSONRequestBody, reqEditors ...RequestEditorFn) (*AckNotifyDeliveryResponse, error)
+
+	// GetNotifySettingsWithResponse Время уведомления пользователя (с учётом тарифа).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/notify/settings (the `GetNotifySettings` operationId).
+	GetNotifySettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetNotifySettingsResponse, error)
+
+	// PutNotifySettingsWithBodyWithResponse Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+	// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+	PutNotifySettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutNotifySettingsResponse, error)
+
+	// PutNotifySettingsWithResponse Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+	// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+	PutNotifySettingsWithResponse(ctx context.Context, body PutNotifySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutNotifySettingsResponse, error)
+
+	// ListNotifySubscriptionsWithResponse Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/notify/subscriptions (the `ListNotifySubscriptions` operationId).
+	ListNotifySubscriptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListNotifySubscriptionsResponse, error)
+
+	// UnsubscribeTitleNotifyWithResponse Отписаться от выхода серий тайтла (идемпотентно).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/notify/titles/{title_id} (the `UnsubscribeTitleNotify` operationId).
+	UnsubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*UnsubscribeTitleNotifyResponse, error)
+
+	// GetTitleNotifyWithResponse Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/notify/titles/{title_id} (the `GetTitleNotify` operationId).
+	GetTitleNotifyWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetTitleNotifyResponse, error)
+
+	// SubscribeTitleNotifyWithBodyWithResponse Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+	SubscribeTitleNotifyWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error)
+
+	// SubscribeTitleNotifyWithResponse Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+	SubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error)
 
 	// GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
 	//
@@ -9480,6 +10151,356 @@ func (r GetFeatureResponse) ContentType() string {
 	return ""
 }
 
+type AckNotifyDeliveryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AckResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AckNotifyDeliveryResponse) GetJSON200() *AckResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AckNotifyDeliveryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AckNotifyDeliveryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AckNotifyDeliveryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AckNotifyDeliveryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AckNotifyDeliveryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetNotifySettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotifySettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetNotifySettingsResponse) GetJSON200() *NotifySettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetNotifySettingsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetNotifySettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNotifySettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNotifySettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNotifySettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutNotifySettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotifySettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutNotifySettingsResponse) GetJSON200() *NotifySettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutNotifySettingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutNotifySettingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PutNotifySettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutNotifySettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutNotifySettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutNotifySettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListNotifySubscriptionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Subscriptions
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListNotifySubscriptionsResponse) GetJSON200() *Subscriptions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListNotifySubscriptionsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListNotifySubscriptionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListNotifySubscriptionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListNotifySubscriptionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListNotifySubscriptionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnsubscribeTitleNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UnsubscribeTitleNotifyResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r UnsubscribeTitleNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnsubscribeTitleNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnsubscribeTitleNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnsubscribeTitleNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTitleNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleNotify
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTitleNotifyResponse) GetJSON200() *TitleNotify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetTitleNotifyResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTitleNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTitleNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTitleNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTitleNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubscribeTitleNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleNotify
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SubscribeTitleNotifyResponse) GetJSON200() *TitleNotify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SubscribeTitleNotifyResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SubscribeTitleNotifyResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SubscribeTitleNotifyResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SubscribeTitleNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubscribeTitleNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubscribeTitleNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubscribeTitleNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetReferralsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11069,6 +12090,138 @@ func (c *ClientWithResponses) GetFeatureWithResponse(ctx context.Context, key st
 		return nil, err
 	}
 	return ParseGetFeatureResponse(rsp)
+}
+
+// AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+func (c *ClientWithResponses) AckNotifyDeliveryWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AckNotifyDeliveryResponse, error) {
+	rsp, err := c.AckNotifyDeliveryWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAckNotifyDeliveryResponse(rsp)
+}
+
+// AckNotifyDeliveryWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/notify/deliveries/{id}/ack (the `AckNotifyDelivery` operationId).
+func (c *ClientWithResponses) AckNotifyDeliveryWithResponse(ctx context.Context, id int64, body AckNotifyDeliveryJSONRequestBody, reqEditors ...RequestEditorFn) (*AckNotifyDeliveryResponse, error) {
+	rsp, err := c.AckNotifyDelivery(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAckNotifyDeliveryResponse(rsp)
+}
+
+// GetNotifySettingsWithResponse Время уведомления пользователя (с учётом тарифа).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/notify/settings (the `GetNotifySettings` operationId).
+func (c *ClientWithResponses) GetNotifySettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetNotifySettingsResponse, error) {
+	rsp, err := c.GetNotifySettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNotifySettingsResponse(rsp)
+}
+
+// PutNotifySettingsWithBodyWithResponse Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+func (c *ClientWithResponses) PutNotifySettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutNotifySettingsResponse, error) {
+	rsp, err := c.PutNotifySettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutNotifySettingsResponse(rsp)
+}
+
+// PutNotifySettingsWithResponse Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+// Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/notify/settings (the `PutNotifySettings` operationId).
+func (c *ClientWithResponses) PutNotifySettingsWithResponse(ctx context.Context, body PutNotifySettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutNotifySettingsResponse, error) {
+	rsp, err := c.PutNotifySettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutNotifySettingsResponse(rsp)
+}
+
+// ListNotifySubscriptionsWithResponse Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/notify/subscriptions (the `ListNotifySubscriptions` operationId).
+func (c *ClientWithResponses) ListNotifySubscriptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListNotifySubscriptionsResponse, error) {
+	rsp, err := c.ListNotifySubscriptions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListNotifySubscriptionsResponse(rsp)
+}
+
+// UnsubscribeTitleNotifyWithResponse Отписаться от выхода серий тайтла (идемпотентно).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/notify/titles/{title_id} (the `UnsubscribeTitleNotify` operationId).
+func (c *ClientWithResponses) UnsubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*UnsubscribeTitleNotifyResponse, error) {
+	rsp, err := c.UnsubscribeTitleNotify(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnsubscribeTitleNotifyResponse(rsp)
+}
+
+// GetTitleNotifyWithResponse Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/notify/titles/{title_id} (the `GetTitleNotify` operationId).
+func (c *ClientWithResponses) GetTitleNotifyWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetTitleNotifyResponse, error) {
+	rsp, err := c.GetTitleNotify(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTitleNotifyResponse(rsp)
+}
+
+// SubscribeTitleNotifyWithBodyWithResponse Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+func (c *ClientWithResponses) SubscribeTitleNotifyWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error) {
+	rsp, err := c.SubscribeTitleNotifyWithBody(ctx, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubscribeTitleNotifyResponse(rsp)
+}
+
+// SubscribeTitleNotifyWithResponse Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
+func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error) {
+	rsp, err := c.SubscribeTitleNotify(ctx, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubscribeTitleNotifyResponse(rsp)
 }
 
 // GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
@@ -13309,6 +14462,254 @@ func ParseGetFeatureResponse(rsp *http.Response) (*GetFeatureResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAckNotifyDeliveryResponse parses an HTTP response from a AckNotifyDeliveryWithResponse call
+func ParseAckNotifyDeliveryResponse(rsp *http.Response) (*AckNotifyDeliveryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AckNotifyDeliveryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AckResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNotifySettingsResponse parses an HTTP response from a GetNotifySettingsWithResponse call
+func ParseGetNotifySettingsResponse(rsp *http.Response) (*GetNotifySettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNotifySettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotifySettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutNotifySettingsResponse parses an HTTP response from a PutNotifySettingsWithResponse call
+func ParsePutNotifySettingsResponse(rsp *http.Response) (*PutNotifySettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutNotifySettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotifySettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListNotifySubscriptionsResponse parses an HTTP response from a ListNotifySubscriptionsWithResponse call
+func ParseListNotifySubscriptionsResponse(rsp *http.Response) (*ListNotifySubscriptionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListNotifySubscriptionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Subscriptions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnsubscribeTitleNotifyResponse parses an HTTP response from a UnsubscribeTitleNotifyWithResponse call
+func ParseUnsubscribeTitleNotifyResponse(rsp *http.Response) (*UnsubscribeTitleNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnsubscribeTitleNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTitleNotifyResponse parses an HTTP response from a GetTitleNotifyWithResponse call
+func ParseGetTitleNotifyResponse(rsp *http.Response) (*GetTitleNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTitleNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleNotify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubscribeTitleNotifyResponse parses an HTTP response from a SubscribeTitleNotifyWithResponse call
+func ParseSubscribeTitleNotifyResponse(rsp *http.Response) (*SubscribeTitleNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubscribeTitleNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleNotify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

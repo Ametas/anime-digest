@@ -576,7 +576,12 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
         next_episode_at: s(el, "nextEpisodeAt")
             .and_then(|d| DateTime::parse_from_rfc3339(d).ok())
             .map(|d| d.with_timezone(&Utc)),
-        next_episode: None,
+        // у Shikimori номера следующей серии нет: это вышедшие + 1 (есть, только если известно время)
+        next_episode: s(el, "nextEpisodeAt").and_then(|_| {
+            int(el, "episodesAired")
+                .and_then(|n| i32::try_from(n).ok())
+                .map(|n| n.max(0) + 1)
+        }),
         score: el
             .get("score")
             .and_then(Value::as_f64)
