@@ -177,3 +177,26 @@
 - [ ] Список приглашений и блокировок в боте (API есть: `GET /me/friends/invites`, `/blocks`, снятие блокировки и отзыв приглашения); alias и общий выключатель приёма (`/me/friends/settings`) в боте не вынесены
 - [ ] Постраничный просмотр дневника и ленты друга в боте (API отдаёт курсор; в заглушке только первая страница, лента `history` не показана)
 - [ ] Воркер уведомлений друзей берёт пакет 100 раз в 30 с (замер: 100 уведомлений ≈ 60–80 мс); при росте — крутить `FRIENDS_BATCH`/`FRIENDS_INTERVAL_SECS` или обрабатывать до опустошения
+
+## Декомпозиция и дубли (CLAUDE.md, «Структура кода»; кодгены не трогаем)
+
+Разведка (файлы > ~500 строк и функции > ~90 строк вне тестов и кодгенов; дубли найдены поиском одинаковых блоков). Замороженные AniList/MAL (`providers/anilist.rs`, `mal.rs`) не трогаем.
+
+Разделить файлы (чистый перенос):
+- [ ] `bots/diary/diary.go` (1681): роутер `route` (202 строки), обработчики по фичам (поиск, список, карточка, импорт, настройки, статистика, жизненный цикл бота)
+- [ ] `bots/diary/views.go` (1212): экраны по фичам (меню, список, карточка, франшиза, статистика, настройки, служебные)
+- [ ] `api/src/jobs/mod.rs` (550): `run` на 319 строк — по задаче на функцию-строитель
+- [ ] `api/src/services/billing.rs` (1054): `record_payment` на 322 строки; тарифы, платежи, возвраты, подписки — подмодули
+- [ ] `api/src/services/catalog/ingest.rs` (1164): `try_ingest_record` на 304 строки, `pin` — подмодули (запись, закрепление, карантин)
+- [ ] `api/src/services/catalog/source_search.rs` (935): `search` 167, `sources` 127
+- [ ] `api/src/services/diary/entries.rs` (844), `api/src/routes/diary.rs` (686), `api/src/services/diary/rules.rs` (607), `api/src/jobs/import.rs` (614), `api/src/services/catalog/merge.rs` (609), `franchise.rs` (`franchise` на 197 строк), `providers/config.rs` (`from_lookup` на 299 строк)
+
+Свести дубли в одно место:
+- [ ] Тихие часы: один и тот же SQL в `jobs/dub.rs` и `services/friends/notices.rs` → макрос `quiet_hours!`
+- [ ] Краткая карточка тайтла (`TitleBrief`): колонки, строка и преобразование повторены в 6 местах (`entries`, `groups`×2, `dub`, `notify`, `friends/shares`, `friends/view`) → общая строка выборки и `From`
+- [ ] Предикат видимости 18+ написан руками мимо `visible!` (`personal.rs`, запрос состава во `groups.rs`) и проверяется флагами в Rust (`source_add.rs`, `source_search.rs`, `jobs/import.rs`) → один источник правды
+- [ ] Курсоры страниц дневника (`entries.rs` и `groups.rs`) → один кодек
+- [ ] Допуск источника (`searchable().find` + `providers.get` с проверкой возможности) в `franchise.rs` и `source_search.rs` → одна функция
+- [ ] Отбор числовых id для `get_many` у AniLiberty и Annict → общий помощник провайдеров
+- [ ] Бот: двойной «одинокий тайтл франшизы → открыть карточку» в `diary.go`; два одинаковых блока «правка → запасной вариант» в `libs/go/spa/spa.go`
+- [ ] Запуск ботов: `main.go`/`bot.go`/`config.go` шесть раз побайтно одинаковы (шаблон) → общая библиотека `libs/go`, шаблон и `make new-bot` её используют
