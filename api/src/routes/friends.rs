@@ -5,7 +5,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiPath},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
     services::friends::{
         blocks::{self, BlockItem},
         invites::{
@@ -14,6 +14,7 @@ use crate::{
         links::{self, FriendItem, FriendList, PutPrefs},
         settings::{self, FriendSettings, PutFriendSettings},
         shares::{self, IncomingShare, SendResult, ShareAcceptResult as ShareAccepted},
+        view::{self, FriendDiary, FriendHistory},
     },
     state::AppState,
 };
@@ -249,4 +250,63 @@ pub async fn decline_share(
 ) -> Result<StatusCode, ApiError> {
     shares::decline(&state.db, ctx.user_id, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FriendDiaryParams {
+    /// Фильтр по статусу записей.
+    pub status: Option<crate::services::diary::Status>,
+    /// Курсор из `next_cursor` предыдущей страницы.
+    pub cursor: Option<String>,
+    /// Размер страницы, 1..30 (по умолчанию 10).
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FriendHistoryParams {
+    pub cursor: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+/// Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+#[utoipa::path(get, path = "/v1/me/friends/{link_id}/diary", operation_id = "get_friend_diary", tag = "friends",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("link_id" = i64, Path, description = "идентификатор связи"), FriendDiaryParams),
+    responses((status = 200, body = FriendDiary), (status = 404, body = Problem, content_type = "application/problem+json")))]
+pub async fn friend_diary(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(link): ApiPath<i64>,
+    ApiQuery(p): ApiQuery<FriendDiaryParams>,
+) -> Result<Json<FriendDiary>, ApiError> {
+    Ok(Json(
+        view::diary(
+            &state.db,
+            ctx.user_id,
+            link,
+            p.status,
+            p.cursor.as_deref(),
+            p.limit,
+        )
+        .await?,
+    ))
+}
+
+/// Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.
+#[utoipa::path(get, path = "/v1/me/friends/{link_id}/history", operation_id = "get_friend_history", tag = "friends",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("link_id" = i64, Path, description = "идентификатор связи"), FriendHistoryParams),
+    responses((status = 200, body = FriendHistory), (status = 404, body = Problem, content_type = "application/problem+json")))]
+pub async fn friend_history(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(link): ApiPath<i64>,
+    ApiQuery(p): ApiQuery<FriendHistoryParams>,
+) -> Result<Json<FriendHistory>, ApiError> {
+    Ok(Json(
+        view::history(&state.db, ctx.user_id, link, p.cursor.as_deref(), p.limit).await?,
+    ))
 }

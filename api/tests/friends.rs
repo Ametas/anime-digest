@@ -1042,3 +1042,297 @@ async fn decline_is_idempotent_private_and_shares_expire(pool: PgPool) {
         1
     );
 }
+
+// ---------- M3: чтение дневника и истории друга ----------
+
+const D: i64 = 7004;
+const E: i64 = 7005;
+
+async fn owner_entries(app: &TestApp, owner: i64) -> (i64, i64) {
+    let t1 = title(app, 31001).await;
+    let t2 = title(app, 31002).await;
+    for (t, status) in [(t1, "watching"), (t2, "completed")] {
+        let r = call(
+            app,
+            Method::POST,
+            "/v1/me/diary/entries",
+            owner,
+            Some(json!({"title_id": t, "status": status})),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    }
+    for (t, body) in [
+        (
+            t1,
+            json!({"progress": 3, "rating": 9, "note": "секретная заметка о первой серии"}),
+        ),
+        (t2, json!({"rating": 7})),
+    ] {
+        let r = call(
+            app,
+            Method::PATCH,
+            &format!("/v1/me/diary/entries/{t}"),
+            owner,
+            Some(body),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    (t1, t2)
+}
+
+async fn set_level(app: &TestApp, owner: i64, link: i64, level: &str) {
+    let r = call(
+        app,
+        Method::PUT,
+        &format!("/v1/me/friends/{link}/prefs"),
+        owner,
+        Some(json!({"level": level})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+}
+
+async fn diary_of(app: &TestApp, viewer: i64, link: i64, q: &str) -> Resp {
+    call(
+        app,
+        Method::GET,
+        &format!("/v1/me/friends/{link}/diary{q}"),
+        viewer,
+        None,
+    )
+    .await
+}
+
+async fn history_of(app: &TestApp, viewer: i64, link: i64) -> Resp {
+    call(
+        app,
+        Method::GET,
+        &format!("/v1/me/friends/{link}/history"),
+        viewer,
+        None,
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn the_privacy_matrix_every_level_shows_exactly_what_it_should(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    owner_entries(&app, A).await;
+    let secrets = ["секретная заметка", "note", "7001", "7002", "username"];
+    for (level, items, ratings, events) in [
+        ("none", 0, false, 0usize),
+        ("list", 2, false, 0),
+        ("ratings", 2, true, 0),
+        ("history", 2, true, 1),
+    ] {
+        set_level(&app, A, link, level).await;
+        let d = diary_of(&app, B, link, "").await;
+        assert_eq!(d.status, StatusCode::OK, "{level}: {:?}", d.body);
+        assert_eq!(d.body["access"].as_str(), Some(level));
+        assert_eq!(
+            d.body["items"].as_array().unwrap().len(),
+            items,
+            "{level}: {}",
+            d.body
+        );
+        let keys: Vec<&String> = d.body.as_object().unwrap().keys().collect();
+        assert!(
+            keys.len() == 3,
+            "{level}: только access, items, next_cursor — без счётчиков: {keys:?}"
+        );
+        for item in d.body["items"].as_array().unwrap() {
+            assert_eq!(item.get("rating").is_some(), ratings, "{level}: {item}");
+        }
+        let h = history_of(&app, B, link).await;
+        assert_eq!(h.status, StatusCode::OK);
+        assert_eq!(h.body["access"].as_str(), Some(level));
+        assert_eq!(
+            h.body["items"].as_array().unwrap().len() > 0,
+            events > 0,
+            "{level}: {}",
+            h.body
+        );
+        for text in [d.body.to_string(), h.body.to_string()] {
+            for s in secrets {
+                assert!(
+                    !text.to_lowercase().contains(&s.to_lowercase()),
+                    "{level}: «{s}» в ответе: {text}"
+                );
+            }
+        }
+    }
+    // лента: только разрешённые виды событий и поля
+    let h = history_of(&app, B, link).await;
+    for e in h.body["items"].as_array().unwrap() {
+        assert!(
+            ["added", "status", "progress", "rating"].contains(&e["kind"].as_str().unwrap()),
+            "{e}"
+        );
+        for k in e["data"].as_object().unwrap().keys() {
+            assert!(
+                ["status", "progress", "from", "to"].contains(&k.as_str()),
+                "{e}"
+            );
+        }
+    }
+}
+
+#[sqlx::test]
+async fn strangers_blocked_and_former_friends_see_nothing_and_cannot_tell_why(pool: PgPool) {
+    let app = setup(pool).await;
+    app.user_id(D).await;
+    app.user_id(E).await;
+    let link_f = befriend(&app, A, B).await; // друг
+    let link_x = befriend(&app, A, D).await; // потом блокировка
+    let link_e = befriend(&app, A, E).await; // потом удаление
+    owner_entries(&app, A).await;
+    for l in [link_f, link_x, link_e] {
+        set_level(&app, A, l, "history").await;
+    }
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/{link_x}/block"),
+        A,
+        None,
+    )
+    .await;
+    call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/me/friends/{link_e}"),
+        E,
+        None,
+    )
+    .await;
+    let nonexistent = diary_of(&app, C, 99999, "").await;
+    assert_eq!(nonexistent.status, StatusCode::NOT_FOUND);
+    // посторонний (C) по чужим связям, заблокированный (D) и бывший друг (E) по своим бывшим связям
+    for (who, l) in [
+        (C, link_f),
+        (C, link_x),
+        (D, link_x),
+        (E, link_e),
+        (D, link_f),
+        (E, link_f),
+    ] {
+        for r in [
+            diary_of(&app, who, l, "").await,
+            history_of(&app, who, l).await,
+        ] {
+            assert_eq!(r.status, StatusCode::NOT_FOUND, "{who}/{l}: {:?}", r.body);
+            assert_eq!(
+                r.body["detail"], nonexistent.body["detail"],
+                "причина неразличима: {who}/{l}"
+            );
+            assert_eq!(r.body["code"], nonexistent.body["code"]);
+        }
+    }
+    // а у настоящего друга всё работает
+    assert_eq!(diary_of(&app, B, link_f, "").await.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn revoking_takes_effect_at_once_and_the_old_public_flag_widens_nothing(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    owner_entries(&app, A).await;
+    set_level(&app, A, link, "ratings").await;
+    assert_eq!(
+        diary_of(&app, B, link, "").await.body["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    set_level(&app, A, link, "none").await;
+    let r = diary_of(&app, B, link, "").await;
+    assert_eq!(
+        (
+            r.body["access"].as_str(),
+            r.body["items"].as_array().unwrap().len()
+        ),
+        (Some("none"), 0),
+        "отзыв сразу: {}",
+        r.body
+    );
+    // прежний флаг публичности списка ничего не открывает
+    let a_id = app.user_id(A).await;
+    sqlx::query("insert into diary.settings (user_id, list_public) values ($1, true) on conflict (user_id) do update set list_public = true").bind(a_id).execute(&app.pool).await.unwrap();
+    assert_eq!(
+        diary_of(&app, B, link, "").await.body["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "list_public не расширяет доступ"
+    );
+    assert_eq!(
+        diary_of(&app, C, link, "").await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
+async fn adult_titles_disappear_from_a_friends_diary_and_pages_are_complete(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    let (_, t2) = owner_entries(&app, A).await;
+    set_level(&app, A, link, "list").await;
+    // постранично по одной записи: все записи ровно по разу
+    let mut seen = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..5 {
+        let q = match &cursor {
+            Some(c) => format!("?limit=1&cursor={c}"),
+            None => "?limit=1".to_string(),
+        };
+        let r = diary_of(&app, B, link, &q).await;
+        for i in r.body["items"].as_array().unwrap() {
+            seen.push(i["title"]["id"].as_i64().unwrap());
+        }
+        cursor = r.body["next_cursor"].as_str().map(str::to_string);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    for bad in ["?limit=0", "?limit=31", "?cursor=%25%25"] {
+        assert_eq!(
+            diary_of(&app, B, link, bad).await.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    // тайтл стал хентаем — друг его больше не видит
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(t2)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let r = diary_of(&app, B, link, "").await;
+    let ids: Vec<i64> = r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"]["id"].as_i64().unwrap())
+        .collect();
+    assert!(!ids.contains(&t2) && ids.len() == 1, "{ids:?}");
+    // и в ленте
+    set_level(&app, A, link, "history").await;
+    let h = history_of(&app, B, link).await;
+    assert!(
+        h.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["title"]["id"].as_i64() != Some(t2)),
+        "{}",
+        h.body
+    );
+}

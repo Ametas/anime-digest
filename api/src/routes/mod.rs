@@ -132,6 +132,11 @@ pub fn router(state: AppState) -> Router {
             post(friends::decline_share),
         )
         .route("/me/friends/{link_id}/shares", post(friends::send_share))
+        .route("/me/friends/{link_id}/diary", get(friends::friend_diary))
+        .route(
+            "/me/friends/{link_id}/history",
+            get(friends::friend_history),
+        )
         .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
         .route("/me/friends/{link_id}/block", post(friends::block))
         .route("/me/notify/subscriptions", get(notify::list))
