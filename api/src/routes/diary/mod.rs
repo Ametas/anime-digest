@@ -8,6 +8,7 @@ use crate::{
         self,
         franchise_add::{self, AddAll, AddAllResult, AddFromSourceFranchise},
         source_add::{self, AddFromSource},
+        title_source::{self, FranchiseSourceResult, PutTitleSource, TitleSourceResult},
     },
     services::diary::{
         Status,
@@ -43,3 +44,6 @@ pub use import_jobs::*;
 mod dub_subs;
 #[allow(unused_imports)]
 pub use dub_subs::*;
+mod title_sources;
+#[allow(unused_imports)]
+pub use title_sources::*;

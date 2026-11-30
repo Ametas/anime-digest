@@ -36,6 +36,8 @@ type HubAPI interface {
 	NotifySetLead(ctx context.Context, text string) (*apiclient.NotifySettings, error)
 	NotifyAck(ctx context.Context, deliveryID int64, action apiclient.AckAction) (*apiclient.AckResult, error)
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
+	TitleSetSource(ctx context.Context, titleID int64, source string) (*apiclient.TitleSourceResult, error)
+	FranchiseSetSource(ctx context.Context, franchiseID int64, source string) (*apiclient.FranchiseSourceResult, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, limit int64) (*apiclient.EntryPage, error)
 	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, limit int64) (*apiclient.GroupedPage, error)

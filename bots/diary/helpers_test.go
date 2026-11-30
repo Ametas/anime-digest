@@ -124,6 +124,12 @@ type fakeAPI struct {
 	importGetCalls int
 
 	fr *fakeFriends // друзья (friends_test.go)
+
+	// источник данных тайтла и франшизы
+	titleSrcOffer *apiclient.FranchiseOffer
+	titleSrcErr   error
+	titleSrcCalls []string // «<тайтл>:<источник>»
+	frSrcCalls    []string // «<франшиза>:<источник>»
 }
 
 type sourceCall struct {
@@ -786,4 +792,27 @@ func (f *fakeAPI) DiaryFacets(_ context.Context, st *apiclient.Status, genre int
 		return &apiclient.DiaryFacets{}, nil
 	}
 	return f.facets, nil
+}
+
+func (f *fakeAPI) TitleSetSource(_ context.Context, id int64, source string) (*apiclient.TitleSourceResult, error) {
+	f.rec("TitleSetSource")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.titleSrcCalls = append(f.titleSrcCalls, strconv.FormatInt(id, 10)+":"+source)
+	if f.titleSrcErr != nil {
+		return nil, f.titleSrcErr
+	}
+	res := &apiclient.TitleSourceResult{TitleId: id, Franchise: f.titleSrcOffer}
+	if source != "" {
+		res.Source = &source
+	}
+	return res, nil
+}
+
+func (f *fakeAPI) FranchiseSetSource(_ context.Context, id int64, source string) (*apiclient.FranchiseSourceResult, error) {
+	f.rec("FranchiseSetSource")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.frSrcCalls = append(f.frSrcCalls, strconv.FormatInt(id, 10)+":"+source)
+	return &apiclient.FranchiseSourceResult{Updated: 3}, nil
 }

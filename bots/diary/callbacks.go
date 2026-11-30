@@ -19,7 +19,8 @@ const (
 	actSourceSw        = "sx"  // sx:<sid>:<источник> — переключить источник поиска (запрос не теряется)
 	actFranchiseView   = "fv"  // fv:<франшиза каталога>:<назад> — записи пользователя в франшизе (строка группы в списке дневника)
 	actSourcePick      = "so"  // so:<тайтл>:<назад> — выбор источника данных из карточки (тот же личный приоритет, что в настройках)
-	actSourceSet       = "sz"  // sz:<источник|->:<тайтл>:<назад> — выбрать источник данных и вернуться на карточку
+	actSourceSet       = "sz"  // sz:<источник|->:<тайтл>:<назад> — выбрать источник данных ЭТОГО тайтла и вернуться на карточку
+	actFranchiseSource = "fz"  // fz:<франшиза>:<источник>:<тайтл>:<назад> — применить выбранный источник ко всей франшизе (после вопроса)
 	actFranchiseAdd    = "fa"  // fa:<франшиза каталога>:<откуда пришли> — добавить в дневник весь состав франшизы
 	actPrefSource      = "sr"  // sr:<источник|-> — предпочитаемый источник данных пользователя (- сбрасывает)
 	actSearchMode      = "sg"  // sg:<sid>:<t|f> — режим выдачи: по тайтлам (t) или по франшизам (f)
@@ -121,7 +122,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
 	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0, actBack: 0,
 	actFriends: 0, actFriendOpen: 1, actFriendDiary: 1, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,

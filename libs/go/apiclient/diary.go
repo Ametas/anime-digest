@@ -365,3 +365,30 @@ func (h *Hub) ImportActive(ctx context.Context) (*ImportJob, error) {
 	}
 	return a.Job, nil
 }
+
+// TitleSetSource выбирает источник данных для одного тайтла (пустой код сбрасывает выбор). В ответе — предложение применить выбор ко всей
+// франшизе (nil, если предлагать нечего). Недопущенный источник и скрытый тайтл: IsCode(err, "not_found").
+func (h *Hub) TitleSetSource(ctx context.Context, titleID int64, source string) (*TitleSourceResult, error) {
+	var src *string
+	if source != "" {
+		src = &source
+	}
+	r, err := h.c.PutTitleSourceWithResponse(ctx, titleID, PutTitleSource{Source: src})
+	if err != nil {
+		return nil, err
+	}
+	return decode[TitleSourceResult](r.Body, r.StatusCode())
+}
+
+// FranchiseSetSource применяет источник ко всей франшизе (после согласия человека на предложение из TitleSetSource); пустой код сбрасывает выбор.
+func (h *Hub) FranchiseSetSource(ctx context.Context, franchiseID int64, source string) (*FranchiseSourceResult, error) {
+	var src *string
+	if source != "" {
+		src = &source
+	}
+	r, err := h.c.PutFranchiseSourceWithResponse(ctx, franchiseID, PutTitleSource{Source: src})
+	if err != nil {
+		return nil, err
+	}
+	return decode[FranchiseSourceResult](r.Body, r.StatusCode())
+}

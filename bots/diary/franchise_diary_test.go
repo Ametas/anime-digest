@@ -330,7 +330,7 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 	b := twoSources()
 	b.api.card = cardFix(7, nil)
 	b.api.card.Title.Sources = []apiclient.TitleSource{{Code: "shikimori", Name: "Shikimori"}}
-	b.api.settings.PreferredSource = p("shikimori")
+	b.api.card.Title.ChosenSource = p("shikimori") // выбор именно для этого тайтла
 	b.press("so:7:s.2", 50, false)
 	kb := lastKB(b)
 	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "← Назад|"} {
@@ -341,11 +341,14 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 	if !strings.Contains(b.tg.shownText(), "Источник названий, постера и описания") {
 		t.Errorf("текст экрана: %q", b.tg.shownText())
 	}
-	// выбор источника, у тайтла которого есть данные: настройка сохранена, карточка перерисована, подсказки нет
+	// выбор источника, у тайтла которого есть данные: сохранён для ЭТОГО тайтла (не в общих настройках), карточка перерисована, подсказки нет
+	puts := len(b.api.putReqs)
 	b.press("sz:shikimori:7:s.2", 50, false)
-	last := b.api.putReqs[len(b.api.putReqs)-1]
-	if last.PreferredSource == nil || *last.PreferredSource != "shikimori" {
-		t.Fatalf("настройка: %+v", last)
+	if got := b.api.titleSrcCalls; len(got) != 1 || got[0] != "7:shikimori" {
+		t.Fatalf("источник тайтла: %v", got)
+	}
+	if len(b.api.putReqs) != puts {
+		t.Fatalf("общие настройки выбор в карточке не меняет: %+v", b.api.putReqs)
 	}
 	if !strings.Contains(lastKB(b), "Врата") && !strings.Contains(b.tg.shownText(), "Врата Штейна") {
 		t.Errorf("карточка перерисована: %q", b.tg.shownText())
@@ -356,19 +359,19 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 	if got := b.tg.answers[len(b.tg.answers)-1]; len(b.tg.answers) == n || !strings.Contains(got, "нет данных источника «AniList»") {
 		t.Errorf("подсказка: %q", b.tg.answers)
 	}
-	if last := b.api.putReqs[len(b.api.putReqs)-1]; last.PreferredSource == nil || *last.PreferredSource != "anilist" {
-		t.Errorf("источник сохранён и без данных у тайтла: %+v", last)
+	if got := b.api.titleSrcCalls; got[len(got)-1] != "7:anilist" {
+		t.Errorf("источник сохранён и без данных у тайтла: %v", got)
 	}
 	// сброс; испорченные и недопущенные выборы до API не доходят
 	b.press("sz:-:7:s.2", 50, false)
-	if last := b.api.putReqs[len(b.api.putReqs)-1]; last.PreferredSource == nil || *last.PreferredSource != "" {
-		t.Errorf("сброс: %+v", last)
+	if got := b.api.titleSrcCalls; got[len(got)-1] != "7:" {
+		t.Errorf("сброс: %v", got)
 	}
-	puts := len(b.api.putReqs)
+	calls := len(b.api.titleSrcCalls)
 	for _, bad := range []string{"sz:nope:7:s.2", "sz:anilist:0:s.2", "so:0:s.2"} {
 		b.press(bad, 50, false)
 	}
-	if len(b.api.putReqs) != puts {
+	if len(b.api.titleSrcCalls) != calls {
 		t.Error("испорченные кнопки выбора источника ничего не сохраняют")
 	}
 	// один источник: выбирать не из чего
@@ -570,5 +573,59 @@ func TestDiaryFranchiseViewTellsHowManySideTitlesAreHiddenOrThatTheFilterCouldNo
 	v3 := franchiseDiaryView("ru", franchiseFix(), "m", backFranchiseView(7, "m"), false)
 	if strings.Contains(v3.Text, "Скрыто") || strings.Contains(v3.Text, "по виду") {
 		t.Errorf("фильтр выключен: %q", v3.Text)
+	}
+}
+
+func TestAfterTheChoiceTheBotAsksWhetherToRebindTheWholeFranchiseAndAppliesItOnlyOnYes(t *testing.T) {
+	b := twoSources()
+	b.api.card = cardFix(7, nil)
+	b.api.titleSrcOffer = &apiclient.FranchiseOffer{Id: 3, Titles: 2}
+	b.press("sz:anilist:7:s.2", 50, false)
+	text := b.tg.shownText()
+	if !strings.Contains(text, "Перепривязать к нему всю франшизу") || !strings.Contains(text, "ещё у 2 тайтлов") {
+		t.Fatalf("вопрос про франшизу: %q", text)
+	}
+	if len(b.api.frSrcCalls) != 0 {
+		t.Fatalf("без согласия франшиза не меняется: %v", b.api.frSrcCalls)
+	}
+	kb := lastKB(b)
+	for _, want := range []string{"Да, вся франшиза|fz:3:anilist:7:s.2|primary", "Только этот тайтл|t:7:s.2|"} {
+		if !strings.Contains(kb, want) {
+			t.Errorf("нет %q в\n%s", want, kb)
+		}
+	}
+	// «Только этот тайтл» — просто карточка, франшиза не тронута
+	b.press("t:7:s.2", 50, false)
+	if len(b.api.frSrcCalls) != 0 {
+		t.Errorf("отказ ничего не применяет: %v", b.api.frSrcCalls)
+	}
+	// согласие: франшиза переключена, карточка перерисована, подсказка с числом
+	b.press("fz:3:anilist:7:s.2", 50, false)
+	if got := b.api.frSrcCalls; len(got) != 1 || got[0] != "3:anilist" {
+		t.Fatalf("применение к франшизе: %v", got)
+	}
+	if got := b.tg.answers[len(b.tg.answers)-1]; !strings.Contains(got, "выбран у 3 тайтлов") {
+		t.Errorf("итог: %q", got)
+	}
+	// предложения нет (нет франшизы или нечего переключать): сразу карточка
+	b2 := twoSources()
+	b2.api.card = cardFix(7, nil)
+	b2.press("sz:anilist:7:s.2", 50, false)
+	if strings.Contains(b2.tg.shownText(), "Перепривязать") {
+		t.Errorf("вопроса нет, когда предложить нечего: %q", b2.tg.shownText())
+	}
+	// сброс источника франшизу не предлагает даже при наличии предложения
+	asked := strings.Count(b.tg.shownText(), "Перепривязать")
+	b.press("sz:-:7:s.2", 50, false)
+	if got := strings.Count(b.tg.shownText(), "Перепривязать"); got != asked {
+		t.Errorf("при сбросе вопроса нет: было %d, стало %d", asked, got)
+	}
+	// испорченные и недопущенные кнопки до API не доходят
+	n := len(b.api.frSrcCalls)
+	for _, bad := range []string{"fz:0:anilist:7:s.2", "fz:3:nope:7:s.2", "fz:3:anilist:0:s.2"} {
+		b.press(bad, 50, false)
+	}
+	if len(b.api.frSrcCalls) != n {
+		t.Errorf("испорченные кнопки: %v", b.api.frSrcCalls)
 	}
 }

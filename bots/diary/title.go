@@ -44,50 +44,57 @@ func (b *Bot) fillNeighbors(ctx context.Context, c *cardData) {
 // showSourcePick — выбор источника данных из карточки: тот же личный приоритет, что в настройках (действует для всех тайтлов). Нужно два источника и больше.
 func (b *Bot) showSourcePick(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
 	if id == 0 {
-		return i18n.T(s.Lang, "diary.stale_button")
+		return staleToast(s)
 	}
 	sources, _ := b.sources(ctx)
 	if len(sources) < 2 {
 		return i18n.T(s.Lang, "diary.pick_single")
-	}
-	st, err := b.api.DiarySettings(ctx)
-	if err != nil {
-		b.render(ctx, s, cur, b.failView(s, err, back))
-		return ""
-	}
-	b.render(ctx, s, cur, sourcePickView(s.Lang, sources, st.PreferredSource, id, back))
-	return ""
-}
-
-// setSourceFromCard выбирает источник данных и возвращает на карточку; если у этого тайтла нет данных выбранного источника — подсказка, что показаны общие.
-func (b *Bot) setSourceFromCard(ctx context.Context, s *botmw.Session, cur msgRef, code string, id int64, back string) string {
-	if id == 0 {
-		return i18n.T(s.Lang, "diary.stale_button")
-	}
-	st, err := b.api.DiarySettings(ctx)
-	if err != nil {
-		b.render(ctx, s, cur, b.failView(s, err, back))
-		return ""
-	}
-	value := ""
-	if code != "-" {
-		sources, _ := b.sources(ctx)
-		if !hasSource(sources, code) {
-			return i18n.T(s.Lang, "diary.stale_button")
-		}
-		value = code
-	}
-	if _, err := b.api.DiarySetSettings(ctx, apiclient.PutDiarySettings{ListPublic: st.ListPublic, NotifyNewEpisodes: st.NotifyNewEpisodes, PreferredSource: &value}); err != nil {
-		b.render(ctx, s, cur, b.failView(s, err, back))
-		return ""
 	}
 	card, err := b.api.Title(ctx, id)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, back))
 		return ""
 	}
-	b.renderCard(ctx, s, cur, card, back, cardOpts{})
+	b.render(ctx, s, cur, sourcePickView(s.Lang, sources, card.Title.ChosenSource, id, back))
+	return ""
+}
+
+// setSourceFromCard выбирает источник данных ДЛЯ ЭТОГО ТАЙТЛА и возвращает на карточку. Если у остальных тайтлов его франшизы такой источник
+// есть, спрашивает, перепривязать ли всю франшизу; нет данных выбранного источника у самого тайтла — подсказка, что показаны общие.
+func (b *Bot) setSourceFromCard(ctx context.Context, s *botmw.Session, cur msgRef, code string, id int64, back string) string {
+	if id == 0 {
+		return staleToast(s)
+	}
+	value := ""
 	if code != "-" {
+		sources, _ := b.sources(ctx)
+		if !hasSource(sources, code) {
+			return staleToast(s)
+		}
+		value = code
+	}
+	res, err := b.api.TitleSetSource(ctx, id, value)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	if res.Franchise != nil && value != "" {
+		sources, _ := b.sources(ctx)
+		b.render(ctx, s, cur, franchiseSourceAskView(s.Lang, sourceName(sources, value), res.Franchise, value, id, back))
+		return ""
+	}
+	return b.showCardAfterSource(ctx, s, cur, id, back, value)
+}
+
+// showCardAfterSource показывает карточку с новым источником; подсказка, если у тайтла нет данных этого источника.
+func (b *Bot) showCardAfterSource(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back, code string) string {
+	card, err := b.api.Title(ctx, id)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	b.renderCard(ctx, s, cur, card, back, cardOpts{})
+	if code != "" {
 		for _, src := range card.Title.Sources {
 			if src.Code == code {
 				return ""
@@ -97,6 +104,23 @@ func (b *Bot) setSourceFromCard(ctx context.Context, s *botmw.Session, cur msgRe
 		return i18n.T(s.Lang, "diary.pref_no_data", "source", sourceName(sources, code))
 	}
 	return ""
+}
+
+// applyFranchiseSource — человек согласился перепривязать всю франшизу к источнику.
+func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur msgRef, franchise int64, code string, id int64, back string) string {
+	sources, _ := b.sources(ctx)
+	if franchise == 0 || id == 0 || !hasSource(sources, code) {
+		return staleToast(s)
+	}
+	res, err := b.api.FranchiseSetSource(ctx, franchise, code)
+	if err != nil {
+		b.render(ctx, s, cur, b.failView(s, err, back))
+		return ""
+	}
+	if toast := b.showCardAfterSource(ctx, s, cur, id, back, ""); toast != "" {
+		return toast
+	}
+	return i18n.T(s.Lang, "diary.franchise_source_done", "titles", titlesOf(res.Updated), "source", sourceName(sources, code))
 }
 
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.
@@ -216,6 +240,8 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 		return b.showSourcePick(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actSourceSet:
 		return b.setSourceFromCard(ctx, s, cur, cb.Arg(0), cb.TitleID(1), cb.Arg(2)), true
+	case actFranchiseSource:
+		return b.applyFranchiseSource(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cb.TitleID(2), cb.Arg(3)), true
 	case actDubSet:
 		on := cb.Arg(1) == "1"
 		if cb.TitleID(0) == 0 || !cb.IsFlag(1) {

@@ -318,7 +318,7 @@ func notePromptView(lang string, c cardData, back string) View {
 }
 
 // sourcePickView — выбор источника данных из карточки: активный подсвечен, «По умолчанию» возвращает общий приоритет каталога.
-// Выбор общий для всех тайтлов; данные источника подставляются у тех тайтлов, у которых они есть. «Назад» — на карточку.
+// Выбор действует только для этого тайтла (общий выбор — в настройках); «Назад» ведёт на карточку.
 func sourcePickView(lang string, sources []apiclient.SourceInfo, preferred *string, titleID int64, back string) View {
 	id := strconv.FormatInt(titleID, 10)
 	none := preferred == nil || *preferred == ""
@@ -339,4 +339,20 @@ func sourcePickView(lang string, sources []apiclient.SourceInfo, preferred *stri
 		Text: spa.FitText(text, maxText),
 		Rows: [][]Button{picks},
 	}
+}
+
+// franchiseSourceAskView — после выбора источника для тайтла: перепривязать ли всю франшизу к нему. Применяет только явное «Да».
+func franchiseSourceAskView(lang, sourceName string, offer *apiclient.FranchiseOffer, code string, titleID int64, back string) View {
+	id := strconv.FormatInt(titleID, 10)
+	yes := btn(i18n.T(lang, "diary.btn_franchise_source_yes"), actFranchiseSource, strconv.FormatInt(offer.Id, 10), code, id, back)
+	yes.Style = stylePrimary
+	return View{
+		Text: i18n.T(lang, "diary.franchise_source_ask", "source", sourceName, "titles", titlesOf(offer.Titles)),
+		Rows: [][]Button{row(yes), row(btn(i18n.T(lang, "diary.btn_franchise_source_no"), actTitle, id, back))},
+	}
+}
+
+// titlesOf — «у 1 тайтла», «у 3 тайтлов»: количество тайтлов в родительном падеже.
+func titlesOf(n int64) string {
+	return fmt.Sprintf("%d %s", n, plural(int(n), "тайтла", "тайтлов", "тайтлов"))
 }

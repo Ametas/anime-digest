@@ -15,6 +15,7 @@ pub mod merge;
 pub mod personal;
 pub mod source_add;
 pub mod source_search;
+pub mod title_source;
 pub mod visibility;
 
 use std::time::Duration;
@@ -310,6 +311,9 @@ pub struct TitleDetails {
     pub sources: Vec<personal::TitleSource>,
     /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
     pub franchise_id: Option<i64>,
+    /// Источник данных, выбранный для этого тайтла: его собственный выбор, иначе общий из настроек; `null` — общий приоритет каталога
+    /// (заполняется при выдаче карточки пользователю).
+    pub chosen_source: Option<String>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -445,6 +449,7 @@ pub async fn card(
             url,
             sources: Vec::new(),
             franchise_id: None,
+            chosen_source: None,
         },
         entry,
         dub_subscription_available,

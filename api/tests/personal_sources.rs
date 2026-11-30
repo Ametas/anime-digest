@@ -240,3 +240,182 @@ async fn the_poster_of_a_source_without_image_rights_is_not_substituted(pool: Pg
     assert_eq!(c["name"], "Имя из AniLiberty");
     assert_ne!(c["poster_url"], "https://example.test/liberty.jpg", "{c}");
 }
+
+// ---------- источник конкретного тайтла ----------
+
+async fn put_title_source(app: &TestApp, title: i64, source: Value) -> common::Resp {
+    app.put(
+        &format!("/v1/me/diary/titles/{title}/source"),
+        TOK_DIARY,
+        USER,
+        json!({ "source": source }),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn the_choice_in_a_card_applies_to_that_title_only_and_beats_the_global_one(pool: PgPool) {
+    let (app, title) = two_source_title(pool).await;
+    // второй тайтл с теми же двумя источниками: выбор в первом его не меняет
+    let other = app
+        .seed(&common::shiki::Fixture::new(
+            1,
+            "Other",
+            "Другой",
+            "released",
+        ))
+        .await;
+    sqlx::query(
+        "insert into catalog.source_records (provider, media_type, external_id, title_id, payload, payload_hash)
+         select provider, media_type, 'other-' || provider, $2, payload, 'h' from catalog.source_records where title_id = $1",
+    )
+    .bind(title)
+    .bind(other)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let before = card(&app, title).await["name"].clone();
+    let r = put_title_source(&app, title, json!("anilibria")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["source"], "anilibria");
+    assert_eq!(
+        card(&app, title).await["name"],
+        "Имя из AniLiberty",
+        "у выбранного тайтла — имя источника"
+    );
+    // у другого тайтла остался общий приоритет
+    let other_card = app
+        .get(&format!("/v1/catalog/titles/{other}"), TOK_DIARY, USER)
+        .await;
+    assert_ne!(other_card.body["title"]["name"], "Имя из AniLiberty");
+    // общий выбор в настройках не затирает выбор тайтла, а сброс возвращает общий
+    prefer(&app, "shikimori").await;
+    assert_eq!(card(&app, title).await["name"], "Имя из AniLiberty");
+    let reset = put_title_source(&app, title, Value::Null).await;
+    assert_eq!(reset.status, StatusCode::OK);
+    assert_eq!(reset.body["source"], Value::Null);
+    assert_eq!(card(&app, title).await["name"], before);
+    // недопущенный источник и скрытый/несуществующий тайтл — 404 без подробностей
+    assert_eq!(
+        put_title_source(&app, title, json!("mal")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        put_title_source(&app, 999_999, json!("anilibria"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
+async fn after_a_choice_the_api_offers_the_franchise_and_applies_it_only_on_request(pool: PgPool) {
+    let (app, title) = two_source_title(pool).await;
+    let sibling = app
+        .seed(&common::shiki::Fixture::new(
+            2,
+            "Season 2",
+            "Сезон 2",
+            "released",
+        ))
+        .await;
+    let lonely = app
+        .seed(&common::shiki::Fixture::new(
+            3,
+            "Lonely",
+            "Одинокий",
+            "released",
+        ))
+        .await;
+    for t in [sibling, lonely] {
+        sqlx::query(
+            "insert into catalog.source_records (provider, media_type, external_id, title_id, payload, payload_hash)
+             select 'anilibria', 'anime', 'sib-' || $2::text, $2, payload, 'h' from catalog.source_records where title_id = $1 and provider = 'anilibria'",
+        )
+        .bind(title)
+        .bind(t)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    }
+    // франшиза из двух сезонов; одинокий тайтл вне её
+    let fr: i64 = sqlx::query_scalar("insert into catalog.franchises default values returning id")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    for t in [title, sibling] {
+        sqlx::query(
+            "insert into catalog.franchise_titles (title_id, franchise_id) values ($1, $2)
+             on conflict (title_id) do update set franchise_id = excluded.franchise_id",
+        )
+        .bind(t)
+        .bind(fr)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    }
+    let r = put_title_source(&app, title, json!("anilibria")).await;
+    assert_eq!(
+        r.body["franchise"],
+        json!({"id": fr, "titles": 1}),
+        "{:?}",
+        r.body
+    );
+    // сам вызов выбора франшизу не трогает
+    let n: i64 = sqlx::query_scalar("select count(*) from diary.title_source_prefs")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    // согласие человека: применить ко всей франшизе
+    let all = app
+        .put(
+            &format!("/v1/me/diary/franchises/{fr}/source"),
+            TOK_DIARY,
+            USER,
+            json!({"source": "anilibria"}),
+        )
+        .await;
+    assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
+    assert_eq!(all.body["updated"], 2);
+    // повтор не плодит строк и больше не предлагает франшизу
+    let again = put_title_source(&app, title, json!("anilibria")).await;
+    assert_eq!(again.body["franchise"], Value::Null, "{:?}", again.body);
+    // у тайтла без франшизы предложения нет; у франшизы без записей источника — тоже
+    assert_eq!(
+        put_title_source(&app, lonely, json!("anilibria"))
+            .await
+            .body["franchise"],
+        Value::Null
+    );
+    let none = app
+        .put(
+            &format!("/v1/me/diary/franchises/{fr}/source"),
+            TOK_DIARY,
+            USER,
+            json!({"source": "mal"}),
+        )
+        .await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND);
+    // сброс у всей франшизы
+    let reset = app
+        .put(
+            &format!("/v1/me/diary/franchises/{fr}/source"),
+            TOK_DIARY,
+            USER,
+            json!({"source": null}),
+        )
+        .await;
+    assert_eq!(reset.body["updated"], 2);
+    assert_eq!(
+        app.put(
+            "/v1/me/diary/franchises/999999/source",
+            TOK_DIARY,
+            USER,
+            json!({"source": "anilibria"})
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+}

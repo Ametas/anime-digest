@@ -23,7 +23,7 @@ const (
 var inPlace = map[string]bool{
 	actNop: true, actBack: true,
 	actProgress: true, actResetYes: true, actStatusSet: true, actStatusYes: true, actRateSet: true, actAdd: true, actSourceAdd: true,
-	actNoteClear: true, actDelYes: true, actSetFlag: true, actPrefSource: true, actSourceSet: true,
+	actNoteClear: true, actDelYes: true, actSetFlag: true, actPrefSource: true, actSourceSet: true, actFranchiseSource: true,
 	actNotifySet: true, actNotifyDub: true, actNotifyOpen: true, actNotifyOff: true, actDubSet: true,
 	actListGenre: true, actListRating: true, actMainOnlyCard: true, actMainOnlyDiary: true, actFranchiseAdd: true, actFranchiseSrcAdd: true,
 	actSourceSw: true, actSearchMode: true,

@@ -653,6 +653,15 @@ type FranchiseGroup struct {
 	Titles int64 `json:"titles"`
 }
 
+// FranchiseOffer Предложение применить выбор ко всей франшизе тайтла.
+type FranchiseOffer struct {
+	// Id Франшиза каталога.
+	Id int64 `json:"id"`
+
+	// Titles Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (у них есть его записи и выбор ещё не такой).
+	Titles int64 `json:"titles"`
+}
+
 // FranchisePage defines model for FranchisePage.
 type FranchisePage struct {
 	Attribution *Attribution `json:"attribution"`
@@ -689,6 +698,12 @@ type FranchisePage struct {
 	// YearFrom Годы первого и последнего выхода среди участников состава (с учётом фильтра), если известны.
 	YearFrom *int32 `json:"year_from"`
 	YearTo   *int32 `json:"year_to"`
+}
+
+// FranchiseSourceResult defines model for FranchiseSourceResult.
+type FranchiseSourceResult struct {
+	// Updated Сколько тайтлов франшизы теперь используют этот источник (включая те, где он уже был выбран).
+	Updated int64 `json:"updated"`
 }
 
 // FranchiseTitle Тайтл франшизы каталога с отметкой дневника пользователя.
@@ -1284,6 +1299,12 @@ type PutSubscription struct {
 	WithDub *bool `json:"with_dub"`
 }
 
+// PutTitleSource defines model for PutTitleSource.
+type PutTitleSource struct {
+	// Source Код допущенного источника; `null` или пусто — сбросить выбор для этого тайтла (снова действует общий).
+	Source *string `json:"source"`
+}
+
 // QuarantineItem defines model for QuarantineItem.
 type QuarantineItem struct {
 	// Candidates Кандидаты на сопоставление (id тайтлов и причина), если они были.
@@ -1768,9 +1789,13 @@ type TitleCard struct {
 // TitleDetails defines model for TitleDetails.
 type TitleDetails struct {
 	// AgeRating Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
-	AgeRating   *string             `json:"age_rating"`
-	AiredOn     *openapi_types.Date `json:"aired_on"`
-	Description *string             `json:"description"`
+	AgeRating *string             `json:"age_rating"`
+	AiredOn   *openapi_types.Date `json:"aired_on"`
+
+	// ChosenSource Источник данных, выбранный для этого тайтла: его собственный выбор, иначе общий из настроек; `null` — общий приоритет каталога
+	// (заполняется при выдаче карточки пользователю).
+	ChosenSource *string `json:"chosen_source"`
+	Description  *string `json:"description"`
 
 	// DurationMin Длительность серии, минут.
 	DurationMin   *int32 `json:"duration_min"`
@@ -1835,6 +1860,15 @@ type TitleSource struct {
 
 	// Name Официальное название источника.
 	Name string `json:"name"`
+}
+
+// TitleSourceResult defines model for TitleSourceResult.
+type TitleSourceResult struct {
+	Franchise *FranchiseOffer `json:"franchise"`
+
+	// Source Выбранный для тайтла источник; `null` — выбор сброшен.
+	Source  *string `json:"source"`
+	TitleId int64   `json:"title_id"`
 }
 
 // UnlinkBody defines model for UnlinkBody.
@@ -2049,6 +2083,9 @@ type AddDiaryFranchiseFromSourceJSONRequestBody = AddFromSourceFranchise
 // AddDiaryFranchiseJSONRequestBody defines body for AddDiaryFranchise for application/json ContentType.
 type AddDiaryFranchiseJSONRequestBody = AddAll
 
+// PutFranchiseSourceJSONRequestBody defines body for PutFranchiseSource for application/json ContentType.
+type PutFranchiseSourceJSONRequestBody = PutTitleSource
+
 // StartDiaryImportJSONRequestBody defines body for StartDiaryImport for application/json ContentType.
 type StartDiaryImportJSONRequestBody = StartImport
 
@@ -2057,6 +2094,9 @@ type PutDiaryListViewJSONRequestBody = ListView
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
+
+// PutTitleSourceJSONRequestBody defines body for PutTitleSource for application/json ContentType.
+type PutTitleSourceJSONRequestBody = PutTitleSource
 
 // CreateFriendInviteJSONRequestBody defines body for CreateFriendInvite for application/json ContentType.
 type CreateFriendInviteJSONRequestBody = CreateInvite
@@ -2531,6 +2571,22 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
 	AddDiaryFranchise(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PutFranchiseSourceWithBody Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+	// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+	PutFranchiseSourceWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFranchiseSource Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+	// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+	PutFranchiseSource(ctx context.Context, id int64, body PutFranchiseSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDiaryGroups Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 	// обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 	//
@@ -2611,6 +2667,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
 	DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutTitleSourceWithBody Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+	// или он скрыт, источник не допущен.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+	PutTitleSourceWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutTitleSource Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+	// или он скрыт, источник не допущен.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+	PutTitleSource(ctx context.Context, titleId int64, body PutTitleSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEntitlements Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
 	//
@@ -3858,6 +3932,42 @@ func (c *Client) AddDiaryFranchise(ctx context.Context, id int64, body AddDiaryF
 	return c.Client.Do(req)
 }
 
+// PutFranchiseSourceWithBody Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+func (c *Client) PutFranchiseSourceWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFranchiseSourceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFranchiseSource Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+func (c *Client) PutFranchiseSource(ctx context.Context, id int64, body PutFranchiseSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFranchiseSourceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListDiaryGroups Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 // обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 //
@@ -4059,6 +4169,44 @@ func (c *Client) DiaryStats(ctx context.Context, params *DiaryStatsParams, reqEd
 // Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
 func (c *Client) DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDiarySummaryRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutTitleSourceWithBody Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+// или он скрыт, источник не допущен.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+func (c *Client) PutTitleSourceWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutTitleSourceRequestWithBody(c.Server, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutTitleSource Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+// или он скрыт, источник не допущен.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+func (c *Client) PutTitleSource(ctx context.Context, titleId int64, body PutTitleSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutTitleSourceRequest(c.Server, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6766,6 +6914,53 @@ func NewAddDiaryFranchiseRequestWithBody(server string, id int64, contentType st
 	return req, nil
 }
 
+// NewPutFranchiseSourceRequest calls the generic PutFranchiseSource builder with application/json body
+func NewPutFranchiseSourceRequest(server string, id int64, body PutFranchiseSourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFranchiseSourceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPutFranchiseSourceRequestWithBody constructs an http.Request for the PutFranchiseSource method, with any body, and a specified content type
+func NewPutFranchiseSourceRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/franchises/" + pathParam0 + "/source"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListDiaryGroupsRequest constructs an http.Request for the ListDiaryGroups method
 func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*http.Request, error) {
 	var err error
@@ -7192,6 +7387,53 @@ func NewDiarySummaryRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewPutTitleSourceRequest calls the generic PutTitleSource builder with application/json body
+func NewPutTitleSourceRequest(server string, titleId int64, body PutTitleSourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutTitleSourceRequestWithBody(server, titleId, "application/json", bodyReader)
+}
+
+// NewPutTitleSourceRequestWithBody constructs an http.Request for the PutTitleSource method, with any body, and a specified content type
+func NewPutTitleSourceRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/titles/" + pathParam0 + "/source"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -9174,6 +9416,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/me/diary/franchises/{id}/add-all (the `AddDiaryFranchise` operationId).
 	AddDiaryFranchiseWithResponse(ctx context.Context, id int64, body AddDiaryFranchiseJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDiaryFranchiseResponse, error)
 
+	// PutFranchiseSourceWithBodyWithResponse Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+	// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+	PutFranchiseSourceWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFranchiseSourceResponse, error)
+
+	// PutFranchiseSourceWithResponse Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+	// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+	PutFranchiseSourceWithResponse(ctx context.Context, id int64, body PutFranchiseSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFranchiseSourceResponse, error)
+
 	// ListDiaryGroupsWithResponse Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 	// обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 	//
@@ -9268,6 +9526,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
 	DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
+
+	// PutTitleSourceWithBodyWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+	// или он скрыт, источник не допущен.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+	PutTitleSourceWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutTitleSourceResponse, error)
+
+	// PutTitleSourceWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+	// или он скрыт, источник не допущен.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+	PutTitleSourceWithResponse(ctx context.Context, titleId int64, body PutTitleSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutTitleSourceResponse, error)
 
 	// GetEntitlementsWithResponse Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
 	//
@@ -11960,6 +12236,61 @@ func (r AddDiaryFranchiseResponse) ContentType() string {
 	return ""
 }
 
+type PutFranchiseSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FranchiseSourceResult
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFranchiseSourceResponse) GetJSON200() *FranchiseSourceResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutFranchiseSourceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutFranchiseSourceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFranchiseSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFranchiseSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFranchiseSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFranchiseSourceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListDiaryGroupsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12441,6 +12772,61 @@ func (r DiarySummaryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DiarySummaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutTitleSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleSourceResult
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutTitleSourceResponse) GetJSON200() *TitleSourceResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutTitleSourceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutTitleSourceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutTitleSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutTitleSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutTitleSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutTitleSourceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15296,6 +15682,34 @@ func (c *ClientWithResponses) AddDiaryFranchiseWithResponse(ctx context.Context,
 	return ParseAddDiaryFranchiseResponse(rsp)
 }
 
+// PutFranchiseSourceWithBodyWithResponse Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+func (c *ClientWithResponses) PutFranchiseSourceWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFranchiseSourceResponse, error) {
+	rsp, err := c.PutFranchiseSourceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFranchiseSourceResponse(rsp)
+}
+
+// PutFranchiseSourceWithResponse Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+// на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/franchises/{id}/source (the `PutFranchiseSource` operationId).
+func (c *ClientWithResponses) PutFranchiseSourceWithResponse(ctx context.Context, id int64, body PutFranchiseSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFranchiseSourceResponse, error) {
+	rsp, err := c.PutFranchiseSource(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFranchiseSourceResponse(rsp)
+}
+
 // ListDiaryGroupsWithResponse Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
 // обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
 //
@@ -15467,6 +15881,36 @@ func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, reqE
 		return nil, err
 	}
 	return ParseDiarySummaryResponse(rsp)
+}
+
+// PutTitleSourceWithBodyWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+// или он скрыт, источник не допущен.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+func (c *ClientWithResponses) PutTitleSourceWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutTitleSourceResponse, error) {
+	rsp, err := c.PutTitleSourceWithBody(ctx, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutTitleSourceResponse(rsp)
+}
+
+// PutTitleSourceWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+// или он скрыт, источник не допущен.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/titles/{title_id}/source (the `PutTitleSource` operationId).
+func (c *ClientWithResponses) PutTitleSourceWithResponse(ctx context.Context, titleId int64, body PutTitleSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutTitleSourceResponse, error) {
+	rsp, err := c.PutTitleSource(ctx, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutTitleSourceResponse(rsp)
 }
 
 // GetEntitlementsWithResponse Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие.
@@ -17916,6 +18360,46 @@ func ParseAddDiaryFranchiseResponse(rsp *http.Response) (*AddDiaryFranchiseRespo
 	return response, nil
 }
 
+// ParsePutFranchiseSourceResponse parses an HTTP response from a PutFranchiseSourceWithResponse call
+func ParsePutFranchiseSourceResponse(rsp *http.Response) (*PutFranchiseSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFranchiseSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FranchiseSourceResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListDiaryGroupsResponse parses an HTTP response from a ListDiaryGroupsWithResponse call
 func ParseListDiaryGroupsResponse(rsp *http.Response) (*ListDiaryGroupsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -18247,6 +18731,46 @@ func ParseDiarySummaryResponse(rsp *http.Response) (*DiarySummaryResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutTitleSourceResponse parses an HTTP response from a PutTitleSourceWithResponse call
+func ParsePutTitleSourceResponse(rsp *http.Response) (*PutTitleSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutTitleSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleSourceResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

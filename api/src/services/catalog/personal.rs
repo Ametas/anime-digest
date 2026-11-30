@@ -2,7 +2,7 @@
 //!
 //! Тайтл каталога собран из записей нескольких источников по общему приоритету полей. Здесь два дополнения для конкретного пользователя:
 //! 1. `sources` — какие допущенные источники реально дали данные тайтла (есть запись в `catalog.source_records`): честная подпись вместо «Shikimori» у всех;
-//! 2. предпочитаемый источник (`diary.settings.preferred_source`): название, оригинальное название, постер и описание берутся из записи этого источника,
+//! 2. предпочитаемый источник (общий `diary.settings.preferred_source` или выбор для конкретного тайтла `diary.title_source_prefs`, он главнее): название, оригинальное название, постер и описание берутся из записи этого источника,
 //!    если она у тайтла есть (а постер — если политика источника разрешает показ). Нет записи — остаётся общее значение каталога.
 //!
 //! Каталог от этого не меняется: подмена только в ответе API.
@@ -67,19 +67,23 @@ async fn lookup(
     db: &PgPool,
     cfg: &ProvidersConfig,
     personal: &Personal,
+    user_id: i64,
     ids: &[i64],
 ) -> Result<HashMap<i64, Found>, ApiError> {
     let mut out: HashMap<i64, Found> = HashMap::new();
     if ids.is_empty() {
         return Ok(out);
     }
+    // источник для подмены у каждого тайтла: его собственный выбор, иначе общий выбор пользователя
     let rows: Vec<(i64, String, Option<serde_json::Value>)> = sqlx::query_as(
-        "select title_id, provider, case when provider = $2 then payload end
-         from catalog.source_records
-         where title_id = any($1) and media_type = 'anime'",
+        "select r.title_id, r.provider, case when r.provider = coalesce(p.source, $2) then r.payload end
+         from catalog.source_records r
+         left join diary.title_source_prefs p on p.user_id = $3 and p.title_id = r.title_id
+         where r.title_id = any($1) and r.media_type = 'anime'",
     )
     .bind(ids)
     .bind(personal.preferred.as_deref().unwrap_or(""))
+    .bind(user_id)
     .fetch_all(db)
     .await?;
     let order: Vec<&str> = cfg.searchable().iter().map(|s| s.code).collect();
@@ -170,7 +174,7 @@ pub async fn decorate_briefs(
     }
     let personal = load(db, cfg, user_id).await?;
     let ids: Vec<i64> = briefs.iter().map(|b| b.id).collect();
-    let found = lookup(db, cfg, &personal, &ids).await?;
+    let found = lookup(db, cfg, &personal, user_id, &ids).await?;
     let franchises = franchise_ids(db, &ids).await?;
     for b in briefs {
         b.franchise_id = franchises.get(&b.id).copied();
@@ -198,7 +202,17 @@ pub async fn decorate_card(
     d: &mut super::TitleDetails,
 ) -> Result<(), ApiError> {
     let personal = load(db, cfg, user_id).await?;
-    let found = lookup(db, cfg, &personal, &[d.id]).await?;
+    let own: Option<String> = sqlx::query_scalar(
+        "select source from diary.title_source_prefs where user_id = $1 and title_id = $2",
+    )
+    .bind(user_id)
+    .bind(d.id)
+    .fetch_optional(db)
+    .await?;
+    d.chosen_source = own
+        .filter(|p| cfg.searchable().iter().any(|s| s.code == *p))
+        .or_else(|| personal.preferred.clone());
+    let found = lookup(db, cfg, &personal, user_id, &[d.id]).await?;
     d.franchise_id = franchise_ids(db, &[d.id]).await?.get(&d.id).copied();
     let Some(f) = found.get(&d.id) else {
         return Ok(());
