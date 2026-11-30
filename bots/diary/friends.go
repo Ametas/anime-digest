@@ -3,13 +3,11 @@ package main
 // ВРЕМЕННАЯ ЗАГЛУШКА интерфейса друзей (docs/friends-design.md). Экраны сделаны минимально и без оформления: визуальный дизайн — отдельная
 // задача владельца, тексты и раскладку кнопок потом заменит дизайнер. Вся логика приватности, лимитов и блокировок — в API; бот ничего не решает
 // и не кеширует данные друга (каждый показ — запрос к API). Ни сообщений между друзьями, ни поиска пользователей здесь нет и не будет:
-// друзей добавляют только по приглашению (`/start inv_<код>`).
+// друзей добавляют только по приглашению (`/start inv_<код>`). Тексты — `friends_texts.go`, экраны — `friends_views.go`.
 
 import (
 	"context"
-	"fmt"
 	"strconv"
-	"strings"
 	"sync/atomic"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
@@ -53,72 +51,6 @@ func levelCode(l apiclient.Level) string {
 	return "n"
 }
 
-func init() {
-	i18n.Register("ru", map[string]string{
-		"diary.btn_friends":              "👥 Друзья",
-		"diary.btn_friend_invite":        "➕ Пригласить друга",
-		"diary.btn_friend_shares":        "📬 Рекомендации ({n})",
-		"diary.btn_friend_diary":         "📖 Дневник друга",
-		"diary.btn_friend_remove":        "Удалить из друзей",
-		"diary.btn_friend_block":         "Заблокировать",
-		"diary.btn_friend_yes":           "Да",
-		"diary.btn_share_to":             "👥 Другу",
-		"diary.btn_share_accept":         "➕ В дневник",
-		"diary.btn_share_decline":        "Не нужно",
-		"diary.btn_invite_accept":        "✅ Принять приглашение",
-		"diary.btn_friends_back":         "← К друзьям",
-		"diary.friends_title":            "👥 Друзья ({used}{limit})",
-		"diary.friends_limit":            " из {limit}",
-		"diary.friends_empty":            "Друзей пока нет. Друзья добавляются только по приглашению: создайте его и передайте ссылку тому, кого знаете.",
-		"diary.friends_line":             "{name} — вы показываете: {mine}; вам: {theirs}",
-		"diary.friend_title":             "👤 {name}\nВы показываете: {mine}\nДруг показывает вам: {theirs}\nРекомендации от друга: {accept}",
-		"diary.level_none":               "ничего",
-		"diary.level_list":               "список",
-		"diary.level_ratings":            "список и оценки",
-		"diary.level_history":            "список, оценки и историю",
-		"diary.level_short_none":         "закрыто",
-		"diary.level_short_list":         "список",
-		"diary.level_short_ratings":      "оценки",
-		"diary.level_short_history":      "история",
-		"diary.on":                       "принимаются",
-		"diary.off":                      "выключены",
-		"diary.friend_diary_closed":      "Друг пока ничего не показывает.",
-		"diary.friend_diary_empty":       "У друга пока нет записей.",
-		"diary.friend_diary_head":        "📖 Дневник: {name}",
-		"diary.friend_line":              "• {title} — {status}, {progress} сер.{rating}",
-		"diary.friend_rating":            ", ★{rating}",
-		"diary.invite_made":              "Приглашение создано. Передайте ссылку тому, кого хотите видеть в друзьях (действует 7 суток, один человек):\n{link}\n\nКод показывается только сейчас.",
-		"diary.invite_preview":           "{name} приглашает вас в друзья. Друг сможет присылать вам тайтлы; ваш дневник он увидит только если вы это разрешите. Принять?",
-		"diary.invite_invalid":           "Приглашение недействительно: возможно, оно устарело или уже использовано. Попросите прислать новое.",
-		"diary.invite_done":              "Готово: вы теперь друзья. По умолчанию ваш дневник ему закрыт — это можно изменить на экране друга.",
-		"diary.shares_title":             "📬 Рекомендации друзей",
-		"diary.shares_empty":             "Новых рекомендаций нет.",
-		"diary.share_line":               "{from} советует: {title}",
-		"diary.share_added":              "Добавлено в дневник.",
-		"diary.share_have":               "Этот тайтл уже в вашем дневнике.",
-		"diary.share_declined":           "Хорошо, убрали.",
-		"diary.share_sent":               "Отправлено.",
-		"diary.share_exists":             "Эта рекомендация уже ждёт ответа.",
-		"diary.share_unavailable":        "Этот тайтл отправить нельзя.",
-		"diary.share_limit":              "Достигнут суточный лимит отправок.",
-		"diary.share_pick":               "Кому отправить?",
-		"diary.share_nofriends":          "Сначала добавьте друзей: отправлять можно только им.",
-		"diary.friend_gone":              "Друг не найден.",
-		"diary.friend_removed":           "Друг удалён.",
-		"diary.friend_blocked":           "Заблокирован. Он ничего не узнает, а связь снята.",
-		"diary.friend_del_ask":           "Удалить {name} из друзей? Доступ к дневникам пропадёт у обоих.",
-		"diary.friend_block_ask":         "Заблокировать {name}? Связь снимется, приглашения и рекомендации от него перестанут работать. Он об этом не узнает.",
-		"diary.invite_limit":             "Слишком много приглашений за сутки, попробуйте завтра.",
-		"diary.friends_limit_full":       "Достигнут предел числа друзей по вашему тарифу.",
-		"diary.notice_invite":            "🎉 Приглашение принято: {friend} теперь в ваших друзьях.",
-		"diary.notice_share":             "📬 {friend} советует: {title}",
-		"diary.btn_notice_open":          "Открыть",
-		"diary.btn_friend_accept_toggle": "📬 Рекомендации от друга: {state}",
-	})
-}
-
-// ---------- ссылка на бота ----------
-
 // Username бота для deep-link-ссылок: берётся при регистрации в хабе (registerSelf).
 var botUsername atomic.Pointer[string]
 
@@ -128,109 +60,6 @@ func inviteLink(code string) string {
 	}
 	return "/start inv_" + code // имя бота ещё не известно: код можно отправить командой
 }
-
-// ---------- экраны ----------
-
-func levelText(lang string, l apiclient.Level) string { return i18n.T(lang, "diary.level_"+string(l)) }
-
-func levelShort(lang string, l apiclient.Level) string {
-	return i18n.T(lang, "diary.level_short_"+string(l))
-}
-
-func friendsView(lang string, l *apiclient.FriendList, shares int) View {
-	limit := ""
-	if l.Limit != nil {
-		limit = i18n.T(lang, "diary.friends_limit", "limit", *l.Limit)
-	}
-	text := i18n.T(lang, "diary.friends_title", "used", l.Used, "limit", limit)
-	if len(l.Items) == 0 {
-		text += "\n\n" + i18n.T(lang, "diary.friends_empty")
-	}
-	var rows [][]Button
-	for _, f := range l.Items {
-		name := spa.Truncate(f.Name, 40)
-		rows = append(rows, row(btn(name, actFriendOpen, strconv.FormatInt(f.LinkId, 10))))
-	}
-	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_invite"), actInviteNew)))
-	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_shares", "n", shares), actShares)))
-	rows = append(rows, toMenu(lang))
-	return simpleView(text, rows...)
-}
-
-func friendView(lang string, f *apiclient.FriendItem) View {
-	link := strconv.FormatInt(f.LinkId, 10)
-	accept := i18n.T(lang, "diary.off")
-	acceptTarget := "1"
-	if f.AcceptShares {
-		accept, acceptTarget = i18n.T(lang, "diary.on"), "0"
-	}
-	text := i18n.T(lang, "diary.friend_title", "name", spa.Truncate(f.Name, 40),
-		"mine", levelText(lang, f.IShow), "theirs", levelText(lang, f.TheyShow), "accept", accept)
-	var levels []Button
-	for _, c := range []string{"n", "l", "r", "h"} {
-		l := levelCodes[c]
-		b := btn(levelShort(lang, l), actFriendLevel, link, c)
-		if l == f.IShow {
-			b.Text = "● " + b.Text
-			b.Data = actNop
-		}
-		levels = append(levels, b)
-	}
-	acceptBtn := btn(i18n.T(lang, "diary.btn_friend_accept_toggle", "state", accept), actFriendAccept, link, acceptTarget)
-	return simpleView(text,
-		row(btn(i18n.T(lang, "diary.btn_friend_diary"), actFriendDiary, link)),
-		levels,
-		row(acceptBtn),
-		row(btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link), btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)),
-		row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends), toMenu(lang)[0]),
-	)
-}
-
-func friendDiaryView(lang, name, link string, d *apiclient.FriendDiary) View {
-	back := row(btn(i18n.T(lang, "diary.btn_back"), actFriendOpen, link))
-	if d.Access == apiclient.None {
-		return simpleView(i18n.T(lang, "diary.friend_diary_closed"), back)
-	}
-	text := i18n.T(lang, "diary.friend_diary_head", "name", spa.Truncate(name, 40))
-	if len(d.Items) == 0 {
-		return simpleView(text+"\n\n"+i18n.T(lang, "diary.friend_diary_empty"), back)
-	}
-	var lines []string
-	for _, e := range d.Items {
-		rating := ""
-		if e.Rating != nil {
-			rating = i18n.T(lang, "diary.friend_rating", "rating", *e.Rating)
-		}
-		lines = append(lines, i18n.T(lang, "diary.friend_line", "title", spa.Truncate(e.Title.Name, 50),
-			"status", statusLabel(lang, e.Status), "progress", e.Progress, "rating", rating))
-	}
-	return simpleView(text+"\n\n"+strings.Join(lines, "\n"), back)
-}
-
-func sharesView(lang string, items []apiclient.IncomingShare) View {
-	if len(items) == 0 {
-		return simpleView(i18n.T(lang, "diary.shares_empty"), row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends)), toMenu(lang))
-	}
-	text := i18n.T(lang, "diary.shares_title")
-	var rows [][]Button
-	for i, s := range items {
-		if i == 5 { // экран-заглушка: остальные покажутся после разбора первых
-			break
-		}
-		id := strconv.FormatInt(s.Id, 10)
-		text += "\n\n" + i18n.T(lang, "diary.share_line", "from", spa.Truncate(s.FromName, 30), "title", spa.Truncate(s.Title.Name, 60))
-		rows = append(rows, row(btn(fmt.Sprintf("%d. %s", i+1, i18n.T(lang, "diary.btn_share_accept")), actShareAccept, id),
-			btn(i18n.T(lang, "diary.btn_share_decline"), actShareDecline, id)))
-	}
-	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends)), toMenu(lang))
-	return simpleView(text, rows...)
-}
-
-func friendConfirmView(lang, text, yes string, back Button) View {
-	return simpleView(text, row(btn(i18n.T(lang, "diary.btn_friend_yes"), yes), back))
-}
-
-// ---------- действия ----------
 
 func (b *Bot) friendFail(ctx context.Context, s *botmw.Session, cur msgRef, err error) {
 	if apiclient.IsCode(err, "not_found") {
@@ -535,8 +364,6 @@ func (b *Bot) routeFriends(ctx context.Context, s *botmw.Session, cur msgRef, cb
 	return "", true
 }
 
-// ---------- уведомления ----------
-
 // friendNotice — данные события diary.friend_notice: только имя друга и название тайтла (без содержимого дневников и идентификаторов).
 type friendNotice struct {
 	Kind   string `json:"kind"` // invite_accepted | share_received
@@ -544,24 +371,6 @@ type friendNotice struct {
 	Title  string `json:"title"`
 	ChatID int64  `json:"chat_id"`
 	Lang   string `json:"lang"`
-}
-
-func friendNoticeView(n friendNotice) View {
-	lang := n.Lang
-	if lang == "" {
-		lang = "ru"
-	}
-	friend := spa.Truncate(n.Friend, 40)
-	if n.Kind == "share_received" {
-		return View{
-			Text: i18n.T(lang, "diary.notice_share", "friend", friend, "title", spa.Truncate(n.Title, 80)),
-			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_notice_open"), actShares))},
-		}
-	}
-	return View{
-		Text: i18n.T(lang, "diary.notice_invite", "friend", friend),
-		Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_friends"), actFriends))},
-	}
 }
 
 // handleFriendNotice — событие diary.friend_notice. Доставка at-least-once: повтор по event_id второго сообщения не даёт.
