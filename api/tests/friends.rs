@@ -1336,3 +1336,245 @@ async fn adult_titles_disappear_from_a_friends_diary_and_pages_are_complete(pool
         h.body
     );
 }
+
+// ---------- Уведомления друзей (воркер) ----------
+
+async fn bot(app: &TestApp, tg: i64, chat: Option<i64>, status: &str) -> i64 {
+    let uid = app.user_id(tg).await;
+    sqlx::query("insert into hub.user_bots (user_id, bot_code, chat_id, status) values ($1, 'diary', $2, $3) on conflict (user_id, bot_code) do update set chat_id = $2, status = $3")
+        .bind(uid).bind(chat).bind(status).execute(&app.pool).await.unwrap();
+    sqlx::query("update hub.users set timezone = 'UTC' where id = $1")
+        .bind(uid)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    uid
+}
+
+async fn work(app: &TestApp) {
+    anime_api::jobs::friends::run(&app.pool, 100).await.unwrap();
+}
+
+async fn friend_notices(app: &TestApp) -> Vec<Value> {
+    sqlx::query_scalar(
+        "select payload->'data' from hub.outbox where topic = 'diary.friend_notice' order by id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap()
+}
+
+async fn notice_state(app: &TestApp, kind: &str) -> (String, Option<String>) {
+    sqlx::query_as("select state, skip_reason from friends.notices where kind = $1")
+        .bind(kind)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn the_inviter_is_told_once_that_the_invite_was_accepted_with_the_friends_name_only(
+    pool: PgPool,
+) {
+    let app = setup(pool).await;
+    bot(&app, A, Some(9001), "active").await;
+    bot(&app, B, Some(9002), "active").await;
+    befriend(&app, A, B).await;
+    work(&app).await;
+    work(&app).await;
+    let n = friend_notices(&app).await;
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0]["kind"], "invite_accepted");
+    assert_eq!(n[0]["friend"], "Боря");
+    assert_eq!(n[0]["chat_id"], 9001, "адресат — пригласивший");
+    let text = n[0].to_string();
+    for s in ["7001", "7002", "9002"] {
+        assert!(!text.contains(s), "{s}: {text}");
+    }
+    assert_eq!(notice_state(&app, "invite_accepted").await.0, "sent");
+}
+
+#[sqlx::test]
+async fn a_share_notice_carries_the_sender_name_and_title_and_respects_hub_settings(pool: PgPool) {
+    let app = setup(pool).await;
+    let b = bot(&app, B, Some(9002), "active").await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 41001).await;
+    assert_eq!(send(&app, A, link, t).await.status, StatusCode::CREATED);
+    // общий выключатель уведомлений хаба
+    sqlx::query("insert into hub.user_settings (user_id, notifications_enabled) values ($1, false) on conflict (user_id) do update set notifications_enabled = false")
+        .bind(b).execute(&app.pool).await.unwrap();
+    work(&app).await;
+    assert!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .all(|n| n["kind"] != "share_received")
+    );
+    assert_eq!(
+        notice_state(&app, "share_received").await,
+        ("skipped".into(), Some("notifications_disabled".into()))
+    );
+    // с включённым — приходит; название и имя, без текста и идентификаторов
+    let t2 = title(&app, 41002).await;
+    sqlx::query("update hub.user_settings set notifications_enabled = true where user_id = $1")
+        .bind(b)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(send(&app, A, link, t2).await.status, StatusCode::CREATED);
+    work(&app).await;
+    let n: Vec<Value> = friend_notices(&app)
+        .await
+        .into_iter()
+        .filter(|n| n["kind"] == "share_received")
+        .collect();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(
+        (n[0]["friend"].as_str(), n[0]["title"].as_str()),
+        (Some("Аня"), Some("Шоу 41002"))
+    );
+    assert_eq!(n[0]["chat_id"], 9002);
+    work(&app).await;
+    assert_eq!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .filter(|n| n["kind"] == "share_received")
+            .count(),
+        1,
+        "повторный прогон не дублирует"
+    );
+}
+
+#[sqlx::test]
+async fn a_blocked_or_missing_bot_gets_nothing_and_a_quiet_hour_only_postpones(pool: PgPool) {
+    let app = setup(pool).await;
+    let b = bot(&app, B, Some(9002), "blocked").await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 41003).await;
+    send(&app, A, link, t).await;
+    work(&app).await;
+    assert_eq!(
+        notice_state(&app, "share_received").await,
+        ("skipped".into(), Some("bot_unavailable".into()))
+    );
+    // другой получатель: тихие часы охватывают «сейчас» — строка остаётся ожидающей и уходит после их окончания
+    let c = bot(&app, C, Some(9003), "active").await;
+    let link_c = befriend(&app, A, C).await;
+    let t2 = title(&app, 41004).await;
+    send(&app, A, link_c, t2).await;
+    sqlx::query("insert into hub.user_settings (user_id, quiet_from, quiet_to) values ($1, (now() at time zone 'UTC' - interval '1 hour')::time, (now() at time zone 'UTC' + interval '1 hour')::time) on conflict (user_id) do update set quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to")
+        .bind(c).execute(&app.pool).await.unwrap();
+    work(&app).await;
+    let pending: i64 = sqlx::query_scalar("select count(*) from friends.notices where user_id = $1 and kind = 'share_received' and state = 'pending'")
+        .bind(c).fetch_one(&app.pool).await.unwrap();
+    assert_eq!(pending, 1, "в тихие часы не шлём, но и не теряем");
+    assert!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .all(|n| n["chat_id"] != 9003)
+    );
+    sqlx::query("update hub.user_settings set quiet_from = '03:00', quiet_to = '03:01' where user_id = $1 and (now() at time zone 'UTC')::time not between '03:00' and '03:01'")
+        .bind(c).execute(&app.pool).await.unwrap();
+    work(&app).await;
+    assert_eq!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .filter(|n| n["chat_id"] == 9003)
+            .count(),
+        1
+    );
+    let _ = b;
+}
+
+#[sqlx::test]
+async fn notices_are_dropped_when_the_subject_is_gone_or_too_old(pool: PgPool) {
+    let app = setup(pool).await;
+    bot(&app, B, Some(9002), "active").await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 41005).await;
+    send(&app, A, link, t).await;
+    // получатель уже ответил до рассылки — напоминать не о чем
+    let sid = incoming(&app, B).await[0]["id"].as_i64().unwrap();
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/shares/{sid}/decline"),
+        B,
+        None,
+    )
+    .await;
+    work(&app).await;
+    assert_eq!(
+        notice_state(&app, "share_received").await,
+        ("skipped".into(), Some("not_relevant".into()))
+    );
+    assert!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .all(|n| n["kind"] != "share_received")
+    );
+    // старое уведомление не отправляется
+    let t2 = title(&app, 41006).await;
+    send(&app, A, link, t2).await;
+    sqlx::query(
+        "update friends.notices set created_at = now() - interval '8 days' where state = 'pending'",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    work(&app).await;
+    let reasons: Vec<Option<String>> = sqlx::query_scalar(
+        "select skip_reason from friends.notices where kind = 'share_received' order by id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        reasons.last().unwrap().as_deref(),
+        Some("stale"),
+        "{reasons:?}"
+    );
+    // блокировка до рассылки гасит уведомление пригласившего
+    bot(&app, C, Some(9003), "active").await;
+    let link_c = befriend(&app, A, C).await;
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/{link_c}/block"),
+        A,
+        None,
+    )
+    .await;
+    work(&app).await;
+    assert!(
+        friend_notices(&app)
+            .await
+            .iter()
+            .all(|n| n["friend"] != "Вика")
+    );
+}
+
+#[sqlx::test]
+async fn unanswered_shares_expire_and_the_expiry_is_silent(pool: PgPool) {
+    let app = setup(pool).await;
+    bot(&app, B, Some(9002), "active").await;
+    let link = befriend(&app, A, B).await;
+    let t = title(&app, 41007).await;
+    send(&app, A, link, t).await;
+    sqlx::query("update friends.shares set expires_at = now() - interval '1 minute'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    work(&app).await;
+    let st: String = sqlx::query_scalar("select state from friends.shares")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(st, "expired");
+    assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
+}

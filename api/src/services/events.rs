@@ -29,6 +29,8 @@ pub mod topic {
     pub const DIARY_NOTIFY_RELEASE: &str = "diary.notify_release";
     /// Напоминание: тайтл завершён, а пользователь не отреагировал на последнее уведомление.
     pub const DIARY_NOTIFY_REMINDER: &str = "diary.notify_reminder";
+    /// Уведомление о дружбе: приглашение принято или другу прислали тайтл (адресное событие: `chat_id` в данных; домен `diary` — стрим бота).
+    pub const DIARY_FRIEND_NOTICE: &str = "diary.friend_notice";
 }
 
 pub async fn emit(

@@ -11,6 +11,7 @@ pub mod cleanup;
 pub mod deletion;
 pub mod dub;
 pub mod expire;
+pub mod friends;
 pub mod import;
 pub mod notify;
 pub mod outbox;
@@ -65,6 +66,8 @@ pub struct WorkerConfig {
     /// Рассылка уведомлений о выходе озвучки (за флагом `DUB_SUBSCRIPTIONS_ENABLED`): как часто и сколько уведомлений за прогон.
     pub dub_interval: Duration,
     pub dub_batch: i64,
+    pub friends_interval: Duration,
+    pub friends_batch: i64,
     /// Уведомления о выходе серий: как часто прогон (очередь, отправка, жизненный цикл), размер пакета, как часто суточный сбор у источников.
     pub notify_interval: Duration,
     pub notify_batch: i64,
@@ -136,6 +139,8 @@ impl WorkerConfig {
             )?),
             dub_interval: Duration::from_secs(num("DUB_NOTIFY_INTERVAL_SECS", 60)?.max(5)),
             dub_batch: num("DUB_NOTIFY_BATCH", 100)?.clamp(1, 1000) as i64,
+            friends_interval: Duration::from_secs(num("FRIENDS_INTERVAL_SECS", 30)?.max(5)),
+            friends_batch: num("FRIENDS_BATCH", 100)?.clamp(1, 1000) as i64,
             notify_interval: Duration::from_secs(num("NOTIFY_INTERVAL_SECS", 30)?.max(5)),
             notify_batch: num("NOTIFY_BATCH", 200)?.clamp(1, 2000) as i64,
             notify_sync_period: Duration::from_secs(
@@ -447,6 +452,20 @@ pub async fn run(
             .await
         }
     };
+    let friends_worker = {
+        let (db, shutdown) = (db.clone(), shutdown.clone());
+        async move {
+            periodic(
+                "friends",
+                cfg.friends_interval,
+                shutdown,
+                stats,
+                &AtomicU64::new(0),
+                || friends::run(&db, cfg.friends_batch),
+            )
+            .await
+        }
+    };
     let dub_notifier = {
         let (db, shutdown) = (db.clone(), shutdown.clone());
         async move {
@@ -513,6 +532,7 @@ pub async fn run(
         catalog_quarantine,
         dub_notifier,
         release_notifier,
+        friends_worker,
         importer,
         reporter
     );

@@ -8,6 +8,7 @@ pub mod access;
 pub mod blocks;
 pub mod invites;
 pub mod links;
+pub mod notices;
 pub mod settings;
 pub mod shares;
 pub mod view;
