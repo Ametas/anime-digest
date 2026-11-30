@@ -398,15 +398,14 @@ pub fn parse_release(el: &Value, origin: &str) -> Result<SourceTitle, String> {
         }
     }
     let is_ongoing = el.get("is_ongoing").and_then(Value::as_bool);
+    // AniLiberty не голосует «18+»: их рейтинг R18_PLUS ставят и обычным тайтлам с насилием и этти, а 18+ в экосистеме — только хентай
+    // (решение владельца, SPECS «Решение: что считается 18+»); хентай ловят флаги и жанры остальных источников при слиянии. Есть рейтинг —
+    // «не взрослый» (флаг известен), нет рейтинга — флага нет вовсе.
     let age_value = s(el, "/age_rating/value");
-    let adult = match (
-        el.pointer("/age_rating/is_adult").and_then(Value::as_bool),
-        age_value,
-    ) {
-        (Some(true), _) | (_, Some("R18_PLUS")) => Some(true),
-        (Some(false), _) => Some(false),
-        _ => None,
-    };
+    let adult = el
+        .pointer("/age_rating")
+        .filter(|a| !a.is_null())
+        .map(|_| false);
     let mut cross_ids = Vec::new();
     for (ptr, provider) in [("/shikimori/id", "shikimori"), ("/mal/id", "mal")] {
         if let Some(n) = el.pointer(ptr).and_then(Value::as_i64).filter(|n| *n > 0) {
@@ -505,11 +504,6 @@ pub fn parse_schedule(json: &Value) -> Result<Vec<ScheduleEvent>, ProviderError>
         .ok_or_else(|| ProviderError::Unavailable("anilibria: schedule is not an array".into()))?;
     Ok(list
         .iter()
-        .filter(|i| {
-            i.pointer("/release/age_rating/is_adult")
-                .and_then(Value::as_bool)
-                != Some(true)
-        })
         .filter_map(|i| {
             let rid = i.pointer("/release/id").and_then(Value::as_i64)?;
             dub_event(
@@ -532,7 +526,6 @@ pub fn parse_latest_events(json: &Value) -> Vec<ScheduleEvent> {
             .unwrap_or(&[]),
     };
     list.iter()
-        .filter(|r| r.pointer("/age_rating/is_adult").and_then(Value::as_bool) != Some(true))
         .filter_map(|r| {
             dub_event(
                 r.get("id").and_then(Value::as_i64)?,
@@ -627,27 +620,30 @@ mod tests {
                           {"release": {"id": 7}, "published_release_episode": null},
                           {"release": {"id": 8}, "published_release_episode": {"ordinal": 2, "published_at": "garbage"}}]);
         let events = parse_schedule(&with).unwrap();
-        assert_eq!(events.len(), 1);
+        // релиз с рейтингом 18+ (этти, насилие) событие даёт так же, как остальные: скрывает тайтлы только хентай, а он ловится при слиянии
+        assert_eq!(events.len(), 2);
         assert_eq!(
             (events[0].external_id.as_str(), events[0].episode),
             ("5", 3.0)
         );
+        assert_eq!(events[1].external_id.as_str(), "6");
         assert!(parse_schedule(&json!({"data": []})).is_err());
     }
 
     #[test]
-    fn adult_votes_from_the_age_rating() {
+    fn the_age_rating_never_votes_adult_because_only_hentai_is_hidden() {
         let rel = |age: Value| {
             let mut v =
                 json!({"id": 1, "name": {"main": "Т", "english": "T"}, "is_ongoing": false});
             v["age_rating"] = age;
             parse_release(&v, ORIGIN).unwrap().adult
         };
+        // R18_PLUS — это и этти, и насилие: не голос «18+» (решение владельца: скрывается только хентай)
         assert_eq!(
             rel(json!({"value": "R18_PLUS", "is_adult": true})),
-            Some(true)
+            Some(false)
         );
-        assert_eq!(rel(json!({"value": "R18_PLUS"})), Some(true));
+        assert_eq!(rel(json!({"value": "R18_PLUS"})), Some(false));
         assert_eq!(
             rel(json!({"value": "R16_PLUS", "is_adult": false})),
             Some(false)

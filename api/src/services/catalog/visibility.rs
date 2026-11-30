@@ -6,7 +6,7 @@
 //! * [`require_visible`] защищает действия над конкретным тайтлом (добавление в дневник).
 //!
 //! Голос источника: Shikimori — `isCensored`, рейтинг `rx` или жанр из списка 18+; AniList — `isAdult` или жанр Hentai; MyAnimeList — `nsfw=black`
-//! или рейтинг `rx`; AniLiberty — `age_rating.is_adult` или `R18_PLUS`. `r_plus` и `gray` («лёгкая нагота», ecchi) по умолчанию не скрываются:
+//! или рейтинг `rx`; AniLiberty голоса не даёт (их `R18_PLUS` ставят и не-хентайным тайтлам). `r_plus` и `gray` («лёгкая нагота», ecchi) по умолчанию не скрываются:
 //! под ними много обычных сериалов; `CATALOG_HIDE_R_PLUS=true` включает скрытие.
 
 use sqlx::PgConnection;
