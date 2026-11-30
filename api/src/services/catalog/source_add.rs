@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
+    admission::allowed,
     ingest, merge,
     source_search::{self, HitName, cache_record, load_record},
+    visibility,
 };
 use crate::{
     error::ApiError,
@@ -22,22 +24,12 @@ use crate::{
             entries::{CreateEntry, CreateResult, create_with},
         },
         entitlements,
-        providers::{
-            ProvidersConfig, SourceTitle,
-            config::{Attribution, ProviderSettings},
-        },
+        providers::{SourceTitle, config::Attribution},
     },
     state::AppState,
 };
 
 const MAX_ENTRIES_FEATURE: &str = "diary.max_entries";
-
-fn allowed<'a>(cfg: &'a ProvidersConfig, source: &str) -> Result<&'a ProviderSettings, ApiError> {
-    cfg.searchable()
-        .into_iter()
-        .find(|s| s.code == source)
-        .ok_or_else(|| ApiError::NotFound(format!("source {source} is not available")))
-}
 
 // ---------- карточка ----------
 
@@ -261,7 +253,10 @@ pub async fn add(
         return Err(ApiError::NotFound("title not found".into()));
     }
     let known = find_known(state, &record).await?;
-    if known.as_ref().is_some_and(|k| k.is_adult || k.is_hidden) {
+    if known
+        .as_ref()
+        .is_some_and(|k| visibility::is_excluded(k.is_adult, k.is_hidden))
+    {
         return Err(ApiError::NotFound("title not found".into()));
     }
     check_room(state, user_id, known.as_ref().map(|k| k.title_id)).await?;

@@ -13,7 +13,11 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::{MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS, merge};
+use super::{
+    MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS,
+    admission::{Need, admit},
+    merge, visibility,
+};
 use crate::{
     error::ApiError,
     services::{
@@ -446,16 +450,7 @@ pub async fn search(
         ));
     }
     // Допуск: недопущенный, выключенный и неизвестный источники неотличимы — их нет.
-    let settings = cfg
-        .searchable()
-        .into_iter()
-        .find(|s| s.code == req.source)
-        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", req.source)))?;
-    let provider = state
-        .providers
-        .get(settings.code)
-        .filter(|p| p.capabilities().search)
-        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", req.source)))?;
+    let (settings, provider) = admit(state, cfg, req.source, Need::Search)?;
 
     let norm = normalize(req.query);
     let chars = norm.chars().count();
@@ -679,7 +674,7 @@ pub(super) async fn decorate(
                 .find(|m| &m.provider == p && &m.external_id == id)
         });
         // тайтл каталога 18+ или скрыт: в результатах его нет
-        if found.is_some_and(|m| m.is_adult || m.is_hidden) {
+        if found.is_some_and(|m| visibility::is_excluded(m.is_adult, m.is_hidden)) {
             continue;
         }
         let known = found.filter(|m| m.verified);
@@ -891,10 +886,12 @@ pub(super) async fn verify_adult(state: &AppState, items: &mut [SourceTitle]) {
     }
     let mut verdict: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     // 1. каталог уже знает тайтл
-    if let Ok(rows) = sqlx::query_as::<_, (String, bool)>(
-        "select e.external_id, (t.is_adult or t.is_hidden) from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
-         where e.provider = 'mal' and e.media_type = 'anime' and e.external_id = any($1)",
-    )
+    if let Ok(rows) = sqlx::query_as::<_, (String, bool)>(concat!(
+        "select e.external_id, ",
+        excluded!("t"),
+        " from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
+         where e.provider = 'mal' and e.media_type = 'anime' and e.external_id = any($1)"
+    ))
     .bind(&mal_ids)
     .fetch_all(&state.db)
     .await

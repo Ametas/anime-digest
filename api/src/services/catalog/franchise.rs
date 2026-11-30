@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     MAX_PAGE_SIZE,
+    admission::{Need, admit},
     source_search::{
         SearchStatus, SourceHit, cache_record, decorate, map_error, take_quota, user_language,
     },
@@ -145,18 +146,7 @@ pub async fn franchise(
     req: Request<'_>,
 ) -> Result<FranchisePage, ApiError> {
     let cfg = state.providers.config();
-    let settings = cfg
-        .searchable()
-        .into_iter()
-        .find(|s| s.code == req.source)
-        .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", req.source)))?;
-    let provider = state
-        .providers
-        .get(settings.code)
-        .filter(|p| p.capabilities().franchises)
-        .ok_or_else(|| {
-            ApiError::NotFound(format!("source {} does not provide franchises", req.source))
-        })?;
+    let (settings, provider) = admit(state, cfg, req.source, Need::Franchises)?;
     let ext = req.external_id.trim();
     if ext.is_empty() || ext.len() > 32 || !ext.bytes().all(|b| b.is_ascii_digit()) {
         return Err(ApiError::invalid("external_id must be a number"));

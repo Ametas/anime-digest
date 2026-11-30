@@ -2,8 +2,7 @@
 //! спрашивающему. Заметки не показываются никогда; оценки — с уровня `ratings`; лента событий — с уровня `history`. Закрытое не обозначается ни `null`, ни счётчиком:
 //! при недостаточном уровне ответ пустой, а `access` называет текущий уровень. Кеша нет: отзыв действует сразу.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
@@ -13,7 +12,7 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::{TitleBrief, TitleBriefRow},
-        diary::Status,
+        diary::{Status, cursor::Cursor},
     },
 };
 
@@ -57,24 +56,9 @@ pub struct FriendHistory {
     pub next_cursor: Option<String>,
 }
 
-fn encode_cursor(at: DateTime<Utc>, id: i64) -> String {
-    URL_SAFE_NO_PAD.encode(format!(
-        "{}|{id}",
-        at.to_rfc3339_opts(SecondsFormat::Micros, true)
-    ))
-}
-
 fn decode_cursor(c: &str) -> Result<(DateTime<Utc>, i64), ApiError> {
-    let bad = || ApiError::invalid("invalid cursor");
-    let raw =
-        String::from_utf8(URL_SAFE_NO_PAD.decode(c).map_err(|_| bad())?).map_err(|_| bad())?;
-    let (ts, id) = raw.split_once('|').ok_or_else(bad)?;
-    Ok((
-        DateTime::parse_from_rfc3339(ts)
-            .map_err(|_| bad())?
-            .with_timezone(&Utc),
-        id.parse().map_err(|_| bad())?,
-    ))
+    let c = Cursor::decode(c)?;
+    Ok((c.time()?, c.id))
 }
 
 fn page_size(limit: Option<i64>) -> Result<i64, ApiError> {
@@ -136,7 +120,7 @@ pub async fn diary(
     let page: Vec<EntryRow> = rows.into_iter().take(limit as usize).collect();
     let next_cursor = if more {
         page.last()
-            .map(|r| encode_cursor(r.updated_at, r.title.t_id))
+            .map(|r| Cursor::at(r.updated_at, r.title.t_id).encode())
     } else {
         None
     };
@@ -221,7 +205,7 @@ pub async fn history(
     let more = rows.len() as i64 > limit;
     let page: Vec<EventRow> = rows.into_iter().take(limit as usize).collect();
     let next_cursor = if more {
-        page.last().map(|r| encode_cursor(r.created_at, r.id))
+        page.last().map(|r| Cursor::at(r.created_at, r.id).encode())
     } else {
         None
     };

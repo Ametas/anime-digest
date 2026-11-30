@@ -143,13 +143,15 @@ async fn franchise_ids(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, i64>, Ap
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(i64, i64)> = sqlx::query_as(
+    let rows: Vec<(i64, i64)> = sqlx::query_as(concat!(
         "select ft.title_id, ft.franchise_id
          from catalog.franchise_titles ft
          where ft.title_id = any($1)
            and (select count(*) from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
-                where f2.franchise_id = ft.franchise_id and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)) >= 2",
-    )
+                where f2.franchise_id = ft.franchise_id and ",
+        visible!("t2"),
+        ") >= 2"
+    ))
     .bind(ids)
     .fetch_all(db)
     .await?;

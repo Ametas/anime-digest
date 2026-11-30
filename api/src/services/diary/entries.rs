@@ -4,7 +4,6 @@
 //! не фиксируются совсем. Изменения принимают абсолютные значения и идемпотентны; запись блокируется `FOR UPDATE`,
 //! поэтому параллельные изменения не теряются.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,7 +11,9 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    MAX_ENTRIES_FEATURE, Status, double_option,
+    MAX_ENTRIES_FEATURE, Status,
+    cursor::Cursor,
+    double_option,
     rules::{self, Changes, EntryState, Patch},
 };
 use crate::{
@@ -583,25 +584,6 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
     })
 }
 
-#[derive(Serialize, Deserialize)]
-struct Cursor {
-    /// Для `recent` — время изменения (RFC 3339, микросекунды), для `name` — ключ сортировки.
-    k: String,
-    id: i64,
-}
-
-fn encode_cursor(c: &Cursor) -> String {
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(c).unwrap_or_default())
-}
-
-fn decode_cursor(s: &str) -> Result<Cursor, ApiError> {
-    URL_SAFE_NO_PAD
-        .decode(s)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .ok_or_else(|| ApiError::invalid("invalid cursor"))
-}
-
 /// Записи пользователя по списку тайтлов (видимые), в порядке `title_ids`. Для группированного списка.
 pub(super) async fn entries_by_titles(
     db: &PgPool,
@@ -730,7 +712,7 @@ pub async fn list(
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
     }
-    let cur = cursor.map(decode_cursor).transpose()?;
+    let cur = cursor.map(Cursor::decode).transpose()?;
     let rows: Vec<ListRow> = match sort {
         Sort::Recent => {
             let ts: Option<DateTime<Utc>> = match &cur {
@@ -792,10 +774,11 @@ pub async fn list(
                     .to_rfc3339_opts(SecondsFormat::Micros, true),
                 Sort::Name => r.sort_key.clone(),
             };
-            encode_cursor(&Cursor {
+            Cursor {
                 k,
                 id: r.row.title.t_id,
-            })
+            }
+            .encode()
         })
     } else {
         None

@@ -4,14 +4,14 @@
 //! Группа попадает во вкладку статуса, если в ней есть запись этого статуса; открыв группу, пользователь видит все свои записи франшизы.
 //! Группировка считается при чтении по франшизам каталога, поэтому новый тайтл франшизы и старые записи объединяются сами.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
     Status,
+    cursor::Cursor,
     entries::{self, Entry, ListFilter, MAX_PAGE, Sort},
 };
 use crate::{
@@ -94,24 +94,6 @@ pub struct FranchiseView {
     pub hidden: i64,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Cursor {
-    k: String,
-    id: i64,
-}
-
-fn encode_cursor(c: &Cursor) -> String {
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(c).unwrap_or_default())
-}
-
-fn decode_cursor(s: &str) -> Result<Cursor, ApiError> {
-    URL_SAFE_NO_PAD
-        .decode(s)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .ok_or_else(|| ApiError::invalid("invalid cursor"))
-}
-
 #[derive(FromRow)]
 struct GroupRow {
     gid: i64,
@@ -130,7 +112,8 @@ struct GroupRow {
 /// у франшиз, `-id тайтла` у одиночных записей (не пересекаются).
 macro_rules! groups_cte {
     () => {
-        "with base as (
+        concat!(
+            "with base as (
         select e.title_id, e.updated_at, e.status, ft.franchise_id,
                coalesce(ft.franchise_id, -e.title_id) as gid,
                ((($2::text is null) or e.status = $2)
@@ -140,7 +123,9 @@ macro_rules! groups_cte {
         from diary.entries e
         join catalog.titles t on t.id = e.title_id
         left join catalog.franchise_titles ft on ft.title_id = e.title_id
-        where e.user_id = $1 and (not t.is_adult and not t.is_hidden and t.synced_at is not null)
+        where e.user_id = $1 and ",
+            visible!("t"),
+            "
     ), grp as (
         select gid, max(franchise_id) as fid, count(*) as total,
                count(*) filter (where status = 'completed') as completed,
@@ -157,11 +142,14 @@ macro_rules! groups_cte {
             select t2.id as first_title, coalesce(t2.name_ru, t2.name_orig) as first_name
             from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
             where g.fid is not null and g.total >= 2 and f2.franchise_id = g.fid
-              and (not t2.is_adult and not t2.is_hidden and t2.synced_at is not null)
+              and ",
+            visible!("t2"),
+            "
             order by (case when t2.kind = 'tv' then 0 when t2.kind in ('movie', 'ova', 'ona') then 1 else 2 end),
                      t2.aired_on nulls last, t2.id limit 1
         ) f on true
     )"
+        )
     };
 }
 
@@ -209,7 +197,7 @@ pub async fn list(
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
     }
-    let cur = cursor.map(decode_cursor).transpose()?;
+    let cur = cursor.map(Cursor::decode).transpose()?;
     let rows: Vec<GroupRow> = match sort {
         Sort::Recent => {
             let ts: Option<DateTime<Utc>> = match &cur {
@@ -267,7 +255,7 @@ pub async fn list(
                 Sort::Recent => r.last_at.to_rfc3339_opts(SecondsFormat::Micros, true),
                 Sort::Name => r.sort_key.clone(),
             };
-            encode_cursor(&Cursor { k, id: r.gid })
+            Cursor { k, id: r.gid }.encode()
         })
     } else {
         None
@@ -385,15 +373,17 @@ pub async fn view(
     user_id: i64,
     franchise_id: i64,
 ) -> Result<FranchiseView, ApiError> {
-    let rows: Vec<TitleRow> = sqlx::query_as(
+    let rows: Vec<TitleRow> = sqlx::query_as(concat!(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.kind, extract(year from t.aired_on)::int as year,
                 t.episodes_total, e.status, e.progress
          from catalog.franchise_titles ft
          join catalog.titles t on t.id = ft.title_id
          left join diary.entries e on e.user_id = $2 and e.title_id = t.id
-         where ft.franchise_id = $1 and (not t.is_adult and not t.is_hidden and t.synced_at is not null)
-         order by t.aired_on nulls last, t.id",
-    )
+         where ft.franchise_id = $1 and ",
+        visible!("t"),
+        "
+         order by t.aired_on nulls last, t.id"
+    ))
     .bind(franchise_id)
     .bind(user_id)
     .fetch_all(db)

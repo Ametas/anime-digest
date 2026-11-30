@@ -20,6 +20,12 @@ pub fn is_adult_genre(shikimori_genre_id: i64) -> bool {
     ADULT_GENRE_IDS.contains(&shikimori_genre_id)
 }
 
+/// Тайтл исключён флагами 18+ или скрыт — Rust-вариант SQL-условия `excluded!` (флаги прочитаны вместе с записью источника).
+/// Единственное место этой проверки: «проверен ли тайтл воркером» (`synced_at`) каждое место решает отдельно.
+pub fn is_excluded(is_adult: bool, is_hidden: bool) -> bool {
+    is_adult || is_hidden
+}
+
 /// Что нужно знать о видимом тайтле перед действием над ним.
 #[derive(Debug, Clone)]
 pub struct TitleFacts {

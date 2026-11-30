@@ -843,12 +843,14 @@ pub async fn ingest_events(db: &PgPool, events: &[ScheduleEvent]) -> Result<u64>
     }
     let providers: Vec<&str> = events.iter().map(|e| e.provider.as_str()).collect();
     let ids: Vec<&str> = events.iter().map(|e| e.external_id.as_str()).collect();
-    let mapping = sqlx::query(
+    let mapping = sqlx::query(concat!(
         "select e.provider, e.external_id, e.title_id
          from catalog.title_external_ids e
-         join catalog.titles t on t.id = e.title_id and not t.is_adult and not t.is_hidden
-         where e.media_type = 'anime' and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))",
-    )
+         join catalog.titles t on t.id = e.title_id and not ",
+        excluded!("t"),
+        "
+         where e.media_type = 'anime' and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))"
+    ))
     .bind(&providers)
     .bind(&ids)
     .fetch_all(db)
