@@ -46,11 +46,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
     let sql = format!(
         "select n.id, n.user_id, n.kind, n.ref_id,
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
-                case
-                    when us.quiet_from is null or us.quiet_to is null then false
-                    when us.quiet_from <= us.quiet_to then l.lt >= us.quiet_from and l.lt < us.quiet_to
-                    else l.lt >= us.quiet_from or l.lt < us.quiet_to
-                end as quiet,
+                {in_quiet} as quiet,
                 n.created_at < now() - interval '{MAX_AGE}' as stale,
                 u.language, u.timezone,
                 coalesce(nullif(fs.alias, ''), nullif(fu.display_name, ''), 'Без имени') as friend_name,
@@ -63,7 +59,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          join hub.users u on u.id = n.user_id
          left join hub.user_settings us on us.user_id = n.user_id
          left join hub.user_bots ub on ub.user_id = n.user_id and ub.bot_code = 'diary'
-         cross join lateral (select (now() at time zone u.timezone)::time as lt) l
+         cross join lateral {local_clock} l
          left join friends.links lk on n.kind = 'invite_accepted' and lk.id = n.ref_id and n.user_id in (lk.user_a, lk.user_b)
          left join friends.shares sh on n.kind = 'share_received' and sh.id = n.ref_id and sh.recipient_id = n.user_id
          left join catalog.titles t on t.id = sh.title_id and {visible}
@@ -74,7 +70,9 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          where n.state = 'pending'
          order by n.id limit $1
          for update of n skip locked",
-        visible = visible!("t")
+        visible = visible!("t"),
+        in_quiet = in_quiet_hours!("us", "l"),
+        local_clock = local_clock!("u")
     );
     let due: Vec<Due> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(batch)

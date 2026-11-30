@@ -25,6 +25,84 @@ macro_rules! visible {
     };
 }
 
+/// Местные часы пользователя для тихих часов: `ln` — местная дата-время, `lt` — местное время суток. Подставляется как
+/// `cross join lateral {local_clock!("u")} l` (`u` — псевдоним `hub.users`). Часть единого правила тихих часов: см. [`in_quiet_hours`].
+macro_rules! local_clock {
+    ($u:literal) => {
+        concat!(
+            "(select (now() at time zone ",
+            $u,
+            ".timezone) as ln, (now() at time zone ",
+            $u,
+            ".timezone)::time as lt)"
+        )
+    };
+}
+
+/// SQL-условие «сейчас тихие часы пользователя» (`us` — псевдоним `hub.user_settings`, `l` — [`local_clock`]). Единственное место этого правила:
+/// граница `quiet_to` не входит, окно через полночь (`quiet_from > quiet_to`) поддерживается, одна пустая граница — тихих часов нет.
+macro_rules! in_quiet_hours {
+    ($us:literal, $l:literal) => {
+        concat!(
+            "(case when ",
+            $us,
+            ".quiet_from is null or ",
+            $us,
+            ".quiet_to is null then false
+                   when ",
+            $us,
+            ".quiet_from <= ",
+            $us,
+            ".quiet_to then ",
+            $l,
+            ".lt >= ",
+            $us,
+            ".quiet_from and ",
+            $l,
+            ".lt < ",
+            $us,
+            ".quiet_to
+                   else ",
+            $l,
+            ".lt >= ",
+            $us,
+            ".quiet_from or ",
+            $l,
+            ".lt < ",
+            $us,
+            ".quiet_to end)"
+        )
+    };
+}
+
+/// SQL-выражение «когда кончатся ближайшие тихие часы» (`timestamptz`; `u` — псевдоним `hub.users`). Имеет смысл, когда [`in_quiet_hours`] истинно.
+macro_rules! quiet_hours_end {
+    ($us:literal, $l:literal, $u:literal) => {
+        concat!(
+            "((case when ",
+            $us,
+            ".quiet_from <= ",
+            $us,
+            ".quiet_to or ",
+            $l,
+            ".lt < ",
+            $us,
+            ".quiet_to then ",
+            $l,
+            ".ln::date else ",
+            $l,
+            ".ln::date + 1 end)
+              + ",
+            $us,
+            ".quiet_to) at time zone ",
+            $u,
+            ".timezone"
+        )
+    };
+}
+
+pub(crate) use {in_quiet_hours, local_clock, quiet_hours_end};
+
 pub mod admin;
 pub mod billing;
 pub mod bots;

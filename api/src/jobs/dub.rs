@@ -18,7 +18,9 @@ use sqlx::PgPool;
 use crate::services::{
     diary::dub,
     events::{self, topic},
+    in_quiet_hours, local_clock,
     providers::ProvidersConfig,
+    quiet_hours_end,
 };
 
 /// Серии старше этого срока не рассылаются (например, после включения функции или долгой остановки воркера).
@@ -33,25 +35,21 @@ pub async fn enqueue(db: &PgPool, batch: i64) -> Result<usize> {
              select s.id as sub_id, e.id as event_id,
                     case when ub.chat_id is null or ub.status <> 'active' then 'bot_unavailable'
                          when not coalesce(us.notifications_enabled, true) then 'notifications_disabled' end as reason,
-                    case
-                        when us.quiet_from is null or us.quiet_to is null then now()
-                        when (case when us.quiet_from <= us.quiet_to then l.lt >= us.quiet_from and l.lt < us.quiet_to
-                                   else l.lt >= us.quiet_from or l.lt < us.quiet_to end)
-                            then ((case when us.quiet_from <= us.quiet_to or l.lt < us.quiet_to then l.ln::date else l.ln::date + 1 end)
-                                  + us.quiet_to) at time zone u.timezone
-                        else now()
-                    end as deliver_after
+                    case when {in_quiet} then {quiet_end} else now() end as deliver_after
              from catalog.schedule_events e
              join diary.dub_subscriptions s on s.title_id = e.title_id
              join hub.users u on u.id = s.user_id and u.status = 'active'
              left join hub.user_settings us on us.user_id = s.user_id
              left join hub.user_bots ub on ub.user_id = s.user_id and ub.bot_code = 'diary'
-             cross join lateral (select (now() at time zone u.timezone) as ln, (now() at time zone u.timezone)::time as lt) l
+             cross join lateral {local_clock} l
              where e.kind = 'dub_ru' and e.at <= now() and e.at > now() - interval '{MAX_AGE}' and e.at > s.created_at
                and not exists (select 1 from diary.dub_notifications n where n.subscription_id = s.id and n.schedule_event_id = e.id)
              order by e.at, s.id limit $1
          ) c
-         on conflict do nothing"
+         on conflict do nothing",
+        in_quiet = in_quiet_hours!("us", "l"),
+        quiet_end = quiet_hours_end!("us", "l", "u"),
+        local_clock = local_clock!("u"),
     );
     let res = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(batch)
