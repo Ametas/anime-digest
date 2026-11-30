@@ -14,8 +14,9 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
+    catalog::brief::{TitleBrief, TitleBriefRow},
     catalog::visibility,
-    diary::{dub, entries::TitleBrief},
+    diary::dub,
     entitlements,
     providers::ProvidersConfig,
 };
@@ -338,30 +339,22 @@ pub async fn unsubscribe(db: &PgPool, user_id: i64, title_id: i64) -> Result<(),
 
 #[derive(FromRow)]
 struct ListRow {
-    id: i64,
-    name: String,
-    name_orig: String,
-    kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
     state: String,
     with_dub: bool,
     subscribed_at: DateTime<Utc>,
 }
 
 pub async fn list(db: &PgPool, user_id: i64) -> Result<Subscriptions, ApiError> {
-    let rows: Vec<ListRow> = sqlx::query_as(
-        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind, extract(year from t.aired_on)::int as year,
-                t.release_status, t.episodes_total, t.episodes_aired, t.score::float8 as score, t.poster_url,
-                s.state, s.with_dub, s.created_at as subscribed_at
+    let rows: Vec<ListRow> = sqlx::query_as(concat!(
+        "select ",
+        title_brief_cols!("t"),
+        ", s.state, s.with_dub, s.created_at as subscribed_at
          from notify.subscriptions s join catalog.titles t on t.id = s.title_id
          where s.user_id = $1 and s.kind = 'release' and s.state in ('active', 'finishing')
-         order by s.created_at desc, s.id desc limit 200",
-    )
+         order by s.created_at desc, s.id desc limit 200"
+    ))
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -371,20 +364,7 @@ pub async fn list(db: &PgPool, user_id: i64) -> Result<Subscriptions, ApiError> 
         items: rows
             .into_iter()
             .map(|r| Subscription {
-                title: TitleBrief {
-                    id: r.id,
-                    name: r.name,
-                    name_orig: r.name_orig,
-                    kind: r.kind,
-                    year: r.year,
-                    release_status: r.release_status,
-                    episodes_total: r.episodes_total,
-                    episodes_aired: r.episodes_aired,
-                    score: r.score,
-                    poster_url: r.poster_url,
-                    sources: Vec::new(),
-                    franchise_id: None,
-                },
+                title: r.title.into(),
                 state: r.state,
                 with_dub: r.with_dub,
                 subscribed_at: r.subscribed_at,

@@ -17,7 +17,7 @@ use super::source_search::official_name;
 use crate::{
     error::ApiError,
     services::{
-        diary::entries::TitleBrief,
+        catalog::brief::TitleBrief,
         providers::{
             NameKind, ProvidersConfig, SourceTitle, config::ImagePolicy, names::display_name,
         },

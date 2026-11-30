@@ -9,7 +9,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use super::entries::TitleBrief;
+use crate::services::catalog::brief::{TitleBrief, TitleBriefRow};
 use crate::{
     error::ApiError,
     services::{catalog::visibility, entitlements, providers::ProvidersConfig},
@@ -56,45 +56,26 @@ pub struct DubSubscribeResult {
 
 #[derive(FromRow)]
 struct Row {
-    id: i64,
-    name: String,
-    name_orig: String,
-    kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
     subscribed_at: DateTime<Utc>,
 }
 
 impl From<Row> for DubSubscription {
     fn from(r: Row) -> Self {
         Self {
-            title: TitleBrief {
-                id: r.id,
-                name: r.name,
-                name_orig: r.name_orig,
-                kind: r.kind,
-                year: r.year,
-                release_status: r.release_status,
-                episodes_total: r.episodes_total,
-                episodes_aired: r.episodes_aired,
-                score: r.score,
-                poster_url: r.poster_url,
-                sources: Vec::new(),
-                franchise_id: None,
-            },
+            title: r.title.into(),
             subscribed_at: r.subscribed_at,
         }
     }
 }
 
-const SELECT: &str = "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
-        extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
-        t.score::float8 as score, t.poster_url, s.created_at as subscribed_at
-    from diary.dub_subscriptions s join catalog.titles t on t.id = s.title_id";
+const SELECT: &str = concat!(
+    "select ",
+    title_brief_cols!("t"),
+    ", s.created_at as subscribed_at
+    from diary.dub_subscriptions s join catalog.titles t on t.id = s.title_id"
+);
 
 pub async fn list(
     db: &PgPool,

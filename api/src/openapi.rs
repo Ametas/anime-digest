@@ -63,7 +63,7 @@ use crate::{
         catalog::source_search::SourceHit, catalog::source_search::HitName, catalog::source_search::FranchiseGroup, catalog::franchise::FranchisePage, catalog::source_search::SearchStatus,
         crate::services::providers::config::PolicyStatus, crate::services::providers::config::Attribution,
         catalog::SearchItem, catalog::SearchPage, catalog::TitleCard, catalog::TitleDetails, diary::Status, diary::EntryData,
-        diary::entries::TitleBrief, diary::entries::Entry, diary::entries::CreateResult, diary::entries::CreateEntry,
+        catalog::brief::TitleBrief, diary::entries::Entry, diary::entries::CreateResult, diary::entries::CreateEntry,
         diary::entries::PatchEntry, diary::groups::GroupedPage, diary::groups::GroupedItem, diary::groups::DiaryFranchise, diary::groups::FranchiseView, diary::groups::FranchiseTitle, diary::entries::StatusCounts, diary::entries::Summary, diary::entries::EntryPage,
         diary::entries::Sort, diary::stats::Period, diary::stats::GenreCount, diary::stats::Stats,
         crate::routes::friends::SendShare, friends::shares::SendResult, friends::shares::IncomingShare, friends::shares::ShareAcceptResult,

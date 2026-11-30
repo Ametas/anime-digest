@@ -16,7 +16,10 @@ use super::{
 };
 use crate::{
     error::ApiError,
-    services::{catalog::personal, diary::entries::TitleBrief, providers::ProvidersConfig},
+    services::{
+        catalog::{brief::TitleBrief, personal},
+        providers::ProvidersConfig,
+    },
 };
 
 const DEFAULT_PAGE: i64 = 8;
@@ -173,18 +176,8 @@ async fn personalize_groups(
     for g in items.iter().filter_map(|i| i.franchise.as_ref()) {
         if let Some(first) = g.first_title {
             briefs.push(TitleBrief {
-                id: first,
-                name: g.name.clone(),
-                name_orig: String::new(),
-                kind: None,
-                year: None,
-                release_status: String::new(),
-                episodes_total: None,
-                episodes_aired: 0,
-                score: None,
                 poster_url: g.poster_url.clone(),
-                sources: Vec::new(),
-                franchise_id: None,
+                ..TitleBrief::bare(first, g.name.clone())
             });
         }
     }
@@ -412,20 +405,7 @@ pub async fn view(
     // названия тайтлов и записей — по предпочитаемому источнику пользователя (одной подменой на оба списка)
     let mut briefs: Vec<TitleBrief> = rows
         .iter()
-        .map(|r| TitleBrief {
-            id: r.id,
-            name: r.name.clone(),
-            name_orig: String::new(),
-            kind: None,
-            year: None,
-            release_status: String::new(),
-            episodes_total: None,
-            episodes_aired: 0,
-            score: None,
-            poster_url: None,
-            sources: Vec::new(),
-            franchise_id: None,
-        })
+        .map(|r| TitleBrief::bare(r.id, r.name.clone()))
         .collect();
     personal::decorate_briefs(db, cfg, user_id, briefs.iter_mut().collect()).await?;
     personal::decorate_briefs(

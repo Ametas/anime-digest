@@ -11,7 +11,10 @@ use utoipa::ToSchema;
 use super::access::{self, Level};
 use crate::{
     error::ApiError,
-    services::diary::{Status, entries::TitleBrief},
+    services::{
+        catalog::brief::{TitleBrief, TitleBriefRow},
+        diary::Status,
+    },
 };
 
 const DEFAULT_PAGE: i64 = 10;
@@ -54,37 +57,6 @@ pub struct FriendHistory {
     pub next_cursor: Option<String>,
 }
 
-/// Поля тайтла из строки запроса: структура вместо десятка аргументов.
-struct BriefRow {
-    id: i64,
-    name: String,
-    name_orig: String,
-    kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
-}
-
-fn brief(r: BriefRow) -> TitleBrief {
-    TitleBrief {
-        id: r.id,
-        name: r.name,
-        name_orig: r.name_orig,
-        kind: r.kind,
-        year: r.year,
-        release_status: r.release_status,
-        episodes_total: r.episodes_total,
-        episodes_aired: r.episodes_aired,
-        score: r.score,
-        poster_url: r.poster_url,
-        sources: Vec::new(),
-        franchise_id: None,
-    }
-}
-
 fn encode_cursor(at: DateTime<Utc>, id: i64) -> String {
     URL_SAFE_NO_PAD.encode(format!(
         "{}|{id}",
@@ -115,16 +87,8 @@ fn page_size(limit: Option<i64>) -> Result<i64, ApiError> {
 
 #[derive(FromRow)]
 struct EntryRow {
-    t_id: i64,
-    name: String,
-    name_orig: String,
-    kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
     status: String,
     progress: i32,
     rating: Option<i16>,
@@ -151,9 +115,9 @@ pub async fn diary(
         });
     }
     let rows: Vec<EntryRow> = sqlx::query_as(concat!(
-        "select t.id as t_id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind, extract(year from t.aired_on)::int as year,
-                t.release_status, t.episodes_total, t.episodes_aired, t.score::float8 as score, t.poster_url,
-                e.status, e.progress, e.rating, e.updated_at
+        "select ",
+        title_brief_cols!("t"),
+        ", e.status, e.progress, e.rating, e.updated_at
          from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ",
         visible!("t"),
@@ -171,7 +135,8 @@ pub async fn diary(
     let more = rows.len() as i64 > limit;
     let page: Vec<EntryRow> = rows.into_iter().take(limit as usize).collect();
     let next_cursor = if more {
-        page.last().map(|r| encode_cursor(r.updated_at, r.t_id))
+        page.last()
+            .map(|r| encode_cursor(r.updated_at, r.title.t_id))
     } else {
         None
     };
@@ -182,18 +147,7 @@ pub async fn diary(
         items: page
             .into_iter()
             .map(|e| FriendEntry {
-                title: brief(BriefRow {
-                    id: e.t_id,
-                    name: e.name,
-                    name_orig: e.name_orig,
-                    kind: e.kind,
-                    year: e.year,
-                    release_status: e.release_status,
-                    episodes_total: e.episodes_total,
-                    episodes_aired: e.episodes_aired,
-                    score: e.score,
-                    poster_url: e.poster_url,
-                }),
+                title: e.title.into(),
                 status: serde_json::from_value(serde_json::Value::String(e.status))
                     .unwrap_or(Status::Planned),
                 progress: e.progress,
@@ -210,16 +164,8 @@ struct EventRow {
     kind: String,
     payload: serde_json::Value,
     created_at: DateTime<Utc>,
-    t_id: i64,
-    name: String,
-    name_orig: String,
-    t_kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
 }
 
 /// Оставляет в полезной нагрузке события только то, что можно показать другу.
@@ -256,8 +202,9 @@ pub async fn history(
         });
     }
     let rows: Vec<EventRow> = sqlx::query_as(concat!(
-        "select ev.id, ev.kind, ev.payload, ev.created_at, t.id as t_id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind as t_kind,
-                extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired, t.score::float8 as score, t.poster_url
+        "select ev.id, ev.kind, ev.payload, ev.created_at, ",
+        title_brief_cols!("t"),
+        "
          from diary.events ev join catalog.titles t on t.id = ev.title_id
          where ev.user_id = $1 and ev.kind in ('added', 'status', 'progress', 'rating') and ",
         visible!("t"),
@@ -287,18 +234,7 @@ pub async fn history(
                 data: sanitize(&e.kind, &e.payload),
                 kind: e.kind,
                 at: e.created_at,
-                title: brief(BriefRow {
-                    id: e.t_id,
-                    name: e.name,
-                    name_orig: e.name_orig,
-                    kind: e.t_kind,
-                    year: e.year,
-                    release_status: e.release_status,
-                    episodes_total: e.episodes_total,
-                    episodes_aired: e.episodes_aired,
-                    score: e.score,
-                    poster_url: e.poster_url,
-                }),
+                title: e.title.into(),
             })
             .collect(),
     })

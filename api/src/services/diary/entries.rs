@@ -18,7 +18,10 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        catalog::visibility::{self, TitleFacts},
+        catalog::{
+            brief::{TitleBrief, TitleBriefRow},
+            visibility::{self, TitleFacts},
+        },
         entitlements, events,
         events::topic,
     },
@@ -26,26 +29,6 @@ use crate::{
 
 pub const MAX_PAGE: i64 = 50;
 const DEFAULT_PAGE: i64 = 8;
-
-/// Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct TitleBrief {
-    pub id: i64,
-    pub name: String,
-    pub name_orig: String,
-    pub kind: Option<String>,
-    pub year: Option<i32>,
-    /// `anons`, `ongoing`, `released`.
-    pub release_status: String,
-    pub episodes_total: Option<i32>,
-    pub episodes_aired: i32,
-    pub score: Option<f64>,
-    pub poster_url: Option<String>,
-    /// Допущенные источники, давшие данные тайтла (заполняется при выдаче).
-    pub sources: Vec<crate::services::catalog::personal::TitleSource>,
-    /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
-    pub franchise_id: Option<i64>,
-}
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Entry {
@@ -141,11 +124,9 @@ pub enum Sort {
 macro_rules! entry_select {
     ($extra:literal) => {
         concat!(
-            "select t.id as t_id, coalesce(t.name_ru, t.name_orig) as t_name, t.name_orig as t_name_orig, t.kind as t_kind,
-                    extract(year from t.aired_on)::int as t_year, t.release_status as t_release_status,
-                    t.episodes_total as t_episodes_total, t.episodes_aired as t_episodes_aired,
-                    t.score::float8 as t_score, t.poster_url as t_poster_url,
-                    e.status, e.progress, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
+            "select ",
+            title_brief_cols!("t"),
+            ", e.status, e.progress, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
             $extra,
             "
              from diary.entries e join catalog.titles t on t.id = e.title_id"
@@ -155,16 +136,8 @@ macro_rules! entry_select {
 
 #[derive(FromRow)]
 struct EntryRow {
-    t_id: i64,
-    t_name: String,
-    t_name_orig: String,
-    t_kind: Option<String>,
-    t_year: Option<i32>,
-    t_release_status: String,
-    t_episodes_total: Option<i32>,
-    t_episodes_aired: i32,
-    t_score: Option<f64>,
-    t_poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
     status: Status,
     progress: i32,
     rating: Option<i16>,
@@ -177,20 +150,7 @@ struct EntryRow {
 impl EntryRow {
     fn into_entry(self, completed_now: bool) -> Entry {
         Entry {
-            title: TitleBrief {
-                id: self.t_id,
-                name: self.t_name,
-                name_orig: self.t_name_orig,
-                kind: self.t_kind,
-                year: self.t_year,
-                release_status: self.t_release_status,
-                episodes_total: self.t_episodes_total,
-                episodes_aired: self.t_episodes_aired,
-                score: self.t_score,
-                poster_url: self.t_poster_url,
-                sources: Vec::new(),
-                franchise_id: None,
-            },
+            title: self.title.into(),
             status: self.status,
             progress: self.progress,
             rating: self.rating,
@@ -832,7 +792,10 @@ pub async fn list(
                     .to_rfc3339_opts(SecondsFormat::Micros, true),
                 Sort::Name => r.sort_key.clone(),
             };
-            encode_cursor(&Cursor { k, id: r.row.t_id })
+            encode_cursor(&Cursor {
+                k,
+                id: r.row.title.t_id,
+            })
         })
     } else {
         None

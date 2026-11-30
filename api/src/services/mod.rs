@@ -25,6 +25,40 @@ macro_rules! visible {
     };
 }
 
+/// Колонки краткой карточки тайтла (`TitleBriefRow`, алиасы `t_*`); аргумент — псевдоним `catalog.titles`. Единственное место,
+/// где решается, какие поля тайтла и как попадают в ответ: все выборки «запись/подписка/рекомендация + тайтл» берут эту строку.
+macro_rules! title_brief_cols {
+    ($t:literal) => {
+        concat!(
+            $t,
+            ".id as t_id, coalesce(",
+            $t,
+            ".name_ru, ",
+            $t,
+            ".name_orig) as t_name, ",
+            $t,
+            ".name_orig as t_name_orig, ",
+            $t,
+            ".kind as t_kind,
+             extract(year from ",
+            $t,
+            ".aired_on)::int as t_year, ",
+            $t,
+            ".release_status as t_release_status,
+             ",
+            $t,
+            ".episodes_total as t_episodes_total, ",
+            $t,
+            ".episodes_aired as t_episodes_aired,
+             ",
+            $t,
+            ".score::float8 as t_score, ",
+            $t,
+            ".poster_url as t_poster_url"
+        )
+    };
+}
+
 /// Местные часы пользователя для тихих часов: `ln` — местная дата-время, `lt` — местное время суток. Подставляется как
 /// `cross join lateral {local_clock!("u")} l` (`u` — псевдоним `hub.users`). Часть единого правила тихих часов: см. [`in_quiet_hours`].
 macro_rules! local_clock {

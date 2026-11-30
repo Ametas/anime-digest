@@ -11,9 +11,10 @@ use super::{FEATURE_SHARES, access, emit};
 use crate::{
     error::ApiError,
     services::{
+        catalog::brief::{TitleBrief, TitleBriefRow},
         diary::{
             Status,
-            entries::{self, CreateEntry, TitleBrief},
+            entries::{self, CreateEntry},
         },
         entitlements,
     },
@@ -155,24 +156,17 @@ struct IncomingRow {
     id: i64,
     from_name: String,
     created_at: DateTime<Utc>,
-    t_id: i64,
-    name: String,
-    name_orig: String,
-    kind: Option<String>,
-    year: Option<i32>,
-    release_status: String,
-    episodes_total: Option<i32>,
-    episodes_aired: i32,
-    score: Option<f64>,
-    poster_url: Option<String>,
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
 }
 
 /// Присланные мне рекомендации, которые ждут ответа (не истёкшие, от текущих друзей, только видимые тайтлы).
 pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, ApiError> {
     let rows: Vec<IncomingRow> = sqlx::query_as(concat!(
         "select s.id, coalesce(nullif(fs.alias, ''), nullif(u.display_name, ''), 'Без имени') as from_name, s.created_at,
-                t.id as t_id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind, extract(year from t.aired_on)::int as year,
-                t.release_status, t.episodes_total, t.episodes_aired, t.score::float8 as score, t.poster_url
+                ",
+        title_brief_cols!("t"),
+        "
          from friends.shares s
          join hub.users u on u.id = s.sender_id
          left join friends.settings fs on fs.user_id = s.sender_id
@@ -191,20 +185,7 @@ pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, A
             id: r.id,
             from_name: r.from_name,
             created_at: r.created_at,
-            title: TitleBrief {
-                id: r.t_id,
-                name: r.name,
-                name_orig: r.name_orig,
-                kind: r.kind,
-                year: r.year,
-                release_status: r.release_status,
-                episodes_total: r.episodes_total,
-                episodes_aired: r.episodes_aired,
-                score: r.score,
-                poster_url: r.poster_url,
-                sources: Vec::new(),
-                franchise_id: None,
-            },
+            title: r.title.into(),
         })
         .collect())
 }

@@ -5,6 +5,7 @@
 //! тайтлы не попадают ни в поиск, ни в карточку, ни в дневник.
 
 pub mod admin;
+pub mod brief;
 pub mod franchise;
 pub mod franchise_add;
 pub mod franchise_link;
