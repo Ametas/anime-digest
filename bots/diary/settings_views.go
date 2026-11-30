@@ -78,6 +78,5 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 	if hubURL != "" {
 		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))
 	}
-	rows = append(rows, toMenu(lang))
 	return View{Text: spa.FitText(text, maxText), Rows: rows}
 }

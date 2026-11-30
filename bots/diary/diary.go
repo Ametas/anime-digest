@@ -137,7 +137,13 @@ func (b *Bot) screen() *spa.Screen {
 
 // render показывает экран: правит cur (сообщение с нажатой кнопкой или живое сообщение чата), а при смене типа
 // (текст ↔ фото) или невозможной правке заменяет его, так что в чате остаётся один экран.
+// Внизу экрана добавляется ряд «← Назад · 🏠 Меню» ([withNav]); экраны сами этих кнопок не рисуют.
 func (b *Bot) render(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
+	return b.screen().Show(ctx, s.ChatID, cur, withNav(s.Lang, v, b.navPrev(ctx, s)))
+}
+
+// renderBare показывает экран без ряда навигации: главное меню, от которого возвращаться некуда.
+func (b *Bot) renderBare(ctx context.Context, s *botmw.Session, cur msgRef, v View) msgRef {
 	return b.screen().Show(ctx, s.ChatID, cur, v)
 }
 
@@ -167,11 +173,7 @@ func (b *Bot) failView(s *botmw.Session, err error, back string) View {
 		}
 	}
 	b.log.Warn("api call failed", "request_id", s.RequestID, "err", err)
-	rows := [][]Button{toMenu(s.Lang)}
-	if back != "" {
-		rows = [][]Button{row(Button{Text: i18n.T(s.Lang, "diary.btn_back"), Data: backCallback(back)}), toMenu(s.Lang)}
-	}
-	return simpleView(i18n.T(s.Lang, key), rows...)
+	return simpleView(i18n.T(s.Lang, key))
 }
 
 func rowsFromMarkup(m *models.InlineKeyboardMarkup) [][]Button {
@@ -199,6 +201,6 @@ func (b *Bot) limitView(ctx context.Context, s *botmw.Session, ae *apiclient.API
 		text, kb = b.mw.LimitExhausted(ctx, s.Lang, ae)
 	}
 	rows := rowsFromMarkup(kb)
-	rows = append(rows, row(Button{Text: i18n.T(s.Lang, "diary.btn_back"), Data: backCallback(back)}), toMenu(s.Lang))
+
 	return simpleView(text, rows...)
 }

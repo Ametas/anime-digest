@@ -38,8 +38,6 @@ func btn(text, action string, args ...string) Button {
 
 func row(b ...Button) []Button { return b }
 
-func toMenu(lang string) []Button { return row(btn(i18n.T(lang, "diary.btn_menu"), actMenu)) }
-
 func statusLabel(lang string, status apiclient.Status) string {
 	return i18n.T(lang, "diary.status_"+string(status))
 }
@@ -76,7 +74,7 @@ func simpleView(text string, rows ...[]Button) View {
 }
 
 func helpView(lang string) View {
-	return simpleView(i18n.T(lang, "diary.help"), toMenu(lang))
+	return simpleView(i18n.T(lang, "diary.help"))
 }
 
 // humanTime — «3 д 5 ч», «4 ч 20 мин» или «35 мин».

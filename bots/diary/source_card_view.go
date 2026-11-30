@@ -55,6 +55,5 @@ func sourceCardView(lang string, c *apiclient.SourceCard, back string) View {
 	if c.Url != nil && *c.Url != "" {
 		v.Rows = append(v.Rows, row(Button{Text: i18n.T(lang, "diary.source_link"), URL: *c.Url}))
 	}
-	v.Rows = append(v.Rows, row(backButton(lang, back)))
 	return v
 }

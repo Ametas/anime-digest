@@ -667,7 +667,7 @@ func TestFranchiseViewListsMembersWithBackToTheSearchPage(t *testing.T) {
 		t.Fatalf("запрос состава: %+v", got)
 	}
 	kb := lastKB(b)
-	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "■|nop|", "1|fr:shikimori:52299:1:2|", "■|nop|", "Назад|fk:shikimori:52299:2|"} {
+	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "■|nop|", "1|fr:shikimori:52299:1:2|", "■|nop|", "Назад|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в %s", want, kb)
 		}
@@ -694,14 +694,14 @@ func TestFranchiseViewStatesAndBrokenButtons(t *testing.T) {
 	if got := b2.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "777"} {
 		t.Errorf("пустой состав: открыта карточка самого тайтла: %+v", got)
 	}
-	if kb := lastKB(b2); !strings.Contains(kb, "sp:3|") {
-		t.Errorf("из карточки можно вернуться на страницу поиска: %s", kb)
+	if kb := lastKB(b2); !strings.Contains(kb, "Назад|") {
+		t.Errorf("у карточки есть ряд навигации: %s", kb)
 	}
 	b3 := franchiseBot()
 	b3.api.franchiseErr = problem("not_found", 404, nil)
 	b3.press("fr:shikimori:52299:1:1", 50, false)
-	if kb := lastKB(b3); !strings.Contains(kb, "Назад|sp:1|") {
-		t.Errorf("ошибка API: из экрана можно вернуться к поиску: %s", kb)
+	if kb := lastKB(b3); !strings.Contains(kb, "Назад|") {
+		t.Errorf("ошибка API: у экрана есть ряд навигации: %s", kb)
 	}
 	for _, bad := range []string{"fr:Shiki:1:1:1", "fr:shikimori:abc:1:1", "fr:shikimori:1:0:1", "fr:shikimori:1:1:x", "fr:shikimori:1:1"} {
 		bb := franchiseBot()

@@ -83,8 +83,6 @@ func franchiseView(fs franchiseScreen) View {
 		v.Rows = append(v.Rows, row(btn(i18n.T(fs.Lang, "diary.btn_retry"), actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage))))
 	}
 	// «Назад» из состава ведёт на карточку франшизы, откуда его открыли
-	back2card := Button{Text: i18n.T(fs.Lang, "diary.btn_back"), Data: cbData(actFranchiseCard, fs.Source, fs.ExternalID, strconv.Itoa(fs.SearchPage))}
-	v.Rows = append(v.Rows, row(back2card, btn(i18n.T(fs.Lang, "diary.btn_menu"), actMenu)))
 	return v
 }
 
@@ -157,7 +155,6 @@ func franchiseCardView(fs franchiseScreen) View {
 		row(planned, watching),
 		row(btn(i18n.T(lang, "diary.btn_composition"), actFranchise, fs.Source, fs.ExternalID, "1", page)),
 		row(mainOnlyButton(lang, res.MainOnly, actMainOnlyCard, fs.Source, fs.ExternalID, page)),
-		row(backButton(lang, backSearch(fs.SearchPage)), btn(i18n.T(lang, "diary.btn_menu"), actMenu)),
 	}
 	return v
 }
@@ -166,6 +163,5 @@ func franchiseCardView(fs franchiseScreen) View {
 func franchiseWaitView(lang string, searchPage int) View {
 	return View{
 		Text: i18n.T(lang, "diary.search_wait_short"),
-		Rows: [][]Button{row(backButton(lang, backSearch(searchPage)), btn(i18n.T(lang, "diary.btn_menu"), actMenu))},
 	}
 }

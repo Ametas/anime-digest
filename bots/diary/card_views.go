@@ -108,8 +108,6 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		}
 	}
 	v := cardScreen(lang, c, head, inline, edit)
-	backRow := row(btn(i18n.T(lang, "diary.btn_back"), "x"))
-	backRow[0].Data = backCallback(back)
 	if o.JustCompleted && c.InDiary {
 		v.Rows = ratingRows(lang, id, back, c.Rating != nil)
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
@@ -127,7 +125,6 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
 		v.Rows = appendShare(lang, v.Rows, c, id, back)
-		v.Rows = append(v.Rows, backRow)
 		return v
 	}
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
@@ -166,7 +163,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
 	v.Rows = appendShare(lang, v.Rows, c, id, back)
-	v.Rows = append(v.Rows, row(remove), backRow)
+	v.Rows = append(v.Rows, row(remove))
 	return v
 }
 
@@ -218,11 +215,6 @@ func appendFranchise(lang string, rows [][]Button, c cardData) [][]Button {
 	return append(rows, row(btn(i18n.T(lang, "diary.btn_franchise"), actFranchiseView, strconv.FormatInt(*c.FranchiseID, 10), backCard(c.ID))))
 }
 
-// backButton — кнопка «назад» по токену возврата.
-func backButton(lang, back string) Button {
-	return Button{Text: i18n.T(lang, "diary.btn_back"), Data: backCallback(back)}
-}
-
 // nextEpisode — целевой прогресс для «+1»: текущий + 1 (а не «прибавь»). Кнопки нет, когда известное число серий
 // уже достигнуто; тонкости (вышла ли серия) решает API, бот лишь показывает его ответ.
 func nextEpisode(c cardData) (int32, bool) {
@@ -251,7 +243,7 @@ func ratingRows(lang, id, back string, hasRating bool) [][]Button {
 func ratingView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
 	v := cardScreen(lang, c, i18n.T(lang, "diary.rating_pick"), nil, nil)
-	v.Rows = append(ratingRows(lang, id, back, c.Rating != nil), row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
+	v.Rows = ratingRows(lang, id, back, c.Rating != nil)
 	return v
 }
 
@@ -267,7 +259,6 @@ func statusView(lang string, c cardData, back string) View {
 		}
 		v.Rows = append(v.Rows, row(b))
 	}
-	v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back)))
 	return v
 }
 
@@ -346,6 +337,6 @@ func sourcePickView(lang string, sources []apiclient.SourceInfo, preferred *stri
 	text := i18n.T(lang, "diary.pick_source_title") + "\n\n" + i18n.T(lang, "diary.pick_source_note")
 	return View{
 		Text: spa.FitText(text, maxText),
-		Rows: [][]Button{picks, row(btn(i18n.T(lang, "diary.btn_back"), actTitle, id, back), btn(i18n.T(lang, "diary.btn_menu"), actMenu))},
+		Rows: [][]Button{picks},
 	}
 }

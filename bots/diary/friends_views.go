@@ -32,7 +32,6 @@ func friendsView(lang string, l *apiclient.FriendList, shares int) View {
 	}
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_invite"), actInviteNew)))
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_shares", "n", shares), actShares)))
-	rows = append(rows, toMenu(lang))
 	return simpleView(text, rows...)
 }
 
@@ -61,18 +60,16 @@ func friendView(lang string, f *apiclient.FriendItem) View {
 		levels,
 		row(acceptBtn),
 		row(btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link), btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)),
-		row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends), toMenu(lang)[0]),
 	)
 }
 
 func friendDiaryView(lang, name, link string, d *apiclient.FriendDiary) View {
-	back := row(btn(i18n.T(lang, "diary.btn_back"), actFriendOpen, link))
 	if d.Access == apiclient.None {
-		return simpleView(i18n.T(lang, "diary.friend_diary_closed"), back)
+		return simpleView(i18n.T(lang, "diary.friend_diary_closed"))
 	}
 	text := i18n.T(lang, "diary.friend_diary_head", "name", spa.Truncate(name, 40))
 	if len(d.Items) == 0 {
-		return simpleView(text+"\n\n"+i18n.T(lang, "diary.friend_diary_empty"), back)
+		return simpleView(text + "\n\n" + i18n.T(lang, "diary.friend_diary_empty"))
 	}
 	var lines []string
 	for _, e := range d.Items {
@@ -83,12 +80,12 @@ func friendDiaryView(lang, name, link string, d *apiclient.FriendDiary) View {
 		lines = append(lines, i18n.T(lang, "diary.friend_line", "title", spa.Truncate(e.Title.Name, 50),
 			"status", statusLabel(lang, e.Status), "progress", e.Progress, "rating", rating))
 	}
-	return simpleView(text+"\n\n"+strings.Join(lines, "\n"), back)
+	return simpleView(text + "\n\n" + strings.Join(lines, "\n"))
 }
 
 func sharesView(lang string, items []apiclient.IncomingShare) View {
 	if len(items) == 0 {
-		return simpleView(i18n.T(lang, "diary.shares_empty"), row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends)), toMenu(lang))
+		return simpleView(i18n.T(lang, "diary.shares_empty"))
 	}
 	text := i18n.T(lang, "diary.shares_title")
 	var rows [][]Button
@@ -101,7 +98,6 @@ func sharesView(lang string, items []apiclient.IncomingShare) View {
 		rows = append(rows, row(btn(fmt.Sprintf("%d. %s", i+1, i18n.T(lang, "diary.btn_share_accept")), actShareAccept, id),
 			btn(i18n.T(lang, "diary.btn_share_decline"), actShareDecline, id)))
 	}
-	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friends_back"), actFriends)), toMenu(lang))
 	return simpleView(text, rows...)
 }
 

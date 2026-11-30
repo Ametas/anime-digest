@@ -69,6 +69,7 @@ func (b *Bot) runSearch(ctx context.Context, s *botmw.Session, cur msgRef, query
 			cur = ref
 		}
 	}
+	b.navEnter(ctx, s, cbData(actSearchPg, st.ID, "1")) // «Назад» с карточки результата вернёт на эту страницу поиска
 	b.showSearchPage(ctx, s, cur, "", 0)
 }
 
@@ -120,7 +121,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 	res, err := b.api.SearchSource(ctx, active, st.Query, int64(page), perPage, effectiveMode(sources, active, st.Mode) == modeFranchises)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk)), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk))))
 			return
 		}
 		if _, isAPI := apiclient.AsAPIError(err); isAPI {
@@ -195,7 +196,7 @@ func (b *Bot) showLocalSearchPage(ctx context.Context, s *botmw.Session, cur msg
 	res, err := b.api.Search(ctx, q, perPage, int64((page-1)*perPage))
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk)), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk))))
 			return
 		}
 		b.render(ctx, s, cur, b.failView(s, err, ""))

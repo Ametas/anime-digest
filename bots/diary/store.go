@@ -27,6 +27,8 @@ const (
 	cacheTTL = time.Hour
 	// Текущий поиск (запрос, источник, страницы) живёт недолго: после истечения запрос просят повторить.
 	searchTTL = 30 * time.Minute
+	// Стек экранов «Назад» живёт столько же, сколько сообщение остаётся актуальным.
+	navTTL = 24 * time.Hour
 )
 
 // SearchState — текущий поиск пользователя. ID короткий и лежит в callback_data кнопок экрана: нажатие на кнопку устаревшего экрана
@@ -97,6 +99,9 @@ type Store interface {
 	// Подписка на озвучку по тайтлу (последнее, что сообщил API при показе карточки): чтобы кнопка не пропадала на экранах, собранных из записи дневника.
 	SetDub(ctx context.Context, user, title int64, available, subscribed bool) error
 	Dub(ctx context.Context, user, title int64) (available, subscribed, ok bool, err error)
+
+	// Навигация: адрес текущего экрана и стек предыдущих (nav.go).
+	NavStore
 
 	// Живое сообщение чата и кеш постеров (file_id, «плохие» постеры) — общий слой экранов.
 	spa.Store
@@ -182,6 +187,104 @@ func (r redisStore) Cursor(ctx context.Context, u int64, view string, page int) 
 	return r.get(ctx, fmt.Sprintf("diary:cur:%d:%s:%d", u, view, page))
 }
 
+// ---------- навигация (nav.go) ----------
+
+func (r redisStore) navKey(u int64) string { return fmt.Sprintf("diary:nav:%d", u) }
+
+func (r redisStore) NavPush(ctx context.Context, u int64, data string) error {
+	pipe := r.c.Pipeline()
+	pipe.LPush(ctx, r.navKey(u), data)
+	pipe.LTrim(ctx, r.navKey(u), 0, navDepth-1)
+	pipe.Expire(ctx, r.navKey(u), navTTL)
+	_, err := pipe.Exec(ctx)
+	return err
+}
+
+func (r redisStore) NavPop(ctx context.Context, u int64) (string, bool, error) {
+	v, err := r.c.LPop(ctx, r.navKey(u)).Result()
+	if err == redis.Nil {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}
+
+func (r redisStore) NavPeek(ctx context.Context, u int64) (string, bool, error) {
+	v, err := r.c.LIndex(ctx, r.navKey(u), 0).Result()
+	if err == redis.Nil {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}
+
+func (r redisStore) NavCurrent(ctx context.Context, u int64) (string, error) {
+	v, _, err := r.get(ctx, fmt.Sprintf("diary:navc:%d", u))
+	return v, err
+}
+
+func (r redisStore) NavSetCurrent(ctx context.Context, u int64, data string) error {
+	return r.c.Set(ctx, fmt.Sprintf("diary:navc:%d", u), data, navTTL).Err()
+}
+
+func (r redisStore) NavReset(ctx context.Context, u int64, current string) error {
+	pipe := r.c.Pipeline()
+	pipe.Del(ctx, r.navKey(u))
+	pipe.Set(ctx, fmt.Sprintf("diary:navc:%d", u), current, navTTL)
+	_, err := pipe.Exec(ctx)
+	return err
+}
+
+func (m *memStore) NavPush(_ context.Context, u int64, data string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := append([]string{data}, m.nav[u]...)
+	if len(st) > navDepth {
+		st = st[:navDepth]
+	}
+	m.nav[u] = st
+	return nil
+}
+
+func (m *memStore) NavPop(_ context.Context, u int64) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.nav[u]
+	if len(st) == 0 {
+		return "", false, nil
+	}
+	m.nav[u] = st[1:]
+	return st[0], true, nil
+}
+
+func (m *memStore) NavPeek(_ context.Context, u int64) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if st := m.nav[u]; len(st) > 0 {
+		return st[0], true, nil
+	}
+	return "", false, nil
+}
+
+func (m *memStore) NavCurrent(_ context.Context, u int64) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.navCur[u], nil
+}
+
+func (m *memStore) NavSetCurrent(_ context.Context, u int64, data string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.navCur[u] = data
+	return nil
+}
+
+func (m *memStore) NavReset(_ context.Context, u int64, current string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.nav, u)
+	m.navCur[u] = current
+	return nil
+}
+
 // memStore — в памяти, для тестов.
 type memStore struct {
 	*spa.MemStore
@@ -190,10 +293,13 @@ type memStore struct {
 	q   map[int64]SearchState
 	cur map[string]string
 	dub map[string]string
+	// навигация: стек (верх — первый) и адрес текущего экрана
+	nav    map[int64][]string
+	navCur map[int64]string
 }
 
 func newMemStore() *memStore {
-	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}, dub: map[string]string{}}
+	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}, dub: map[string]string{}, nav: map[int64][]string{}, navCur: map[int64]string{}}
 }
 
 func (m *memStore) SetFSM(_ context.Context, u int64, f FSM) error {

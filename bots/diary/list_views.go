@@ -155,7 +155,6 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	}
 	// Под сообщением остаются вкладки статусов и «Меню».
 	v.Rows = append(v.Rows, tabsRow(lang, code, sort)...)
-	v.Rows = append(v.Rows, toMenu(lang))
 	return v
 }
 
@@ -261,7 +260,6 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 	}
 	v.Rows = append(v.Rows,
 		row(mainOnlyButton(lang, mainOnly, actMainOnlyDiary, strconv.FormatInt(f.Id, 10), origin)),
-		row(backButton(lang, origin), btn(i18n.T(lang, "diary.btn_menu"), actMenu)),
 	)
 	return v
 }

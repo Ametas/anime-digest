@@ -115,13 +115,7 @@ func notifyMenuView(lang, name string, st *apiclient.TitleNotify, id, back strin
 	}
 	// выбор времени: кнопка есть у всех, но Free откроется предложением Pro (решает API, бот только показывает ответ)
 	v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_notify_lead"), actNotifyLead, id, back)))
-	v.Rows = append(v.Rows, row(backButtonTo(lang, actTitle, id, back), btn(i18n.T(lang, "diary.btn_menu"), actMenu)))
 	return v
-}
-
-// backButtonTo — «Назад» к карточке тайтла с её собственным токеном возврата.
-func backButtonTo(lang, action, id, back string) Button {
-	return btn(i18n.T(lang, "diary.btn_back"), action, id, back)
 }
 
 // leadPromptView — приглашение ввести время. В подвале — явный формат «1 час 25 минут» и допустимые записи.

@@ -186,8 +186,8 @@ func TestCardFromMissingTitleExplainsAndOffersWayBack(t *testing.T) {
 	if !strings.Contains(got, "нет в каталоге") {
 		t.Errorf("%q", got)
 	}
-	if len(b.tg.edits) != 1 || !markupHas(b.tg.edits[0].ReplyMarkup, "sp:2") {
-		t.Errorf("кнопка назад к поиску: %+v", b.tg.edits)
+	if len(b.tg.edits) != 1 || !markupHas(b.tg.edits[0].ReplyMarkup, actBack+"|") && !markupHas(b.tg.edits[0].ReplyMarkup, actMenu) {
+		t.Errorf("есть ряд навигации: %+v", b.tg.edits)
 	}
 }
 
@@ -895,7 +895,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			rich = append(rich, b.Text)
 		}
 	}
-	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|👥 Другу|Удалить|← Назад" {
+	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|👥 Другу|Удалить" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "👥 Другу", "Удалить", "← Назад"}
+	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "👥 Другу", "Удалить"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}

@@ -44,12 +44,11 @@ func dubListView(lang string, l *apiclient.DubSubscriptions) View {
 	for _, it := range l.Items {
 		v.Rows = append(v.Rows, row(btn(spa.Truncate(it.Title.Name, 40), actTitle, strconv.FormatInt(it.Title.Id, 10), "d")))
 	}
-	v.Rows = append(v.Rows, toMenu(lang))
 	return v
 }
 
 func dubOffView(lang string) View {
-	return View{Text: i18n.T(lang, "diary.dub_off"), Rows: [][]Button{toMenu(lang)}}
+	return View{Text: i18n.T(lang, "diary.dub_off")}
 }
 
 // dubEpisode — номер серии без лишнего «.0».

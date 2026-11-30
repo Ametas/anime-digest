@@ -69,7 +69,7 @@ func TestNotifyMenuForFreeShowsTheFixedTimeAndAProOffer(t *testing.T) {
 			t.Errorf("нет %q: %q", want, text)
 		}
 	}
-	for _, want := range []string{"nv:7:1:m", "nl:7:m", "t:7:m"} {
+	for _, want := range []string{"nv:7:1:m", "nl:7:m"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет кнопки %q: %s", want, kb)
 		}

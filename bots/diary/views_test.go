@@ -139,7 +139,7 @@ func TestCardOfAnEntryShowsStatusProgressRatingAndActions(t *testing.T) {
 	if !hasData(v, "p:7:15:l.w.r.2") {
 		t.Errorf("кнопка +1 должна нести цель 15: %v", allButtons(v))
 	}
-	for _, d := range []string{"sm:7:l.w.r.2", "rm:7:l.w.r.2", "nt:7:l.w.r.2", "dl:7:l.w.r.2", "ls:w:r:2"} {
+	for _, d := range []string{"sm:7:l.w.r.2", "rm:7:l.w.r.2", "nt:7:l.w.r.2", "dl:7:l.w.r.2"} {
 		if !hasData(v, d) {
 			t.Errorf("нет кнопки %q", d)
 		}
@@ -155,8 +155,8 @@ func TestCardOfANewTitleOffersToAddAndHidesDiaryFields(t *testing.T) {
 	if strings.Contains(shown(v), "Статус:") || strings.Contains(shown(v), "Прогресс") {
 		t.Errorf("у тайтла не из дневника нет статуса и прогресса:\n%s", shown(v))
 	}
-	if !hasData(v, "a:7:p:s.1") || !hasData(v, "a:7:w:s.1") || !hasData(v, "sp:1") {
-		t.Errorf("кнопки добавления и возврата к поиску: %v", allButtons(v))
+	if !hasData(v, "a:7:p:s.1") || !hasData(v, "a:7:w:s.1") {
+		t.Errorf("кнопки добавления: %v", allButtons(v))
 	}
 	if hasData(v, "p:7:1:s.1") {
 		t.Error("+1 для тайтла не из дневника не показывается")
@@ -490,7 +490,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 		t.Errorf("%s", v.Text)
 	}
 	// хаб ещё не зарегистрирован: экран без ссылки, но рабочий
-	if v := settingsView("ru", &apiclient.DiarySettings{}, "", nil); len(allButtons(v)) != 5 {
+	if v := settingsView("ru", &apiclient.DiarySettings{}, "", nil); len(allButtons(v)) != 4 {
 		t.Errorf("без ссылки: %v", allButtons(v))
 	}
 }

@@ -46,7 +46,7 @@ func menuView(lang string, s *apiclient.Summary) View {
 }
 
 func searchPromptView(lang string) View {
-	return View{Text: i18n.T(lang, "diary.search_prompt"), Rows: [][]Button{toMenu(lang)}}
+	return View{Text: i18n.T(lang, "diary.search_prompt")}
 }
 
 func searchLine(lang string, it apiclient.SearchItem) string {
@@ -72,7 +72,7 @@ func searchWaitView(lang, query string) View {
 func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) View {
 	if len(p.Items) == 0 {
 		return View{Text: spa.FitText(i18n.T(lang, "diary.search_empty", "q", spa.Truncate(query, 60)), maxText),
-			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk)), toMenu(lang)}}
+			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk))}}
 	}
 	head := spa.Truncate(query, 60)
 	back := backSearch(pageNo)
@@ -90,7 +90,7 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 	pager := pager3(lang, pageNo, p.HasMore, func(n int) string { return cbData(actSearchPg, strconv.Itoa(n)) })
 	v := View{Text: head, Rich: titlesTable(lang, head, rows) + spa.RichButtons("center", pager...)}
 	v.ClassicOnly = append(classicRows(rows), pager)
-	v.Rows = [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_menu"), actMenu))}
+	v.Rows = [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk))}
 	return v
 }
 

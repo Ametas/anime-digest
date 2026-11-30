@@ -117,7 +117,7 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	kb := lastKB(b)
 	for _, want := range []string{
 		"Сезон 1 · 2024 · Просмотрено · 12/12|t:11:v.7.l.w.r.2|success", "Сезон 2 · 2025 · Смотрю · 4/12|t:12:v.7.l.w.r.2|success",
-		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить всю франшизу|fa:7:l.w.r.2|primary", "← Назад|ls:w:r:2|",
+		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить всю франшизу|fa:7:l.w.r.2|primary", "← Назад|m|",
 	} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
@@ -150,8 +150,8 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	b2 := newTestBot()
 	b2.api.franchiseViewErr = problem("not_found", 404, nil)
 	b2.press("fv:7:l.a.r.1", 50, false)
-	if kb := lastKB(b2); !strings.Contains(kb, "ls:a:r:1") {
-		t.Errorf("при ошибке есть возврат к списку: %s", kb)
+	if kb := lastKB(b2); !strings.Contains(kb, "← Назад|") {
+		t.Errorf("при ошибке есть возврат: %s", kb)
 	}
 	// испорченные кнопки не доходят до API
 	for _, bad := range []string{"fv:0:l.a.r.1", "fv:7:garbage", "fv:7:l.zz.r.1", "fv:7", "fv:7:c.x", "fa:7:garbage", "fa:0:m"} {
@@ -185,7 +185,7 @@ func TestTheCardOffersTheFranchiseOnlyWhenThereIsOneAndTheScreenReturnsToTheCard
 	b := newTestBot()
 	b.api.franchiseView = franchiseFix()
 	b.press("fv:7:c.55", 50, false)
-	if kb := lastKB(b); !strings.Contains(kb, "← Назад|t:55:m|") || !strings.Contains(kb, "fa:7:c.55") {
+	if kb := lastKB(b); !strings.Contains(kb, "← Назад|") || !strings.Contains(kb, "fa:7:c.55") {
 		t.Errorf("возврат на карточку: %s", kb)
 	}
 	// запись дневника после изменения тоже несёт кнопку
@@ -333,7 +333,7 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 	b.api.settings.PreferredSource = p("shikimori")
 	b.press("so:7:s.2", 50, false)
 	kb := lastKB(b)
-	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "← Назад|t:7:s.2|"} {
+	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "← Назад|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
 		}
@@ -392,14 +392,14 @@ func TestDeleteIsAlwaysTheRowRightAboveBack(t *testing.T) {
 		order = append(order, r[0].Text)
 	}
 	n := len(order)
-	if n < 4 || order[n-2] != "Удалить" || order[n-1] != "← Назад" || order[n-3] != "👥 Другу" || order[n-4] != "Франшиза" {
+	// «Удалить» — последний ряд самой карточки; «Назад · Меню» добавляет под ним withNav (см. TestWithNavAlwaysAddsBackAndMenuAtTheBottom)
+	if n < 3 || order[n-1] != "Удалить" || order[n-2] != "👥 Другу" || order[n-3] != "Франшиза" {
 		t.Errorf("порядок рядов карточки: %v", order)
 	}
-	// без озвучки и франшизы «Удалить» над «Назад» тоже
-	plain := cardView("ru", cardFromTitle(cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3, UpdatedAt: time.Now()})), "m", cardOpts{})
-	last := plain.Rows[len(plain.Rows)-2:]
-	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" {
-		t.Errorf("порядок без дополнительных кнопок: %v", plain.Rows)
+	nv := withNav("ru", v, "t:1:m")
+	last := nv.Rows[len(nv.Rows)-2:]
+	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" || last[1][1].Text != "🏠 Меню" {
+		t.Errorf("«Удалить» над рядом навигации: %v", nv.Rows)
 	}
 }
 
@@ -428,7 +428,7 @@ func TestFranchiseCardShowsTheSummaryAndTheAddAndCompositionButtons(t *testing.T
 	}
 	for _, want := range []string{
 		"Всё в планы|fx:shikimori:52299:p:2|", "Всё в «Смотрю»|fx:shikimori:52299:w:2|", "Состав|fr:shikimori:52299:1:2|",
-		"Только основная история: выкл|fm:shikimori:52299:1:2|", "Назад|sp:2|",
+		"Только основная история: выкл|fm:shikimori:52299:1:2|", "Назад|",
 	} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет кнопки %q в %s", want, kb)

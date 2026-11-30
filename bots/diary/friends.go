@@ -63,7 +63,7 @@ func inviteLink(code string) string {
 
 func (b *Bot) friendFail(ctx context.Context, s *botmw.Session, cur msgRef, err error) {
 	if apiclient.IsCode(err, "not_found") {
-		b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.friend_gone"), row(btn(i18n.T(s.Lang, "diary.btn_friends_back"), actFriends))))
+		b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.friend_gone")))
 		return
 	}
 	b.render(ctx, s, cur, b.failView(s, err, ""))
@@ -120,14 +120,13 @@ func (b *Bot) newInvite(ctx context.Context, s *botmw.Session, cur msgRef) {
 	inv, err := b.api.FriendInviteCreate(ctx)
 	if err != nil {
 		if ae, ok := apiclient.AsAPIError(err); ok && (ae.Code == "limit_exceeded" || ae.Code == "rate_limited") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_limit"), row(btn(i18n.T(s.Lang, "diary.btn_friends_back"), actFriends))))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_limit")))
 			return
 		}
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_made", "link", inviteLink(inv.Code)),
-		row(btn(i18n.T(s.Lang, "diary.btn_friends_back"), actFriends)), toMenu(s.Lang)))
+	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_made", "link", inviteLink(inv.Code))))
 }
 
 // showInvitePreview — предпросмотр приглашения из deep-link: принимает человек сам, кнопкой, а не самим переходом по ссылке.
@@ -136,7 +135,7 @@ func (b *Bot) showInvitePreview(ctx context.Context, s *botmw.Session, cur msgRe
 	p, err := b.api.FriendInvitePreview(ctx, code)
 	if err != nil {
 		if apiclient.IsCode(err, "invite_invalid") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_invalid"), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_invalid")))
 			return
 		}
 		b.render(ctx, s, cur, b.failView(s, err, ""))
@@ -150,7 +149,7 @@ func (b *Bot) acceptInvite(ctx context.Context, s *botmw.Session, cur msgRef, co
 	r, err := b.api.FriendInviteAccept(ctx, code)
 	if err != nil {
 		if apiclient.IsCode(err, "invite_invalid") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_invalid"), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_invalid")))
 			return
 		}
 		b.render(ctx, s, cur, b.failView(s, err, ""))
@@ -158,7 +157,7 @@ func (b *Bot) acceptInvite(ctx context.Context, s *botmw.Session, cur msgRef, co
 	}
 	link := strconv.FormatInt(r.LinkId, 10)
 	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_done"),
-		row(btn(i18n.T(s.Lang, "diary.btn_friends"), actFriendOpen, link)), toMenu(s.Lang)))
+		row(btn(i18n.T(s.Lang, "diary.btn_friends"), actFriendOpen, link))))
 }
 
 func (b *Bot) setFriendLevel(ctx context.Context, s *botmw.Session, cur msgRef, link int64, level apiclient.Level) {
@@ -202,7 +201,7 @@ func (b *Bot) endFriendship(ctx context.Context, s *botmw.Session, cur msgRef, l
 		b.friendFail(ctx, s, cur, err)
 		return
 	}
-	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, key), row(btn(i18n.T(s.Lang, "diary.btn_friends_back"), actFriends)), toMenu(s.Lang)))
+	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, key)))
 }
 
 // pickFriend — выбор друга для отправки тайтла из карточки.
@@ -212,9 +211,8 @@ func (b *Bot) pickFriend(ctx context.Context, s *botmw.Session, cur msgRef, titl
 		b.render(ctx, s, cur, b.failView(s, err, back))
 		return
 	}
-	backBtn := Button{Text: i18n.T(s.Lang, "diary.btn_back"), Data: backCallback(back)}
 	if len(l.Items) == 0 {
-		b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.share_nofriends"), row(btn(i18n.T(s.Lang, "diary.btn_friends"), actFriends), backBtn)))
+		b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.share_nofriends"), row(btn(i18n.T(s.Lang, "diary.btn_friends"), actFriends))))
 		return
 	}
 	var rows [][]Button
@@ -224,7 +222,6 @@ func (b *Bot) pickFriend(ctx context.Context, s *botmw.Session, cur msgRef, titl
 		}
 		rows = append(rows, row(btn(spa.Truncate(f.Name, 40), actShareSend, title, strconv.FormatInt(f.LinkId, 10), back)))
 	}
-	rows = append(rows, row(backBtn))
 	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.share_pick"), rows...))
 }
 

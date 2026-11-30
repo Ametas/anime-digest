@@ -393,7 +393,7 @@ func searchScreenView(sc searchScreen) View {
 			v.Rows = append(v.Rows, row(Button{Text: *res.Attribution.Text, URL: *res.Attribution.Url}))
 		}
 	}
-	v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(sc.Lang, "diary.btn_menu"), actMenu)))
+	v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_search"), actSearchAsk)))
 	return v
 }
 
@@ -401,6 +401,6 @@ func searchScreenView(sc searchScreen) View {
 func searchExpiredView(lang string) View {
 	return View{
 		Text: i18n.T(lang, "diary.search_stale"),
-		Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk)), toMenu(lang)},
+		Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk))},
 	}
 }

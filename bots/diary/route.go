@@ -44,8 +44,26 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 	}
 }
 
+// commandScreen — адрес экрана, который открывает команда: от него «Назад» и «Меню» считают путь заново.
+func commandScreen(cmd string) string {
+	switch cmd {
+	case "/list":
+		return actListMem
+	case "/dub":
+		return actDubList
+	case "/stats":
+		return cbData(actStats, "a")
+	case "/import":
+		return actImport
+	case "/search":
+		return actSearchAsk
+	}
+	return actMenu
+}
+
 func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.navReset(ctx, s, commandScreen(cmd))
 	cur := b.screen().Live(ctx, s.ChatID)
 	switch cmd {
 	case "/start", "/menu":
@@ -88,7 +106,13 @@ func (b *Bot) onCallback(ctx context.Context, q *models.CallbackQuery) {
 		b.showMenu(ctx, s, cur)
 		return
 	}
-	toast := b.route(ctx, s, cur, cb)
+	var toast string
+	if cb.Action == actBack {
+		toast = b.goBack(ctx, s, cur)
+	} else {
+		b.trackNav(ctx, s, cb)
+		toast = b.route(ctx, s, cur, cb)
+	}
 	b.answer(ctx, q.ID, toast)
 }
 
@@ -130,5 +154,6 @@ func (b *Bot) showMenu(ctx context.Context, s *botmw.Session, cur msgRef) {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	b.render(ctx, s, cur, menuView(s.Lang, sum))
+	b.navReset(ctx, s, actMenu)
+	b.renderBare(ctx, s, cur, menuView(s.Lang, sum))
 }

@@ -122,7 +122,7 @@ func (b *Bot) entryFailed(ctx context.Context, s *botmw.Session, cur msgRef, err
 			b.log.Info("entry rule rejected", "request_id", s.RequestID, "detail", ae.Detail)
 			return i18n.T(s.Lang, "diary.err_no_episode")
 		case "not_found":
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.err_entry_gone"), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.err_entry_gone")))
 			return ""
 		}
 	}
@@ -186,10 +186,10 @@ func (b *Bot) sourceFailed(ctx context.Context, s *botmw.Session, cur msgRef, er
 	if ae, ok := apiclient.AsAPIError(err); ok {
 		switch ae.Code {
 		case "not_found":
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_title_gone"), row(backButton(s.Lang, back)), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_title_gone")))
 			return
 		case "rate_limited", "source_unavailable":
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_busy"), row(backButton(s.Lang, back)), toMenu(s.Lang)))
+			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.source_busy")))
 			return
 		}
 	}

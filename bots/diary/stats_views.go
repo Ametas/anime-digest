@@ -83,7 +83,6 @@ func statsView(lang string, st *apiclient.Stats, section string) View {
 	}
 	v := View{Text: spa.FitText(statsText(lang, st, titleKey), maxText), Rich: rich.String()}
 	v.Inline = [][]Button{periodRow, sectionRow}
-	v.Rows = [][]Button{toMenu(lang)}
 	return v
 }
 

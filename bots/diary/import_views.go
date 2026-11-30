@@ -14,7 +14,6 @@ func importSourceView(lang string) View {
 		Rows: [][]Button{
 			row(btn(i18n.T(lang, "diary.btn_src_shiki"), actImportSrc)),
 			row(btn(i18n.T(lang, "diary.btn_src_mal"), actImportSoon)),
-			toMenu(lang),
 		},
 	}
 }
@@ -38,7 +37,7 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 		if text == key {
 			text = i18n.T(lang, "diary.import_err_generic")
 		}
-		return View{Text: spa.FitText(text, maxText), Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), actImportSrc)), toMenu(lang)}}
+		return View{Text: spa.FitText(text, maxText), Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), actImportSrc))}}
 	}
 	var lines []string
 	if j.Status == "done" {
@@ -66,6 +65,5 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	} else {
 		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_refresh"), actImportRef, id)))
 	}
-	rows = append(rows, toMenu(lang))
 	return View{Text: spa.FitText(strings.Join(lines, "\n"), maxText), Rows: rows}
 }
