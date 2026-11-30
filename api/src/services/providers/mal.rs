@@ -11,7 +11,9 @@ use serde_json::Value;
 use super::{
     BadRecord, Call, Capabilities, Franchise, FranchiseMember, Gate, GenreEntry, ListEntry,
     ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
-    ReleaseStatus, SourceTitle, read_json, story, text::clean_description, types::canonical_kind,
+    ReleaseStatus, SourceTitle, read_json, story,
+    text::{clean_description, numeric_ids},
+    types::canonical_kind,
 };
 
 const FIELDS: &str = "id,title,alternative_titles,start_date,synopsis,mean,popularity,num_list_users,nsfw,media_type,status,\
@@ -160,11 +162,7 @@ impl Provider for MalProvider {
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError> {
         let mut out = Page::default();
-        for id in ids
-            .iter()
-            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
-            .take(20)
-        {
+        for id in numeric_ids(ids, 20) {
             match self
                 .get(
                     call,
@@ -176,7 +174,7 @@ impl Provider for MalProvider {
                 Ok(json) => match parse_node(&json, self.hide_r_plus) {
                     Ok(t) => out.items.push(t),
                     Err(error) => out.bad.push(BadRecord {
-                        external_id: Some(id.clone()),
+                        external_id: Some(id.to_string()),
                         error,
                         payload: json,
                     }),

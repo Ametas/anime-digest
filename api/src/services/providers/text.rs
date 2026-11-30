@@ -76,6 +76,21 @@ fn html_tag(inner: &str) -> bool {
     )
 }
 
+/// Числовой идентификатор источника: непустая строка из цифр не длиннее `max_len`. Единственное место этой проверки: такой id подставляется
+/// в путь или текст запроса к источнику, поэтому всё остальное отбрасывается.
+pub fn is_numeric_id(s: &str, max_len: usize) -> bool {
+    !s.is_empty() && s.len() <= max_len && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Допустимые числовые id из входа `get_many`, не больше `limit` штук, в исходном порядке.
+pub fn numeric_ids(ids: &[String], limit: usize) -> Vec<&str> {
+    ids.iter()
+        .map(String::as_str)
+        .filter(|i| is_numeric_id(i, 18))
+        .take(limit)
+        .collect()
+}
+
 /// Нормализация названия и запроса: регистр, `ё → е`, пробелы. Та же, что у generated-колонки `title_names.name_norm`.
 pub fn normalize(s: &str) -> String {
     s.to_lowercase()
@@ -88,6 +103,19 @@ pub fn normalize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_short_numeric_ids_pass_and_the_batch_is_capped() {
+        assert!(is_numeric_id("12345", 12));
+        for bad in ["", "12a", "-1", " 1", "1 ", "1234567890123"] {
+            assert!(!is_numeric_id(bad, 12), "{bad:?}");
+        }
+        let ids: Vec<String> = ["1", "x", "", "22", "3a", "4", "5"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(numeric_ids(&ids, 3), ["1", "22", "4"]);
+    }
 
     #[test]
     fn bb_codes_and_html_are_removed_but_text_stays() {

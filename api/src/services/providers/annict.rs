@@ -19,7 +19,10 @@ use serde_json::Value;
 
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, NameEntry, NameKind,
-    Page, Provider, ProviderError, SourceTitle, config::ProviderSettings, read_json,
+    Page, Provider, ProviderError, SourceTitle,
+    config::ProviderSettings,
+    read_json,
+    text::{is_numeric_id, numeric_ids},
     types::canonical_kind,
 };
 
@@ -145,10 +148,7 @@ impl Provider for AnnictProvider {
 
     async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
         // идентификатор подставляется в текст запроса: только цифры
-        if external_id.is_empty()
-            || external_id.len() > 12
-            || !external_id.bytes().all(|b| b.is_ascii_digit())
-        {
+        if !is_numeric_id(external_id, 12) {
             return Err(ProviderError::NotFound);
         }
         let json = self.graphql(call, &franchise_query(external_id)).await?;
@@ -167,12 +167,7 @@ impl Provider for AnnictProvider {
         call: Call,
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError> {
-        let ids: Vec<&str> = ids
-            .iter()
-            .map(String::as_str)
-            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
-            .take(PAGE as usize)
-            .collect();
+        let ids = numeric_ids(ids, PAGE as usize);
         if ids.is_empty() {
             return Ok(Page::default());
         }
@@ -307,7 +302,7 @@ pub fn parse_work(w: &Value) -> Result<SourceTitle, String> {
         });
     }
     let no_episodes = w.get("no_episodes").and_then(Value::as_bool) == Some(true);
-    let mal = s(w, "mal_anime_id").filter(|m| m.bytes().all(|b| b.is_ascii_digit()) && *m != "0");
+    let mal = s(w, "mal_anime_id").filter(|m| is_numeric_id(m, 18) && *m != "0");
     Ok(SourceTitle {
         provider: "annict".into(),
         external_id: id.to_string(),
