@@ -247,42 +247,53 @@ func (s *Screen) render(ctx context.Context, chat int64, cur Ref, v View) Ref {
 	v = s.emojiClassic(v)
 	src, cached := s.photoSource(ctx, v)
 	if src == "" {
-		if cur.ID != 0 && !cur.Photo && !cur.Rich {
-			p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
-			if len(v.Rows) > 0 {
-				p.ReplyMarkup = v.Markup()
-			}
-			m, err := s.TG.EditMessageText(ctx, p)
-			switch {
-			case err == nil:
-				return RefOf(m)
-			case isNotModified(err):
-				return cur
-			case isParseError(err):
-				s.log().Warn("markdown rejected, falling back to plain text", "err", err)
-				return s.render(ctx, chat, cur, s.plain(v))
-			}
-			s.log().Warn("edit message failed, sending a new one", "err", err)
-		}
-		s.Forget(ctx, chat, cur.ID)
-		return s.sendText(ctx, chat, v)
+		return s.renderText(ctx, chat, cur, v)
 	}
+	return s.renderPhoto(ctx, chat, cur, v, src, cached)
+}
 
+// edited разбирает итог правки сообщения (одно место для текста и подписи): done — экран показан, ref — итоговая ссылка; иначе нужно слать новое.
+// Разметку, которую Telegram отклонил, экран показывает обычным текстом.
+func (s *Screen) edited(ctx context.Context, chat int64, cur Ref, v View, m *models.Message, err error, what string) (ref Ref, done bool) {
+	switch {
+	case err == nil:
+		return RefOf(m), true
+	case isNotModified(err):
+		return cur, true
+	case isParseError(err):
+		s.log().Warn("markdown rejected, falling back to plain text", "err", err)
+		return s.render(ctx, chat, cur, s.plain(v)), true
+	}
+	s.log().Warn(what+" failed, sending a new one", "err", err)
+	return Ref{}, false
+}
+
+// renderText показывает текстовый экран: правит текстовое сообщение на месте, иначе отправляет новое и убирает старое.
+func (s *Screen) renderText(ctx context.Context, chat int64, cur Ref, v View) Ref {
+	if cur.ID != 0 && !cur.Photo && !cur.Rich {
+		p := &bot.EditMessageTextParams{ChatID: chat, MessageID: cur.ID, Text: FitText(v.Text, MaxText), ParseMode: parseMode(v)}
+		if len(v.Rows) > 0 {
+			p.ReplyMarkup = v.Markup()
+		}
+		m, err := s.TG.EditMessageText(ctx, p)
+		if ref, done := s.edited(ctx, chat, cur, v, m, err, "edit message"); done {
+			return ref
+		}
+	}
+	s.Forget(ctx, chat, cur.ID)
+	return s.sendText(ctx, chat, v)
+}
+
+// renderPhoto показывает экран с постером: правит подпись фото на месте, иначе отправляет фото заново (src — file_id или ссылка).
+func (s *Screen) renderPhoto(ctx context.Context, chat int64, cur Ref, v View, src string, cached bool) Ref {
 	caption := FitText(v.Text, MaxCaption)
 	if cur.ID != 0 && cur.Photo {
 		m, err := s.TG.EditMessageCaption(ctx, &bot.EditMessageCaptionParams{
 			ChatID: chat, MessageID: cur.ID, Caption: caption, ParseMode: parseMode(v), ReplyMarkup: v.Markup(),
 		})
-		switch {
-		case err == nil:
-			return RefOf(m)
-		case isNotModified(err):
-			return cur
-		case isParseError(err):
-			s.log().Warn("markdown rejected, falling back to plain text", "err", err)
-			return s.render(ctx, chat, cur, s.plain(v))
+		if ref, done := s.edited(ctx, chat, cur, v, m, err, "edit caption"); done {
+			return ref
 		}
-		s.log().Warn("edit caption failed, sending a new one", "err", err)
 	}
 	s.Forget(ctx, chat, cur.ID)
 	m, err := s.TG.SendPhoto(ctx, &bot.SendPhotoParams{
