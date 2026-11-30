@@ -54,29 +54,32 @@ pub struct FriendHistory {
     pub next_cursor: Option<String>,
 }
 
-fn brief(
+/// Поля тайтла из строки запроса: структура вместо десятка аргументов.
+struct BriefRow {
     id: i64,
     name: String,
     name_orig: String,
     kind: Option<String>,
     year: Option<i32>,
-    status: String,
-    total: Option<i32>,
-    aired: i32,
+    release_status: String,
+    episodes_total: Option<i32>,
+    episodes_aired: i32,
     score: Option<f64>,
-    poster: Option<String>,
-) -> TitleBrief {
+    poster_url: Option<String>,
+}
+
+fn brief(r: BriefRow) -> TitleBrief {
     TitleBrief {
-        id,
-        name,
-        name_orig,
-        kind,
-        year,
-        release_status: status,
-        episodes_total: total,
-        episodes_aired: aired,
-        score,
-        poster_url: poster,
+        id: r.id,
+        name: r.name,
+        name_orig: r.name_orig,
+        kind: r.kind,
+        year: r.year,
+        release_status: r.release_status,
+        episodes_total: r.episodes_total,
+        episodes_aired: r.episodes_aired,
+        score: r.score,
+        poster_url: r.poster_url,
         sources: Vec::new(),
         franchise_id: None,
     }
@@ -179,18 +182,18 @@ pub async fn diary(
         items: page
             .into_iter()
             .map(|e| FriendEntry {
-                title: brief(
-                    e.t_id,
-                    e.name,
-                    e.name_orig,
-                    e.kind,
-                    e.year,
-                    e.release_status,
-                    e.episodes_total,
-                    e.episodes_aired,
-                    e.score,
-                    e.poster_url,
-                ),
+                title: brief(BriefRow {
+                    id: e.t_id,
+                    name: e.name,
+                    name_orig: e.name_orig,
+                    kind: e.kind,
+                    year: e.year,
+                    release_status: e.release_status,
+                    episodes_total: e.episodes_total,
+                    episodes_aired: e.episodes_aired,
+                    score: e.score,
+                    poster_url: e.poster_url,
+                }),
                 status: serde_json::from_value(serde_json::Value::String(e.status))
                     .unwrap_or(Status::Planned),
                 progress: e.progress,
@@ -284,18 +287,18 @@ pub async fn history(
                 data: sanitize(&e.kind, &e.payload),
                 kind: e.kind,
                 at: e.created_at,
-                title: brief(
-                    e.t_id,
-                    e.name,
-                    e.name_orig,
-                    e.t_kind,
-                    e.year,
-                    e.release_status,
-                    e.episodes_total,
-                    e.episodes_aired,
-                    e.score,
-                    e.poster_url,
-                ),
+                title: brief(BriefRow {
+                    id: e.t_id,
+                    name: e.name,
+                    name_orig: e.name_orig,
+                    kind: e.t_kind,
+                    year: e.year,
+                    release_status: e.release_status,
+                    episodes_total: e.episodes_total,
+                    episodes_aired: e.episodes_aired,
+                    score: e.score,
+                    poster_url: e.poster_url,
+                }),
             })
             .collect(),
     })

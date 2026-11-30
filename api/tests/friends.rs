@@ -1150,7 +1150,7 @@ async fn the_privacy_matrix_every_level_shows_exactly_what_it_should(pool: PgPoo
         assert_eq!(h.status, StatusCode::OK);
         assert_eq!(h.body["access"].as_str(), Some(level));
         assert_eq!(
-            h.body["items"].as_array().unwrap().len() > 0,
+            !h.body["items"].as_array().unwrap().is_empty(),
             events > 0,
             "{level}: {}",
             h.body
