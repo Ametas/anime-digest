@@ -69,6 +69,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/diary/entries", get(diary::list).post(diary::create))
         .route("/me/diary/groups", get(diary::list_groups))
+        .route(
+            "/me/diary/list-view",
+            get(diary::get_list_view).put(diary::put_list_view),
+        )
+        .route("/me/diary/facets", get(diary::get_facets))
         .route("/me/diary/franchises/{id}", get(diary::get_franchise))
         .route(
             "/me/diary/franchises/{id}/add-all",

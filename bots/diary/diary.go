@@ -43,8 +43,11 @@ type HubAPI interface {
 	NotifyAck(ctx context.Context, deliveryID int64, action apiclient.AckAction) (*apiclient.AckResult, error)
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
-	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
-	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.GroupedPage, error)
+	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, limit int64) (*apiclient.EntryPage, error)
+	DiaryGroups(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, limit int64) (*apiclient.GroupedPage, error)
+	DiaryListView(ctx context.Context) (*apiclient.ListView, error)
+	DiarySetListView(ctx context.Context, v apiclient.ListView) (*apiclient.ListView, error)
+	DiaryFacets(ctx context.Context, status *apiclient.Status, genre int64) (*apiclient.DiaryFacets, error)
 	DiaryFranchise(ctx context.Context, id int64) (*apiclient.FranchiseView, error)
 	DiaryAddFranchise(ctx context.Context, id int64, status *apiclient.Status) (*apiclient.AddAllResult, error)
 	DiaryAddFranchiseFromSource(ctx context.Context, source, externalID string, status *apiclient.Status) (*apiclient.AddAllResult, error)
@@ -294,6 +297,14 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		}
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
+	case actListMem:
+		b.showListFromMemory(ctx, s, cur)
+	case actListGenre:
+		g, ok := cb.Int(0)
+		if !ok || g < 0 {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.setListGenre(ctx, s, cur, int64(g))
 	case actNotifyMenu:
 		return b.showNotifyMenu(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actNotifySet:
@@ -784,15 +795,27 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 		status = &st
 	}
 	sort := apiclient.Recent
+	apiSort := apiclient.Recent
 	if sortCode == "n" {
-		sort = apiclient.Name
+		sort, apiSort = apiclient.Name, apiclient.Name
+	}
+	// Вид списка помнит API: вкладка, сортировка и жанр. Жанр берём оттуда; сменились вкладка или сортировка — запоминаем их.
+	var genre int64
+	saved, err := b.api.DiaryListView(ctx)
+	if err == nil && saved != nil {
+		if saved.GenreId != nil {
+			genre = *saved.GenreId
+		}
+		if !sameStatus(saved.Status, status) || saved.Sort != apiSort {
+			_, _ = b.api.DiarySetListView(ctx, apiclient.ListView{Status: status, Sort: apiSort, GenreId: saved.GenreId})
+		}
 	}
 	// Группировка по франшизам включена настройкой (по умолчанию да). Курсоры списков разные, поэтому у режимов свой ключ.
 	grouped := false
 	if cfg, err := b.api.DiarySettings(ctx); err == nil && cfg != nil {
 		grouped = cfg.GroupFranchises
 	}
-	viewKey := code + "." + sortCode
+	viewKey := code + "." + sortCode + ".x" + strconv.FormatInt(genre, 10)
 	if grouped {
 		viewKey += ".g"
 	}
@@ -808,8 +831,10 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if status != nil {
 		st = string(*status)
 	}
+	facets, _ := b.api.DiaryFacets(ctx, status, genre) // жанры для фильтров; без них список всё равно показываем
+	ex := listExtra{Genre: genre, Facets: facets}
 	if grouped {
-		res, err := b.api.DiaryGroups(ctx, status, sort, cursor, perPage)
+		res, err := b.api.DiaryGroups(ctx, status, sort, genre, cursor, perPage)
 		if err != nil {
 			b.render(ctx, s, cur, b.failView(s, err, ""))
 			return
@@ -818,10 +843,10 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 			_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
 		}
 		sum, _ := b.api.DiarySummary(ctx)
-		b.render(ctx, s, cur, groupedListView(s.Lang, st, sortCode, page, res, sum))
+		b.render(ctx, s, cur, groupedListView(s.Lang, st, sortCode, page, res, sum, ex))
 		return
 	}
-	res, err := b.api.DiaryList(ctx, status, sort, cursor, perPage)
+	res, err := b.api.DiaryList(ctx, status, sort, genre, cursor, perPage)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
@@ -829,8 +854,55 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if res.NextCursor != nil {
 		_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
 	}
-	sum, _ := b.api.DiarySummary(ctx) // счётчики во вкладках; без них список всё равно показываем
-	b.render(ctx, s, cur, listView(s.Lang, st, sortCode, page, res, sum))
+	sum, _ := b.api.DiarySummary(ctx) // счётчики; без них список всё равно показываем
+	b.render(ctx, s, cur, listView(s.Lang, st, sortCode, page, res, sum, ex))
+}
+
+func sameStatus(a, b *apiclient.Status) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// showListFromMemory — «Дневник» с главной: список в том виде, в каком пользователь его оставил (вкладка, сортировка, жанр).
+func (b *Bot) showListFromMemory(ctx context.Context, s *botmw.Session, cur msgRef) {
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	code, sortCode := "a", "r"
+	if v, err := b.api.DiaryListView(ctx); err == nil && v != nil {
+		if v.Status != nil {
+			code = statusCode(string(*v.Status))
+		}
+		if v.Sort == apiclient.Name {
+			sortCode = "n"
+		}
+	}
+	b.showList(ctx, s, cur, code, sortCode, 1)
+}
+
+// setListGenre запоминает жанр (0 — все жанры) и показывает первую страницу списка в сохранённых вкладке и сортировке.
+func (b *Bot) setListGenre(ctx context.Context, s *botmw.Session, cur msgRef, genre int64) string {
+	v, err := b.api.DiaryListView(ctx)
+	if err != nil || v == nil {
+		return i18n.T(s.Lang, "diary.source_busy")
+	}
+	next := apiclient.ListView{Status: v.Status, Sort: v.Sort}
+	if genre > 0 {
+		next.GenreId = &genre
+	}
+	if _, err := b.api.DiarySetListView(ctx, next); err != nil {
+		return i18n.T(s.Lang, "diary.source_busy")
+	}
+	code, sortCode := "a", "r"
+	if v.Status != nil {
+		code = statusCode(string(*v.Status))
+	}
+	if v.Sort == apiclient.Name {
+		sortCode = "n"
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.showList(ctx, s, cur, code, sortCode, 1)
+	return ""
 }
 
 // showDiaryFranchise — экран франшизы дневника: все записи пользователя в ней. back — токен списка, откуда пришли (`l.<статус>.<сорт>.<стр>`).

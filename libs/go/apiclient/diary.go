@@ -106,8 +106,11 @@ func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
 }
 
 // DiaryList — страница записей. status == nil — все статусы; cursor пустой — первая страница.
-func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, cursor string, limit int64) (*EntryPage, error) {
+func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, genre int64, cursor string, limit int64) (*EntryPage, error) {
 	p := &ListDiaryEntriesParams{Status: status, Sort: &sort, Limit: &limit}
+	if genre > 0 {
+		p.GenreId = &genre
+	}
 	if cursor != "" {
 		p.Cursor = &cursor
 	}
@@ -119,8 +122,11 @@ func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, cursor s
 }
 
 // DiaryGroups — страница списка, сгруппированного по франшизам: франшиза с двумя и более записями пользователя — одна строка, остальные записи — обычные.
-func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, cursor string, limit int64) (*GroupedPage, error) {
+func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, genre int64, cursor string, limit int64) (*GroupedPage, error) {
 	p := &ListDiaryGroupsParams{Status: status, Sort: &sort, Limit: &limit}
+	if genre > 0 {
+		p.GenreId = &genre
+	}
 	if cursor != "" {
 		p.Cursor = &cursor
 	}
@@ -129,6 +135,37 @@ func (h *Hub) DiaryGroups(ctx context.Context, status *Status, sort Sort, cursor
 		return nil, err
 	}
 	return decode[GroupedPage](r.Body, r.StatusCode())
+}
+
+// DiaryListView — вид списка, который помнит API: вкладка, сортировка, жанр.
+func (h *Hub) DiaryListView(ctx context.Context) (*ListView, error) {
+	r, err := h.c.GetDiaryListViewWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[ListView](r.Body, r.StatusCode())
+}
+
+// DiarySetListView запоминает вид списка целиком (nil в Status и GenreId — «все»).
+func (h *Hub) DiarySetListView(ctx context.Context, v ListView) (*ListView, error) {
+	r, err := h.c.PutDiaryListViewWithResponse(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return decode[ListView](r.Body, r.StatusCode())
+}
+
+// DiaryFacets — жанры для фильтров списка и сколько тайтлов в каждом (с учётом статуса); выбранный жанр (genre > 0) присутствует всегда.
+func (h *Hub) DiaryFacets(ctx context.Context, status *Status, genre int64) (*DiaryFacets, error) {
+	p := &GetDiaryFacetsParams{Status: status}
+	if genre > 0 {
+		p.GenreId = &genre
+	}
+	r, err := h.c.GetDiaryFacetsWithResponse(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DiaryFacets](r.Body, r.StatusCode())
 }
 
 // DiaryFranchise — записи пользователя в одной франшизе каталога в порядке выхода. Нет франшизы или записей: IsCode(err, "not_found").

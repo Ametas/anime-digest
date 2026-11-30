@@ -127,7 +127,7 @@ pub struct EntryPage {
     pub next_cursor: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
     /// Недавно изменённые первыми.
@@ -741,6 +741,7 @@ pub async fn list(
     user_id: i64,
     status: Option<Status>,
     sort: Sort,
+    genre: Option<i64>,
     cursor: Option<&str>,
     limit: Option<i64>,
 ) -> Result<EntryPage, ApiError> {
@@ -764,6 +765,7 @@ pub async fn list(
                 " where e.user_id = $1 and ",
                 visible!("t"),
                 " and ($2::text is null or e.status = $2)
+                  and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
                   and ($3::timestamptz is null or (e.updated_at, e.title_id) < ($3, $4))
                 order by e.updated_at desc, e.title_id desc limit $5"
             ))
@@ -772,6 +774,7 @@ pub async fn list(
             .bind(ts)
             .bind(cur.as_ref().map(|c| c.id))
             .bind(limit + 1)
+            .bind(genre)
             .fetch_all(db)
             .await?
         }
@@ -780,6 +783,7 @@ pub async fn list(
             " where e.user_id = $1 and ",
             visible!("t"),
             " and ($2::text is null or e.status = $2)
+              and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
               and ($3::text is null or (lower(coalesce(t.name_ru, t.name_orig)), e.title_id) > ($3, $4))
             order by lower(coalesce(t.name_ru, t.name_orig)), e.title_id limit $5"
         ))
@@ -788,6 +792,7 @@ pub async fn list(
         .bind(cur.as_ref().map(|c| c.k.clone()))
         .bind(cur.as_ref().map(|c| c.id))
         .bind(limit + 1)
+        .bind(genre)
         .fetch_all(db)
         .await?,
     };

@@ -92,7 +92,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	}
 
 	st := Watching
-	page, err := h.DiaryList(ctx, &st, Name, "cur sor", 8)
+	page, err := h.DiaryList(ctx, &st, Name, 0, "cur sor", 8)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	if page.NextCursor == nil || *page.NextCursor != "abc" {
 		t.Errorf("курсор: %+v", page)
 	}
-	if _, err := h.DiaryList(ctx, nil, Recent, "", 8); err != nil {
+	if _, err := h.DiaryList(ctx, nil, Recent, 0, "", 8); err != nil {
 		t.Fatal(err)
 	}
 	_, q = query(t, uri)

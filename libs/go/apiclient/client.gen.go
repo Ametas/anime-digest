@@ -394,6 +394,15 @@ type DetachResult struct {
 	TitleId     int64  `json:"title_id"`
 }
 
+// DiaryFacets defines model for DiaryFacets.
+type DiaryFacets struct {
+	// Genres Самые частые жанры среди записей пользователя (18+ жанры и скрытые тайтлы не считаются); выбранный жанр присутствует всегда.
+	Genres []GenreFacet `json:"genres"`
+
+	// Total Сколько всего видимых записей с учётом статуса (для «Все жанры»).
+	Total int64 `json:"total"`
+}
+
 // DiaryFranchise Франшиза в списке: несколько записей пользователя одной франшизы каталога.
 type DiaryFranchise struct {
 	// CompletedCount Из них завершено.
@@ -667,6 +676,14 @@ type GenreCount struct {
 	Name  string `json:"name"`
 }
 
+// GenreFacet defines model for GenreFacet.
+type GenreFacet struct {
+	// Count Сколько тайтлов пользователя (с учётом выбранного статуса) в этом жанре.
+	Count int64  `json:"count"`
+	Id    int64  `json:"id"`
+	Name  string `json:"name"`
+}
+
 // GrantRequest defines model for GrantRequest.
 type GrantRequest struct {
 	// Days На сколько дней (1..3650); пусто = бессрочно.
@@ -770,6 +787,16 @@ type InvoiceRequest struct {
 type KindCount struct {
 	Count int64   `json:"count"`
 	Kind  *string `json:"kind"`
+}
+
+// ListView defines model for ListView.
+type ListView struct {
+	// GenreId Жанр каталога; `null` — все жанры.
+	GenreId *int64 `json:"genre_id"`
+
+	// Sort Сортировка (по умолчанию `recent`).
+	Sort   Sort    `json:"sort"`
+	Status *Status `json:"status"`
 }
 
 // NotifySettings Настройки времени уведомления пользователя.
@@ -1673,11 +1700,23 @@ type ListDiaryEntriesParams struct {
 	// Sort `recent` (по умолчанию) или `name`.
 	Sort *Sort `form:"sort,omitempty" json:"sort,omitempty"`
 
+	// GenreId Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
+	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
+
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
 	// Limit Размер страницы, 1..50 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetDiaryFacetsParams defines parameters for GetDiaryFacets.
+type GetDiaryFacetsParams struct {
+	// Status Считать только записи этого статуса; отсутствует — все.
+	Status *Status `form:"status,omitempty" json:"status,omitempty"`
+
+	// GenreId Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.
+	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
 }
 
 // GetDiaryFranchiseParams defines parameters for GetDiaryFranchise.
@@ -1694,6 +1733,9 @@ type ListDiaryGroupsParams struct {
 
 	// Sort `recent` (по умолчанию) или `name`.
 	Sort *Sort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// GenreId Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
+	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
 
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1752,6 +1794,9 @@ type AddDiaryFranchiseJSONRequestBody = AddAll
 
 // StartDiaryImportJSONRequestBody defines body for StartDiaryImport for application/json ContentType.
 type StartDiaryImportJSONRequestBody = StartImport
+
+// PutDiaryListViewJSONRequestBody defines body for PutDiaryListView for application/json ContentType.
+type PutDiaryListViewJSONRequestBody = ListView
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
@@ -2165,6 +2210,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
 	GetEntryNeighbors(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetDiaryFacets Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).
+	//
+	// Corresponds with GET /v1/me/diary/facets (the `GetDiaryFacets` operationId).
+	GetDiaryFacets(ctx context.Context, params *GetDiaryFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddDiaryFranchiseFromSourceWithBody Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -2237,6 +2287,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 	GetDiaryImport(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDiaryListView Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
+	//
+	// Corresponds with GET /v1/me/diary/list-view (the `GetDiaryListView` operationId).
+	GetDiaryListView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutDiaryListViewWithBody Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+	PutDiaryListViewWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutDiaryListView Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+	PutDiaryListView(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDiarySettings Настройки модуля (флаги только хранятся).
 	//
@@ -3257,6 +3326,21 @@ func (c *Client) GetEntryNeighbors(ctx context.Context, titleId int64, reqEditor
 	return c.Client.Do(req)
 }
 
+// GetDiaryFacets Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).
+//
+// Corresponds with GET /v1/me/diary/facets (the `GetDiaryFacets` operationId).
+func (c *Client) GetDiaryFacets(ctx context.Context, params *GetDiaryFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiaryFacetsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddDiaryFranchiseFromSourceWithBody Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 // у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 // (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -3420,6 +3504,55 @@ func (c *Client) ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEdi
 // Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 func (c *Client) GetDiaryImport(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDiaryImportRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDiaryListView Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
+//
+// Corresponds with GET /v1/me/diary/list-view (the `GetDiaryListView` operationId).
+func (c *Client) GetDiaryListView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiaryListViewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutDiaryListViewWithBody Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+func (c *Client) PutDiaryListViewWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutDiaryListViewRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutDiaryListView Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+func (c *Client) PutDiaryListView(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutDiaryListViewRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5291,6 +5424,18 @@ func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (
 
 		}
 
+		if params.GenreId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genre_id", *params.GenreId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -5558,6 +5703,72 @@ func NewGetEntryNeighborsRequest(server string, titleId int64) (*http.Request, e
 	return req, nil
 }
 
+// NewGetDiaryFacetsRequest constructs an http.Request for the GetDiaryFacets method
+func NewGetDiaryFacetsRequest(server string, params *GetDiaryFacetsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/facets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.GenreId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genre_id", *params.GenreId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddDiaryFranchiseFromSourceRequest calls the generic AddDiaryFranchiseFromSource builder with application/json body
 func NewAddDiaryFranchiseFromSourceRequest(server string, body AddDiaryFranchiseFromSourceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5758,6 +5969,18 @@ func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*h
 
 		}
 
+		if params.GenreId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genre_id", *params.GenreId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -5893,6 +6116,73 @@ func NewGetDiaryImportRequest(server string, id openapi_types.UUID) (*http.Reque
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetDiaryListViewRequest constructs an http.Request for the GetDiaryListView method
+func NewGetDiaryListViewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/list-view"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutDiaryListViewRequest calls the generic PutDiaryListView builder with application/json body
+func NewPutDiaryListViewRequest(server string, body PutDiaryListViewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutDiaryListViewRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutDiaryListViewRequestWithBody constructs an http.Request for the PutDiaryListView method, with any body, and a specified content type
+func NewPutDiaryListViewRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/list-view"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -7188,6 +7478,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
 	GetEntryNeighborsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetEntryNeighborsResponse, error)
 
+	// GetDiaryFacetsWithResponse Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/facets (the `GetDiaryFacets` operationId).
+	GetDiaryFacetsWithResponse(ctx context.Context, params *GetDiaryFacetsParams, reqEditors ...RequestEditorFn) (*GetDiaryFacetsResponse, error)
+
 	// AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -7268,6 +7565,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 	GetDiaryImportWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetDiaryImportResponse, error)
+
+	// GetDiaryListViewWithResponse Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/list-view (the `GetDiaryListView` operationId).
+	GetDiaryListViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDiaryListViewResponse, error)
+
+	// PutDiaryListViewWithBodyWithResponse Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+	PutDiaryListViewWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error)
+
+	// PutDiaryListViewWithResponse Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+	PutDiaryListViewWithResponse(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error)
 
 	// GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
 	//
@@ -9560,6 +9878,54 @@ func (r GetEntryNeighborsResponse) ContentType() string {
 	return ""
 }
 
+type GetDiaryFacetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DiaryFacets
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDiaryFacetsResponse) GetJSON200() *DiaryFacets {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetDiaryFacetsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDiaryFacetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDiaryFacetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDiaryFacetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDiaryFacetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddDiaryFranchiseFromSourceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9967,6 +10333,102 @@ func (r GetDiaryImportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetDiaryImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDiaryListViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ListView
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDiaryListViewResponse) GetJSON200() *ListView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetDiaryListViewResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDiaryListViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDiaryListViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDiaryListViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDiaryListViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutDiaryListViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ListView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutDiaryListViewResponse) GetJSON200() *ListView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutDiaryListViewResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r PutDiaryListViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutDiaryListViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutDiaryListViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutDiaryListViewResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11996,6 +12458,19 @@ func (c *ClientWithResponses) GetEntryNeighborsWithResponse(ctx context.Context,
 	return ParseGetEntryNeighborsResponse(rsp)
 }
 
+// GetDiaryFacetsWithResponse Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/facets (the `GetDiaryFacets` operationId).
+func (c *ClientWithResponses) GetDiaryFacetsWithResponse(ctx context.Context, params *GetDiaryFacetsParams, reqEditors ...RequestEditorFn) (*GetDiaryFacetsResponse, error) {
+	rsp, err := c.GetDiaryFacets(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiaryFacetsResponse(rsp)
+}
+
 // AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 // у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 // (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -12135,6 +12610,45 @@ func (c *ClientWithResponses) GetDiaryImportWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseGetDiaryImportResponse(rsp)
+}
+
+// GetDiaryListViewWithResponse Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/list-view (the `GetDiaryListView` operationId).
+func (c *ClientWithResponses) GetDiaryListViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDiaryListViewResponse, error) {
+	rsp, err := c.GetDiaryListView(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiaryListViewResponse(rsp)
+}
+
+// PutDiaryListViewWithBodyWithResponse Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+func (c *ClientWithResponses) PutDiaryListViewWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error) {
+	rsp, err := c.PutDiaryListViewWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutDiaryListViewResponse(rsp)
+}
+
+// PutDiaryListViewWithResponse Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
+func (c *ClientWithResponses) PutDiaryListViewWithResponse(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error) {
+	rsp, err := c.PutDiaryListView(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutDiaryListViewResponse(rsp)
 }
 
 // GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
@@ -14118,6 +14632,39 @@ func ParseGetEntryNeighborsResponse(rsp *http.Response) (*GetEntryNeighborsRespo
 	return response, nil
 }
 
+// ParseGetDiaryFacetsResponse parses an HTTP response from a GetDiaryFacetsWithResponse call
+func ParseGetDiaryFacetsResponse(rsp *http.Response) (*GetDiaryFacetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDiaryFacetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DiaryFacets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddDiaryFranchiseFromSourceResponse parses an HTTP response from a AddDiaryFranchiseFromSourceWithResponse call
 func ParseAddDiaryFranchiseFromSourceResponse(rsp *http.Response) (*AddDiaryFranchiseFromSourceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14420,6 +14967,72 @@ func ParseGetDiaryImportResponse(rsp *http.Response) (*GetDiaryImportResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDiaryListViewResponse parses an HTTP response from a GetDiaryListViewWithResponse call
+func ParseGetDiaryListViewResponse(rsp *http.Response) (*GetDiaryListViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDiaryListViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutDiaryListViewResponse parses an HTTP response from a PutDiaryListViewWithResponse call
+func ParsePutDiaryListViewResponse(rsp *http.Response) (*PutDiaryListViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutDiaryListViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

@@ -22,6 +22,7 @@ use crate::{
         },
         groups::{self, FranchiseView, GroupedPage},
         imports::{self, ActiveImport, ImportJob, StartImport},
+        list_view::{self, DiaryFacets, ListView},
         settings::{self, DiarySettings, PutDiarySettings},
         stats::{self, Period, Stats},
     },
@@ -66,10 +67,21 @@ pub struct ListParams {
     pub status: Option<Status>,
     /// `recent` (по умолчанию) или `name`.
     pub sort: Option<Sort>,
+    /// Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
+    pub genre_id: Option<i64>,
     /// Курсор из `next_cursor` предыдущей страницы.
     pub cursor: Option<String>,
     /// Размер страницы, 1..50 (по умолчанию 8).
     pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FacetParams {
+    /// Считать только записи этого статуса; отсутствует — все.
+    pub status: Option<Status>,
+    /// Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.
+    pub genre_id: Option<i64>,
 }
 
 /// Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
@@ -99,10 +111,68 @@ pub async fn list_groups(
             ctx.user_id,
             p.status,
             p.sort.unwrap_or(Sort::Recent),
+            p.genre_id,
             p.cursor.as_deref(),
             p.limit,
         )
         .await?,
+    ))
+}
+
+/// Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/list-view",
+    operation_id = "get_diary_list_view",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = ListView), (status = 401, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn get_list_view(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<ListView>, ApiError> {
+    Ok(Json(list_view::get(&state.db, ctx.user_id).await?))
+}
+
+/// Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).
+#[utoipa::path(
+    put,
+    path = "/v1/me/diary/list-view",
+    operation_id = "put_diary_list_view",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = ListView,
+    responses(
+        (status = 200, body = ListView),
+        (status = 400, description = "Неизвестный жанр", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn put_list_view(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<ListView>,
+) -> Result<Json<ListView>, ApiError> {
+    Ok(Json(list_view::put(&state.db, ctx.user_id, body).await?))
+}
+
+/// Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/facets",
+    operation_id = "get_diary_facets",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(FacetParams),
+    responses((status = 200, body = DiaryFacets), (status = 401, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn get_facets(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<FacetParams>,
+) -> Result<Json<DiaryFacets>, ApiError> {
+    Ok(Json(
+        list_view::facets(&state.db, ctx.user_id, p.status, p.genre_id).await?,
     ))
 }
 
@@ -243,6 +313,7 @@ pub async fn list(
         ctx.user_id,
         p.status,
         p.sort.unwrap_or(Sort::Recent),
+        p.genre_id,
         p.cursor.as_deref(),
         p.limit,
     )

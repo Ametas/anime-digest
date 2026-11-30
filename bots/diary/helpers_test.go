@@ -98,6 +98,9 @@ type fakeAPI struct {
 	franchiseViewErr error
 	franchiseViews   []int64
 	neighbors        *apiclient.EntryNeighbors
+	listViewState    *apiclient.ListView
+	listViewSets     []apiclient.ListView
+	facets           *apiclient.DiaryFacets
 	notifyState      *apiclient.TitleNotify
 	notifyErr        error
 	notifyCalls      []string // «sub:<id>:<with_dub>», «unsub:<id>»
@@ -130,6 +133,7 @@ type listCall struct {
 	Status string
 	Sort   apiclient.Sort
 	Cursor string
+	Genre  int64
 }
 
 type patchCall struct {
@@ -252,9 +256,9 @@ func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")
 	return f.card, f.cardErr
 }
-func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, cursor string, _ int64) (*apiclient.EntryPage, error) {
+func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, _ int64) (*apiclient.EntryPage, error) {
 	f.rec("DiaryList")
-	c := listCall{Sort: sort, Cursor: cursor}
+	c := listCall{Sort: sort, Cursor: cursor, Genre: genre}
 	if st != nil {
 		c.Status = string(*st)
 	}
@@ -331,9 +335,9 @@ func (f *fakeAPI) DiarySetSettings(_ context.Context, req apiclient.PutDiarySett
 	return &st, nil
 }
 
-func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apiclient.Sort, cursor string, _ int64) (*apiclient.GroupedPage, error) {
+func (f *fakeAPI) DiaryGroups(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre int64, cursor string, _ int64) (*apiclient.GroupedPage, error) {
 	f.rec("DiaryGroups")
-	c := listCall{Sort: sort, Cursor: cursor}
+	c := listCall{Sort: sort, Cursor: cursor, Genre: genre}
 	if st != nil {
 		c.Status = string(*st)
 	}
@@ -749,4 +753,34 @@ func (f *fakeAPI) EntryNeighbors(_ context.Context, id int64) (*apiclient.EntryN
 	}
 	n := *f.neighbors
 	return &n, nil
+}
+
+func (f *fakeAPI) DiaryListView(context.Context) (*apiclient.ListView, error) {
+	f.rec("DiaryListView")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listViewState == nil {
+		return &apiclient.ListView{Sort: apiclient.Recent}, nil
+	}
+	v := *f.listViewState
+	return &v, nil
+}
+
+func (f *fakeAPI) DiarySetListView(_ context.Context, v apiclient.ListView) (*apiclient.ListView, error) {
+	f.rec("DiarySetListView")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.listViewSets = append(f.listViewSets, v)
+	f.listViewState = &v
+	return &v, nil
+}
+
+func (f *fakeAPI) DiaryFacets(_ context.Context, st *apiclient.Status, genre int64) (*apiclient.DiaryFacets, error) {
+	f.rec("DiaryFacets")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.facets == nil {
+		return &apiclient.DiaryFacets{}, nil
+	}
+	return f.facets, nil
 }

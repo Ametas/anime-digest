@@ -1047,6 +1047,13 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Sort'
+      - name: genre_id
+        in: query
+        description: Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
+        required: false
+        schema:
+          type: integer
+          format: int64
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -1306,6 +1313,40 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/facets:
+    get:
+      tags:
+      - diary
+      summary: 'Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса).'
+      operationId: get_diary_facets
+      parameters:
+      - name: status
+        in: query
+        description: Считать только записи этого статуса; отсутствует — все.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Status'
+      - name: genre_id
+        in: query
+        description: 'Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiaryFacets'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/franchises/from-source:
     post:
       tags:
@@ -1479,6 +1520,13 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Sort'
+      - name: genre_id
+        in: query
+        description: Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры.
+        required: false
+        schema:
+          type: integer
+          format: int64
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -1587,6 +1635,52 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImportJob'
         '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/list-view:
+    get:
+      tags:
+      - diary
+      summary: 'Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.'
+      operationId: get_diary_list_view
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListView'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - diary
+      summary: 'Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры).'
+      operationId: put_diary_list_view
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListView'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListView'
+        '400':
+          description: Неизвестный жанр
           content:
             application/problem+json:
               schema:
@@ -2761,6 +2855,21 @@ components:
         title_id:
           type: integer
           format: int64
+    DiaryFacets:
+      type: object
+      required:
+      - genres
+      - total
+      properties:
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreFacet'
+          description: Самые частые жанры среди записей пользователя (18+ жанры и скрытые тайтлы не считаются); выбранный жанр присутствует всегда.
+        total:
+          type: integer
+          format: int64
+          description: Сколько всего видимых записей с учётом статуса (для «Все жанры»).
     DiaryFranchise:
       type: object
       description: 'Франшиза в списке: несколько записей пользователя одной франшизы каталога.'
@@ -3283,6 +3392,22 @@ components:
           format: int64
         name:
           type: string
+    GenreFacet:
+      type: object
+      required:
+      - id
+      - name
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: Сколько тайтлов пользователя (с учётом выбранного статуса) в этом жанре.
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
     GrantRequest:
       type: object
       required:
@@ -3479,6 +3604,26 @@ components:
           type:
           - string
           - 'null'
+    ListView:
+      type: object
+      required:
+      - sort
+      properties:
+        genre_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Жанр каталога; `null` — все жанры.
+        sort:
+          $ref: '#/components/schemas/Sort'
+          description: Сортировка (по умолчанию `recent`).
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: 'Вкладка: статус записей; `null` — все.'
+          - type: 'null'
+      additionalProperties: false
     NotifySettings:
       type: object
       description: Настройки времени уведомления пользователя.

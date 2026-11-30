@@ -79,13 +79,14 @@ func TestMenuShowsCountsLimitAndOneTapLists(t *testing.T) {
 	sum := apiclient.Summary{Counts: apiclient.StatusCounts{Watching: 2, Planned: 1, Completed: 3}, Total: 6, Used: 6, Limit: p(int64(300))}
 	v := menuView("ru", &sum)
 	checkScreen(t, "menu", v, maxText)
-	for _, want := range []string{"Всего: 6", "занято 6 из 300", "Смотрю (2)", "Запланировано (1)", "Просмотрено (3)", "Поиск"} {
+	// счётчики по статусам — в тексте, а список открывается одной кнопкой «Мой дневник» (вкладки и фильтры — на экране списка)
+	for _, want := range []string{"Всего: 6", "занято 6 из 300", "Смотрю 2", "Запланировано 1", "Просмотрено 3", "Мой дневник (6)", "Поиск"} {
 		if !strings.Contains(texts(v), want) {
 			t.Errorf("в меню нет %q:\n%s", want, texts(v))
 		}
 	}
-	if !hasData(v, "ls:w:r:1") || !hasData(v, "sq") {
-		t.Error("списки и поиск должны открываться одним касанием")
+	if !hasData(v, "lm") || !hasData(v, "sq") || hasData(v, "ls:w:r:1") {
+		t.Error("список открывается одной кнопкой по памяти, поиск — одним касанием, отдельных кнопок статусов на главной нет")
 	}
 	// без лимита (Pro) и пустой дневник
 	empty := menuView("ru", &apiclient.Summary{})

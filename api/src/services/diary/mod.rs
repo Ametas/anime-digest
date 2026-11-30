@@ -4,6 +4,7 @@ pub mod dub;
 pub mod entries;
 pub mod groups;
 pub mod imports;
+pub mod list_view;
 pub mod rules;
 pub mod settings;
 pub mod stats;

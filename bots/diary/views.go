@@ -400,23 +400,21 @@ func menuView(lang string, s *apiclient.Summary) View {
 		text += "\n\n" + i18n.T(lang, "diary.menu_counts", "total", s.Total, "limit", limit)
 		if s.Total == 0 {
 			text += "\n\n" + i18n.T(lang, "diary.menu_empty")
-		}
-		counts := map[apiclient.Status]int64{
-			apiclient.Watching: s.Counts.Watching, apiclient.Planned: s.Counts.Planned, apiclient.Completed: s.Counts.Completed,
-			apiclient.OnHold: s.Counts.OnHold, apiclient.Dropped: s.Counts.Dropped,
-		}
-		var line []Button
-		for _, st := range statusOrder {
-			label := fmt.Sprintf("%s (%d)", statusLabel(lang, st), counts[st])
-			line = append(line, btn(label, actList, statusCode(string(st)), "r", "1"))
-			if len(line) == 2 {
-				rows = append(rows, line)
-				line = nil
+		} else {
+			// счётчики по статусам — в тексте, а список открывается одной кнопкой: вкладки (в том числе «Все») и фильтры — уже на экране списка
+			counts := map[apiclient.Status]int64{
+				apiclient.Watching: s.Counts.Watching, apiclient.Planned: s.Counts.Planned, apiclient.Completed: s.Counts.Completed,
+				apiclient.OnHold: s.Counts.OnHold, apiclient.Dropped: s.Counts.Dropped,
 			}
+			var parts []string
+			for _, st := range statusOrder {
+				parts = append(parts, fmt.Sprintf("%s %d", statusLabel(lang, st), counts[st]))
+			}
+			text += "\n" + strings.Join(parts, " · ")
 		}
-		if len(line) > 0 {
-			rows = append(rows, line)
-		}
+		open := btn(i18n.T(lang, "diary.btn_my_list", "total", s.Total), actListMem)
+		open.Style = stylePrimary
+		rows = append(rows, row(open))
 	}
 	rows = append(rows,
 		row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_stats"), actStats, "a")),
@@ -495,16 +493,16 @@ type listItem struct {
 }
 
 // listView — список записей одного статуса (status == "" — все): вкладки, 8 записей, сортировка, страницы.
-func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *apiclient.Summary) View {
+func listView(lang, status, sort string, pageNo int, p *apiclient.EntryPage, s *apiclient.Summary, ex ...listExtra) View {
 	items := make([]listItem, 0, len(p.Items))
 	for i := range p.Items {
 		items = append(items, listItem{Entry: &p.Items[i]})
 	}
-	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s)
+	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s, first(ex))
 }
 
 // groupedListView — тот же список, сгруппированный по франшизам: франшиза с двумя и более записями — одна строка.
-func groupedListView(lang, status, sort string, pageNo int, p *apiclient.GroupedPage, s *apiclient.Summary) View {
+func groupedListView(lang, status, sort string, pageNo int, p *apiclient.GroupedPage, s *apiclient.Summary, ex ...listExtra) View {
 	// вкладки считают строки списка (франшиза — одна строка), а не записи
 	if s != nil {
 		g := *s
@@ -515,10 +513,23 @@ func groupedListView(lang, status, sort string, pageNo int, p *apiclient.Grouped
 	for _, it := range p.Items {
 		items = append(items, listItem{Entry: it.Entry, Group: it.Franchise})
 	}
-	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s)
+	return renderList(lang, status, sort, pageNo, items, p.NextCursor != nil, s, first(ex))
 }
 
-func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext bool, s *apiclient.Summary) View {
+// listExtra — то, что бот узнаёт у API для фильтров списка: выбранный жанр (0 — все) и жанровые фасеты со счётчиками.
+type listExtra struct {
+	Genre  int64
+	Facets *apiclient.DiaryFacets
+}
+
+func first(ex []listExtra) listExtra {
+	if len(ex) == 0 {
+		return listExtra{}
+	}
+	return ex[0]
+}
+
+func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext bool, s *apiclient.Summary, ex listExtra) View {
 	title := i18n.T(lang, "diary.btn_all")
 	if status != "" {
 		title = statusLabel(lang, apiclient.Status(status))
@@ -530,7 +541,29 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 			count = countFor(s, apiclient.Status(status))
 		}
 	}
-	text := i18n.T(lang, "diary.list_title", "status", title, "count", count) + " · " + i18n.T(lang, "diary.sort_title_"+sort)
+	// Фильтр по жанру сужает счёт: у жанра в фасетах свой счётчик (с учётом статуса)
+	genreName := ""
+	if ex.Genre > 0 && ex.Facets != nil {
+		for _, g := range ex.Facets.Genres {
+			if g.Id == ex.Genre {
+				genreName, count = g.Name, g.Count
+			}
+		}
+	}
+	lines := []string{i18n.T(lang, "diary.list_title", "status", title, "count", count)}
+	info := i18n.T(lang, "diary.sort_title_"+sort)
+	if genreName != "" {
+		info += " · " + i18n.T(lang, "diary.list_genre", "genre", genreName)
+	}
+	lines = append(lines, info)
+	if s != nil {
+		var parts []string
+		for _, st := range statusOrder {
+			parts = append(parts, fmt.Sprintf("%s %d", statusLabel(lang, st), countFor(s, st)))
+		}
+		lines = append(lines, i18n.T(lang, "diary.list_overview", "total", s.Total, "parts", strings.Join(parts, " · ")))
+	}
+	text := strings.Join(lines, "\n")
 	v := View{}
 	if len(items) == 0 {
 		text += "\n\n" + i18n.T(lang, "diary.list_empty")
@@ -540,6 +573,20 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	if status == "" {
 		code = "a"
 	}
+	// Фильтры внутри сообщения: жанры с числом тайтлов, разделитель, затем сортировка. Без Rich — те же кнопки в клавиатуре.
+	genreRows, sortRow := listFilters(lang, code, sort, ex)
+	var rich strings.Builder
+	rich.WriteString(spa.RichFromText(text))
+	for _, r := range genreRows {
+		rich.WriteString(spa.RichButtons("center", r...))
+	}
+	if len(genreRows) > 0 {
+		rich.WriteString(spa.RichDivider)
+	}
+	rich.WriteString(spa.RichButtons("center", sortRow...))
+	v.Rich = rich.String()
+	v.Inline = append(append([][]Button{}, genreRows...), sortRow)
+
 	back := backList(status, sort, pageNo)
 	var bs []Button
 	for _, it := range items {
@@ -563,14 +610,39 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	if nav := pagerRow(lang, pageNo, hasNext, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }); nav != nil {
 		v.Rows = append(v.Rows, nav)
 	}
-	other, otherLabel := "n", "diary.sort_name"
-	if sort == "n" {
-		other, otherLabel = "r", "diary.sort_recent"
-	}
-	v.Rows = append(v.Rows, row(btn(i18n.T(lang, otherLabel), actList, code, other, "1")))
 	v.Rows = append(v.Rows, tabsRow(lang, code, sort)...)
 	v.Rows = append(v.Rows, toMenu(lang))
 	return v
+}
+
+// listFilters — кнопки фильтров списка: ряды жанров по три («Все жанры (N)» первой, активный зелёный, в подписи число тайтлов) и ряд сортировки.
+func listFilters(lang, code, sort string, ex listExtra) ([][]Button, []Button) {
+	var genreRows [][]Button
+	if ex.Facets != nil && len(ex.Facets.Genres) > 0 {
+		all := btn(i18n.T(lang, "diary.genre_all", "count", ex.Facets.Total), actListGenre, "0")
+		if ex.Genre == 0 {
+			all.Style = styleSuccess
+		}
+		chips := []Button{all}
+		for _, g := range ex.Facets.Genres {
+			b := btn(fmt.Sprintf("%s (%d)", spa.Truncate(g.Name, 14), g.Count), actListGenre, strconv.FormatInt(g.Id, 10))
+			if g.Id == ex.Genre {
+				b.Style = styleSuccess
+			}
+			chips = append(chips, b)
+		}
+		for i := 0; i < len(chips); i += 3 {
+			genreRows = append(genreRows, chips[i:min(i+3, len(chips))])
+		}
+	}
+	byRecent := btn(i18n.T(lang, "diary.sort_recent"), actList, code, "r", "1")
+	byName := btn(i18n.T(lang, "diary.sort_name"), actList, code, "n", "1")
+	if sort == "n" {
+		byName.Style = styleSuccess
+	} else {
+		byRecent.Style = styleSuccess
+	}
+	return genreRows, []Button{byRecent, byName}
 }
 
 // franchiseDiaryView — экран франшизы: таблица всех тайтлов франшизы в порядке выхода (кнопка с названием и годом, рядом статус и прогресс записи
@@ -679,7 +751,7 @@ func countFor(s *apiclient.Summary, st apiclient.Status) int64 {
 	return 0
 }
 
-// tabsRow — вкладки статусов; активная помечена точкой.
+// tabsRow — вкладки статусов; активная зелёная.
 func tabsRow(lang, activeCode, sort string) [][]Button {
 	codes := []string{"a", "w", "p", "c", "h", "d"}
 	label := func(code string) string {
@@ -687,16 +759,17 @@ func tabsRow(lang, activeCode, sort string) [][]Button {
 		if code != "a" {
 			name = statusLabel(lang, apiclient.Status(statusCodes[code]))
 		}
-		if code == activeCode {
-			return "● " + name
-		}
 		return name
 	}
 	var rows [][]Button
 	for i := 0; i < len(codes); i += 3 {
 		var r []Button
 		for _, code := range codes[i : i+3] {
-			r = append(r, btn(label(code), actList, code, sort, "1"))
+			b := btn(label(code), actList, code, sort, "1")
+			if code == activeCode {
+				b.Style = styleSuccess
+			}
+			r = append(r, b)
 		}
 		rows = append(rows, r)
 	}
