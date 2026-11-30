@@ -7,25 +7,20 @@
 //!   не перекрываются и оплаченное время не теряется;
 //! * сумму, тариф и срок определяет сервер; доверять нечему, кроме подписи payload (см. `payload`).
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
-
-use serde::{Deserialize, Serialize};
-
-use sqlx::{FromRow, PgConnection, PgPool};
-
-use utoipa::ToSchema;
-
 use super::{
     events::{self, topic},
     payload::{self, InvoicePayload, Kind, PayloadError},
     referrals,
 };
-
 use crate::{
     auth::AuthContext,
     config::{BillingMode, Config, SUBSCRIPTION_PERIOD_SECS},
     error::ApiError,
 };
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, PgPool};
+use utoipa::ToSchema;
 
 pub const PROVIDER: &str = "telegram_stars";
 

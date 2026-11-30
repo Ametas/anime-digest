@@ -5,24 +5,11 @@
 //! допуск источника → кеш → квота пользователя → объединение одинаковых запросов → источник. Сбой одного источника описывается в его
 //! `status` и не затрагивает остальные. 18+ скрывается одним осторожным правилом (`merge::hidden_in_live_search`).
 
-use std::time::Duration;
-
-use redis::AsyncCommands;
-
-use serde::{Deserialize, Serialize};
-
-use sha2::{Digest, Sha256};
-
-use sqlx::PgPool;
-
-use utoipa::ToSchema;
-
 use super::{
     MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS,
     admission::{Need, admit},
     merge, visibility,
 };
-
 use crate::{
     error::ApiError,
     services::{
@@ -36,6 +23,12 @@ use crate::{
     },
     state::AppState,
 };
+use redis::AsyncCommands;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use std::time::Duration;
+use utoipa::ToSchema;
 
 pub async fn search(
     state: &AppState,

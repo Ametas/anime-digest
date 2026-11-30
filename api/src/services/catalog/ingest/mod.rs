@@ -6,23 +6,16 @@
 //! после которого приём повторяется и находит уже созданный тайтл. Пересборка итогового тайтла берёт записи из `catalog.source_records`
 //! и сеть не использует.
 
-use std::collections::BTreeSet;
-
-use anyhow::{Context, Result, bail};
-
-use chrono::{DateTime, Utc};
-
-use serde_json::{Value, json};
-
-use sha2::{Digest, Sha256};
-
-use sqlx::{PgConnection, PgPool, Row};
-
 use super::merge::{self, Current, Merged, Stored, genre_slug};
-
 use crate::services::providers::{
     BadRecord, NameKind, ProvidersConfig, ScheduleEvent, ScheduleKind, SourceTitle, TimePrecision,
 };
+use anyhow::{Context, Result, bail};
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, PgPool, Row};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {

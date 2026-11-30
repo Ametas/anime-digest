@@ -1,0 +1,227 @@
+use super::*;
+
+pub async fn get(db: &PgPool, user_id: i64, title_id: i64) -> Result<Entry, ApiError> {
+    let mut conn = db.acquire().await?;
+    fetch_entry(&mut conn, user_id, title_id, false)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("entry not found".into()))
+}
+
+/// Создаёт запись (лимит тарифа проверяется в этой же транзакции). Если запись уже есть, возвращает её (`created = false`).
+pub async fn create(db: &PgPool, user_id: i64, req: CreateEntry) -> Result<CreateResult, ApiError> {
+    create_with(db, user_id, req, None).await
+}
+
+/// То же; `provider` — источник данных, если запись добавлена из результата живого поиска: он попадает в журнал и в событие `diary.entry_added`
+/// отдельным полем `provider` (поле `source` занято: `api` или `import`).
+pub async fn create_with(
+    db: &PgPool,
+    user_id: i64,
+    req: CreateEntry,
+    provider: Option<&str>,
+) -> Result<CreateResult, ApiError> {
+    let mut tx = db.begin().await?;
+    let facts = visibility::require_visible(&mut tx, req.title_id).await?;
+    let patch = Patch {
+        status: req.status,
+        progress: req.progress,
+        rating: req.rating.map(Some),
+        note: req.note.map(Some),
+    };
+    let out = rules::apply(&EntryState::blank(), &patch, &facts, Utc::now())?;
+    let s = &out.state;
+    let entry_id: Option<i64> = sqlx::query_scalar(
+        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (user_id, title_id) do nothing returning id",
+    )
+    .bind(user_id)
+    .bind(facts.id)
+    .bind(s.status)
+    .bind(s.progress)
+    .bind(s.rating)
+    .bind(&s.note)
+    .bind(s.started_at)
+    .bind(s.finished_at)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(entry_id) = entry_id else {
+        let entry = fetch_entry(&mut tx, user_id, facts.id, false)
+            .await?
+            .ok_or_else(|| ApiError::NotFound("title not found".into()))?;
+        return Ok(CreateResult {
+            created: false,
+            entry,
+        });
+    };
+    // Лимит тарифа: счётчик растёт в той же транзакции; отказ откатывает и запись.
+    entitlements::consume_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, Some(1)).await?;
+    journal(
+        &mut tx,
+        user_id,
+        facts.id,
+        "added",
+        match provider {
+            Some(p) => json!({"status": s.status, "progress": s.progress, "rating": s.rating, "provider": p}),
+            None => json!({"status": s.status, "progress": s.progress, "rating": s.rating}),
+        },
+    )
+    .await?;
+    events::emit(
+        &mut tx,
+        topic::DIARY_ENTRY_ADDED,
+        Some(user_id),
+        event_data(
+            entry_id,
+            facts.id,
+            s,
+            match provider {
+                Some(p) => json!({"source": "api", "provider": p}),
+                None => json!({"source": "api"}),
+            },
+        ),
+    )
+    .await?;
+    if out.completed_now {
+        events::emit(
+            &mut tx,
+            topic::DIARY_ENTRY_COMPLETED,
+            Some(user_id),
+            event_data(entry_id, facts.id, s, json!({"finished_at": s.finished_at})),
+        )
+        .await?;
+    }
+    let entry = fetch_entry(&mut tx, user_id, facts.id, out.completed_now)
+        .await?
+        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("created entry is not visible")))?;
+    tx.commit().await?;
+    Ok(CreateResult {
+        created: true,
+        entry,
+    })
+}
+
+#[derive(FromRow)]
+pub(super) struct Locked {
+    pub(super) id: i64,
+    pub(super) status: Status,
+    pub(super) progress: i32,
+    pub(super) rating: Option<i16>,
+    pub(super) note: Option<String>,
+    pub(super) started_at: Option<DateTime<Utc>>,
+    pub(super) finished_at: Option<DateTime<Utc>>,
+}
+
+pub async fn patch(
+    db: &PgPool,
+    user_id: i64,
+    title_id: i64,
+    req: PatchEntry,
+) -> Result<Entry, ApiError> {
+    let mut tx = db.begin().await?;
+    let row: Locked = sqlx::query_as(
+        "select id, status, progress, rating, note, started_at, finished_at from diary.entries
+         where user_id = $1 and title_id = $2 for update",
+    )
+    .bind(user_id)
+    .bind(title_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+    let facts: TitleFacts = visibility::require_visible(&mut tx, title_id).await?;
+    let prev = EntryState {
+        status: row.status,
+        progress: row.progress,
+        rating: row.rating,
+        note: row.note,
+        started_at: row.started_at,
+        finished_at: row.finished_at,
+    };
+    let patch = Patch {
+        status: req.status,
+        progress: req.progress,
+        rating: req.rating,
+        note: req.note,
+    };
+    let out = rules::apply(&prev, &patch, &facts, Utc::now())?;
+    if !out.changed {
+        // Повтор той же операции: ничего не пишем, не двигаем updated_at и не шлём событий.
+        let entry = fetch_entry(&mut tx, user_id, title_id, false)
+            .await?
+            .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+        return Ok(entry);
+    }
+    let s = &out.state;
+    sqlx::query(
+        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7
+         where id = $1",
+    )
+    .bind(row.id)
+    .bind(s.status)
+    .bind(s.progress)
+    .bind(s.rating)
+    .bind(&s.note)
+    .bind(s.started_at)
+    .bind(s.finished_at)
+    .execute(&mut *tx)
+    .await?;
+    journal_changes(&mut tx, user_id, title_id, &out.changes).await?;
+    events::emit(
+        &mut tx,
+        topic::DIARY_ENTRY_UPDATED,
+        Some(user_id),
+        event_data(
+            row.id,
+            title_id,
+            s,
+            json!({"changes": changes_json(&out.changes)}),
+        ),
+    )
+    .await?;
+    if out.completed_now {
+        events::emit(
+            &mut tx,
+            topic::DIARY_ENTRY_COMPLETED,
+            Some(user_id),
+            event_data(row.id, title_id, s, json!({"finished_at": s.finished_at})),
+        )
+        .await?;
+    }
+    let entry = fetch_entry(&mut tx, user_id, title_id, out.completed_now)
+        .await?
+        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("updated entry is not visible")))?;
+    tx.commit().await?;
+    Ok(entry)
+}
+
+pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    let removed: Option<(i64, Status, i32)> = sqlx::query_as(
+        "delete from diary.entries where user_id = $1 and title_id = $2 returning id, status, progress",
+    )
+    .bind(user_id)
+    .bind(title_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (entry_id, status, progress) =
+        removed.ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+    // Место на тарифе освобождается.
+    entitlements::release_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, 1).await?;
+    journal(
+        &mut tx,
+        user_id,
+        title_id,
+        "removed",
+        json!({"status": status, "progress": progress}),
+    )
+    .await?;
+    events::emit(
+        &mut tx,
+        topic::DIARY_ENTRY_REMOVED,
+        Some(user_id),
+        json!({"entry_id": entry_id, "title_id": title_id, "status": status, "progress": progress}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
