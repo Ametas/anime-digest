@@ -160,6 +160,15 @@ func (h *Hub) DiaryAddFranchiseFromSource(ctx context.Context, source, externalI
 	return decode[AddAllResult](r.Body, r.StatusCode())
 }
 
+// EntryNeighbors — соседи записи по франшизе (кнопки «Пред» и «След»): только записи пользователя, в порядке выхода.
+func (h *Hub) EntryNeighbors(ctx context.Context, titleID int64) (*EntryNeighbors, error) {
+	r, err := h.c.GetEntryNeighborsWithResponse(ctx, titleID)
+	if err != nil {
+		return nil, err
+	}
+	return decode[EntryNeighbors](r.Body, r.StatusCode())
+}
+
 // DiaryAdd добавляет тайтл. Лимит тарифа: IsCode(err, "limit_exceeded").
 func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, error) {
 	r, err := h.c.CreateDiaryEntryWithResponse(ctx, req)

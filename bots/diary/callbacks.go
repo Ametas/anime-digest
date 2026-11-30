@@ -44,6 +44,7 @@ const (
 	actNotifyLead      = "nl"  // nl:<тайтл>:<назад> — ввести время уведомления текстом (Pro)
 	actNotifyOpen      = "nk"  // nk:<уведомление>:<тайтл> — «Перейти в дневник» из уведомления (реакция + карточка)
 	actNotifyOff       = "nf"  // nf:<уведомление> — «Отписаться» из уведомления (реакция, подписка снята, сообщение удалено)
+	actEpisodeAsk      = "pn"  // pn:<тайтл>:<назад> — ввести номер серии текстом
 	actStatusMenu      = "sm"  // sm:<тайтл>:<назад>
 	actStatusSet       = "ss"  // ss:<тайтл>:<статус>:<назад>
 	actStatusYes       = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
@@ -113,7 +114,7 @@ func (c callback) Int(i int) (int, bool) {
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
-	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actResetAsk: 2, actResetYes: 2, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
 

@@ -1278,6 +1278,34 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/entries/{title_id}/neighbors:
+    get:
+      tags:
+      - diary
+      summary: 'Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.'
+      operationId: get_entry_neighbors
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryNeighbors'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/franchises/from-source:
     post:
       tags:
@@ -2954,6 +2982,33 @@ components:
         updated_at:
           type: string
           format: date-time
+    EntryNeighbors:
+      type: object
+      description: 'Соседи записи по франшизе для кнопок «Пред» и «След»: только записи дневника этого пользователя в порядке выхода.'
+      required:
+      - index
+      - total
+      properties:
+        index:
+          type: integer
+          format: int32
+          description: Номер этой записи среди записей пользователя во франшизе (с 1); 0 — тайтл не во франшизе или записи нет.
+        next_title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Следующая по выходу запись пользователя в той же франшизе.
+        prev_title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предыдущая по выходу запись пользователя в той же франшизе.
+        total:
+          type: integer
+          format: int32
+          description: Сколько записей пользователя во франшизе; 0 — тайтл не во франшизе. Соседей нет, пока записей меньше двух.
     EntryPage:
       type: object
       required:

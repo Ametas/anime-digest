@@ -16,10 +16,11 @@ import (
 
 // Состояние диалога (FSM). Всё остальное в боте без состояния. Лежит в Redis с TTL ~10 минут и переживает рестарт бота.
 const (
-	fsmSearch = "search" // ждём текст поиска
-	fsmNote   = "note"   // ждём текст заметки (TitleID, Back)
-	fsmNick   = "nick"   // ждём ник для импорта
-	fsmLead   = "lead"   // ждём время уведомления текстом, Pro (TitleID, Back)
+	fsmSearch  = "search"  // ждём текст поиска
+	fsmNote    = "note"    // ждём текст заметки (TitleID, Back)
+	fsmNick    = "nick"    // ждём ник для импорта
+	fsmEpisode = "episode" // ждём номер серии (TitleID, Back)
+	fsmLead    = "lead"    // ждём время уведомления текстом, Pro (TitleID, Back)
 
 	fsmTTL = 10 * time.Minute
 	// Курсоры страниц и кеш постеров живут дольше FSM.

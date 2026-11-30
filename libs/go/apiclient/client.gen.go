@@ -512,6 +512,21 @@ type EntryData struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// EntryNeighbors Соседи записи по франшизе для кнопок «Пред» и «След»: только записи дневника этого пользователя в порядке выхода.
+type EntryNeighbors struct {
+	// Index Номер этой записи среди записей пользователя во франшизе (с 1); 0 — тайтл не во франшизе или записи нет.
+	Index int32 `json:"index"`
+
+	// NextTitleId Следующая по выходу запись пользователя в той же франшизе.
+	NextTitleId *int64 `json:"next_title_id"`
+
+	// PrevTitleId Предыдущая по выходу запись пользователя в той же франшизе.
+	PrevTitleId *int64 `json:"prev_title_id"`
+
+	// Total Сколько записей пользователя во франшизе; 0 — тайтл не во франшизе. Соседей нет, пока записей меньше двух.
+	Total int32 `json:"total"`
+}
+
 // EntryPage defines model for EntryPage.
 type EntryPage struct {
 	Items []Entry `json:"items"`
@@ -2145,6 +2160,11 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEntryNeighbors Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
+	//
+	// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
+	GetEntryNeighbors(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddDiaryFranchiseFromSourceWithBody Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 	// (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -3212,6 +3232,21 @@ func (c *Client) PatchDiaryEntryWithBody(ctx context.Context, titleId int64, con
 // Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchDiaryEntryRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEntryNeighbors Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
+//
+// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
+func (c *Client) GetEntryNeighbors(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEntryNeighborsRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -5489,6 +5524,40 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	return req, nil
 }
 
+// NewGetEntryNeighborsRequest constructs an http.Request for the GetEntryNeighbors method
+func NewGetEntryNeighborsRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/neighbors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddDiaryFranchiseFromSourceRequest calls the generic AddDiaryFranchiseFromSource builder with application/json body
 func NewAddDiaryFranchiseFromSourceRequest(server string, body AddDiaryFranchiseFromSourceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -7111,6 +7180,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
+
+	// GetEntryNeighborsWithResponse Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
+	GetEntryNeighborsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetEntryNeighborsResponse, error)
 
 	// AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 	// у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
@@ -9430,6 +9506,54 @@ func (r PatchDiaryEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PatchDiaryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEntryNeighborsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EntryNeighbors
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEntryNeighborsResponse) GetJSON200() *EntryNeighbors {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetEntryNeighborsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEntryNeighborsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEntryNeighborsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEntryNeighborsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEntryNeighborsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11859,6 +11983,19 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// GetEntryNeighborsWithResponse Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/entries/{title_id}/neighbors (the `GetEntryNeighbors` operationId).
+func (c *ClientWithResponses) GetEntryNeighborsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetEntryNeighborsResponse, error) {
+	rsp, err := c.GetEntryNeighbors(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEntryNeighborsResponse(rsp)
+}
+
 // AddDiaryFranchiseFromSourceWithBodyWithResponse Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
 // у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
 // (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
@@ -13942,6 +14079,39 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEntryNeighborsResponse parses an HTTP response from a GetEntryNeighborsWithResponse call
+func ParseGetEntryNeighborsResponse(rsp *http.Response) (*GetEntryNeighborsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEntryNeighborsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EntryNeighbors
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 

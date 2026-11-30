@@ -178,7 +178,10 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		mine := [][]spa.RichCell{
 			{{Text: i18n.T(lang, "diary.row_status"), Bold: true, Colspan: 2}, {Text: statusLabel(lang, c.Status), Colspan: 3}, narrow(pencil(statusBtn))},
 			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}},
-			{{Text: i18n.T(lang, "diary.row_rating"), Bold: true, Colspan: 2}, {Text: rating, Colspan: 3}, narrow(pencil(rateBtn))},
+		}
+		// Строки «Моя оценка» нет, пока оценка не выставлена: её ставит кнопка «Оценить» под карточкой, после чего строка появляется с кнопкой изменения.
+		if c.Rating != nil {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_rating"), Bold: true, Colspan: 2}, {Text: rating, Colspan: 3}, narrow(pencil(rateBtn))})
 		}
 		b.WriteString(spa.RichTable(mine...))
 		for _, r := range inline {

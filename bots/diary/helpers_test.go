@@ -97,6 +97,7 @@ type fakeAPI struct {
 	franchiseView    *apiclient.FranchiseView
 	franchiseViewErr error
 	franchiseViews   []int64
+	neighbors        *apiclient.EntryNeighbors
 	notifyState      *apiclient.TitleNotify
 	notifyErr        error
 	notifyCalls      []string // «sub:<id>:<with_dub>», «unsub:<id>»
@@ -737,4 +738,15 @@ func (f *fakeAPI) NotifyAck(_ context.Context, id int64, action apiclient.AckAct
 		return nil, f.ackErr
 	}
 	return &apiclient.AckResult{TitleId: 7, Unsubscribed: action == apiclient.AckActionUnsubscribe}, nil
+}
+
+func (f *fakeAPI) EntryNeighbors(_ context.Context, id int64) (*apiclient.EntryNeighbors, error) {
+	f.rec("EntryNeighbors")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.neighbors == nil {
+		return &apiclient.EntryNeighbors{}, nil
+	}
+	n := *f.neighbors
+	return &n, nil
 }

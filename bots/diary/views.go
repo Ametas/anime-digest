@@ -94,6 +94,8 @@ type cardData struct {
 	SourceEdit *Button
 	// FranchiseID — франшиза каталога, в которой не меньше двух тайтлов: по ней открывается экран франшизы (nil — кнопки нет).
 	FranchiseID *int64
+	// Neighbors — соседи записи по франшизе для кнопок «Пред / След» (nil — не запрашивались).
+	Neighbors *apiclient.EntryNeighbors
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -153,28 +155,11 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		c.SourceEdit = &Button{Text: i18n.T(lang, "diary.btn_edit"), Data: cbData(actSourcePick, id, back)}
 	}
 	head := ""
-	var inline [][]Button // ряд «−1 / +1 серия» и ряд «С нуля / Просмотрено»: в rich встроены в карточку, без rich — первые ряды клавиатуры
+	var inline [][]Button // один ряд из пяти кнопок: в rich встроен в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
 		head = i18n.T(lang, "diary.completed")
 	} else if c.InDiary {
-		var steps, jumps []Button
-		if c.Progress > 0 {
-			steps = append(steps, btn(i18n.T(lang, "diary.btn_minus_one"), actProgress, id, strconv.Itoa(int(c.Progress-1)), back))
-			// зеркало «Просмотрено»: сразу к началу (с подтверждением: прогресс и даты пропадут)
-			jumps = append(jumps, btn(i18n.T(lang, "diary.btn_from_start"), actResetAsk, id, back))
-		}
-		if next, ok := nextEpisode(c); ok {
-			steps = append(steps, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
-		}
-		if c.Status != apiclient.Completed {
-			// весь тайтл разом: статус «Просмотрено», прогресс уходит на максимум (правило API), затем предложение оценить
-			jumps = append(jumps, btn(i18n.T(lang, "diary.btn_watched"), actStatusSet, id, "c", back))
-		}
-		for _, r := range [][]Button{steps, jumps} {
-			if len(r) > 0 {
-				inline = append(inline, r)
-			}
-		}
+		inline = append(inline, episodeRow(lang, c, id, back))
 	}
 	var edit *cardEdit
 	if c.InDiary && !o.JustCompleted {
@@ -209,25 +194,80 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	remove := btn(i18n.T(lang, "diary.btn_remove"), actDelAsk, id, back)
 	remove.Style = styleDanger
-	// В rich статус, оценка и заметка правятся карандашами в таблицах; без rich те же действия — обычные кнопки.
-	rateRow := row(btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back))
-	if c.Note != nil && *c.Note != "" { // без заметки её добавляет кнопка «Добавить заметку» внизу, дублировать не нужно
-		rateRow = append(rateRow, btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back))
+	// В rich статус, оценка и заметка правятся кнопками «Изм.» в таблицах; без rich те же действия — обычные кнопки.
+	// Оценки и заметки нет — их добавляют кнопки «Оценить» и «Добавить заметку» в одном ряду под карточкой; появились — кнопки пропадают, а значения
+	// показываются таблицами с кнопкой изменения. Без rich изменение уже выставленного — обычные кнопки «Оценка» и «Заметка».
+	var classicEdit []Button
+	if c.Rating != nil {
+		classicEdit = append(classicEdit, btn(i18n.T(lang, "diary.btn_rate"), actRateMenu, id, back))
 	}
-	v.ClassicOnly = append([][]Button{
-		row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back)),
-		rateRow,
-	}, v.ClassicOnly...)
-	// Порядок рядов: дополнительные действия (озвучка, франшиза), затем «Удалить», затем «Назад»: «Удалить» всегда стоит прямо над «Назад».
-	// «Добавить заметку» — пока заметки нет; когда она есть, кнопка пропадает, а заметка показывается таблицей с карандашом.
+	if c.Note != nil && *c.Note != "" {
+		classicEdit = append(classicEdit, btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back))
+	}
+	classic := [][]Button{row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back))}
+	if len(classicEdit) > 0 {
+		classic = append(classic, classicEdit)
+	}
+	v.ClassicOnly = append(classic, v.ClassicOnly...)
+	// Порядок рядов: переходы по франшизе, «Оценить / Добавить заметку», дополнительные действия (уведомления, озвучка, франшиза), «Удалить», «Назад»:
+	// «Удалить» всегда стоит прямо над «Назад».
+	if nav := navRow(lang, c, back); nav != nil {
+		v.Rows = append(v.Rows, nav)
+	}
+	var add []Button
+	if c.Rating == nil {
+		add = append(add, btn(i18n.T(lang, "diary.btn_rate_add"), actRateMenu, id, back))
+	}
 	if c.Note == nil || *c.Note == "" {
-		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_note_add"), actNoteAsk, id, back)))
+		add = append(add, btn(i18n.T(lang, "diary.btn_note_add"), actNoteAsk, id, back))
+	}
+	if len(add) > 0 {
+		v.Rows = append(v.Rows, add)
 	}
 	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
 	v.Rows = append(v.Rows, row(remove), backRow)
 	return v
+}
+
+// episodeRow — управление просмотром одним рядом из пяти кнопок: «С нуля · −1 · Серия · +1 · Просмотрено». Крайние зеркальны: «С нуля» и «Просмотрено»
+// переводят запись в начало и в конец, «−1» и «+1» двигают на серию, «Серия» просит ввести номер. Кнопки, которым сейчас некуда вести (в начале нет «−1»
+// и «С нуля», в конце — «+1», у просмотренного — «Просмотрено»), остаются на месте и ничего не делают (`nop`): ряд не прыгает.
+func episodeRow(lang string, c cardData, id, back string) []Button {
+	inert := func(key string) Button { return Button{Text: i18n.T(lang, key), Data: actNop} }
+	fromStart, minus, plus, watched := inert("diary.btn_from_start"), inert("diary.btn_minus_one"), inert("diary.btn_plus_one"), inert("diary.btn_watched")
+	if c.Progress > 0 {
+		fromStart = btn(i18n.T(lang, "diary.btn_from_start"), actResetAsk, id, back) // с подтверждением: прогресс и даты пропадут
+		minus = btn(i18n.T(lang, "diary.btn_minus_one"), actProgress, id, strconv.Itoa(int(c.Progress-1)), back)
+	}
+	if next, ok := nextEpisode(c); ok {
+		plus = btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back)
+	}
+	if c.Status != apiclient.Completed {
+		watched = btn(i18n.T(lang, "diary.btn_watched"), actStatusSet, id, "c", back) // прогресс на максимум решает API
+	}
+	episode := btn(i18n.T(lang, "diary.btn_episode"), actEpisodeAsk, id, back)
+	return []Button{fromStart, minus, episode, plus, watched}
+}
+
+// navRow — переходы между записями дневника внутри франшизы: «Пред · 2 / 5 · След». Только если у пользователя в франшизе не меньше двух записей;
+// у крайней записи нужная кнопка остаётся и ничего не делает. Это ряд клавиатуры под сообщением, не часть карточки.
+func navRow(lang string, c cardData, back string) []Button {
+	n := c.Neighbors
+	if n == nil || n.Total < 2 {
+		return nil
+	}
+	prev := Button{Text: i18n.T(lang, "diary.btn_prev"), Data: actNop}
+	if n.PrevTitleId != nil {
+		prev = btn(i18n.T(lang, "diary.btn_prev"), actTitle, strconv.FormatInt(*n.PrevTitleId, 10), back)
+	}
+	next := Button{Text: i18n.T(lang, "diary.btn_next"), Data: actNop}
+	if n.NextTitleId != nil {
+		next = btn(i18n.T(lang, "diary.btn_next"), actTitle, strconv.FormatInt(*n.NextTitleId, 10), back)
+	}
+	pos := Button{Text: fmt.Sprintf("%d / %d", n.Index, n.Total), Data: actNop}
+	return []Button{prev, pos, next}
 }
 
 // appendFranchise добавляет кнопку «Франшиза» (экран франшизы с отметками дневника), если у тайтла есть франшиза из нескольких тайтлов.
@@ -304,6 +344,35 @@ func confirmView(lang, textKey string, c cardData, yesLabelKey, yesAction, back 
 		row(yes),
 		row(btn(i18n.T(lang, "diary.btn_cancel"), actTitle, id, back)),
 	}
+	return v
+}
+
+// maxEpisode — наибольшая серия, которую можно отметить: известное число серий, а у идущего тайтла не больше вышедших (последнее проверяет API).
+func maxEpisode(c cardData) int32 {
+	if c.EpisodesTotal != nil && *c.EpisodesTotal > 0 && !(c.ReleaseStatus == "ongoing" && c.EpisodesAired > 0 && c.EpisodesAired < *c.EpisodesTotal) {
+		return *c.EpisodesTotal
+	}
+	if c.EpisodesAired > 0 {
+		return c.EpisodesAired
+	}
+	if c.EpisodesTotal != nil {
+		return *c.EpisodesTotal
+	}
+	return 0
+}
+
+// episodePromptView — приглашение ввести номер серии; hint — почему прошлый ввод не принят.
+func episodePromptView(lang string, c cardData, back, hint string) View {
+	id := strconv.FormatInt(c.ID, 10)
+	text := i18n.T(lang, "diary.episode_prompt", "max", maxEpisode(c))
+	if hint != "" {
+		text = hint + "\n\n" + text
+	}
+	v := View{TitleID: c.ID, Text: spa.FitText(text, maxCaption)}
+	if c.Poster != nil {
+		v.Poster = *c.Poster
+	}
+	v.Rows = [][]Button{row(btn(i18n.T(lang, "diary.btn_cancel"), actTitle, id, back))}
 	return v
 }
 
@@ -561,13 +630,16 @@ func franchiseDiaryView(lang string, f *apiclient.FranchiseView, origin, cardBac
 	v := View{Text: spa.FitText(head+"\n\n"+summary, maxText)}
 	v.Rich = spa.RichTable(t...) + spa.RichParagraph(summary)
 	v.ClassicOnly = classic
-	addAll := btn(i18n.T(lang, "diary.btn_add_all"), actFranchiseAdd, strconv.FormatInt(f.Id, 10), origin)
-	addAll.Style = stylePrimary
-	v.Rows = [][]Button{
-		row(addAll),
+	// «Добавить всю франшизу» нужна, только пока в показанном (с учётом фильтра) есть то, чего нет в дневнике.
+	if mine < len(f.Titles) {
+		addAll := btn(i18n.T(lang, "diary.btn_add_all"), actFranchiseAdd, strconv.FormatInt(f.Id, 10), origin)
+		addAll.Style = stylePrimary
+		v.Rows = append(v.Rows, row(addAll))
+	}
+	v.Rows = append(v.Rows,
 		row(mainOnlyButton(lang, mainOnly, actMainOnlyDiary, strconv.FormatInt(f.Id, 10), origin)),
 		row(backButton(lang, origin), btn(i18n.T(lang, "diary.btn_menu"), actMenu)),
-	}
+	)
 	return v
 }
 

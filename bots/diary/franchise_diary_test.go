@@ -113,7 +113,7 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	kb := lastKB(b)
 	for _, want := range []string{
 		"Сезон 1 · 2024 · Просмотрено · 12/12|t:11:v.7.l.w.r.2|success", "Сезон 2 · 2025 · Смотрю · 4/12|t:12:v.7.l.w.r.2|success",
-		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить весь состав|fa:7:l.w.r.2|primary", "← Назад|ls:w:r:2|",
+		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить всю франшизу|fa:7:l.w.r.2|primary", "← Назад|ls:w:r:2|",
 	} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
@@ -312,7 +312,7 @@ func TestCardNamesTheRealSourcesOfTheTitle(t *testing.T) {
 func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *testing.T) {
 	// карточка тайтла каталога: карандаш в подписи источников; у карточки результата поиска его нет
 	v := cardView("ru", cardFromTitle(cardFix(7, nil)), "s.2", cardOpts{})
-	if !strings.Contains(v.Rich, `Источник: Shikimori <tg-button type="callback_data" data="so:7:s.2">✏️</tg-button>`) {
+	if !strings.Contains(v.Rich, `Источник: Shikimori <tg-button type="callback_data" data="so:7:s.2">Изм.</tg-button>`) {
 		t.Errorf("карандаш у источников: %s", v.Rich)
 	}
 	if !hasData(v, "so:7:s.2") {

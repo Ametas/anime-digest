@@ -1405,3 +1405,62 @@ async fn a_failed_relations_lookup_is_not_cached_for_the_whole_ttl(pool: PgPool)
         "состав без связей кешируется не дольше минуты, TTL = {ttl}"
     );
 }
+
+#[sqlx::test]
+async fn neighbors_are_the_users_entries_of_the_same_franchise_in_release_order(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 5).await;
+    link(&app, "shikimori", "n", &[t[0], t[1], t[2], t[3]])
+        .await
+        .unwrap();
+    // в дневнике три из четырёх тайтлов франшизы и ещё один вне франшизы
+    for id in [t[0], t[1], t[3], t[4]] {
+        diary_add(&app, id, "watching").await;
+    }
+    let get = |title: i64| {
+        let app = &app;
+        async move {
+            app.get(
+                &format!("/v1/me/diary/entries/{title}/neighbors"),
+                TOK_DIARY,
+                USER,
+            )
+            .await
+            .body
+        }
+    };
+    let mid = get(t[1]).await;
+    assert_eq!(
+        (
+            mid["prev_title_id"].as_i64(),
+            mid["next_title_id"].as_i64(),
+            mid["index"].as_i64(),
+            mid["total"].as_i64()
+        ),
+        (Some(t[0]), Some(t[3]), Some(2), Some(3)),
+        "t[2] не в дневнике, поэтому следующий — t[3]: {mid}"
+    );
+    let first = get(t[0]).await;
+    assert_eq!(
+        (first["prev_title_id"].as_i64(), first["index"].as_i64()),
+        (None, Some(1)),
+        "{first}"
+    );
+    let last = get(t[3]).await;
+    assert_eq!(last["next_title_id"].as_i64(), None, "{last}");
+    // вне франшизы и неизвестный тайтл — без соседей
+    for title in [t[4], 987_654_321] {
+        let r = get(title).await;
+        assert_eq!(
+            (
+                r["total"].as_i64(),
+                r["prev_title_id"].as_i64(),
+                r["next_title_id"].as_i64()
+            ),
+            (Some(0), None, None),
+            "{r}"
+        );
+    }
+}

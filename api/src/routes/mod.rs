@@ -91,6 +91,10 @@ pub fn router(state: AppState) -> Router {
             post(diary::create_from_source),
         )
         .route(
+            "/me/diary/entries/{title_id}/neighbors",
+            get(diary::entry_neighbors),
+        )
+        .route(
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )

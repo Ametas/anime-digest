@@ -667,6 +667,55 @@ pub(super) async fn entries_by_titles(
     Ok(entries)
 }
 
+/// Соседи записи по франшизе для кнопок «Пред» и «След»: только записи дневника этого пользователя в порядке выхода.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EntryNeighbors {
+    /// Предыдущая по выходу запись пользователя в той же франшизе.
+    pub prev_title_id: Option<i64>,
+    /// Следующая по выходу запись пользователя в той же франшизе.
+    pub next_title_id: Option<i64>,
+    /// Номер этой записи среди записей пользователя во франшизе (с 1); 0 — тайтл не во франшизе или записи нет.
+    pub index: i32,
+    /// Сколько записей пользователя во франшизе; 0 — тайтл не во франшизе. Соседей нет, пока записей меньше двух.
+    pub total: i32,
+}
+
+/// Соседи записи по франшизе (в порядке выхода). Тайтл без франшизы или единственная запись во франшизе — без соседей.
+pub async fn neighbors(
+    db: &PgPool,
+    user_id: i64,
+    title_id: i64,
+) -> Result<EntryNeighbors, ApiError> {
+    let ids: Vec<i64> = sqlx::query_scalar(concat!(
+        "select t.id from diary.entries e
+         join catalog.titles t on t.id = e.title_id
+         join catalog.franchise_titles ft on ft.title_id = t.id
+         where e.user_id = $1 and ft.franchise_id = (select franchise_id from catalog.franchise_titles where title_id = $2) and ",
+        visible!("t"),
+        " order by t.aired_on nulls last, t.id"
+    ))
+    .bind(user_id)
+    .bind(title_id)
+    .fetch_all(db)
+    .await?;
+    let pos = ids.iter().position(|id| *id == title_id);
+    let none = EntryNeighbors {
+        prev_title_id: None,
+        next_title_id: None,
+        index: 0,
+        total: 0,
+    };
+    Ok(match pos {
+        Some(i) if ids.len() > 1 => EntryNeighbors {
+            prev_title_id: i.checked_sub(1).map(|p| ids[p]),
+            next_title_id: ids.get(i + 1).copied(),
+            index: i as i32 + 1,
+            total: ids.len() as i32,
+        },
+        _ => none,
+    })
+}
+
 /// Все видимые записи пользователя по тайтлам одной франшизы в порядке выхода (по дате, затем по id тайтла).
 pub(super) async fn franchise_entries(
     db: &PgPool,

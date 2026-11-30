@@ -16,7 +16,10 @@ use crate::{
     services::diary::{
         Status,
         dub::{self, DubSubscribeResult, DubSubscriptions},
-        entries::{self, CreateEntry, CreateResult, Entry, EntryPage, PatchEntry, Sort, Summary},
+        entries::{
+            self, CreateEntry, CreateResult, Entry, EntryNeighbors, EntryPage, PatchEntry, Sort,
+            Summary,
+        },
         groups::{self, FranchiseView, GroupedPage},
         imports::{self, ActiveImport, ImportJob, StartImport},
         settings::{self, DiarySettings, PutDiarySettings},
@@ -333,6 +336,26 @@ pub async fn get(
     let mut entry = entries::get(&state.db, ctx.user_id, title_id).await?;
     decorate(&state, ctx.user_id, vec![&mut entry]).await?;
     Ok(Json(entry))
+}
+
+/// Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/entries/{title_id}/neighbors",
+    operation_id = "get_entry_neighbors",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    responses((status = 200, body = EntryNeighbors), (status = 401, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn entry_neighbors(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<Json<EntryNeighbors>, ApiError> {
+    Ok(Json(
+        entries::neighbors(&state.db, ctx.user_id, title_id).await?,
+    ))
 }
 
 /// Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.

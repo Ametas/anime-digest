@@ -836,11 +836,11 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 	}
 	for _, want := range []string{
 		// сетка из шести колонок: подпись две, значение три, карандаш одна (узкая)
-		`<td colspan="2" align="center"><b>Статус</b></td><td colspan="3" align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7:m">✏️</tg-button></td>`,
+		`<td colspan="2" align="center"><b>Статус</b></td><td colspan="3" align="center">Смотрю</td><td align="center"><tg-button type="callback_data" data="sm:7:m">Изм.</tg-button></td>`,
 		`<td colspan="2" align="center"><b>Прогресс</b></td><td colspan="4" align="center">▰▰▰▰▰▰▱▱▱▱ 14 / 24</td>`,
-		`<td colspan="2" align="center"><b>Моя оценка</b></td><td colspan="3" align="center">8 / 10</td><td align="center"><tg-button type="callback_data" data="rm:7:m">✏️</tg-button></td>`,
-		`<tg-button-row align="center"><tg-button type="callback_data" data="p:7:13:m">−1 серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1 серия</tg-button></tg-button-row>`,
-		`<table bordered><tr><th>Заметка <tg-button type="callback_data" data="nt:7:m">✏️</tg-button></th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
+		`<td colspan="2" align="center"><b>Моя оценка</b></td><td colspan="3" align="center">8 / 10</td><td align="center"><tg-button type="callback_data" data="rm:7:m">Изм.</tg-button></td>`,
+		`<tg-button-row align="center"><tg-button type="callback_data" data="pz:7:m">С нуля</tg-button><tg-button type="callback_data" data="p:7:13:m">−1</tg-button><tg-button type="callback_data" data="pn:7:m">Серия</tg-button><tg-button type="callback_data" data="p:7:15:m">+1</tg-button><tg-button type="callback_data" data="ss:7:c:m">Просмотрено</tg-button></tg-button-row>`,
+		`<table bordered><tr><th>Заметка <tg-button type="callback_data" data="nt:7:m">Изм.</tg-button></th></tr><tr><td align="center">первая строка<br>вторая &lt;b&gt;</td></tr></table>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("нет %q:\n%s", want, html)
@@ -864,24 +864,24 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 			}
 		}
 	}
-	if len(v.Inline) != 2 || len(v.Inline[0]) != 2 || len(v.Inline[1]) != 2 {
+	if len(v.Inline) != 1 || len(v.Inline[0]) != 5 {
 		t.Errorf("запасной ряд кнопок серий: %+v", v.Inline)
 	}
 	// у записи без прогресса нет «−1», а у последней серии нет «+1»
 	e0 := entryFix(7, apiclient.Planned, 0, p(int32(24)))
-	if h := cardView("ru", cardFromEntry(e0), "m", cardOpts{}).Rich; strings.Contains(h, "−1") || !strings.Contains(h, "+1 серия") {
+	// пять кнопок на месте всегда: «−1» и «С нуля» у нулевого прогресса не реагируют (nop), а не пропадают
+	if h := cardView("ru", cardFromEntry(e0), "m", cardOpts{}).Rich; !strings.Contains(h, `data="nop">−1`) || !strings.Contains(h, `data="nop">С нуля`) || !strings.Contains(h, `data="p:7:1:m">+1`) {
 		t.Errorf("прогресс 0: %s", h)
 	}
 	eEnd := entryFix(7, apiclient.Completed, 24, p(int32(24)))
-	if h := cardView("ru", cardFromEntry(eEnd), "m", cardOpts{}).Rich; strings.Contains(h, "+1") || !strings.Contains(h, "−1 серия") {
+	if h := cardView("ru", cardFromEntry(eEnd), "m", cardOpts{}).Rich; !strings.Contains(h, `data="nop">+1`) || !strings.Contains(h, `data="p:7:23:m">−1`) || !strings.Contains(h, `data="nop">Просмотрено`) {
 		t.Errorf("последняя серия: %s", h)
 	}
-	// без оценки таблица остаётся (в ней карандаш), значение — прочерк; без заметки таблицы заметки нет совсем
+	// без оценки строки «Моя оценка» нет, без заметки таблицы заметки нет: их добавляют кнопки «Оценить» и «Добавить заметку» под карточкой
 	e.Note, e.Rating = nil, nil
 	h := cardView("ru", cardFromEntry(e), "m", cardOpts{}).Rich
-	if strings.Count(h, "<table") != 2 || strings.Contains(h, "Заметка") ||
-		!strings.Contains(h, `<td colspan="3" align="center">—</td><td align="center"><tg-button type="callback_data" data="rm:7:m">`) {
-		t.Errorf("без заметки таблицы заметки нет, оценка — прочерк: %s", h)
+	if strings.Count(h, "<table") != 2 || strings.Contains(h, "Заметка") || strings.Contains(h, "Моя оценка") || strings.Contains(h, "rm:7:m") {
+		t.Errorf("без заметки и оценки их строк нет: %s", h)
 	}
 }
 
@@ -895,7 +895,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			rich = append(rich, b.Text)
 		}
 	}
-	if strings.Join(rich, "|") != "📝 Добавить заметку|Удалить|← Назад" {
+	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|Удалить|← Назад" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"−1 серия", "+1 серия", "⏮ С нуля", "Просмотрено ⏭", "Статус", "Оценка", "Источник данных", "📝 Добавить заметку", "Удалить", "← Назад"}
+	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "Удалить", "← Назад"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
@@ -917,7 +917,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 		"rating": ratingView("ru", cardFromEntry(e), "m"),
 		"status": statusView("ru", cardFromEntry(e), "m"),
 	} {
-		if strings.Contains(strings.ReplaceAll(s.Rich, `data="so:7:m">✏️`, ""), "✏️") {
+		if strings.Contains(strings.ReplaceAll(s.Rich, `data="so:7:m">Изм.`, ""), "Изм.") {
 			t.Errorf("%s: карандаши правки записи только на карточке записи: %s", name, s.Rich)
 		}
 	}
@@ -1052,21 +1052,21 @@ func TestImportProgressWatcherUpdatesTheRichMessageInPlace(t *testing.T) {
 }
 
 func TestWatchedAndFromStartButtonsMirrorEachOther(t *testing.T) {
-	// в процессе просмотра: оба; «Просмотрено» — это статус «completed» (API сам ставит прогресс на максимум), «С нуля» — с подтверждением
+	// в процессе просмотра: активны оба; «Просмотрено» — это статус «completed» (API сам ставит прогресс на максимум), «С нуля» — с подтверждением
 	mid := cardView("ru", cardFromEntry(entryFix(7, apiclient.Watching, 14, p(int32(24)))), "m", cardOpts{}).Rich
-	for _, want := range []string{`data="ss:7:c:m">Просмотрено ⏭`, `data="pz:7:m">⏮ С нуля`} {
+	for _, want := range []string{`data="ss:7:c:m">Просмотрено`, `data="pz:7:m">С нуля`} {
 		if !strings.Contains(mid, want) {
 			t.Errorf("нет %q в %s", want, mid)
 		}
 	}
-	// в планах (прогресс 0): сбрасывать нечего; просмотрено — можно
+	// в планах (прогресс 0): сбрасывать нечего — кнопка на месте, но не реагирует; просмотрено — можно
 	planned := cardView("ru", cardFromEntry(entryFix(7, apiclient.Planned, 0, p(int32(24)))), "m", cardOpts{}).Rich
-	if strings.Contains(planned, "С нуля") || !strings.Contains(planned, "Просмотрено") {
+	if !strings.Contains(planned, `data="nop">С нуля`) || !strings.Contains(planned, `data="ss:7:c:m">Просмотрено`) {
 		t.Errorf("прогресс 0: %s", planned)
 	}
-	// уже просмотрено: второй «Просмотрено» не нужен, вернуться к началу можно
+	// уже просмотрено: «Просмотрено» не реагирует, вернуться к началу можно
 	done := cardView("ru", cardFromEntry(entryFix(7, apiclient.Completed, 24, p(int32(24)))), "m", cardOpts{}).Rich
-	if strings.Contains(done, "Просмотрено ⏭") || !strings.Contains(done, "С нуля") {
+	if !strings.Contains(done, `data="nop">Просмотрено`) || !strings.Contains(done, `data="pz:7:m">С нуля`) {
 		t.Errorf("просмотрено: %s", done)
 	}
 	// число серий неизвестно — «Просмотрено» всё равно есть (статус, а не номер серии)
@@ -1138,7 +1138,7 @@ func TestNoteTableAppearsWithTheNoteAndTheAddButtonDisappears(t *testing.T) {
 	}
 	e.Note = p("помню с первой серии")
 	with := cardView("ru", cardFromEntry(e), "m", cardOpts{})
-	if !strings.Contains(with.Rich, `<th>Заметка <tg-button type="callback_data" data="nt:7:m">✏️</tg-button></th>`) || !strings.Contains(with.Rich, "помню с первой серии") {
+	if !strings.Contains(with.Rich, `<th>Заметка <tg-button type="callback_data" data="nt:7:m">Изм.</tg-button></th>`) || !strings.Contains(with.Rich, "помню с первой серии") {
 		t.Errorf("с заметкой таблица с карандашом: %s", with.Rich)
 	}
 	if strings.Contains(strings.Join(buttonTexts(with.RichMarkup()), "|"), "Добавить заметку") {

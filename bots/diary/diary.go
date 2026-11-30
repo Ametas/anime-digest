@@ -50,6 +50,7 @@ type HubAPI interface {
 	DiaryAddFranchiseFromSource(ctx context.Context, source, externalID string, status *apiclient.Status) (*apiclient.AddAllResult, error)
 	DiaryAdd(ctx context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error)
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
+	EntryNeighbors(ctx context.Context, titleID int64) (*apiclient.EntryNeighbors, error)
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
 	DiaryDelete(ctx context.Context, titleID int64) error
 	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)
@@ -222,6 +223,8 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 		b.startImport(ctx, s, m, fsm, text)
 	case fsmLead:
 		b.saveLead(ctx, s, m, fsm, text)
+	case fsmEpisode:
+		b.saveEpisode(ctx, s, m, fsm, text)
 	default:
 		// Ждём поиск или ничего не ждём: любой текст — это поиск по названию.
 		b.screen().Forget(ctx, s.ChatID, m.ID)
@@ -399,6 +402,8 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		return b.setProgress(ctx, s, cur, cb.TitleID(0), int32(n), cb.Arg(2))
 	case actStatusMenu:
 		b.pickStatus(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actEpisodeAsk:
+		return b.askEpisode(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actResetAsk:
 		return b.askReset(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actResetYes:
@@ -889,7 +894,20 @@ func (b *Bot) showCard(ctx context.Context, s *botmw.Session, cur msgRef, id int
 func (b *Bot) renderCard(ctx context.Context, s *botmw.Session, cur msgRef, card *apiclient.TitleCard, back string, o cardOpts) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	_ = b.store.SetDub(ctx, s.TelegramID, card.Title.Id, card.DubSubscriptionAvailable, card.DubSubscribed)
-	b.render(ctx, s, cur, cardView(s.Lang, cardFromTitle(card), back, o))
+	c := cardFromTitle(card)
+	b.fillNeighbors(ctx, &c)
+	b.render(ctx, s, cur, cardView(s.Lang, c, back, o))
+}
+
+// fillNeighbors спрашивает у API соседей записи по франшизе для кнопок «Пред / След». Только для записи дневника, у тайтла которой есть франшиза;
+// без ответа кнопок просто нет.
+func (b *Bot) fillNeighbors(ctx context.Context, c *cardData) {
+	if !c.InDiary || c.FranchiseID == nil || c.ID <= 0 {
+		return
+	}
+	if n, err := b.api.EntryNeighbors(ctx, c.ID); err == nil {
+		c.Neighbors = n
+	}
 }
 
 // showSourcePick — выбор источника данных из карточки: тот же личный приоритет, что в настройках (действует для всех тайтлов). Нужно два источника и больше.
@@ -951,8 +969,9 @@ func (b *Bot) setSourceFromCard(ctx context.Context, s *botmw.Session, cur msgRe
 }
 
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.
-func (b *Bot) entryView(s *botmw.Session, e *apiclient.Entry, back string) View {
+func (b *Bot) entryView(ctx context.Context, s *botmw.Session, e *apiclient.Entry, back string) View {
 	c := cardFromEntry(e)
+	b.fillNeighbors(ctx, &c)
 	// В ответе дневника флагов озвучки нет: берём то, что API сообщил при показе карточки этого тайтла.
 	if avail, sub, ok, _ := b.store.Dub(context.Background(), s.TelegramID, e.Title.Id); ok {
 		c.DubAvailable, c.DubSubscribed = avail, sub
@@ -990,7 +1009,7 @@ func (b *Bot) addEntry(ctx context.Context, s *botmw.Session, cur msgRef, id int
 	if err != nil {
 		return b.entryFailed(ctx, s, cur, err, back)
 	}
-	b.render(ctx, s, cur, b.entryView(s, &res.Entry, back))
+	b.render(ctx, s, cur, b.entryView(ctx, s, &res.Entry, back))
 	return i18n.T(s.Lang, "diary.added_toast")
 }
 
@@ -1027,7 +1046,7 @@ func (b *Bot) addFromSource(ctx context.Context, s *botmw.Session, cur msgRef, s
 	if err != nil {
 		return b.sourceAddFailed(ctx, s, cur, err, back)
 	}
-	b.render(ctx, s, cur, b.entryView(s, &res.Entry, back))
+	b.render(ctx, s, cur, b.entryView(ctx, s, &res.Entry, back))
 	return i18n.T(s.Lang, "diary.added_toast")
 }
 
@@ -1068,7 +1087,7 @@ func (b *Bot) patchAndShow(ctx context.Context, s *botmw.Session, cur msgRef, id
 		return b.entryFailed(ctx, s, cur, err, back)
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	b.render(ctx, s, cur, b.entryView(s, e, back))
+	b.render(ctx, s, cur, b.entryView(ctx, s, e, back))
 	return toast
 }
 
@@ -1135,6 +1154,54 @@ func (b *Bot) pickRating(ctx context.Context, s *botmw.Session, cur msgRef, id i
 	b.render(ctx, s, cur, ratingView(s.Lang, cardFromEntry(e), back))
 }
 
+// askEpisode просит ввести номер серии текстом: быстрее, чем нажимать «+1» много раз.
+func (b *Bot) askEpisode(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+	if id == 0 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	e, err := b.api.DiaryEntry(ctx, id)
+	if err != nil {
+		return b.entryFailed(ctx, s, cur, err, back)
+	}
+	ref := b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(e), back, ""))
+	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmEpisode, MsgID: ref.ID, TitleID: id, Back: back})
+	return ""
+}
+
+// saveEpisode: пришёл номер серии. Целевое значение уходит в API; допустимость (серия ещё не вышла, больше числа серий) решает он:
+// отказ — подсказка, ожидание сохраняется.
+func (b *Bot) saveEpisode(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, text string) {
+	b.screen().Forget(ctx, s.ChatID, m.ID)
+	cur := b.liveOr(ctx, s, fsm.MsgID)
+	n, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || n < 0 || n > 100000 {
+		e, derr := b.api.DiaryEntry(ctx, fsm.TitleID)
+		if derr != nil {
+			_ = b.store.ClearFSM(ctx, s.TelegramID)
+			b.entryFailed(ctx, s, cur, derr, fsm.Back)
+			return
+		}
+		b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(e), fsm.Back, i18n.T(s.Lang, "diary.episode_nan")))
+		return
+	}
+	target := int32(n)
+	e, err := b.api.DiaryPatch(ctx, fsm.TitleID, apiclient.EntryPatch{Progress: &target})
+	if err != nil {
+		if apiclient.IsCode(err, "invalid_payload") {
+			cur2, derr := b.api.DiaryEntry(ctx, fsm.TitleID)
+			if derr == nil {
+				b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(cur2), fsm.Back, i18n.T(s.Lang, "diary.err_no_episode")))
+				return
+			}
+		}
+		_ = b.store.ClearFSM(ctx, s.TelegramID)
+		b.entryFailed(ctx, s, cur, err, fsm.Back)
+		return
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.render(ctx, s, cur, b.entryView(ctx, s, e, fsm.Back))
+}
+
 func (b *Bot) askNote(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) {
 	e, err := b.api.DiaryEntry(ctx, id)
 	if err != nil {
@@ -1161,7 +1228,7 @@ func (b *Bot) saveNote(ctx context.Context, s *botmw.Session, m *models.Message,
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	b.screen().Forget(ctx, s.ChatID, m.ID)
-	b.render(ctx, s, b.liveOr(ctx, s, fsm.MsgID), b.entryView(s, e, fsm.Back))
+	b.render(ctx, s, b.liveOr(ctx, s, fsm.MsgID), b.entryView(ctx, s, e, fsm.Back))
 }
 
 func (b *Bot) askDelete(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) {
