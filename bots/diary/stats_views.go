@@ -136,7 +136,7 @@ func statsBody(lang string, st *apiclient.Stats, section string) string {
 			bar := statsBar(m.Episodes, max, 8)
 			rows = append(rows, []spa.RichCell{textCell(monthLabel(lang, m.Month)), textCell(strings.TrimSpace(bar + " " + strconv.FormatInt(m.Episodes, 10))), textCell(i18n.T(lang, "diary.stats_done", "n", m.Completed))})
 		}
-		return two(rows...) + spa.RichParagraph(i18n.T(lang, "diary.stats_dyn_note"))
+		return two(rows...)
 	}
 	// обзор: сводка и статусы с переходом в список
 	rows := [][]spa.RichCell{

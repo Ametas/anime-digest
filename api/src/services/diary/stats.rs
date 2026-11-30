@@ -50,7 +50,7 @@ pub struct Stats {
     pub rating_distribution: Vec<i64>,
     /// Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти.
     pub top_genres: Vec<GenreCount>,
-    /// Динамика за последние 12 месяцев (от старого к новому, месяцы без событий — нули); не зависит от выбранного периода.
+    /// Динамика по месяцам (от старого к новому, месяцы без событий — нули): с месяца создания аккаунта, не больше последних 12; не зависит от выбранного периода.
     pub by_month: Vec<MonthPoint>,
 }
 
@@ -199,8 +199,18 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
     })
 }
 
-/// Динамика за 12 календарных месяцев (UTC) по журналу: серии (как в подсчёте за период) и завершённые тайтлы. Пропущенные месяцы — нули.
+/// Динамика по календарным месяцам (UTC) по журналу: серии (как в подсчёте за период) и завершённые тайтлы. Отсчёт идёт с месяца создания
+/// аккаунта (не с произвольной даты), но не больше последних 12 месяцев; пропущенные месяцы — нули.
 async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError> {
+    let months_old: i32 = sqlx::query_scalar(
+        "select least(11, (extract(year from age(date_trunc('month', now() at time zone 'utc'), date_trunc('month', created_at at time zone 'utc'))) * 12
+                + extract(month from age(date_trunc('month', now() at time zone 'utc'), date_trunc('month', created_at at time zone 'utc'))))::int)
+         from hub.users where id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+    let count = months_old.clamp(0, 11) + 1;
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(concat!(
         "select to_char(date_trunc('month', ev.created_at at time zone 'utc'), 'YYYY-MM') as month,
                 coalesce(sum(case ev.kind
@@ -212,12 +222,13 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
          join catalog.titles t on t.id = ev.title_id and ",
         visible!("t"),
         " where ev.user_id = $1
-           and ev.created_at >= date_trunc('month', (now() at time zone 'utc') - interval '11 months') at time zone 'utc'
+           and ev.created_at >= date_trunc('month', (now() at time zone 'utc') - make_interval(months => $2)) at time zone 'utc'
            and ev.kind in ('added', 'progress', 'status')
            and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
          group by 1"
     ))
     .bind(user_id)
+    .bind(count - 1)
     .fetch_all(db)
     .await?;
     let today = Utc::now().date_naive();
@@ -225,8 +236,8 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
         chrono::Datelike::year(&today),
         chrono::Datelike::month(&today) as i32,
     );
-    let mut out = Vec::with_capacity(12);
-    for _ in 0..12 {
+    let mut out = Vec::with_capacity(count as usize);
+    for _ in 0..count {
         let key = format!("{year:04}-{month:02}");
         let (episodes, completed) = rows
             .iter()

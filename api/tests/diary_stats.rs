@@ -90,6 +90,12 @@ async fn dataset(app: &TestApp) -> Ids {
         f: app.seed(&fx(6, "F", "Е", 12, 24, &[COMEDY])).await,
     };
     let uid = app.user_id(U).await;
+    // аккаунт старше года: динамика покажет все 12 месяцев
+    sqlx::query("update hub.users set created_at = now() - interval '14 months' where id = $1")
+        .bind(uid)
+        .execute(&app.pool)
+        .await
+        .unwrap();
     entry(app, uid, ids.a, "completed", 12, Some(9)).await;
     entry(app, uid, ids.b, "watching", 5, Some(7)).await;
     entry(app, uid, ids.c, "completed", 1, Some(9)).await;
@@ -476,16 +482,48 @@ async fn the_month_period_and_the_monthly_dynamics_come_from_the_journal(pool: P
         "серии из журнала попали в динамику: {total_eps}"
     );
     assert_eq!(stats(&app, U, "all").await["by_month"], m["by_month"]);
-    // пустой дневник: двенадцать нулевых месяцев
+    // новый аккаунт с пустым дневником: один нулевой месяц — текущий (отсчёт с месяца создания, а не с произвольной даты)
     let empty = stats(&app, U + 1, "all").await;
     let zeros = empty["by_month"].as_array().unwrap();
     assert!(
-        zeros.len() == 12
+        zeros.len() == 1
             && zeros
                 .iter()
                 .all(|p| p["episodes"] == 0 && p["completed"] == 0),
         "{empty}"
     );
+}
+
+#[sqlx::test]
+async fn the_dynamics_start_at_the_month_the_account_was_created_and_hold_at_most_twelve(
+    pool: PgPool,
+) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    for (tg, months, want) in [
+        (U + 2, 0, 1usize),
+        (U + 3, 3, 4),
+        (U + 4, 11, 12),
+        (U + 5, 40, 12),
+    ] {
+        let uid = app.user_id(tg).await;
+        sqlx::query("update hub.users set created_at = (date_trunc('month', now() at time zone 'utc') - make_interval(months => $2)) + interval '5 days' where id = $1")
+            .bind(uid)
+            .bind(months)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let s = stats(&app, tg, "all").await;
+        let list = s["by_month"].as_array().unwrap();
+        assert_eq!(list.len(), want, "аккаунту {months} мес.: {s}");
+        // последний — текущий месяц, первый — месяц создания (или 11 месяцев назад)
+        let first: String = sqlx::query_scalar("select to_char(date_trunc('month', now() at time zone 'utc') - make_interval(months => $1), 'YYYY-MM')")
+            .bind(months.min(11))
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(list[0]["month"], first.as_str(), "{s}");
+    }
 }
 
 #[sqlx::test]

@@ -227,7 +227,6 @@ func init() {
 		"diary.stats_no_ratings":   "Оценок пока нет.",
 		"diary.stats_no_genres":    "Жанры появятся, когда вы начнёте смотреть.",
 		"diary.stats_done":         "завершено {n}",
-		"diary.stats_dyn_note":     "Последние 12 месяцев по журналу: серии и завершённые тайтлы.",
 		"diary.list_rating_chip":   "Оценка {rating} ✕",
 		"diary.month_1":            "янв", "diary.month_2": "фев", "diary.month_3": "мар", "diary.month_4": "апр", "diary.month_5": "май", "diary.month_6": "июн",
 		"diary.month_7": "июл", "diary.month_8": "авг", "diary.month_9": "сен", "diary.month_10": "окт", "diary.month_11": "ноя", "diary.month_12": "дек",

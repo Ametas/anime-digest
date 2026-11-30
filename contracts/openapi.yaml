@@ -5722,7 +5722,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MonthPoint'
-          description: Динамика за последние 12 месяцев (от старого к новому, месяцы без событий — нули); не зависит от выбранного периода.
+          description: 'Динамика по месяцам (от старого к новому, месяцы без событий — нули): с месяца создания аккаунта, не больше последних 12; не зависит от выбранного периода.'
         by_status:
           $ref: '#/components/schemas/StatusCounts'
         episodes:
