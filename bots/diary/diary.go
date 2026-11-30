@@ -834,7 +834,7 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	facets, _ := b.api.DiaryFacets(ctx, status, genre) // жанры для фильтров; без них список всё равно показываем
 	ex := listExtra{Genre: genre, Facets: facets}
 	if grouped {
-		res, err := b.api.DiaryGroups(ctx, status, sort, genre, cursor, perPage)
+		res, err := b.api.DiaryGroups(ctx, status, sort, genre, cursor, listPerPage)
 		if err != nil {
 			b.render(ctx, s, cur, b.failView(s, err, ""))
 			return
@@ -846,7 +846,7 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 		b.render(ctx, s, cur, groupedListView(s.Lang, st, sortCode, page, res, sum, ex))
 		return
 	}
-	res, err := b.api.DiaryList(ctx, status, sort, genre, cursor, perPage)
+	res, err := b.api.DiaryList(ctx, status, sort, genre, cursor, listPerPage)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return

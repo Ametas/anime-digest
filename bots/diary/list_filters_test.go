@@ -47,10 +47,10 @@ func TestGenreChipsCarryCountsAndSortSitsBehindADivider(t *testing.T) {
 	if iDivider < 0 || !(iGenres < iDivider && iDivider < iSort) {
 		t.Errorf("жанры, разделитель, затем сортировка: %s", v.Rich)
 	}
-	// в сообщении больше сведений: заголовок, сортировка, обзор по статусам
-	for _, want := range []string{"Просмотрено · 3", "по недавним", "Всего в дневнике: 6", "Смотрю 2"} {
-		if !strings.Contains(v.Text, want) {
-			t.Errorf("в тексте нет %q: %q", want, v.Text)
+	// текстовой шапки в сообщении нет: ни заголовка, ни обзора по статусам
+	for _, bad := range []string{"Просмотрено · 3", "по недавним", "Всего в дневнике", "Смотрю 2"} {
+		if strings.Contains(v.Rich, bad) {
+			t.Errorf("шапки быть не должно (%q): %s", bad, v.Rich)
 		}
 	}
 }
@@ -123,5 +123,24 @@ func TestTabAndSortAreRememberedAndTheMainButtonOpensTheRememberedList(t *testin
 	b.press("lm", 50, false)
 	if c := b.api.listCalls; len(c) != 1 || c[0].Status != "watching" || c[0].Sort != apiclient.Name {
 		t.Errorf("открыт запомненный список: %+v", c)
+	}
+}
+
+func TestListTableHasTwoColumnsNameAndKindAndItsPagerNeverDisappears(t *testing.T) {
+	tv := "tv"
+	e := entryFix(7, apiclient.Completed, 24, p(int32(24)))
+	e.Title.Kind = &tv
+	v := listView("ru", "", "r", 2, &apiclient.EntryPage{Items: []apiclient.Entry{*e}}, nil, listExtra{})
+	table := v.Rich[strings.Index(v.Rich, "<table"):strings.Index(v.Rich, "</table>")]
+	if strings.Count(table, "<tr>") != 1 || strings.Count(table, "<td") != 2 || strings.Contains(table, "<th") {
+		t.Errorf("таблица без шапки из двух колонок: %s", table)
+	}
+	if !strings.Contains(table, `data="t:7:l.a.r.2"`) || !strings.Contains(table, ">ТВ<") {
+		t.Errorf("название кнопкой, тип текстом: %s", table)
+	}
+	// страницы под таблицей: на второй странице «назад» живая, «вперёд» — квадрат
+	after := v.Rich[strings.Index(v.Rich, "</table>"):]
+	if !strings.Contains(after, `data="ls:a:r:1">◀`) || !strings.Contains(after, `data="nop">■`) || strings.Contains(after, "▶") {
+		t.Errorf("страницы: %s", after)
 	}
 }

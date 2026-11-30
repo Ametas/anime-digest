@@ -22,6 +22,8 @@ const (
 	maxCaption = spa.MaxCaption
 	maxText    = spa.MaxText
 	perPage    = 8
+	// listPerPage — сколько записей на странице списка дневника (таблица из двух колонок).
+	listPerPage = 10
 )
 
 // Button и View — общие типы экранов (libs/go/spa): слой экранов чистый (данные → экран) и не знает про Telegram.
@@ -550,22 +552,14 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 			}
 		}
 	}
-	lines := []string{i18n.T(lang, "diary.list_title", "status", title, "count", count)}
-	info := i18n.T(lang, "diary.sort_title_"+sort)
+	// Текстовой шапки у экрана нет: всё нужное — вкладки, фильтры и таблица. Короткий текст остаётся только запасным вариантом для клиентов без Rich.
+	text := i18n.T(lang, "diary.list_title", "status", title, "count", count)
 	if genreName != "" {
-		info += " · " + i18n.T(lang, "diary.list_genre", "genre", genreName)
+		text += " · " + i18n.T(lang, "diary.list_genre", "genre", genreName)
 	}
-	lines = append(lines, info)
-	if s != nil {
-		var parts []string
-		for _, st := range statusOrder {
-			parts = append(parts, fmt.Sprintf("%s %d", statusLabel(lang, st), countFor(s, st)))
-		}
-		lines = append(lines, i18n.T(lang, "diary.list_overview", "total", s.Total, "parts", strings.Join(parts, " · ")))
-	}
-	text := strings.Join(lines, "\n")
 	v := View{}
-	if len(items) == 0 {
+	empty := len(items) == 0
+	if empty {
 		text += "\n\n" + i18n.T(lang, "diary.list_empty")
 	}
 	v.Text = spa.FitText(text, maxText)
@@ -573,10 +567,47 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	if status == "" {
 		code = "a"
 	}
-	// Фильтры внутри сообщения: жанры с числом тайтлов, разделитель, затем сортировка. Без Rich — те же кнопки в клавиатуре.
+	back := backList(status, sort, pageNo)
+	// Записи — таблица без шапки из двух колонок (название кнопкой, тип или «франшиза»); без Rich те же записи — обычные кнопки.
+	var rows [][]spa.RichCell
+	var classic [][]Button
+	var names []Button
+	for _, it := range items {
+		switch {
+		case it.Group != nil:
+			g := it.Group
+			b := btn(spa.TruncateMiddle(g.Name, nameMaxColumn), actFranchiseView, strconv.FormatInt(g.Id, 10), back)
+			b.Style = stylePrimary // франшиза — одна строка из нескольких записей: выделена цветом
+			names = append(names, b)
+			rows = append(rows, []spa.RichCell{buttonCell(b), textCell(i18n.T(lang, "diary.group_kind", "count", g.EntriesCount))})
+			c := b
+			c.Text = i18n.T(lang, "diary.group_row", "name", spa.TruncateMiddle(g.Name, 30), "count", g.EntriesCount)
+			classic = append(classic, row(c))
+		case it.Entry != nil:
+			e := it.Entry
+			b := btn(spa.TruncateMiddle(e.Title.Name, nameMaxColumn), actTitle, strconv.FormatInt(e.Title.Id, 10), back)
+			names = append(names, b)
+			rows = append(rows, []spa.RichCell{buttonCell(b), textCell(kindShort(lang, e.Title.Kind))})
+			c := b
+			c.Text = fmt.Sprintf("%s · %s", spa.TruncateMiddle(e.Title.Name, 36), shortProgress(*e))
+			classic = append(classic, row(c))
+		}
+	}
+	distinctLabels(names) // одинаковые названия различаются номером; в таблице и в клавиатуре без Rich
+	for i := range rows {
+		rows[i][0] = buttonCell(names[i])
+	}
+	var cls []Button
+	for i := range classic {
+		cls = append(cls, classic[i][0])
+	}
+	distinctLabels(cls)
+	for i := range classic {
+		classic[i] = row(cls[i])
+	}
+	// Фильтры внутри сообщения: жанры с числом тайтлов, разделитель, сортировка; затем таблица и страницы под ней.
 	genreRows, sortRow := listFilters(lang, code, sort, ex)
 	var rich strings.Builder
-	rich.WriteString(spa.RichFromText(text))
 	for _, r := range genreRows {
 		rich.WriteString(spa.RichButtons("center", r...))
 	}
@@ -584,32 +615,22 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 		rich.WriteString(spa.RichDivider)
 	}
 	rich.WriteString(spa.RichButtons("center", sortRow...))
+	if empty {
+		rich.WriteString(spa.RichParagraph(i18n.T(lang, "diary.list_empty")))
+	} else {
+		rich.WriteString(spa.RichTable(rows...))
+	}
+	pager := pager3(lang, pageNo, hasNext, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) })
+	if !empty || pageNo > 1 {
+		rich.WriteString(spa.RichButtons("center", pager...))
+	}
 	v.Rich = rich.String()
 	v.Inline = append(append([][]Button{}, genreRows...), sortRow)
-
-	back := backList(status, sort, pageNo)
-	var bs []Button
-	for _, it := range items {
-		switch {
-		case it.Group != nil:
-			g := it.Group
-			label := i18n.T(lang, "diary.group_row", "name", spa.TruncateMiddle(g.Name, 30), "count", g.EntriesCount)
-			b := btn(label, actFranchiseView, strconv.FormatInt(g.Id, 10), back)
-			b.Style = stylePrimary // франшиза — одна строка из нескольких записей: выделена цветом
-			bs = append(bs, b)
-		case it.Entry != nil:
-			e := it.Entry
-			label := fmt.Sprintf("%s · %s", spa.TruncateMiddle(e.Title.Name, 36), shortProgress(*e))
-			bs = append(bs, btn(label, actTitle, strconv.FormatInt(e.Title.Id, 10), back))
-		}
+	v.ClassicOnly = classic
+	if !empty || pageNo > 1 {
+		v.ClassicOnly = append(v.ClassicOnly, pager)
 	}
-	distinctLabels(bs)
-	for _, b := range bs {
-		v.Rows = append(v.Rows, row(b))
-	}
-	if nav := pagerRow(lang, pageNo, hasNext, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }); nav != nil {
-		v.Rows = append(v.Rows, nav)
-	}
+	// Под сообщением остаются вкладки статусов и «Меню».
 	v.Rows = append(v.Rows, tabsRow(lang, code, sort)...)
 	v.Rows = append(v.Rows, toMenu(lang))
 	return v

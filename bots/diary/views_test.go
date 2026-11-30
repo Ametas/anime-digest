@@ -287,22 +287,27 @@ func TestListScreenHasEightRowsTabsSortAndPager(t *testing.T) {
 			t.Errorf("нет кнопки %q (пагинация, сортировка, вкладки)", d)
 		}
 	}
-	if !strings.Contains(v.Text, "Смотрю · 12") || !strings.Contains(v.Text, "по недавним") {
-		t.Errorf("заголовок: %q", v.Text)
+	// шапки в сообщении нет, записи — таблица без шапки из двух колонок
+	if strings.Contains(v.Rich, "Смотрю · 12") || strings.Contains(v.Rich, "<th") || strings.Count(v.Rich, "<tr>") != 8 {
+		t.Errorf("таблица без шапки: %s", v.Rich)
 	}
 	// последняя страница: «вперёд» нет; первая: «назад» нет
 	last := listView("ru", "watching", "r", 3, &apiclient.EntryPage{Items: items[:2]}, sum)
 	if hasData(last, "ls:w:r:4") || !hasData(last, "ls:w:r:2") {
 		t.Error("на последней странице есть только «назад»")
 	}
+	// страницы не пропадают: единственная страница — «■ 1 ■», стрелок нет
 	first := listView("ru", "watching", "r", 1, &apiclient.EntryPage{Items: items[:2]}, sum)
+	if !strings.Contains(first.Rich, `data="nop">■</tg-button><tg-button type="callback_data" data="ls:w:r:1">1</tg-button><tg-button type="callback_data" data="nop">■`) {
+		t.Errorf("страницы без стрелок: %s", first.Rich)
+	}
 	for _, b := range allButtons(first) {
 		if b.Text == "◀" || b.Text == "▶" {
 			t.Errorf("единственная страница без стрелок: %v", b)
 		}
 	}
 	empty := listView("ru", "", "n", 1, &apiclient.EntryPage{}, &apiclient.Summary{})
-	if !strings.Contains(empty.Text, "ничего нет") || !strings.Contains(empty.Text, "по названию") {
+	if !strings.Contains(empty.Text, "ничего нет") || !strings.Contains(empty.Rich, "ничего нет") {
 		t.Errorf("пустой список: %q", empty.Text)
 	}
 }

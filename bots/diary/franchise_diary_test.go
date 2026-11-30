@@ -30,7 +30,7 @@ func TestGroupedListShowsAFranchiseAsOneAccentRowWithItsEntryCount(t *testing.T)
 	v := groupedListView("ru", "", "r", 1, groupedPage(), nil)
 	checkScreen(t, "grouped", v, maxText)
 	var franchiseBtn, entryBtn *Button
-	for _, r := range v.Rows {
+	for _, r := range v.ClassicOnly { // без Rich записи — кнопки клавиатуры; в Rich — таблица (проверка ниже)
 		for i := range r {
 			switch {
 			case strings.HasPrefix(r[i].Data, "fv:"):
@@ -47,10 +47,14 @@ func TestGroupedListShowsAFranchiseAsOneAccentRowWithItsEntryCount(t *testing.T)
 	if entryBtn == nil || entryBtn.Data != "t:9:l.a.r.1" || entryBtn.Style != "" || !strings.Contains(entryBtn.Text, "3/12") {
 		t.Errorf("обычная запись остаётся строкой с прогрессом: %+v", entryBtn)
 	}
+	// в Rich: таблица без шапки из двух колонок — название кнопкой и тип («франшиза (3)» у группы), франшиза выделена цветом
+	if strings.Contains(v.Rich, "<th") || !strings.Contains(v.Rich, `data="fv:7:l.a.r.1"`) || !strings.Contains(v.Rich, ">франшиза (3)<") {
+		t.Errorf("таблица списка: %s", v.Rich)
+	}
 	// очень длинное название сокращается из середины, подпись «франшиза» не теряется
 	long := group(8, strings.Repeat("Очень длинное название франшизы ", 5), 2, 0)
 	lv := groupedListView("ru", "", "r", 1, &apiclient.GroupedPage{Items: []apiclient.GroupedItem{{Franchise: long}}}, nil)
-	if got := lv.Rows[0][0].Text; !strings.HasSuffix(got, "франшиза (2)") || len([]rune(got)) > 64 {
+	if got := lv.ClassicOnly[0][0].Text; !strings.HasSuffix(got, "франшиза (2)") || len([]rune(got)) > 64 {
 		t.Errorf("длинное название: %q", got)
 	}
 }

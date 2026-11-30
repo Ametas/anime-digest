@@ -191,16 +191,16 @@ func attributionText(a *apiclient.Attribution) string {
 	return strings.TrimSpace(*a.Text)
 }
 
-// pager3 — страницы под таблицей: всегда три кнопки «◀ N ▶». Стрелка, в сторону которой идти некуда, остаётся на месте, но ничего не делает
+// pager3 — страницы под таблицей: всегда три кнопки «◀ N ▶». Стрелка, в сторону которой идти некуда, заменяется квадратом «■» (текстовый символ) и ничего не делает
 // (`nop`): ряд не прыгает между экранами и не меняет число кнопок. Номер в середине — повторный показ этой же страницы.
 func pager3(lang string, page int, hasNext bool, data func(int) string) []Button {
-	prev := Button{Text: "◀", Data: actNop}
+	prev := Button{Text: "■", Data: actNop}
 	if page > 1 {
-		prev.Data = data(page - 1)
+		prev = Button{Text: "◀", Data: data(page - 1)}
 	}
-	next := Button{Text: "▶", Data: actNop}
+	next := Button{Text: "■", Data: actNop}
 	if hasNext {
-		next.Data = data(page + 1)
+		next = Button{Text: "▶", Data: data(page + 1)}
 	}
 	return []Button{prev, {Text: strconv.Itoa(page), Data: data(page)}, next}
 }

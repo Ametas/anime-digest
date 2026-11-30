@@ -521,7 +521,7 @@ func TestResultsAreATableWithTheQueryInTheHeaderAndButtonsInCellsAndAThreeButton
 	}
 	// страницы под таблицей: всегда три кнопки, стрелки по краям, цифра посередине; крайние — «пустые»
 	after := v.Rich[strings.Index(v.Rich, "</table>"):]
-	wantPager := `<tg-button-row align="center"><tg-button type="callback_data" data="nop">◀</tg-button><tg-button type="callback_data" data="sp:ab12c:1">1</tg-button><tg-button type="callback_data" data="nop">▶</tg-button></tg-button-row>`
+	wantPager := `<tg-button-row align="center"><tg-button type="callback_data" data="nop">■</tg-button><tg-button type="callback_data" data="sp:ab12c:1">1</tg-button><tg-button type="callback_data" data="nop">■</tg-button></tg-button-row>`
 	if !strings.HasPrefix(after, "</table>"+wantPager) {
 		t.Errorf("страницы сразу под таблицей, три кнопки, без соседей:\n%s", after)
 	}
@@ -667,7 +667,7 @@ func TestFranchiseViewListsMembersWithBackToTheSearchPage(t *testing.T) {
 		t.Fatalf("запрос состава: %+v", got)
 	}
 	kb := lastKB(b)
-	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "◀|nop|", "1|fr:shikimori:52299:1:2|", "▶|nop|", "Назад|fk:shikimori:52299:2|"} {
+	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "■|nop|", "1|fr:shikimori:52299:1:2|", "■|nop|", "Назад|fk:shikimori:52299:2|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в %s", want, kb)
 		}

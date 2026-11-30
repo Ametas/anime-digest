@@ -70,6 +70,7 @@ func init() {
 		"diary.dub_cannot":                                     "У этого тайтла нет русской озвучки.",
 		"diary.source_link":                                    "Страница у источника",
 		// список
+		"diary.group_kind":    "франшиза ({count})",
 		"diary.list_genre":    "жанр: {genre}",
 		"diary.list_overview": "Всего в дневнике: {total} · {parts}",
 		"diary.genre_all":     "Все жанры ({count})",
