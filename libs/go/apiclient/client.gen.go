@@ -82,6 +82,30 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for Level.
+const (
+	History Level = "history"
+	List    Level = "list"
+	None    Level = "none"
+	Ratings Level = "ratings"
+)
+
+// Valid indicates whether the value is a known member of the Level enum.
+func (e Level) Valid() bool {
+	switch e {
+	case History:
+		return true
+	case List:
+		return true
+	case None:
+		return true
+	case Ratings:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Period.
 const (
 	All   Period = "all"
@@ -199,6 +223,13 @@ func (e Status) Valid() bool {
 	}
 }
 
+// AcceptResult defines model for AcceptResult.
+type AcceptResult struct {
+	// Created `false` — вы уже были друзьями, ничего не изменилось.
+	Created bool  `json:"created"`
+	LinkId  int64 `json:"link_id"`
+}
+
 // AckAction defines model for AckAction.
 type AckAction string
 
@@ -301,6 +332,16 @@ type AutoRenewRequest struct {
 	Reason *string `json:"reason"`
 }
 
+// BlockItem defines model for BlockItem.
+type BlockItem struct {
+	// Id Идентификатор блокировки (для снятия).
+	Id int64 `json:"id"`
+
+	// Name Имя заблокированного (его alias, иначе имя из хаба).
+	Name  string    `json:"name"`
+	Since time.Time `json:"since"`
+}
+
 // BotEvent defines model for BotEvent.
 type BotEvent string
 
@@ -366,6 +407,11 @@ type Capabilities struct {
 	UserLists          bool `json:"user_lists"`
 }
 
+// CodeBody defines model for CodeBody.
+type CodeBody struct {
+	Code string `json:"code"`
+}
+
 // CreateEntry defines model for CreateEntry.
 type CreateEntry struct {
 	Note     *string `json:"note"`
@@ -373,6 +419,15 @@ type CreateEntry struct {
 	Rating   *int32  `json:"rating"`
 	Status   *Status `json:"status"`
 	TitleId  int64   `json:"title_id"`
+}
+
+// CreateInvite defines model for CreateInvite.
+type CreateInvite struct {
+	// Days Срок действия, суток: 1..30 (по умолчанию 7).
+	Days *int32 `json:"days"`
+
+	// MaxUses Сколько человек может воспользоваться: 1..10 (по умолчанию 1).
+	MaxUses *int32 `json:"max_uses"`
 }
 
 // CreateResult defines model for CreateResult.
@@ -673,6 +728,88 @@ type FranchiseView struct {
 	TitlesTotal int64 `json:"titles_total"`
 }
 
+// FriendDiary defines model for FriendDiary.
+type FriendDiary struct {
+	// Access Что друг разрешил вам смотреть: `none`, `list`, `ratings`, `history`. При `none` записей и счётчиков нет.
+	Access Level         `json:"access"`
+	Items  []FriendEntry `json:"items"`
+
+	// NextCursor Курсор следующей страницы; пусто на последней.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// FriendEntry defines model for FriendEntry.
+type FriendEntry struct {
+	Progress int32 `json:"progress"`
+
+	// Rating Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
+	Rating *int32 `json:"rating"`
+
+	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+	Status Status `json:"status"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title     TitleBrief `json:"title"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// FriendEvent defines model for FriendEvent.
+type FriendEvent struct {
+	At time.Time `json:"at"`
+
+	// Data Только разрешённые поля события (`status`, `progress`, `from`, `to`); заметки и служебные флаги не отдаются.
+	Data any `json:"data"`
+
+	// Kind `added`, `status`, `progress`, `rating`.
+	Kind string `json:"kind"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// FriendHistory defines model for FriendHistory.
+type FriendHistory struct {
+	// Access Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
+	Access     Level         `json:"access"`
+	Items      []FriendEvent `json:"items"`
+	NextCursor *string       `json:"next_cursor"`
+}
+
+// FriendItem Друг в списке. Идентификатор — только `link_id`; Telegram-данных и сведений о ботах нет.
+type FriendItem struct {
+	// AcceptShares Принимаю ли я от него рекомендации.
+	AcceptShares bool `json:"accept_shares"`
+
+	// IShow Что я показываю этому другу.
+	IShow  Level `json:"i_show"`
+	LinkId int64 `json:"link_id"`
+
+	// Name Как человек называется у друзей: его alias, иначе имя из хаба.
+	Name  string    `json:"name"`
+	Since time.Time `json:"since"`
+
+	// TheyShow Что он показывает мне (`none` — мне закрыто).
+	TheyShow Level `json:"they_show"`
+}
+
+// FriendList defines model for FriendList.
+type FriendList struct {
+	Items []FriendItem `json:"items"`
+
+	// Limit Предел числа друзей по тарифу; пусто — без предела.
+	Limit *int64 `json:"limit"`
+	Used  int64  `json:"used"`
+}
+
+// FriendSettings defines model for FriendSettings.
+type FriendSettings struct {
+	// AcceptShares Принимать рекомендации тайтлов от друзей (общий выключатель; по каждому другу — в `PUT /me/friends/{link}/prefs`).
+	AcceptShares bool `json:"accept_shares"`
+
+	// Alias Как вас видят друзья; `null` — показывается имя из хаба.
+	Alias *string `json:"alias"`
+}
+
 // GenreCount defines model for GenreCount.
 type GenreCount struct {
 	Count int64 `json:"count"`
@@ -764,6 +901,43 @@ type ImportJob struct {
 	Username string `json:"username"`
 }
 
+// IncomingShare defines model for IncomingShare.
+type IncomingShare struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// FromName Кто прислал (его alias, иначе имя из хаба).
+	FromName string `json:"from_name"`
+	Id       int64  `json:"id"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// InviteCreated defines model for InviteCreated.
+type InviteCreated struct {
+	// Code Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`.
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        int64     `json:"id"`
+	MaxUses   int32     `json:"max_uses"`
+}
+
+// InviteItem defines model for InviteItem.
+type InviteItem struct {
+	// Active Приглашение ещё можно принять (не отозвано, не истекло, есть свободные использования).
+	Active    bool      `json:"active"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        int64     `json:"id"`
+	MaxUses   int32     `json:"max_uses"`
+	Uses      int32     `json:"uses"`
+}
+
+// InvitePreview defines model for InvitePreview.
+type InvitePreview struct {
+	// InviterName Кто приглашает (его alias, иначе имя из хаба).
+	InviterName string `json:"inviter_name"`
+}
+
 // Invoice defines model for Invoice.
 type Invoice struct {
 	// Amount Цена в Stars: единственная позиция счёта.
@@ -794,6 +968,9 @@ type KindCount struct {
 	Count int64   `json:"count"`
 	Kind  *string `json:"kind"`
 }
+
+// Level Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
+type Level string
 
 // ListView defines model for ListView.
 type ListView struct {
@@ -1069,6 +1246,14 @@ type PutDiarySettings struct {
 	PreferredSource *string `json:"preferred_source"`
 }
 
+// PutFriendSettings defines model for PutFriendSettings.
+type PutFriendSettings struct {
+	AcceptShares bool `json:"accept_shares"`
+
+	// Alias Имя для друзей, 1..32 символа; пустая строка или отсутствие сбрасывает на имя из хаба.
+	Alias *string `json:"alias"`
+}
+
 // PutNotifySettings defines model for PutNotifySettings.
 type PutNotifySettings struct {
 	// Lead Время текстом: «3ч», «1ч34м», «час 25», «1 час 25 минут», «45 минут», «0» — в момент выхода. Разбор делает API.
@@ -1076,6 +1261,13 @@ type PutNotifySettings struct {
 
 	// LeadMinutes То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
 	LeadMinutes *int32 `json:"lead_minutes"`
+}
+
+// PutPrefs defines model for PutPrefs.
+type PutPrefs struct {
+	// AcceptShares Принимать ли от него рекомендации; отсутствует — не менять.
+	AcceptShares *bool  `json:"accept_shares"`
+	Level        *Level `json:"level"`
 }
 
 // PutSettings defines model for PutSettings.
@@ -1230,6 +1422,19 @@ type SearchPage struct {
 // SearchStatus defines model for SearchStatus.
 type SearchStatus string
 
+// SendResult defines model for SendResult.
+type SendResult struct {
+	// Created `false` — такая рекомендация уже ждёт ответа (повтор безопасен, лимит не тратится).
+	Created bool  `json:"created"`
+	ShareId int64 `json:"share_id"`
+}
+
+// SendShare defines model for SendShare.
+type SendShare struct {
+	// TitleId Тайтл каталога. Хентай и скрытые тайтлы не отправляются (`409 share_unavailable`, без причины).
+	TitleId int64 `json:"title_id"`
+}
+
 // Settings defines model for Settings.
 type Settings struct {
 	// DigestTime Время ежедневного дайджеста `HH:MM` в часовом поясе пользователя.
@@ -1239,6 +1444,13 @@ type Settings struct {
 	// QuietFrom Тихие часы `HH:MM`; обе границы заданы или обе пусты.
 	QuietFrom *string `json:"quiet_from"`
 	QuietTo   *string `json:"quiet_to"`
+}
+
+// ShareAcceptResult defines model for ShareAcceptResult.
+type ShareAcceptResult struct {
+	// Added `false` — тайтл уже был в дневнике (запись не изменена).
+	Added   bool  `json:"added"`
+	TitleId int64 `json:"title_id"`
 }
 
 // Sort defines model for Sort.
@@ -1777,6 +1989,24 @@ type DiaryStatsParams struct {
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
 }
 
+// GetFriendDiaryParams defines parameters for GetFriendDiary.
+type GetFriendDiaryParams struct {
+	// Status Фильтр по статусу записей.
+	Status *Status `form:"status,omitempty" json:"status,omitempty"`
+
+	// Cursor Курсор из `next_cursor` предыдущей страницы.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Размер страницы, 1..30 (по умолчанию 10).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetFriendHistoryParams defines parameters for GetFriendHistory.
+type GetFriendHistoryParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
 type FranchiseDetachJSONRequestBody = DetachBody
 
@@ -1827,6 +2057,24 @@ type PutDiaryListViewJSONRequestBody = ListView
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
+
+// CreateFriendInviteJSONRequestBody defines body for CreateFriendInvite for application/json ContentType.
+type CreateFriendInviteJSONRequestBody = CreateInvite
+
+// AcceptFriendInviteJSONRequestBody defines body for AcceptFriendInvite for application/json ContentType.
+type AcceptFriendInviteJSONRequestBody = CodeBody
+
+// PreviewFriendInviteJSONRequestBody defines body for PreviewFriendInvite for application/json ContentType.
+type PreviewFriendInviteJSONRequestBody = CodeBody
+
+// PutFriendSettingsJSONRequestBody defines body for PutFriendSettings for application/json ContentType.
+type PutFriendSettingsJSONRequestBody = PutFriendSettings
+
+// PutFriendPrefsJSONRequestBody defines body for PutFriendPrefs for application/json ContentType.
+type PutFriendPrefsJSONRequestBody = PutPrefs
+
+// SendFriendShareJSONRequestBody defines body for SendFriendShare for application/json ContentType.
+type SendFriendShareJSONRequestBody = SendShare
 
 // AckNotifyDeliveryJSONRequestBody defines body for AckNotifyDelivery for application/json ContentType.
 type AckNotifyDeliveryJSONRequestBody = AckRequest
@@ -2373,6 +2621,157 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 	GetFeature(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFriends Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита.
+	//
+	// Corresponds with GET /v1/me/friends (the `ListFriends` operationId).
+	ListFriends(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFriendBlocks Мои блокировки.
+	//
+	// Corresponds with GET /v1/me/friends/blocks (the `ListFriendBlocks` operationId).
+	ListFriendBlocks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnblockFriend Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение.
+	//
+	// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
+	UnblockFriend(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFriendInvites Мои приглашения (без кодов).
+	//
+	// Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
+	ListFriendInvites(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFriendInviteWithBody Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+	CreateFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFriendInvite Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+	CreateFriendInvite(ctx context.Context, body CreateFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptFriendInviteWithBody Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+	AcceptFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptFriendInvite Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+	AcceptFriendInvite(ctx context.Context, body AcceptFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewFriendInviteWithBody Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+	PreviewFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewFriendInvite Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+	PreviewFriendInvite(ctx context.Context, body PreviewFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeFriendInvite Отозвать приглашение (идемпотентно).
+	//
+	// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
+	RevokeFriendInvite(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFriendSettings Как меня видят друзья и общий выключатель приёма рекомендаций.
+	//
+	// Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
+	GetFriendSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFriendSettingsWithBody performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request,
+	// with any type of body and a specified content type.
+	PutFriendSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFriendSettings performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request.
+	// Takes a body of the `application/json` content type.
+	PutFriendSettings(ctx context.Context, body PutFriendSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListIncomingShares Присланные мне рекомендации, которые ждут ответа.
+	//
+	// Corresponds with GET /v1/me/friends/shares (the `ListIncomingShares` operationId).
+	ListIncomingShares(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptFriendShare Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость).
+	//
+	// Corresponds with POST /v1/me/friends/shares/{id}/accept (the `AcceptFriendShare` operationId).
+	AcceptFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeclineFriendShare Отклонить рекомендацию (идемпотентно); отправителя не уведомляют.
+	//
+	// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
+	DeclineFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveFriend Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
+	//
+	// Corresponds with DELETE /v1/me/friends/{link_id} (the `RemoveFriend` operationId).
+	RemoveFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFriend Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`.
+	//
+	// Corresponds with GET /v1/me/friends/{link_id} (the `GetFriend` operationId).
+	GetFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockFriend Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`.
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/block (the `BlockFriend` operationId).
+	BlockFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFriendDiary Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+	// Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/diary (the `GetFriendDiary` operationId).
+	GetFriendDiary(ctx context.Context, linkId int64, params *GetFriendDiaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFriendHistory Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/history (the `GetFriendHistory` operationId).
+	GetFriendHistory(ctx context.Context, linkId int64, params *GetFriendHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFriendPrefsWithBody Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+	PutFriendPrefsWithBody(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFriendPrefs Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+	PutFriendPrefs(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+	SendFriendShareWithBody(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SendFriendShare Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+	SendFriendShare(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AckNotifyDeliveryWithBody Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -3690,6 +4089,417 @@ func (c *Client) GetEntitlements(ctx context.Context, reqEditors ...RequestEdito
 // Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 func (c *Client) GetFeature(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFeatureRequest(c.Server, key)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFriends Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита.
+//
+// Corresponds with GET /v1/me/friends (the `ListFriends` operationId).
+func (c *Client) ListFriends(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFriendsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFriendBlocks Мои блокировки.
+//
+// Corresponds with GET /v1/me/friends/blocks (the `ListFriendBlocks` operationId).
+func (c *Client) ListFriendBlocks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFriendBlocksRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnblockFriend Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение.
+//
+// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
+func (c *Client) UnblockFriend(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnblockFriendRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFriendInvites Мои приглашения (без кодов).
+//
+// Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
+func (c *Client) ListFriendInvites(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFriendInvitesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFriendInviteWithBody Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+func (c *Client) CreateFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFriendInviteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFriendInvite Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+func (c *Client) CreateFriendInvite(ctx context.Context, body CreateFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFriendInviteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptFriendInviteWithBody Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+func (c *Client) AcceptFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptFriendInviteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptFriendInvite Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+func (c *Client) AcceptFriendInvite(ctx context.Context, body AcceptFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptFriendInviteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewFriendInviteWithBody Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+func (c *Client) PreviewFriendInviteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewFriendInviteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewFriendInvite Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+func (c *Client) PreviewFriendInvite(ctx context.Context, body PreviewFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewFriendInviteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeFriendInvite Отозвать приглашение (идемпотентно).
+//
+// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
+func (c *Client) RevokeFriendInvite(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeFriendInviteRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFriendSettings Как меня видят друзья и общий выключатель приёма рекомендаций.
+//
+// Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
+func (c *Client) GetFriendSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFriendSettingsWithBody performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) PutFriendSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFriendSettings performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) PutFriendSettings(ctx context.Context, body PutFriendSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIncomingShares Присланные мне рекомендации, которые ждут ответа.
+//
+// Corresponds with GET /v1/me/friends/shares (the `ListIncomingShares` operationId).
+func (c *Client) ListIncomingShares(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIncomingSharesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptFriendShare Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость).
+//
+// Corresponds with POST /v1/me/friends/shares/{id}/accept (the `AcceptFriendShare` operationId).
+func (c *Client) AcceptFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptFriendShareRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeclineFriendShare Отклонить рекомендацию (идемпотентно); отправителя не уведомляют.
+//
+// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
+func (c *Client) DeclineFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeclineFriendShareRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveFriend Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
+//
+// Corresponds with DELETE /v1/me/friends/{link_id} (the `RemoveFriend` operationId).
+func (c *Client) RemoveFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveFriendRequest(c.Server, linkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFriend Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`.
+//
+// Corresponds with GET /v1/me/friends/{link_id} (the `GetFriend` operationId).
+func (c *Client) GetFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendRequest(c.Server, linkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockFriend Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`.
+//
+// Corresponds with POST /v1/me/friends/{link_id}/block (the `BlockFriend` operationId).
+func (c *Client) BlockFriend(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockFriendRequest(c.Server, linkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFriendDiary Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+// Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+//
+// Corresponds with GET /v1/me/friends/{link_id}/diary (the `GetFriendDiary` operationId).
+func (c *Client) GetFriendDiary(ctx context.Context, linkId int64, params *GetFriendDiaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendDiaryRequest(c.Server, linkId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFriendHistory Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.
+//
+// Corresponds with GET /v1/me/friends/{link_id}/history (the `GetFriendHistory` operationId).
+func (c *Client) GetFriendHistory(ctx context.Context, linkId int64, params *GetFriendHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendHistoryRequest(c.Server, linkId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFriendPrefsWithBody Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+func (c *Client) PutFriendPrefsWithBody(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendPrefsRequestWithBody(c.Server, linkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFriendPrefs Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+func (c *Client) PutFriendPrefs(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendPrefsRequest(c.Server, linkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+func (c *Client) SendFriendShareWithBody(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendFriendShareRequestWithBody(c.Server, linkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SendFriendShare Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+func (c *Client) SendFriendShare(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendFriendShareRequest(c.Server, linkId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6447,6 +7257,791 @@ func NewGetFeatureRequest(server string, key string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListFriendsRequest constructs an http.Request for the ListFriends method
+func NewListFriendsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListFriendBlocksRequest constructs an http.Request for the ListFriendBlocks method
+func NewListFriendBlocksRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/blocks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnblockFriendRequest constructs an http.Request for the UnblockFriend method
+func NewUnblockFriendRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/blocks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListFriendInvitesRequest constructs an http.Request for the ListFriendInvites method
+func NewListFriendInvitesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/invites"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateFriendInviteRequest calls the generic CreateFriendInvite builder with application/json body
+func NewCreateFriendInviteRequest(server string, body CreateFriendInviteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateFriendInviteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateFriendInviteRequestWithBody constructs an http.Request for the CreateFriendInvite method, with any body, and a specified content type
+func NewCreateFriendInviteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/invites"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAcceptFriendInviteRequest calls the generic AcceptFriendInvite builder with application/json body
+func NewAcceptFriendInviteRequest(server string, body AcceptFriendInviteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAcceptFriendInviteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAcceptFriendInviteRequestWithBody constructs an http.Request for the AcceptFriendInvite method, with any body, and a specified content type
+func NewAcceptFriendInviteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/invites/accept"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPreviewFriendInviteRequest calls the generic PreviewFriendInvite builder with application/json body
+func NewPreviewFriendInviteRequest(server string, body PreviewFriendInviteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPreviewFriendInviteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPreviewFriendInviteRequestWithBody constructs an http.Request for the PreviewFriendInvite method, with any body, and a specified content type
+func NewPreviewFriendInviteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/invites/preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeFriendInviteRequest constructs an http.Request for the RevokeFriendInvite method
+func NewRevokeFriendInviteRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/invites/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetFriendSettingsRequest constructs an http.Request for the GetFriendSettings method
+func NewGetFriendSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutFriendSettingsRequest calls the generic PutFriendSettings builder with application/json body
+func NewPutFriendSettingsRequest(server string, body PutFriendSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFriendSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutFriendSettingsRequestWithBody constructs an http.Request for the PutFriendSettings method, with any body, and a specified content type
+func NewPutFriendSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListIncomingSharesRequest constructs an http.Request for the ListIncomingShares method
+func NewListIncomingSharesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/shares"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAcceptFriendShareRequest constructs an http.Request for the AcceptFriendShare method
+func NewAcceptFriendShareRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/shares/" + pathParam0 + "/accept"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeclineFriendShareRequest constructs an http.Request for the DeclineFriendShare method
+func NewDeclineFriendShareRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/shares/" + pathParam0 + "/decline"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveFriendRequest constructs an http.Request for the RemoveFriend method
+func NewRemoveFriendRequest(server string, linkId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetFriendRequest constructs an http.Request for the GetFriend method
+func NewGetFriendRequest(server string, linkId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBlockFriendRequest constructs an http.Request for the BlockFriend method
+func NewBlockFriendRequest(server string, linkId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/block"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetFriendDiaryRequest constructs an http.Request for the GetFriendDiary method
+func NewGetFriendDiaryRequest(server string, linkId int64, params *GetFriendDiaryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/diary"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetFriendHistoryRequest constructs an http.Request for the GetFriendHistory method
+func NewGetFriendHistoryRequest(server string, linkId int64, params *GetFriendHistoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/history"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutFriendPrefsRequest calls the generic PutFriendPrefs builder with application/json body
+func NewPutFriendPrefsRequest(server string, linkId int64, body PutFriendPrefsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFriendPrefsRequestWithBody(server, linkId, "application/json", bodyReader)
+}
+
+// NewPutFriendPrefsRequestWithBody constructs an http.Request for the PutFriendPrefs method, with any body, and a specified content type
+func NewPutFriendPrefsRequestWithBody(server string, linkId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/prefs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSendFriendShareRequest calls the generic SendFriendShare builder with application/json body
+func NewSendFriendShareRequest(server string, linkId int64, body SendFriendShareJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSendFriendShareRequestWithBody(server, linkId, "application/json", bodyReader)
+}
+
+// NewSendFriendShareRequestWithBody constructs an http.Request for the SendFriendShare method, with any body, and a specified content type
+func NewSendFriendShareRequestWithBody(server string, linkId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/shares"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAckNotifyDeliveryRequest calls the generic AckNotifyDelivery builder with application/json body
 func NewAckNotifyDeliveryRequest(server string, id int64, body AckNotifyDeliveryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -7687,6 +9282,187 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/features/{key} (the `GetFeature` operationId).
 	GetFeatureWithResponse(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*GetFeatureResponse, error)
+
+	// ListFriendsWithResponse Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends (the `ListFriends` operationId).
+	ListFriendsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendsResponse, error)
+
+	// ListFriendBlocksWithResponse Мои блокировки.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/blocks (the `ListFriendBlocks` operationId).
+	ListFriendBlocksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendBlocksResponse, error)
+
+	// UnblockFriendWithResponse Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
+	UnblockFriendWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*UnblockFriendResponse, error)
+
+	// ListFriendInvitesWithResponse Мои приглашения (без кодов).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
+	ListFriendInvitesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendInvitesResponse, error)
+
+	// CreateFriendInviteWithBodyWithResponse Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+	CreateFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFriendInviteResponse, error)
+
+	// CreateFriendInviteWithResponse Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+	CreateFriendInviteWithResponse(ctx context.Context, body CreateFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFriendInviteResponse, error)
+
+	// AcceptFriendInviteWithBodyWithResponse Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+	AcceptFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptFriendInviteResponse, error)
+
+	// AcceptFriendInviteWithResponse Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+	AcceptFriendInviteWithResponse(ctx context.Context, body AcceptFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptFriendInviteResponse, error)
+
+	// PreviewFriendInviteWithBodyWithResponse Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+	PreviewFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewFriendInviteResponse, error)
+
+	// PreviewFriendInviteWithResponse Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+	PreviewFriendInviteWithResponse(ctx context.Context, body PreviewFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewFriendInviteResponse, error)
+
+	// RevokeFriendInviteWithResponse Отозвать приглашение (идемпотентно).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
+	RevokeFriendInviteWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*RevokeFriendInviteResponse, error)
+
+	// GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
+	GetFriendSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFriendSettingsResponse, error)
+
+	// PutFriendSettingsWithBodyWithResponse performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	PutFriendSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendSettingsResponse, error)
+
+	// PutFriendSettingsWithResponse performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	PutFriendSettingsWithResponse(ctx context.Context, body PutFriendSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendSettingsResponse, error)
+
+	// ListIncomingSharesWithResponse Присланные мне рекомендации, которые ждут ответа.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/shares (the `ListIncomingShares` operationId).
+	ListIncomingSharesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIncomingSharesResponse, error)
+
+	// AcceptFriendShareWithResponse Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/shares/{id}/accept (the `AcceptFriendShare` operationId).
+	AcceptFriendShareWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AcceptFriendShareResponse, error)
+
+	// DeclineFriendShareWithResponse Отклонить рекомендацию (идемпотентно); отправителя не уведомляют.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
+	DeclineFriendShareWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*DeclineFriendShareResponse, error)
+
+	// RemoveFriendWithResponse Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/friends/{link_id} (the `RemoveFriend` operationId).
+	RemoveFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*RemoveFriendResponse, error)
+
+	// GetFriendWithResponse Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/{link_id} (the `GetFriend` operationId).
+	GetFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendResponse, error)
+
+	// BlockFriendWithResponse Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/block (the `BlockFriend` operationId).
+	BlockFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*BlockFriendResponse, error)
+
+	// GetFriendDiaryWithResponse Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+	// Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/diary (the `GetFriendDiary` operationId).
+	GetFriendDiaryWithResponse(ctx context.Context, linkId int64, params *GetFriendDiaryParams, reqEditors ...RequestEditorFn) (*GetFriendDiaryResponse, error)
+
+	// GetFriendHistoryWithResponse Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/history (the `GetFriendHistory` operationId).
+	GetFriendHistoryWithResponse(ctx context.Context, linkId int64, params *GetFriendHistoryParams, reqEditors ...RequestEditorFn) (*GetFriendHistoryResponse, error)
+
+	// PutFriendPrefsWithBodyWithResponse Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+	PutFriendPrefsWithBodyWithResponse(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendPrefsResponse, error)
+
+	// PutFriendPrefsWithResponse Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+	PutFriendPrefsWithResponse(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendPrefsResponse, error)
+
+	// SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+	SendFriendShareWithBodyWithResponse(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendFriendShareResponse, error)
+
+	// SendFriendShareWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+	SendFriendShareWithResponse(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*SendFriendShareResponse, error)
 
 	// AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -10788,6 +12564,931 @@ func (r GetFeatureResponse) ContentType() string {
 	return ""
 }
 
+type ListFriendsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFriendsResponse) GetJSON200() *FriendList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListFriendsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFriendsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFriendsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFriendsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFriendsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFriendBlocksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]BlockItem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFriendBlocksResponse) GetJSON200() *[]BlockItem {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFriendBlocksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFriendBlocksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFriendBlocksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFriendBlocksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnblockFriendResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r UnblockFriendResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnblockFriendResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnblockFriendResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnblockFriendResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFriendInvitesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]InviteItem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFriendInvitesResponse) GetJSON200() *[]InviteItem {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFriendInvitesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFriendInvitesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFriendInvitesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFriendInvitesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateFriendInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *InviteCreated
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateFriendInviteResponse) GetJSON201() *InviteCreated {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateFriendInviteResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateFriendInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateFriendInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateFriendInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateFriendInviteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcceptFriendInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AcceptResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AcceptFriendInviteResponse) GetJSON200() *AcceptResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AcceptFriendInviteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AcceptFriendInviteResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AcceptFriendInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcceptFriendInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcceptFriendInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcceptFriendInviteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PreviewFriendInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InvitePreview
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PreviewFriendInviteResponse) GetJSON200() *InvitePreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PreviewFriendInviteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PreviewFriendInviteResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r PreviewFriendInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PreviewFriendInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PreviewFriendInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PreviewFriendInviteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeFriendInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeFriendInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeFriendInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeFriendInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeFriendInviteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFriendSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendSettings
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendSettingsResponse) GetJSON200() *FriendSettings {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutFriendSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFriendSettingsResponse) GetJSON200() *FriendSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutFriendSettingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFriendSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFriendSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFriendSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFriendSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIncomingSharesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]IncomingShare
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIncomingSharesResponse) GetJSON200() *[]IncomingShare {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIncomingSharesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIncomingSharesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIncomingSharesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIncomingSharesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcceptFriendShareResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ShareAcceptResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AcceptFriendShareResponse) GetJSON200() *ShareAcceptResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AcceptFriendShareResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AcceptFriendShareResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AcceptFriendShareResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AcceptFriendShareResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcceptFriendShareResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcceptFriendShareResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcceptFriendShareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeclineFriendShareResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeclineFriendShareResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeclineFriendShareResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeclineFriendShareResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeclineFriendShareResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeclineFriendShareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveFriendResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveFriendResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveFriendResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveFriendResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveFriendResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveFriendResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFriendResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendItem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendResponse) GetJSON200() *FriendItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFriendResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BlockFriendResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r BlockFriendResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r BlockFriendResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BlockFriendResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BlockFriendResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BlockFriendResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFriendDiaryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendDiary
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendDiaryResponse) GetJSON200() *FriendDiary {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFriendDiaryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendDiaryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendDiaryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendDiaryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendDiaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFriendHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendHistory
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendHistoryResponse) GetJSON200() *FriendHistory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFriendHistoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutFriendPrefsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendItem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFriendPrefsResponse) GetJSON200() *FriendItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutFriendPrefsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFriendPrefsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFriendPrefsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFriendPrefsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFriendPrefsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SendFriendShareResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SendResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SendFriendShareResponse) GetJSON201() *SendResult {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SendFriendShareResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SendFriendShareResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SendFriendShareResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SendFriendShareResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SendFriendShareResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SendFriendShareResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SendFriendShareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AckNotifyDeliveryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12792,6 +15493,343 @@ func (c *ClientWithResponses) GetFeatureWithResponse(ctx context.Context, key st
 		return nil, err
 	}
 	return ParseGetFeatureResponse(rsp)
+}
+
+// ListFriendsWithResponse Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends (the `ListFriends` operationId).
+func (c *ClientWithResponses) ListFriendsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendsResponse, error) {
+	rsp, err := c.ListFriends(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFriendsResponse(rsp)
+}
+
+// ListFriendBlocksWithResponse Мои блокировки.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/blocks (the `ListFriendBlocks` operationId).
+func (c *ClientWithResponses) ListFriendBlocksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendBlocksResponse, error) {
+	rsp, err := c.ListFriendBlocks(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFriendBlocksResponse(rsp)
+}
+
+// UnblockFriendWithResponse Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
+func (c *ClientWithResponses) UnblockFriendWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*UnblockFriendResponse, error) {
+	rsp, err := c.UnblockFriend(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnblockFriendResponse(rsp)
+}
+
+// ListFriendInvitesWithResponse Мои приглашения (без кодов).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
+func (c *ClientWithResponses) ListFriendInvitesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFriendInvitesResponse, error) {
+	rsp, err := c.ListFriendInvites(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFriendInvitesResponse(rsp)
+}
+
+// CreateFriendInviteWithBodyWithResponse Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+func (c *ClientWithResponses) CreateFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFriendInviteResponse, error) {
+	rsp, err := c.CreateFriendInviteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFriendInviteResponse(rsp)
+}
+
+// CreateFriendInviteWithResponse Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites (the `CreateFriendInvite` operationId).
+func (c *ClientWithResponses) CreateFriendInviteWithResponse(ctx context.Context, body CreateFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFriendInviteResponse, error) {
+	rsp, err := c.CreateFriendInvite(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFriendInviteResponse(rsp)
+}
+
+// AcceptFriendInviteWithBodyWithResponse Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+func (c *ClientWithResponses) AcceptFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptFriendInviteResponse, error) {
+	rsp, err := c.AcceptFriendInviteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptFriendInviteResponse(rsp)
+}
+
+// AcceptFriendInviteWithResponse Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites/accept (the `AcceptFriendInvite` operationId).
+func (c *ClientWithResponses) AcceptFriendInviteWithResponse(ctx context.Context, body AcceptFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptFriendInviteResponse, error) {
+	rsp, err := c.AcceptFriendInvite(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptFriendInviteResponse(rsp)
+}
+
+// PreviewFriendInviteWithBodyWithResponse Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+func (c *ClientWithResponses) PreviewFriendInviteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewFriendInviteResponse, error) {
+	rsp, err := c.PreviewFriendInviteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewFriendInviteResponse(rsp)
+}
+
+// PreviewFriendInviteWithResponse Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/invites/preview (the `PreviewFriendInvite` operationId).
+func (c *ClientWithResponses) PreviewFriendInviteWithResponse(ctx context.Context, body PreviewFriendInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewFriendInviteResponse, error) {
+	rsp, err := c.PreviewFriendInvite(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewFriendInviteResponse(rsp)
+}
+
+// RevokeFriendInviteWithResponse Отозвать приглашение (идемпотентно).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
+func (c *ClientWithResponses) RevokeFriendInviteWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*RevokeFriendInviteResponse, error) {
+	rsp, err := c.RevokeFriendInvite(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeFriendInviteResponse(rsp)
+}
+
+// GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
+func (c *ClientWithResponses) GetFriendSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFriendSettingsResponse, error) {
+	rsp, err := c.GetFriendSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendSettingsResponse(rsp)
+}
+
+// PutFriendSettingsWithBodyWithResponse performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PutFriendSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendSettingsResponse, error) {
+	rsp, err := c.PutFriendSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendSettingsResponse(rsp)
+}
+
+// PutFriendSettingsWithResponse performs a PUT /v1/me/friends/settings (the `PutFriendSettings` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PutFriendSettingsWithResponse(ctx context.Context, body PutFriendSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendSettingsResponse, error) {
+	rsp, err := c.PutFriendSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendSettingsResponse(rsp)
+}
+
+// ListIncomingSharesWithResponse Присланные мне рекомендации, которые ждут ответа.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/shares (the `ListIncomingShares` operationId).
+func (c *ClientWithResponses) ListIncomingSharesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIncomingSharesResponse, error) {
+	rsp, err := c.ListIncomingShares(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIncomingSharesResponse(rsp)
+}
+
+// AcceptFriendShareWithResponse Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/shares/{id}/accept (the `AcceptFriendShare` operationId).
+func (c *ClientWithResponses) AcceptFriendShareWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AcceptFriendShareResponse, error) {
+	rsp, err := c.AcceptFriendShare(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptFriendShareResponse(rsp)
+}
+
+// DeclineFriendShareWithResponse Отклонить рекомендацию (идемпотентно); отправителя не уведомляют.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
+func (c *ClientWithResponses) DeclineFriendShareWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*DeclineFriendShareResponse, error) {
+	rsp, err := c.DeclineFriendShare(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeclineFriendShareResponse(rsp)
+}
+
+// RemoveFriendWithResponse Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/friends/{link_id} (the `RemoveFriend` operationId).
+func (c *ClientWithResponses) RemoveFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*RemoveFriendResponse, error) {
+	rsp, err := c.RemoveFriend(ctx, linkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveFriendResponse(rsp)
+}
+
+// GetFriendWithResponse Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/{link_id} (the `GetFriend` operationId).
+func (c *ClientWithResponses) GetFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendResponse, error) {
+	rsp, err := c.GetFriend(ctx, linkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendResponse(rsp)
+}
+
+// BlockFriendWithResponse Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/{link_id}/block (the `BlockFriend` operationId).
+func (c *ClientWithResponses) BlockFriendWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*BlockFriendResponse, error) {
+	rsp, err := c.BlockFriend(ctx, linkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockFriendResponse(rsp)
+}
+
+// GetFriendDiaryWithResponse Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+// Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/{link_id}/diary (the `GetFriendDiary` operationId).
+func (c *ClientWithResponses) GetFriendDiaryWithResponse(ctx context.Context, linkId int64, params *GetFriendDiaryParams, reqEditors ...RequestEditorFn) (*GetFriendDiaryResponse, error) {
+	rsp, err := c.GetFriendDiary(ctx, linkId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendDiaryResponse(rsp)
+}
+
+// GetFriendHistoryWithResponse Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/{link_id}/history (the `GetFriendHistory` operationId).
+func (c *ClientWithResponses) GetFriendHistoryWithResponse(ctx context.Context, linkId int64, params *GetFriendHistoryParams, reqEditors ...RequestEditorFn) (*GetFriendHistoryResponse, error) {
+	rsp, err := c.GetFriendHistory(ctx, linkId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendHistoryResponse(rsp)
+}
+
+// PutFriendPrefsWithBodyWithResponse Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+func (c *ClientWithResponses) PutFriendPrefsWithBodyWithResponse(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendPrefsResponse, error) {
+	rsp, err := c.PutFriendPrefsWithBody(ctx, linkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendPrefsResponse(rsp)
+}
+
+// PutFriendPrefsWithResponse Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
+func (c *ClientWithResponses) PutFriendPrefsWithResponse(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendPrefsResponse, error) {
+	rsp, err := c.PutFriendPrefs(ctx, linkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendPrefsResponse(rsp)
+}
+
+// SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+func (c *ClientWithResponses) SendFriendShareWithBodyWithResponse(ctx context.Context, linkId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendFriendShareResponse, error) {
+	rsp, err := c.SendFriendShareWithBody(ctx, linkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendFriendShareResponse(rsp)
+}
+
+// SendFriendShareWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
+func (c *ClientWithResponses) SendFriendShareWithResponse(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*SendFriendShareResponse, error) {
+	rsp, err := c.SendFriendShare(ctx, linkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendFriendShareResponse(rsp)
 }
 
 // AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
@@ -15296,6 +18334,634 @@ func ParseGetFeatureResponse(rsp *http.Response) (*GetFeatureResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFriendsResponse parses an HTTP response from a ListFriendsWithResponse call
+func ParseListFriendsResponse(rsp *http.Response) (*ListFriendsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFriendsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFriendBlocksResponse parses an HTTP response from a ListFriendBlocksWithResponse call
+func ParseListFriendBlocksResponse(rsp *http.Response) (*ListFriendBlocksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFriendBlocksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []BlockItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnblockFriendResponse parses an HTTP response from a UnblockFriendWithResponse call
+func ParseUnblockFriendResponse(rsp *http.Response) (*UnblockFriendResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnblockFriendResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseListFriendInvitesResponse parses an HTTP response from a ListFriendInvitesWithResponse call
+func ParseListFriendInvitesResponse(rsp *http.Response) (*ListFriendInvitesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFriendInvitesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []InviteItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateFriendInviteResponse parses an HTTP response from a CreateFriendInviteWithResponse call
+func ParseCreateFriendInviteResponse(rsp *http.Response) (*CreateFriendInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateFriendInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest InviteCreated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcceptFriendInviteResponse parses an HTTP response from a AcceptFriendInviteWithResponse call
+func ParseAcceptFriendInviteResponse(rsp *http.Response) (*AcceptFriendInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcceptFriendInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AcceptResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePreviewFriendInviteResponse parses an HTTP response from a PreviewFriendInviteWithResponse call
+func ParsePreviewFriendInviteResponse(rsp *http.Response) (*PreviewFriendInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PreviewFriendInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InvitePreview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeFriendInviteResponse parses an HTTP response from a RevokeFriendInviteWithResponse call
+func ParseRevokeFriendInviteResponse(rsp *http.Response) (*RevokeFriendInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeFriendInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetFriendSettingsResponse parses an HTTP response from a GetFriendSettingsWithResponse call
+func ParseGetFriendSettingsResponse(rsp *http.Response) (*GetFriendSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutFriendSettingsResponse parses an HTTP response from a PutFriendSettingsWithResponse call
+func ParsePutFriendSettingsResponse(rsp *http.Response) (*PutFriendSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFriendSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIncomingSharesResponse parses an HTTP response from a ListIncomingSharesWithResponse call
+func ParseListIncomingSharesResponse(rsp *http.Response) (*ListIncomingSharesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIncomingSharesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []IncomingShare
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcceptFriendShareResponse parses an HTTP response from a AcceptFriendShareWithResponse call
+func ParseAcceptFriendShareResponse(rsp *http.Response) (*AcceptFriendShareResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcceptFriendShareResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ShareAcceptResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeclineFriendShareResponse parses an HTTP response from a DeclineFriendShareWithResponse call
+func ParseDeclineFriendShareResponse(rsp *http.Response) (*DeclineFriendShareResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeclineFriendShareResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveFriendResponse parses an HTTP response from a RemoveFriendWithResponse call
+func ParseRemoveFriendResponse(rsp *http.Response) (*RemoveFriendResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveFriendResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFriendResponse parses an HTTP response from a GetFriendWithResponse call
+func ParseGetFriendResponse(rsp *http.Response) (*GetFriendResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBlockFriendResponse parses an HTTP response from a BlockFriendWithResponse call
+func ParseBlockFriendResponse(rsp *http.Response) (*BlockFriendResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BlockFriendResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFriendDiaryResponse parses an HTTP response from a GetFriendDiaryWithResponse call
+func ParseGetFriendDiaryResponse(rsp *http.Response) (*GetFriendDiaryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendDiaryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendDiary
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFriendHistoryResponse parses an HTTP response from a GetFriendHistoryWithResponse call
+func ParseGetFriendHistoryResponse(rsp *http.Response) (*GetFriendHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendHistory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutFriendPrefsResponse parses an HTTP response from a PutFriendPrefsWithResponse call
+func ParsePutFriendPrefsResponse(rsp *http.Response) (*PutFriendPrefsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFriendPrefsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSendFriendShareResponse parses an HTTP response from a SendFriendShareWithResponse call
+func ParseSendFriendShareResponse(rsp *http.Response) (*SendFriendShareResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SendFriendShareResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SendResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

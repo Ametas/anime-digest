@@ -114,6 +114,8 @@ func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) err
 	}
 	switch env.Topic {
 	case topicDubReleased, topicNotifyRelease, topicNotifyReminder:
+	case topicFriendNotice:
+		return b.handleFriendNotice(ctx, ev, env)
 	default:
 		return nil
 	}

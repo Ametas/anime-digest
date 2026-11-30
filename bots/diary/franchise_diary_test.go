@@ -392,7 +392,7 @@ func TestDeleteIsAlwaysTheRowRightAboveBack(t *testing.T) {
 		order = append(order, r[0].Text)
 	}
 	n := len(order)
-	if n < 3 || order[n-2] != "Удалить" || order[n-1] != "← Назад" || order[n-3] != "Франшиза" {
+	if n < 4 || order[n-2] != "Удалить" || order[n-1] != "← Назад" || order[n-3] != "👥 Другу" || order[n-4] != "Франшиза" {
 		t.Errorf("порядок рядов карточки: %v", order)
 	}
 	// без озвучки и франшизы «Удалить» над «Назад» тоже

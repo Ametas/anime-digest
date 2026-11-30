@@ -895,7 +895,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			rich = append(rich, b.Text)
 		}
 	}
-	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|Удалить|← Назад" {
+	if strings.Join(rich, "|") != "Оценить|📝 Добавить заметку|👥 Другу|Удалить|← Назад" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "Удалить", "← Назад"}
+	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", "📝 Добавить заметку", "👥 Другу", "Удалить", "← Назад"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}

@@ -122,6 +122,8 @@ type fakeAPI struct {
 	importGetErr   error
 	importActive   *apiclient.ImportJob
 	importGetCalls int
+
+	fr *fakeFriends // друзья (friends_test.go)
 }
 
 type sourceCall struct {

@@ -11,12 +11,14 @@ import (
 //	ref_<код приглашения>   — реферальная ссылка (код: 10 hex-символов)
 //	from_<бот>              — из какого бота пришёл человек (например from_diary)
 //	plan_<тариф>            — какой тариф открыть (например plan_pro)
+//	inv_<код>               — приглашение в друзья (код: 16 знаков a-z2-7); с другими частями не комбинируется по длине: 4+16 знаков
 //
 // Части комбинируются: `from_diary-plan_pro`.
 const maxPayloadLen = 64
 
 var (
 	refRe  = regexp.MustCompile(`^[0-9a-f]{10}$`)
+	invRe  = regexp.MustCompile(`^[a-z2-7]{16}$`)
 	nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
@@ -25,11 +27,15 @@ type StartParams struct {
 	Ref  string
 	From string
 	Plan string
-	Raw  string
+	// Invite — код приглашения в друзей (не реферальный: это другая сущность).
+	Invite string
+	Raw    string
 }
 
 // Empty сообщает, что в payload нет ни одной распознанной части.
-func (p StartParams) Empty() bool { return p.Ref == "" && p.From == "" && p.Plan == "" }
+func (p StartParams) Empty() bool {
+	return p.Ref == "" && p.From == "" && p.Plan == "" && p.Invite == ""
+}
 
 // ParsePayload разбирает payload. Неизвестные и некорректные части молча отбрасываются: payload приходит от пользователя.
 func ParsePayload(payload string) StartParams {
@@ -46,6 +52,10 @@ func ParsePayload(payload string) StartParams {
 		case "ref":
 			if refRe.MatchString(value) {
 				p.Ref = value
+			}
+		case "inv":
+			if invRe.MatchString(value) {
+				p.Invite = value
 			}
 		case "from":
 			if nameRe.MatchString(value) {
@@ -82,6 +92,9 @@ func (p StartParams) Encode() string {
 	var parts []string
 	if refRe.MatchString(p.Ref) {
 		parts = append(parts, "ref_"+p.Ref)
+	}
+	if invRe.MatchString(p.Invite) {
+		parts = append(parts, "inv_"+p.Invite)
 	}
 	if nameRe.MatchString(p.From) {
 		parts = append(parts, "from_"+p.From)

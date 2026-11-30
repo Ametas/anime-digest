@@ -16,6 +16,11 @@ func TestParsePayload(t *testing.T) {
 		{"from_diary-plan_pro", StartParams{From: "diary", Plan: "pro"}},
 		{"ref_abcdef0123-from_diary-plan_pro", StartParams{Ref: "abcdef0123", From: "diary", Plan: "pro"}},
 		{"from_my_bot", StartParams{From: "my_bot"}},
+		{"inv_abcdefghijklmnop", StartParams{Invite: "abcdefghijklmnop"}},
+		{"inv_abcdefghijklmn2", StartParams{}},  // код другой длины
+		{"inv_ABCDEFGHIJKLMNOP", StartParams{}}, // регистр и алфавит строгие
+		{"inv_abcdefghijklmno1", StartParams{}}, // 1 вне алфавита base32
+		{"inv_ab-from_diary", StartParams{From: "diary"}},
 		// мусор отбрасывается, а не ломает разбор
 		{"ref_short", StartParams{}},
 		{"ref_ABCDEF0123", StartParams{}},

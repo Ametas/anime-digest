@@ -1853,6 +1853,552 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/friends:
+    get:
+      tags:
+      - friends
+      summary: Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита.
+      operationId: list_friends
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendList'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/blocks:
+    get:
+      tags:
+      - friends
+      summary: Мои блокировки.
+      operationId: list_friend_blocks
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlockItem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/blocks/{id}:
+    delete:
+      tags:
+      - friends
+      summary: 'Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение.'
+      operationId: unblock_friend
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор блокировки
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Снята
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/invites:
+    get:
+      tags:
+      - friends
+      summary: Мои приглашения (без кодов).
+      operationId: list_friend_invites
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InviteItem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    post:
+      tags:
+      - friends
+      summary: Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`).
+      operationId: create_friend_invite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvite'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCreated'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/invites/accept:
+    post:
+      tags:
+      - friends
+      summary: Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`.
+      operationId: accept_friend_invite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptResult'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/invites/preview:
+    post:
+      tags:
+      - friends
+      summary: 'Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`).'
+      operationId: preview_friend_invite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitePreview'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/invites/{id}:
+    delete:
+      tags:
+      - friends
+      summary: Отозвать приглашение (идемпотентно).
+      operationId: revoke_friend_invite
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор приглашения
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Отозвано
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/settings:
+    get:
+      tags:
+      - friends
+      summary: Как меня видят друзья и общий выключатель приёма рекомендаций.
+      operationId: get_friend_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendSettings'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - friends
+      operationId: put_friend_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutFriendSettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendSettings'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/shares:
+    get:
+      tags:
+      - friends
+      summary: Присланные мне рекомендации, которые ждут ответа.
+      operationId: list_incoming_shares
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IncomingShare'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/shares/{id}/accept:
+    post:
+      tags:
+      - friends
+      summary: 'Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость).'
+      operationId: accept_friend_share
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор рекомендации
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareAcceptResult'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/shares/{id}/decline:
+    post:
+      tags:
+      - friends
+      summary: Отклонить рекомендацию (идемпотентно); отправителя не уведомляют.
+      operationId: decline_friend_share
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор рекомендации
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Отклонена
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}:
+    get:
+      tags:
+      - friends
+      summary: 'Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`.'
+      operationId: get_friend
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendItem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - friends
+      summary: 'Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.'
+      operationId: remove_friend
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Убран
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}/block:
+    post:
+      tags:
+      - friends
+      summary: 'Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`.'
+      operationId: block_friend
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Заблокирован
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}/diary:
+    get:
+      tags:
+      - friends
+      summary: |-
+        Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+        Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+      operationId: get_friend_diary
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        description: Фильтр по статусу записей.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Status'
+      - name: cursor
+        in: query
+        description: Курсор из `next_cursor` предыдущей страницы.
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Размер страницы, 1..30 (по умолчанию 10).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendDiary'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}/history:
+    get:
+      tags:
+      - friends
+      summary: 'Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`.'
+      operationId: get_friend_history
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendHistory'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}/prefs:
+    put:
+      tags:
+      - friends
+      summary: Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу.
+      operationId: put_friend_prefs
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutPrefs'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendItem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/{link_id}/shares:
+    post:
+      tags:
+      - friends
+      summary: |-
+        Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+        Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+      operationId: send_friend_share
+      parameters:
+      - name: link_id
+        in: path
+        description: идентификатор связи
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendShare'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendResult'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Тайтл недоступен для отправки (share_unavailable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/notify/deliveries/{id}/ack:
     post:
       tags:
@@ -2477,6 +3023,18 @@ paths:
       - service_token: []
 components:
   schemas:
+    AcceptResult:
+      type: object
+      required:
+      - link_id
+      - created
+      properties:
+        created:
+          type: boolean
+          description: '`false` — вы уже были друзьями, ничего не изменилось.'
+        link_id:
+          type: integer
+          format: int64
     AckAction:
       type: string
       enum:
@@ -2675,6 +3233,23 @@ components:
           - 'null'
           description: '`user` (по умолчанию), `telegram` (апдейт `subscription` от Telegram), `renewal_failed`.'
       additionalProperties: false
+    BlockItem:
+      type: object
+      required:
+      - id
+      - name
+      - since
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Идентификатор блокировки (для снятия).
+        name:
+          type: string
+          description: Имя заблокированного (его alias, иначе имя из хаба).
+        since:
+          type: string
+          format: date-time
     BotEvent:
       type: string
       enum:
@@ -2802,6 +3377,14 @@ components:
             Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
+    CodeBody:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+      additionalProperties: false
     CreateEntry:
       type: object
       required:
@@ -2829,6 +3412,22 @@ components:
         title_id:
           type: integer
           format: int64
+      additionalProperties: false
+    CreateInvite:
+      type: object
+      properties:
+        days:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Срок действия, суток: 1..30 (по умолчанию 7).'
+        max_uses:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Сколько человек может воспользоваться: 1..10 (по умолчанию 1).'
       additionalProperties: false
     CreateResult:
       type: object
@@ -3395,6 +3994,143 @@ components:
           type: integer
           format: int64
           description: Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
+    FriendDiary:
+      type: object
+      required:
+      - access
+      - items
+      properties:
+        access:
+          $ref: '#/components/schemas/Level'
+          description: 'Что друг разрешил вам смотреть: `none`, `list`, `ratings`, `history`. При `none` записей и счётчиков нет.'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendEntry'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: Курсор следующей страницы; пусто на последней.
+    FriendEntry:
+      type: object
+      required:
+      - title
+      - status
+      - progress
+      - updated_at
+      properties:
+        progress:
+          type: integer
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.'
+        status:
+          $ref: '#/components/schemas/Status'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+        updated_at:
+          type: string
+          format: date-time
+    FriendEvent:
+      type: object
+      required:
+      - kind
+      - title
+      - at
+      - data
+      properties:
+        at:
+          type: string
+          format: date-time
+        data:
+          description: Только разрешённые поля события (`status`, `progress`, `from`, `to`); заметки и служебные флаги не отдаются.
+        kind:
+          type: string
+          description: '`added`, `status`, `progress`, `rating`.'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    FriendHistory:
+      type: object
+      required:
+      - access
+      - items
+      properties:
+        access:
+          $ref: '#/components/schemas/Level'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendEvent'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    FriendItem:
+      type: object
+      description: Друг в списке. Идентификатор — только `link_id`; Telegram-данных и сведений о ботах нет.
+      required:
+      - link_id
+      - name
+      - since
+      - i_show
+      - they_show
+      - accept_shares
+      properties:
+        accept_shares:
+          type: boolean
+          description: Принимаю ли я от него рекомендации.
+        i_show:
+          $ref: '#/components/schemas/Level'
+          description: Что я показываю этому другу.
+        link_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          description: 'Как человек называется у друзей: его alias, иначе имя из хаба.'
+        since:
+          type: string
+          format: date-time
+        they_show:
+          $ref: '#/components/schemas/Level'
+          description: Что он показывает мне (`none` — мне закрыто).
+    FriendList:
+      type: object
+      required:
+      - items
+      - used
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendItem'
+        limit:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предел числа друзей по тарифу; пусто — без предела.
+        used:
+          type: integer
+          format: int64
+    FriendSettings:
+      type: object
+      required:
+      - accept_shares
+      properties:
+        accept_shares:
+          type: boolean
+          description: Принимать рекомендации тайтлов от друзей (общий выключатель; по каждому другу — в `PUT /me/friends/{link}/prefs`).
+        alias:
+          type:
+          - string
+          - 'null'
+          description: Как вас видят друзья; `null` — показывается имя из хаба.
     GenreCount:
       type: object
       required:
@@ -3561,6 +4297,77 @@ components:
           description: Тайтлов в списке пользователя (известно, когда список загружен).
         username:
           type: string
+    IncomingShare:
+      type: object
+      required:
+      - id
+      - from_name
+      - title
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        from_name:
+          type: string
+          description: Кто прислал (его alias, иначе имя из хаба).
+        id:
+          type: integer
+          format: int64
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    InviteCreated:
+      type: object
+      required:
+      - id
+      - code
+      - expires_at
+      - max_uses
+      properties:
+        code:
+          type: string
+          description: 'Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`.'
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        max_uses:
+          type: integer
+          format: int32
+    InviteItem:
+      type: object
+      required:
+      - id
+      - expires_at
+      - max_uses
+      - uses
+      - active
+      properties:
+        active:
+          type: boolean
+          description: Приглашение ещё можно принять (не отозвано, не истекло, есть свободные использования).
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        max_uses:
+          type: integer
+          format: int32
+        uses:
+          type: integer
+          format: int32
+    InvitePreview:
+      type: object
+      required:
+      - inviter_name
+      properties:
+        inviter_name:
+          type: string
+          description: Кто приглашает (его alias, иначе имя из хаба).
     Invoice:
       type: object
       required:
@@ -3623,6 +4430,14 @@ components:
           type:
           - string
           - 'null'
+    Level:
+      type: string
+      description: 'Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.'
+      enum:
+      - none
+      - list
+      - ratings
+      - history
     ListView:
       type: object
       required:
@@ -4188,6 +5003,19 @@ components:
           - 'null'
           description: Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
       additionalProperties: false
+    PutFriendSettings:
+      type: object
+      required:
+      - accept_shares
+      properties:
+        accept_shares:
+          type: boolean
+        alias:
+          type:
+          - string
+          - 'null'
+          description: Имя для друзей, 1..32 символа; пустая строка или отсутствие сбрасывает на имя из хаба.
+      additionalProperties: false
     PutNotifySettings:
       type: object
       properties:
@@ -4202,6 +5030,20 @@ components:
           - 'null'
           format: int32
           description: То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
+      additionalProperties: false
+    PutPrefs:
+      type: object
+      properties:
+        accept_shares:
+          type:
+          - boolean
+          - 'null'
+          description: Принимать ли от него рекомендации; отсутствует — не менять.
+        level:
+          oneOf:
+          - $ref: '#/components/schemas/Level'
+            description: Что показывать этому другу; отсутствует — не менять.
+          - type: 'null'
       additionalProperties: false
     PutSettings:
       type: object
@@ -4496,6 +5338,28 @@ components:
       - empty
       - unavailable
       - rate_limited
+    SendResult:
+      type: object
+      required:
+      - share_id
+      - created
+      properties:
+        created:
+          type: boolean
+          description: '`false` — такая рекомендация уже ждёт ответа (повтор безопасен, лимит не тратится).'
+        share_id:
+          type: integer
+          format: int64
+    SendShare:
+      type: object
+      required:
+      - title_id
+      properties:
+        title_id:
+          type: integer
+          format: int64
+          description: Тайтл каталога. Хентай и скрытые тайтлы не отправляются (`409 share_unavailable`, без причины).
+      additionalProperties: false
     Settings:
       type: object
       required:
@@ -4516,6 +5380,18 @@ components:
           type:
           - string
           - 'null'
+    ShareAcceptResult:
+      type: object
+      required:
+      - title_id
+      - added
+      properties:
+        added:
+          type: boolean
+          description: '`false` — тайтл уже был в дневнике (запись не изменена).'
+        title_id:
+          type: integer
+          format: int64
     Sort:
       type: string
       enum:
@@ -5394,6 +6270,8 @@ tags:
   description: Платежи Telegram Stars (scope payments, только бот-хаб)
 - name: diary
   description: 'Дневник просмотра: записи, статистика, настройки, импорт'
+- name: friends
+  description: 'Друзья: связи по приглашению, блокировка, видимость, отправка тайтла'
 - name: notify
   description: 'Уведомления о выходе серий: подписка, время уведомления, реакция'
 - name: catalog

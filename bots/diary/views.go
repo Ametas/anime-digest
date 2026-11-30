@@ -192,6 +192,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = appendNotify(lang, v.Rows, c, id, back)
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
+		v.Rows = appendShare(lang, v.Rows, c, id, back)
 		v.Rows = append(v.Rows, backRow)
 		return v
 	}
@@ -230,6 +231,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
+	v.Rows = appendShare(lang, v.Rows, c, id, back)
 	v.Rows = append(v.Rows, row(remove), backRow)
 	return v
 }
@@ -422,6 +424,7 @@ func menuView(lang string, s *apiclient.Summary) View {
 	rows = append(rows,
 		row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_stats"), actStats, "a")),
 		row(btn(i18n.T(lang, "diary.btn_import"), actImport), btn(i18n.T(lang, "diary.btn_settings"), actSettings)),
+		row(btn(i18n.T(lang, "diary.btn_friends"), actFriends)),
 	)
 	return View{Text: text, Rows: rows}
 }

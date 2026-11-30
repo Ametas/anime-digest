@@ -62,6 +62,19 @@ type HubAPI interface {
 	ImportStart(ctx context.Context, username string) (*apiclient.ImportJob, error)
 	ImportGet(ctx context.Context, id string) (*apiclient.ImportJob, error)
 	ImportActive(ctx context.Context) (*apiclient.ImportJob, error)
+	Friends(ctx context.Context) (*apiclient.FriendList, error)
+	Friend(ctx context.Context, linkID int64) (*apiclient.FriendItem, error)
+	FriendRemove(ctx context.Context, linkID int64) error
+	FriendBlock(ctx context.Context, linkID int64) error
+	FriendPrefs(ctx context.Context, linkID int64, level *apiclient.Level, acceptShares *bool) (*apiclient.FriendItem, error)
+	FriendDiary(ctx context.Context, linkID int64, cursor string, limit int64) (*apiclient.FriendDiary, error)
+	FriendInviteCreate(ctx context.Context) (*apiclient.InviteCreated, error)
+	FriendInvitePreview(ctx context.Context, code string) (*apiclient.InvitePreview, error)
+	FriendInviteAccept(ctx context.Context, code string) (*apiclient.AcceptResult, error)
+	ShareSend(ctx context.Context, linkID, titleID int64) (*apiclient.SendResult, error)
+	SharesIncoming(ctx context.Context) ([]apiclient.IncomingShare, error)
+	ShareAccept(ctx context.Context, shareID int64) (*apiclient.ShareAcceptResult, error)
+	ShareDecline(ctx context.Context, shareID int64) error
 }
 
 // Telegram — методы Bot API, которые использует бот (их реализует *bot.Bot).
@@ -241,6 +254,10 @@ func (b *Bot) onCommand(ctx context.Context, s *botmw.Session, cmd, args string)
 	cur := b.screen().Live(ctx, s.ChatID)
 	switch cmd {
 	case "/start", "/menu":
+		if cmd == "/start" && s.Start.Invite != "" {
+			b.showInvitePreview(ctx, s, cur, s.Start.Invite) // приглашение в друзья: предпросмотр, принимает человек сам
+			return
+		}
 		b.showMenu(ctx, s, cur)
 	case "/search":
 		if args != "" {
@@ -290,6 +307,11 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		b.showMenu(ctx, s, cur)
 	case actHelp:
 		b.render(ctx, s, cur, helpView(s.Lang))
+	case actFriends, actFriendOpen, actFriendDiary, actFriendLevel, actFriendAccept, actFriendDelAsk, actFriendDelYes, actFriendBlkAsk, actFriendBlkYes,
+		actInviteNew, actShares, actShareAccept, actShareDecline, actSharePick, actShareSend, actInviteYes:
+		_ = b.store.ClearFSM(ctx, s.TelegramID)
+		toast, _ := b.routeFriends(ctx, s, cur, cb)
+		return toast
 	case actList:
 		page, ok := cb.Int(2)
 		if _, known := statusCodes[cb.Arg(0)]; !known || !ok || (cb.Arg(1) != "r" && cb.Arg(1) != "n") {
@@ -1626,6 +1648,7 @@ func (b *Bot) registerSelf(ctx context.Context, tg *bot.Bot) {
 		me, err := tg.GetMe(callCtx)
 		if err == nil && me.Username != "" {
 			_, err = b.api.RegisterSelf(callCtx, me.Username)
+			botUsername.Store(&me.Username)
 		}
 		cancel()
 		if err == nil {
