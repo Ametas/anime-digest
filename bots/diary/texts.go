@@ -15,6 +15,7 @@ func init() {
 		"diary.btn_import":        ":import: Импорт",
 		"diary.btn_settings":      ":settings: Настройки",
 		"diary.btn_menu":          ":home: Меню",
+		"diary.grid_pick":         "Страница {page} из {total}. Выберите номер.",
 		"diary.btn_notify_all":    ":notify: Уведомления",
 		"diary.notify_all_title":  ":notify: Уведомления\n:notify: — выход серий, :dub: — русская озвучка. Нажмите на тайтл, чтобы изменить или отключить.",
 		"diary.notify_all_series": "Выход серий: {used} из {limit}",

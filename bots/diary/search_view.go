@@ -179,8 +179,8 @@ func attributionText(a *apiclient.Attribution) string {
 }
 
 // pager3 — страницы под таблицей: всегда три кнопки «◀ N ▶». Стрелка, в сторону которой идти некуда, заменяется квадратом «■» (текстовый символ) и ничего не делает
-// (`nop`): ряд не прыгает между экранами и не меняет число кнопок. Номер в середине — повторный показ этой же страницы.
-func pager3(lang string, page int, hasNext bool, data func(int) string) []Button {
+// (`nop`): ряд не прыгает между экранами и не меняет число кнопок. Номер в середине — повторный показ этой же страницы (или то, что передано в mid).
+func pager3(lang string, page int, hasNext bool, data func(int) string, mid ...string) []Button {
 	prev := Button{Text: "■", Data: actNop}
 	if page > 1 {
 		prev = Button{Text: "◀", Data: data(page - 1)}
@@ -189,7 +189,11 @@ func pager3(lang string, page int, hasNext bool, data func(int) string) []Button
 	if hasNext {
 		next = Button{Text: "▶", Data: data(page + 1)}
 	}
-	return []Button{prev, {Text: strconv.Itoa(page), Data: data(page)}, next}
+	middle := Button{Text: strconv.Itoa(page), Data: data(page)}
+	if len(mid) > 0 {
+		middle.Data = mid[0] // середина ведёт не на ту же страницу, а, например, к развёртке номеров
+	}
+	return []Button{prev, middle, next}
 }
 
 // resultsTable — таблица результатов: в шапке запрос (как заголовок таблицы заметки), в каждой строке одна ячейка — кнопка или текст.

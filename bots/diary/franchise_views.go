@@ -18,6 +18,9 @@ type franchiseScreen struct {
 	Page       int // страница состава
 	SearchPage int // страница поиска, с которой открыли
 	Result     *apiclient.FranchisePage
+	// Grid — открыта развёртка номеров страниц (вместо участников и стрелок), Block — её блок с нуля.
+	Grid  bool
+	Block int
 }
 
 // backFranchise — токен «назад» из карточки участника в состав франшизы: `f.<источник>.<id>.<страница состава>.<страница поиска>`.
@@ -36,6 +39,7 @@ func franchiseView(fs franchiseScreen) View {
 	var table string
 	var message string
 	var pager []Button
+	var grid [][]Button // развёртка номеров страниц
 	back := backFranchise(fs.Source, fs.ExternalID, fs.Page, fs.SearchPage)
 	switch {
 	case res == nil || res.Status == apiclient.Empty:
@@ -55,9 +59,20 @@ func franchiseView(fs franchiseScreen) View {
 		}
 		distinctRows(rows)
 		table, classic = titlesTable(fs.Lang, head, rows), classicRows(rows)
-		pager = pager3(fs.Lang, fs.Page, res.HasMore, func(n int) string {
+		pages := pagesOf(res.Total, perPage)
+		page := func(n int) string {
 			return cbData(actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(n), strconv.Itoa(fs.SearchPage))
-		})
+		}
+		mid := actNop // страница одна: раскрывать нечего
+		if pages > 1 {
+			mid = cbData(actFranchisePages, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage), strconv.Itoa(blockOf(fs.Page)))
+		}
+		pager = pager3(fs.Lang, fs.Page, res.HasMore, page, mid)
+		if fs.Grid && pages > 1 {
+			grid = pageGrid(fs.Lang, pages, fs.Page, fs.Block, page, func(b int) string {
+				return cbData(actFranchisePages, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage), strconv.Itoa(b))
+			})
+		}
 	}
 	if message != "" {
 		cells = []spa.RichCell{textCell(message)}
@@ -71,6 +86,14 @@ func franchiseView(fs franchiseScreen) View {
 		table = resultsTable(head, cells)
 	}
 	rich := table
+	if len(grid) > 0 {
+		// развёртка номеров: таблица остаётся, под ней клавиатура номеров; участники и стрелки в клавиатуре скрыты, чтобы вместе с рядом
+		// навигации она не выходила за лимиты Telegram
+		v.Rich = rich
+		v.Rows = append(v.Rows, grid...)
+		v.Text = spa.FitText(text+"\n\n"+gridTitle(fs.Lang, fs.Page, pagesOf(res.Total, perPage)), maxText)
+		return v
+	}
 	if len(pager) > 0 {
 		rich += spa.RichButtons("center", pager...)
 	}

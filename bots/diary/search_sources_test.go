@@ -667,7 +667,7 @@ func TestFranchiseViewListsMembersWithBackToTheSearchPage(t *testing.T) {
 		t.Fatalf("запрос состава: %+v", got)
 	}
 	kb := lastKB(b)
-	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "■|nop|", "1|fr:shikimori:52299:1:2|", "■|nop|", "Назад|"} {
+	for _, want := range []string{"Сезон 1|ts:shikimori:52299:f.shikimori.52299.1.2|", "Сезон 2|ts:shikimori:58567:f.shikimori.52299.1.2|", "Фильм|ts:shikimori:64546:", "■|nop|", "1|nop|", "■|nop|", "Назад|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в %s", want, kb)
 		}

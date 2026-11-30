@@ -42,6 +42,11 @@ func (b *Bot) startFranchise(ctx context.Context, s *botmw.Session, cur msgRef, 
 
 // showFranchise показывает состав франшизы: страницу участников в порядке выхода. searchPage — страница поиска, откуда пришли.
 func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, source, ext string, page, searchPage int) string {
+	return b.showFranchisePage(ctx, s, cur, source, ext, page, searchPage, nil)
+}
+
+// showFranchisePage — то же, но с развёрткой номеров страниц, если grid != nil (блок номеров — *grid).
+func (b *Bot) showFranchisePage(ctx context.Context, s *botmw.Session, cur msgRef, source, ext string, page, searchPage int, grid *int) string {
 	res, sources, cur, toast, ok := b.startFranchise(ctx, s, cur, source, ext, page, searchPage)
 	if !ok {
 		return toast
@@ -49,9 +54,13 @@ func (b *Bot) showFranchise(ctx context.Context, s *botmw.Session, cur msgRef, s
 	if toast, handled := b.openLoneTitle(ctx, s, cur, res, source, ext, page, searchPage); handled {
 		return toast
 	}
-	b.render(ctx, s, cur, franchiseView(franchiseScreen{
+	fs := franchiseScreen{
 		Lang: s.Lang, Source: source, SourceName: sourceName(sources, source), ExternalID: ext, Page: page, SearchPage: searchPage, Result: res,
-	}))
+	}
+	if grid != nil {
+		fs.Grid, fs.Block = true, *grid
+	}
+	b.render(ctx, s, cur, franchiseView(fs))
 	return ""
 }
 
@@ -212,6 +221,14 @@ func (b *Bot) routeFranchise(ctx context.Context, s *botmw.Session, cur msgRef, 
 			return staleToast(s), true
 		}
 		return b.showFranchise(ctx, s, cur, cb.Arg(0), cb.Arg(1), page, searchPage), true
+	case actFranchisePages:
+		page, ok1 := cb.Int(2)
+		searchPage, ok2 := cb.Int(3)
+		block, ok3 := cb.Int(4)
+		if !ok1 || !ok2 || !ok3 || block < 0 {
+			return staleToast(s), true
+		}
+		return b.showFranchisePage(ctx, s, cur, cb.Arg(0), cb.Arg(1), page, searchPage, &block), true
 	default:
 		return "", false
 	}
