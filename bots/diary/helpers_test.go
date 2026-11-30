@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -96,6 +97,13 @@ type fakeAPI struct {
 	franchiseView    *apiclient.FranchiseView
 	franchiseViewErr error
 	franchiseViews   []int64
+	notifyState      *apiclient.TitleNotify
+	notifyErr        error
+	notifyCalls      []string // «sub:<id>:<with_dub>», «unsub:<id>»
+	leadErr          error
+	leadCalls        []string
+	ackErr           error
+	ackCalls         []string // «<id>:<action>»
 	addAllRes        *apiclient.AddAllResult
 	addAllErr        error
 	addAllCalls      []int64
@@ -638,4 +646,95 @@ func (t *fakeTG) sentOrEdited() any {
 		dump(m.ReplyMarkup)
 	}
 	return strings.Join(out, "\n")
+}
+
+func notifyFix(subscribed bool) *apiclient.TitleNotify {
+	return &apiclient.TitleNotify{
+		TitleId: 7, Available: true, Subscribed: subscribed,
+		Settings: apiclient.NotifySettings{LeadMinutes: 15, DefaultLeadMinutes: 15, MaxLeadMinutes: 180},
+	}
+}
+
+func (f *fakeAPI) NotifyTitle(_ context.Context, id int64) (*apiclient.TitleNotify, error) {
+	f.rec("NotifyTitle")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.notifyErr != nil {
+		return nil, f.notifyErr
+	}
+	if f.notifyState == nil {
+		return notifyFix(false), nil
+	}
+	st := *f.notifyState
+	return &st, nil
+}
+
+func (f *fakeAPI) NotifySubscribe(_ context.Context, id int64, withDub *bool) (*apiclient.TitleNotify, error) {
+	f.rec("NotifySubscribe")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	dub := "-"
+	if withDub != nil {
+		dub = strconv.FormatBool(*withDub)
+	}
+	f.notifyCalls = append(f.notifyCalls, "sub:"+strconv.FormatInt(id, 10)+":"+dub)
+	if f.notifyErr != nil {
+		return nil, f.notifyErr
+	}
+	if f.notifyState == nil {
+		f.notifyState = notifyFix(false)
+	}
+	f.notifyState.Subscribed = true
+	if withDub != nil {
+		f.notifyState.WithDub = *withDub
+	}
+	st := *f.notifyState
+	return &st, nil
+}
+
+func (f *fakeAPI) NotifyUnsubscribe(_ context.Context, id int64) error {
+	f.rec("NotifyUnsubscribe")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notifyCalls = append(f.notifyCalls, "unsub:"+strconv.FormatInt(id, 10))
+	if f.notifyErr != nil {
+		return f.notifyErr
+	}
+	if f.notifyState != nil {
+		f.notifyState.Subscribed = false
+	}
+	return nil
+}
+
+func (f *fakeAPI) NotifySettings(context.Context) (*apiclient.NotifySettings, error) {
+	f.rec("NotifySettings")
+	st := notifyFix(false).Settings
+	return &st, nil
+}
+
+func (f *fakeAPI) NotifySetLead(_ context.Context, text string) (*apiclient.NotifySettings, error) {
+	f.rec("NotifySetLead")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.leadCalls = append(f.leadCalls, text)
+	if f.leadErr != nil {
+		return nil, f.leadErr
+	}
+	if f.notifyState == nil {
+		f.notifyState = notifyFix(false)
+	}
+	f.notifyState.Settings.LeadMinutes = 85
+	st := f.notifyState.Settings
+	return &st, nil
+}
+
+func (f *fakeAPI) NotifyAck(_ context.Context, id int64, action apiclient.AckAction) (*apiclient.AckResult, error) {
+	f.rec("NotifyAck")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ackCalls = append(f.ackCalls, strconv.FormatInt(id, 10)+":"+string(action))
+	if f.ackErr != nil {
+		return nil, f.ackErr
+	}
+	return &apiclient.AckResult{TitleId: 7, Unsubscribed: action == apiclient.AckActionUnsubscribe}, nil
 }

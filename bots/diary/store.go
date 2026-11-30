@@ -19,6 +19,7 @@ const (
 	fsmSearch = "search" // ждём текст поиска
 	fsmNote   = "note"   // ждём текст заметки (TitleID, Back)
 	fsmNick   = "nick"   // ждём ник для импорта
+	fsmLead   = "lead"   // ждём время уведомления текстом, Pro (TitleID, Back)
 
 	fsmTTL = 10 * time.Minute
 	// Курсоры страниц и кеш постеров живут дольше FSM.

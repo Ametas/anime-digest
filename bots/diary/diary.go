@@ -35,6 +35,12 @@ type HubAPI interface {
 	DubSubscriptions(ctx context.Context) (*apiclient.DubSubscriptions, error)
 	DubSubscribe(ctx context.Context, titleID int64) (*apiclient.DubSubscribeResult, error)
 	DubUnsubscribe(ctx context.Context, titleID int64) error
+	NotifyTitle(ctx context.Context, titleID int64) (*apiclient.TitleNotify, error)
+	NotifySubscribe(ctx context.Context, titleID int64, withDub *bool) (*apiclient.TitleNotify, error)
+	NotifyUnsubscribe(ctx context.Context, titleID int64) error
+	NotifySettings(ctx context.Context) (*apiclient.NotifySettings, error)
+	NotifySetLead(ctx context.Context, text string) (*apiclient.NotifySettings, error)
+	NotifyAck(ctx context.Context, deliveryID int64, action apiclient.AckAction) (*apiclient.AckResult, error)
 	Title(ctx context.Context, id int64) (*apiclient.TitleCard, error)
 	DiarySummary(ctx context.Context) (*apiclient.Summary, error)
 	DiaryList(ctx context.Context, status *apiclient.Status, sort apiclient.Sort, cursor string, limit int64) (*apiclient.EntryPage, error)
@@ -214,6 +220,8 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 		b.saveNote(ctx, s, m, fsm, text)
 	case fsmNick:
 		b.startImport(ctx, s, m, fsm, text)
+	case fsmLead:
+		b.saveLead(ctx, s, m, fsm, text)
 	default:
 		// Ждём поиск или ничего не ждём: любой текст — это поиск по названию.
 		b.screen().Forget(ctx, s.ChatID, m.ID)
@@ -283,6 +291,33 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		}
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
+	case actNotifyMenu:
+		return b.showNotifyMenu(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actNotifySet:
+		if cb.TitleID(0) == 0 || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.setNotify(ctx, s, cur, cb.TitleID(0), nil, cb.Arg(1) == "1", cb.Arg(2))
+	case actNotifyDub:
+		if cb.TitleID(0) == 0 || (cb.Arg(1) != "0" && cb.Arg(1) != "1") {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		on := cb.Arg(1) == "1"
+		return b.setNotify(ctx, s, cur, cb.TitleID(0), &on, true, cb.Arg(2))
+	case actNotifyLead:
+		return b.askLead(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actNotifyOpen:
+		delivery, ok := cb.Int(0)
+		if !ok || cb.TitleID(1) == 0 {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.notifyOpen(ctx, s, cur, int64(delivery), cb.TitleID(1))
+	case actNotifyOff:
+		delivery, ok := cb.Int(0)
+		if !ok {
+			return i18n.T(s.Lang, "diary.stale_button")
+		}
+		return b.notifyOff(ctx, s, cur, int64(delivery))
 	case actFranchiseView:
 		return b.showDiaryFranchise(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actSourcePick:

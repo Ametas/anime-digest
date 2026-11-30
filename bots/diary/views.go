@@ -201,6 +201,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = [][]Button{
 			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
 		}
+		v.Rows = appendNotify(lang, v.Rows, c, id, back)
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
 		v.Rows = append(v.Rows, backRow)
@@ -222,6 +223,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	if c.Note == nil || *c.Note == "" {
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.btn_note_add"), actNoteAsk, id, back)))
 	}
+	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
 	v.Rows = append(v.Rows, row(remove), backRow)

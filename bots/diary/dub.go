@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-telegram/bot"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
@@ -14,7 +13,6 @@ import (
 	"github.com/ametas/anime-digest/libs/go/events"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
-	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // Подписка на выход русской озвучки: переключатель в карточке, список /dub, приём уведомлений. Сама функция включается флагом на стороне API
@@ -107,17 +105,28 @@ type dubData struct {
 	Lang    string  `json:"lang"`
 }
 
-// handleDomainEvent получает доменные события дневника (`events.diary`). Нужно только уведомление о выходе озвучки: остальные пропускаются.
+// handleDomainEvent получает доменные события дневника (`events.diary`): выход озвучки, скорый выход серии и напоминание. Остальные пропускаются.
 // Доставка at-least-once: повторное событие распознаётся по event_id и второго сообщения не даёт.
 func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) error {
 	env, err := events.FromFields(ev.Fields)
-	if err != nil || env.Topic != topicDubReleased {
+	if err != nil {
 		return nil
 	}
-	var d dubData
-	if err := env.Decode(&d); err != nil || d.ChatID == 0 || d.TitleID == 0 {
-		b.log.Warn("malformed dub event, dropped", "id", ev.ID)
-		return nil // испорченное событие повторять бесполезно
+	switch env.Topic {
+	case topicDubReleased, topicNotifyRelease, topicNotifyReminder:
+	default:
+		return nil
+	}
+	var d notifyData
+	var dd dubData
+	if env.Topic == topicDubReleased {
+		if err := env.Decode(&dd); err != nil || dd.ChatID == 0 || dd.TitleID == 0 {
+			b.log.Warn("malformed dub event, dropped", "id", ev.ID)
+			return nil // испорченное событие повторять бесполезно
+		}
+	} else if err := env.Decode(&d); err != nil || d.ChatID == 0 || d.TitleID == 0 || d.DeliveryID == 0 {
+		b.log.Warn("malformed notify event, dropped", "id", ev.ID, "topic", env.Topic)
+		return nil
 	}
 	if b.dedup != nil {
 		first, derr := b.dedup.First(ctx, env.ID)
@@ -128,25 +137,17 @@ func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) err
 			return nil
 		}
 	}
-	lang := d.Lang
+	switch env.Topic {
+	case topicNotifyRelease:
+		return b.sendNotice(ctx, d.ChatID, releaseNotifyView(d, time.Now()), ev.ID, env.ID)
+	case topicNotifyReminder:
+		return b.sendNotice(ctx, d.ChatID, reminderView(d), ev.ID, env.ID)
+	}
+	lang := dd.Lang
 	if lang == "" {
 		lang = "ru"
 	}
-	v := dubReleasedView(lang, d.Name, d.Episode, d.TitleID)
-	b.dubs.wait(ctx)
-	_, err = b.tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: d.ChatID, Text: v.Text, ReplyMarkup: spa.View(v).Markup()})
-	if err != nil {
-		if isBlocked(err) {
-			b.log.Info("dub notification not delivered: the user blocked the bot", "id", ev.ID) // сообщение отброшено, повторять не нужно
-			return nil
-		}
-		// временный сбой: событие останется в pending и придёт снова, поэтому отметку дедупликации снимаем
-		if b.dedup != nil {
-			_ = b.dedup.Forget(ctx, env.ID)
-		}
-		return err
-	}
-	return nil
+	return b.sendNotice(ctx, dd.ChatID, dubReleasedView(lang, dd.Name, dd.Episode, dd.TitleID), ev.ID, env.ID)
 }
 
 func isBlocked(err error) bool {

@@ -217,6 +217,8 @@ struct Due {
     notifications_enabled: bool,
     name: String,
     language: String,
+    /// Часовой пояс пользователя: бот по нему показывает время (например, озвучки).
+    timezone: String,
     is_final: bool,
     dub_at: Option<DateTime<Utc>>,
 }
@@ -227,7 +229,7 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
     let due: Vec<Due> = sqlx::query_as(
         "select d.id, s.user_id, s.title_id, s.state as sub_state, s.with_dub, d.episode::float8 as episode, d.lead_minutes, e.at,
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
-                coalesce(t.name_ru, t.name_orig) as name, u.language,
+                coalesce(t.name_ru, t.name_orig) as name, u.language, u.timezone,
                 (t.episodes_total is not null and d.episode >= t.episodes_total) as is_final,
                 (select min(x.at) from catalog.schedule_events x where x.title_id = s.title_id and x.kind = 'dub_ru' and x.episode = d.episode) as dub_at
          from notify.deliveries d
@@ -285,7 +287,7 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
                         "minutes_before": if before { (secs + 59) / 60 } else { 0 },
                         "lead_minutes": d.lead_minutes, "is_final": d.is_final,
                         "dub": dub.map(|at| json!({ "at": at })),
-                        "chat_id": d.chat_id, "lang": d.language,
+                        "chat_id": d.chat_id, "lang": d.language, "tz": d.timezone,
                     }),
                 )
                 .await?;
