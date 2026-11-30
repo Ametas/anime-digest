@@ -115,11 +115,11 @@ func cardTail(lang string, c cardData) []string {
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
 //  1. таблица тайтла: четыре колонки (вид, год, серии, статус выхода), последняя строка — «Источник: Shikimori» и оценка справа;
 //  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка» с кнопками-карандашами в третьей колонке;
-//  3. кнопки inline (−1 и +1 серия), вставленные прямо в текст;
+//  3. кнопки inline, вставленные прямо в текст: ряд «−1 / +1 серия» и ряд «С нуля / Просмотрено» (сразу к началу и сразу до конца);
 //  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» с карандашом сверху, текст (или прочерк) снизу.
 //
 // Все ячейки таблиц, включая заметку, выровнены по центру.
-func cardRich(lang string, c cardData, head string, inline []Button, edit *cardEdit) string {
+func cardRich(lang string, c cardData, head string, inline [][]Button, edit *cardEdit) string {
 	const cols = 4
 	rows := [][]spa.RichCell{{{Text: spa.Truncate(c.Name, 200), Colspan: cols, Bold: true}}}
 	if c.NameOrig != "" && !strings.EqualFold(c.NameOrig, c.Name) {
@@ -181,7 +181,9 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 			{{Text: i18n.T(lang, "diary.row_rating"), Bold: true, Colspan: 2}, {Text: rating, Colspan: 3}, narrow(pencil(rateBtn))},
 		}
 		b.WriteString(spa.RichTable(mine...))
-		b.WriteString(spa.RichButtons("center", inline...))
+		for _, r := range inline {
+			b.WriteString(spa.RichButtons("center", r...))
+		}
 		// Заметка — отдельная таблица из двух ячеек: заголовок с карандашом сверху, текст (или прочерк) снизу.
 		note := "—"
 		if c.Note != nil && *c.Note != "" {
@@ -202,7 +204,7 @@ func cardRich(lang string, c cardData, head string, inline []Button, edit *cardE
 // cardEdit — кнопки редактирования записи: в rich это карандаши в ячейках таблиц.
 type cardEdit struct{ Status, Rate, Note Button }
 
-func cardScreen(lang string, c cardData, head string, inline []Button, edit *cardEdit) View {
+func cardScreen(lang string, c cardData, head string, inline [][]Button, edit *cardEdit) View {
 	table := cardTable(lang, c)
 	tail := cardTail(lang, c)
 
@@ -217,9 +219,7 @@ func cardScreen(lang string, c cardData, head string, inline []Button, edit *car
 		plain = head + "\n\n" + plain
 	}
 	v := View{TitleID: c.ID, Text: md, Plain: plain, Markdown: true, Rich: cardRich(lang, c, head, inline, edit)}
-	if len(inline) > 0 {
-		v.Inline = [][]Button{inline}
-	}
+	v.Inline = inline
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}

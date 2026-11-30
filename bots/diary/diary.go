@@ -364,6 +364,10 @@ func (b *Bot) route(ctx context.Context, s *botmw.Session, cur msgRef, cb callba
 		return b.setProgress(ctx, s, cur, cb.TitleID(0), int32(n), cb.Arg(2))
 	case actStatusMenu:
 		b.pickStatus(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actResetAsk:
+		return b.askReset(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actResetYes:
+		return b.setProgress(ctx, s, cur, cb.TitleID(0), 0, cb.Arg(1))
 	case actStatusSet:
 		return b.setStatus(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cb.Arg(2), false)
 	case actStatusYes:
@@ -1035,6 +1039,19 @@ func (b *Bot) patchAndShow(ctx context.Context, s *botmw.Session, cur msgRef, id
 
 func (b *Bot) setProgress(ctx context.Context, s *botmw.Session, cur msgRef, id int64, target int32, back string) string {
 	return b.patchAndShow(ctx, s, cur, id, apiclient.EntryPatch{Progress: &target}, back, "")
+}
+
+// askReset просит подтвердить «с нуля»: прогресс обнуляется, дата окончания пропадает (оценка и заметка остаются).
+func (b *Bot) askReset(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+	if id == 0 {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	e, err := b.api.DiaryEntry(ctx, id)
+	if err != nil {
+		return b.entryFailed(ctx, s, cur, err, back)
+	}
+	b.render(ctx, s, cur, confirmView(s.Lang, "diary.confirm_reset", cardFromEntry(e), "diary.btn_yes_from_start", actResetYes, back))
+	return ""
 }
 
 func (b *Bot) setRating(ctx context.Context, s *botmw.Session, cur msgRef, id int64, n int, back string) string {

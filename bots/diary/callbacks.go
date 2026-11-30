@@ -36,6 +36,8 @@ const (
 	actTitle           = "t"   // t:<тайтл>:<назад>
 	actAdd             = "a"   // a:<тайтл>:<p|w>:<назад>
 	actProgress        = "p"   // p:<тайтл>:<серия>:<назад>
+	actResetAsk        = "pz"  // pz:<тайтл>:<назад> — спросить, сбросить ли прогресс на 0
+	actResetYes        = "py"  // py:<тайтл>:<назад> — подтверждено «с нуля»
 	actStatusMenu      = "sm"  // sm:<тайтл>:<назад>
 	actStatusSet       = "ss"  // ss:<тайтл>:<статус>:<назад>
 	actStatusYes       = "sy"  // sy:<тайтл>:<назад> — подтверждено «вернуть в планы»
@@ -105,7 +107,7 @@ func (c callback) Int(i int) (int, bool) {
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
-	actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actResetAsk: 2, actResetYes: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0,
 }
 

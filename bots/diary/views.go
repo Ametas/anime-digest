@@ -153,15 +153,27 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		c.SourceEdit = &Button{Text: i18n.T(lang, "diary.btn_edit"), Data: cbData(actSourcePick, id, back)}
 	}
 	head := ""
-	var inline []Button // «−1» и «+1 серия»: в rich встроены в карточку, без rich — первый ряд клавиатуры
+	var inline [][]Button // ряд «−1 / +1 серия» и ряд «С нуля / Просмотрено»: в rich встроены в карточку, без rich — первые ряды клавиатуры
 	if o.JustCompleted && c.InDiary {
 		head = i18n.T(lang, "diary.completed")
 	} else if c.InDiary {
+		var steps, jumps []Button
 		if c.Progress > 0 {
-			inline = append(inline, btn(i18n.T(lang, "diary.btn_minus_one"), actProgress, id, strconv.Itoa(int(c.Progress-1)), back))
+			steps = append(steps, btn(i18n.T(lang, "diary.btn_minus_one"), actProgress, id, strconv.Itoa(int(c.Progress-1)), back))
+			// зеркало «Просмотрено»: сразу к началу (с подтверждением: прогресс и даты пропадут)
+			jumps = append(jumps, btn(i18n.T(lang, "diary.btn_from_start"), actResetAsk, id, back))
 		}
 		if next, ok := nextEpisode(c); ok {
-			inline = append(inline, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
+			steps = append(steps, btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back))
+		}
+		if c.Status != apiclient.Completed {
+			// весь тайтл разом: статус «Просмотрено», прогресс уходит на максимум (правило API), затем предложение оценить
+			jumps = append(jumps, btn(i18n.T(lang, "diary.btn_watched"), actStatusSet, id, "c", back))
+		}
+		for _, r := range [][]Button{steps, jumps} {
+			if len(r) > 0 {
+				inline = append(inline, r)
+			}
 		}
 	}
 	var edit *cardEdit

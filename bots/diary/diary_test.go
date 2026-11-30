@@ -864,7 +864,7 @@ func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons
 			}
 		}
 	}
-	if len(v.Inline) != 1 || len(v.Inline[0]) != 2 {
+	if len(v.Inline) != 2 || len(v.Inline[0]) != 2 || len(v.Inline[1]) != 2 {
 		t.Errorf("запасной ряд кнопок серий: %+v", v.Inline)
 	}
 	// у записи без прогресса нет «−1», а у последней серии нет «+1»
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"−1 серия", "+1 серия", "Статус", "Оценка", "Заметка", "Источник данных", "Удалить", "← Назад"}
+	want := []string{"−1 серия", "+1 серия", "⏮ С нуля", "Просмотрено ⏭", "Статус", "Оценка", "Заметка", "Источник данных", "Удалить", "← Назад"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
@@ -1048,5 +1048,73 @@ func TestImportProgressWatcherUpdatesTheRichMessageInPlace(t *testing.T) {
 	b.tg.editErr = errors.New("Bad Request: message to edit not found")
 	if got := b.renderQuiet(b.ctx(), s, msgRef{ID: 50, Rich: true}, View{Text: "x"}); got != (msgRef{}) || len(b.tg.sent)+len(b.tg.riches) != 0 {
 		t.Errorf("наблюдатель не шлёт новое сообщение: %+v", got)
+	}
+}
+
+func TestWatchedAndFromStartButtonsMirrorEachOther(t *testing.T) {
+	// в процессе просмотра: оба; «Просмотрено» — это статус «completed» (API сам ставит прогресс на максимум), «С нуля» — с подтверждением
+	mid := cardView("ru", cardFromEntry(entryFix(7, apiclient.Watching, 14, p(int32(24)))), "m", cardOpts{}).Rich
+	for _, want := range []string{`data="ss:7:c:m">Просмотрено ⏭`, `data="pz:7:m">⏮ С нуля`} {
+		if !strings.Contains(mid, want) {
+			t.Errorf("нет %q в %s", want, mid)
+		}
+	}
+	// в планах (прогресс 0): сбрасывать нечего; просмотрено — можно
+	planned := cardView("ru", cardFromEntry(entryFix(7, apiclient.Planned, 0, p(int32(24)))), "m", cardOpts{}).Rich
+	if strings.Contains(planned, "С нуля") || !strings.Contains(planned, "Просмотрено") {
+		t.Errorf("прогресс 0: %s", planned)
+	}
+	// уже просмотрено: второй «Просмотрено» не нужен, вернуться к началу можно
+	done := cardView("ru", cardFromEntry(entryFix(7, apiclient.Completed, 24, p(int32(24)))), "m", cardOpts{}).Rich
+	if strings.Contains(done, "Просмотрено ⏭") || !strings.Contains(done, "С нуля") {
+		t.Errorf("просмотрено: %s", done)
+	}
+	// число серий неизвестно — «Просмотрено» всё равно есть (статус, а не номер серии)
+	unknown := cardView("ru", cardFromEntry(entryFix(7, apiclient.Watching, 3, nil)), "m", cardOpts{}).Rich
+	if !strings.Contains(unknown, "ss:7:c:m") {
+		t.Errorf("серий неизвестно: %s", unknown)
+	}
+}
+
+func TestWatchedSendsTheCompletedStatusAndFromStartAsksBeforeResetting(t *testing.T) {
+	b := newTestBot()
+	b.api.patchRes = entryFix(7, apiclient.Completed, 24, p(int32(24)))
+	b.press("ss:7:c:m", 50, true)
+	if len(b.api.patches) != 1 || b.api.patches[0] != (patchCall{7, `{"status":"completed"}`}) {
+		t.Fatalf("в тело попадает только статус: %+v", b.api.patches)
+	}
+	// «С нуля»: сначала подтверждение, запроса на изменение ещё нет
+	b2 := newTestBot()
+	b2.api.entry = entryFix(7, apiclient.Watching, 14, p(int32(24)))
+	b2.press("pz:7:m", 50, true)
+	yes := ""
+	if n := len(b2.tg.captions); n > 0 {
+		if m, ok := b2.tg.captions[n-1].ReplyMarkup.(*models.InlineKeyboardMarkup); ok {
+			for _, r := range m.InlineKeyboard {
+				for _, bt := range r {
+					if bt.Text == "Да, с нуля" {
+						yes = bt.CallbackData
+					}
+				}
+			}
+		}
+	}
+	if len(b2.api.patches) != 0 || yes != "py:7:m" || !strings.Contains(b2.tg.shownText(), "Сбросить прогресс") {
+		t.Fatalf("подтверждение: %q %q %+v", b2.tg.shownText(), yes, b2.api.patches)
+	}
+	// подтверждено: прогресс 0 целевым значением, повтор безопасен
+	b2.api.patchRes = entryFix(7, apiclient.Watching, 0, p(int32(24)))
+	b2.press("py:7:m", 50, true)
+	b2.press("py:7:m", 50, true)
+	if len(b2.api.patches) != 2 || b2.api.patches[0] != (patchCall{7, `{"progress":0}`}) || b2.api.patches[0] != b2.api.patches[1] {
+		t.Errorf("сброс: %+v", b2.api.patches)
+	}
+	// испорченные данные не доходят до API
+	b3 := newTestBot()
+	for _, bad := range []string{"pz:7", "py:7", "pz:x:m"} {
+		b3.press(bad, 50, true)
+	}
+	if len(b3.api.patches) != 0 {
+		t.Errorf("испорченные кнопки: %+v", b3.api.patches)
 	}
 }
