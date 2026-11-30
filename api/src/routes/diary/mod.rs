@@ -1,0 +1,45 @@
+//! Дневник просмотра: записи, сводка, статистика, настройки, импорт. Хендлеры тонкие, правила — в `services::diary`.
+
+use crate::{
+    auth::AuthContext,
+    error::{ApiError, Problem},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::catalog::{
+        self,
+        franchise_add::{self, AddAll, AddAllResult, AddFromSourceFranchise},
+        source_add::{self, AddFromSource},
+    },
+    services::diary::{
+        Status,
+        dub::{self, DubSubscribeResult, DubSubscriptions},
+        entries::{
+            self, CreateEntry, CreateResult, Entry, EntryNeighbors, EntryPage, ListFilter,
+            PatchEntry, Sort, Summary,
+        },
+        groups::{self, FranchiseView, GroupedPage},
+        imports::{self, ActiveImport, ImportJob, StartImport},
+        list_view::{self, DiaryFacets, ListView},
+        settings::{self, DiarySettings, PutDiarySettings},
+        stats::{self, Period, Stats},
+    },
+    state::AppState,
+};
+use axum::{Json, extract::State, http::StatusCode};
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+mod records;
+#[allow(unused_imports)]
+pub use records::*;
+mod franchises;
+#[allow(unused_imports)]
+pub use franchises::*;
+mod stats_settings;
+#[allow(unused_imports)]
+pub use stats_settings::*;
+mod import_jobs;
+#[allow(unused_imports)]
+pub use import_jobs::*;
+mod dub_subs;
+#[allow(unused_imports)]
+pub use dub_subs::*;
