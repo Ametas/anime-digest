@@ -452,8 +452,19 @@ func (b *Bot) answerShare(ctx context.Context, s *botmw.Session, cur msgRef, id 
 	return toast
 }
 
+// friendActions — кнопки друзей (по ним `route` отдаёт управление `routeFriends`).
+var friendActions = map[string]bool{
+	actFriends: true, actFriendOpen: true, actFriendDiary: true, actFriendLevel: true, actFriendAccept: true, actFriendDelAsk: true,
+	actFriendDelYes: true, actFriendBlkAsk: true, actFriendBlkYes: true, actInviteNew: true, actShares: true, actShareAccept: true,
+	actShareDecline: true, actSharePick: true, actShareSend: true, actInviteYes: true,
+}
+
 // routeFriends выполняет кнопки друзей; ok=false — это не кнопка друзей.
 func (b *Bot) routeFriends(ctx context.Context, s *botmw.Session, cur msgRef, cb callback) (toast string, ok bool) {
+	if !friendActions[cb.Action] {
+		return "", false
+	}
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	num := func(i int) (int64, bool) {
 		n, err := strconv.ParseInt(cb.Arg(i), 10, 64)
 		return n, err == nil && n > 0

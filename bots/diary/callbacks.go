@@ -111,6 +111,9 @@ func (c callback) TitleID(i int) int64 {
 	return id
 }
 
+// IsFlag — аргумент i это целевое значение флага: «0» или «1».
+func (c callback) IsFlag(i int) bool { return c.Arg(i) == "0" || c.Arg(i) == "1" }
+
 func (c callback) Int(i int) (int, bool) {
 	n, err := strconv.Atoi(c.Arg(i))
 	return n, err == nil

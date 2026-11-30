@@ -350,3 +350,38 @@ func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID stri
 	}
 	return nil
 }
+
+// routeNotify выполняет кнопки группы «уведомления о выходе серий»; ok=false — это кнопка другой группы.
+func (b *Bot) routeNotify(ctx context.Context, s *botmw.Session, cur msgRef, cb callback) (toast string, ok bool) {
+	switch cb.Action {
+	case actNotifyMenu:
+		return b.showNotifyMenu(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
+	case actNotifySet:
+		if cb.TitleID(0) == 0 || !cb.IsFlag(1) {
+			return staleToast(s), true
+		}
+		return b.setNotify(ctx, s, cur, cb.TitleID(0), nil, cb.Arg(1) == "1", cb.Arg(2)), true
+	case actNotifyDub:
+		if cb.TitleID(0) == 0 || !cb.IsFlag(1) {
+			return staleToast(s), true
+		}
+		on := cb.Arg(1) == "1"
+		return b.setNotify(ctx, s, cur, cb.TitleID(0), &on, true, cb.Arg(2)), true
+	case actNotifyLead:
+		return b.askLead(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
+	case actNotifyOpen:
+		delivery, ok := cb.Int(0)
+		if !ok || cb.TitleID(1) == 0 {
+			return staleToast(s), true
+		}
+		return b.notifyOpen(ctx, s, cur, int64(delivery), cb.TitleID(1)), true
+	case actNotifyOff:
+		delivery, ok := cb.Int(0)
+		if !ok {
+			return staleToast(s), true
+		}
+		return b.notifyOff(ctx, s, cur, int64(delivery)), true
+	default:
+		return "", false
+	}
+}
