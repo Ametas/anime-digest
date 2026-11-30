@@ -390,7 +390,8 @@ mod tests {
         for bad in [
             "",
             "short",
-            "abcdefghijklmnop",
+            "abcdefghijklmnopq", // 17 знаков
+            "abcdefghijklmno",   // 15 знаков
             "abcdefghijklmn!!",
             "0189abcdefghijkl",
         ] {
