@@ -12,7 +12,11 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::{TitleBrief, TitleBriefRow},
-        diary::{Status, cursor::Cursor},
+        diary::{
+            Status,
+            cursor::Cursor,
+            entries::{self, StatusCounts},
+        },
     },
 };
 
@@ -37,6 +41,8 @@ pub struct FriendDiary {
     pub items: Vec<FriendEntry>,
     /// Курсор следующей страницы; пусто на последней.
     pub next_cursor: Option<String>,
+    /// Сколько у друга записей в каждом статусе (для вкладок; не зависит от фильтра `status`). При `none` — нули.
+    pub counts: StatusCounts,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -96,6 +102,7 @@ pub async fn diary(
             access: r.level,
             items: Vec::new(),
             next_cursor: None,
+            counts: StatusCounts::default(),
         });
     }
     let rows: Vec<EntryRow> = sqlx::query_as(concat!(
@@ -128,6 +135,7 @@ pub async fn diary(
     Ok(FriendDiary {
         access: r.level,
         next_cursor,
+        counts: entries::status_counts(db, r.other).await?,
         items: page
             .into_iter()
             .map(|e| FriendEntry {

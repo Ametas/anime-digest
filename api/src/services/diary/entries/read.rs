@@ -1,6 +1,7 @@
 use super::*;
 
-pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
+/// Счётчики записей пользователя по статусам (только видимые тайтлы). Тот же счёт видит друг на вкладках дневника.
+pub async fn status_counts(db: &PgPool, user_id: i64) -> Result<StatusCounts, ApiError> {
     let rows: Vec<(Status, i64)> = sqlx::query_as(concat!(
         "select e.status, count(*) from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ",
@@ -11,13 +12,17 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
     .fetch_all(db)
     .await?;
     let count = |s: Status| rows.iter().find(|(st, _)| *st == s).map_or(0, |(_, n)| *n);
-    let counts = StatusCounts {
+    Ok(StatusCounts {
         planned: count(Status::Planned),
         watching: count(Status::Watching),
         completed: count(Status::Completed),
         on_hold: count(Status::OnHold),
         dropped: count(Status::Dropped),
-    };
+    })
+}
+
+pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
+    let counts = status_counts(db, user_id).await?;
     // строки списка по франшизам: у франшизы свой идентификатор группы, у записи вне франшизы — отрицательный id тайтла
     let grouped_rows: Vec<(Status, i64)> = sqlx::query_as(concat!(
         "select e.status, count(distinct coalesce(ft.franchise_id, -e.title_id))
@@ -59,7 +64,7 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
         _ => (Some(0), 0),
     };
     Ok(Summary {
-        total: rows.iter().map(|(_, n)| *n).sum(),
+        total: counts.total(),
         grouped,
         grouped_total,
         counts,

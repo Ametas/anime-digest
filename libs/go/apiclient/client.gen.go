@@ -757,7 +757,10 @@ type FranchiseView struct {
 // FriendDiary defines model for FriendDiary.
 type FriendDiary struct {
 	// Access Что друг разрешил вам смотреть: `none`, `list`, `ratings`, `history`. При `none` записей и счётчиков нет.
-	Access Level         `json:"access"`
+	Access Level `json:"access"`
+
+	// Counts Сколько у друга записей в каждом статусе (для вкладок; не зависит от фильтра `status`). При `none` — нули.
+	Counts StatusCounts  `json:"counts"`
 	Items  []FriendEntry `json:"items"`
 
 	// NextCursor Курсор следующей страницы; пусто на последней.

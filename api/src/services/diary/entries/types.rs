@@ -51,13 +51,20 @@ pub struct PatchEntry {
     pub note: Option<Option<String>>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Default, Serialize, ToSchema)]
 pub struct StatusCounts {
     pub planned: i64,
     pub watching: i64,
     pub completed: i64,
     pub on_hold: i64,
     pub dropped: i64,
+}
+
+impl StatusCounts {
+    /// Всего записей по всем статусам.
+    pub fn total(&self) -> i64 {
+        self.planned + self.watching + self.completed + self.on_hold + self.dropped
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]

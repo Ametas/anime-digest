@@ -1193,8 +1193,8 @@ async fn the_privacy_matrix_every_level_shows_exactly_what_it_should(pool: PgPoo
         );
         let keys: Vec<&String> = d.body.as_object().unwrap().keys().collect();
         assert!(
-            keys.len() == 3,
-            "{level}: только access, items, next_cursor — без счётчиков: {keys:?}"
+            keys.len() == 4,
+            "{level}: только access, items, next_cursor и counts (вкладки): {keys:?}"
         );
         for item in d.body["items"].as_array().unwrap() {
             assert_eq!(item.get("rating").is_some(), ratings, "{level}: {item}");
@@ -1327,6 +1327,31 @@ async fn revoking_takes_effect_at_once_and_the_old_public_flag_widens_nothing(po
         diary_of(&app, C, link, "").await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Вкладки дневника друга считаются по всем его записям, а не по текущему фильтру; при закрытом дневнике счётчиков нет.
+#[sqlx::test]
+async fn the_friend_diary_reports_tab_counts_independent_of_the_status_filter(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    owner_entries(&app, A).await; // одна «смотрю», одна «просмотрено»
+    let closed = diary_of(&app, B, link, "").await;
+    assert_eq!(closed.body["counts"]["watching"], 0, "{:?}", closed.body);
+    set_level(&app, A, link, "list").await;
+    for q in ["", "?status=watching"] {
+        let r = diary_of(&app, B, link, q).await;
+        let c = &r.body["counts"];
+        assert_eq!(
+            (
+                c["watching"].as_i64(),
+                c["completed"].as_i64(),
+                c["planned"].as_i64()
+            ),
+            (Some(1), Some(1), Some(0)),
+            "{q}: {:?}",
+            r.body
+        );
+    }
 }
 
 #[sqlx::test]

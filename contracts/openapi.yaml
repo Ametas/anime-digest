@@ -4127,10 +4127,14 @@ components:
       required:
       - access
       - items
+      - counts
       properties:
         access:
           $ref: '#/components/schemas/Level'
           description: 'Что друг разрешил вам смотреть: `none`, `list`, `ratings`, `history`. При `none` записей и счётчиков нет.'
+        counts:
+          $ref: '#/components/schemas/StatusCounts'
+          description: Сколько у друга записей в каждом статусе (для вкладок; не зависит от фильтра `status`). При `none` — нули.
         items:
           type: array
           items:
