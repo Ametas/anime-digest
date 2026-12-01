@@ -158,7 +158,29 @@ pub async fn franchise(
             "page must be 1..10 and limit 1..{MAX_PAGE_SIZE}"
         )));
     }
+    let cached =
+        match load_composition(state, user_id, settings, provider.as_ref(), ext, page).await {
+            Ok(c) => c,
+            Err(problem) => return Ok(problem), // квота, сбой источника или «франшизы нет»: готовая страница-ответ
+        };
+    let main_only = match req.main_only {
+        Some(v) => v,
+        None => main_story_only(state, user_id).await,
+    };
+    assemble(state, user_id, settings, cached, main_only, page, limit).await
+}
 
+/// Состав франшизы: из кеша, а при промахе — у источника под квотой пользователя (одинаковые одновременные запросы ждут один ответ).
+/// `Err` — готовая страница с причиной (квота, сбой источника, франшизы нет).
+async fn load_composition(
+    state: &AppState,
+    user_id: i64,
+    settings: &ProviderSettings,
+    provider: &dyn crate::services::providers::Provider,
+    ext: &str,
+    page: i64,
+) -> Result<Cached, FranchisePage> {
+    let cfg = state.providers.config();
     let ttl = settings.cache_ttl;
     let k = key(&state.config.rate.prefix, settings.code, ext);
     let mut found = if ttl.is_zero() {
@@ -166,88 +188,100 @@ pub async fn franchise(
     } else {
         read(state, &k).await
     };
-    if found.is_none() {
-        if let Err(wait) = take_quota(state, user_id, cfg.search_quota_per_min).await {
-            return Ok(problem_page(
-                settings,
-                page,
-                SearchStatus::RateLimited,
-                true,
-                Some(wait),
-            ));
-        }
-        // одинаковые одновременные запросы: один идёт в источник, остальные ждут кеш
-        let lock_key = format!("{k}:lock");
-        let mut conn = state.redis.clone();
-        let locked = !ttl.is_zero()
-            && redis::cmd("SET")
-                .arg(&lock_key)
-                .arg(1)
-                .arg("NX")
-                .arg("PX")
-                .arg(FLIGHT_LOCK_MS)
-                .query_async::<Option<String>>(&mut conn)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
-        if !ttl.is_zero() && !locked {
-            let deadline = tokio::time::Instant::now() + FLIGHT_WAIT;
-            while found.is_none() && tokio::time::Instant::now() < deadline {
-                tokio::time::sleep(Duration::from_millis(120)).await;
-                found = read(state, &k).await;
-            }
-        }
-        if found.is_none() {
-            let fetched = fetch(state, provider.as_ref(), ext).await;
-            if locked {
-                let _: Result<(), _> = conn.del::<_, ()>(&lock_key).await;
-            }
-            match fetched {
-                Ok(c) => {
-                    // У источника со связями `main = None` значит «связи получить не удалось»: такой состав кешируем ненадолго, иначе
-                    // временный сбой на весь TTL оставил бы приблизительную основную историю.
-                    let cache_for = if c.main.is_none() && has_story_relations(settings.code) {
-                        ttl.min(RELATIONS_RETRY_TTL)
-                    } else {
-                        ttl
-                    };
-                    if !ttl.is_zero()
-                        && let Ok(raw) = serde_json::to_string(&c)
-                    {
-                        let _: Result<(), _> = conn
-                            .set_ex::<_, _, ()>(&k, raw, cache_for.as_secs().max(1))
-                            .await;
-                        for t in &c.items {
-                            cache_record(state, settings, t).await;
-                        }
-                    }
-                    found = Some(c);
-                }
-                Err(Fetch::Provider(err)) => {
-                    tracing::warn!(source = settings.code, error = %err, "franchise lookup failed");
-                    let (status, retryable, retry_after) = map_error(&err);
-                    return Ok(problem_page(settings, page, status, retryable, retry_after));
-                }
-                Err(Fetch::Empty) => {
-                    return Ok(problem_page(
-                        settings,
-                        page,
-                        SearchStatus::Empty,
-                        false,
-                        None,
-                    ));
-                }
-            }
+    if let Some(c) = found {
+        return Ok(c);
+    }
+    if let Err(wait) = take_quota(state, user_id, cfg.search_quota_per_min).await {
+        return Err(problem_page(
+            settings,
+            page,
+            SearchStatus::RateLimited,
+            true,
+            Some(wait),
+        ));
+    }
+    // одинаковые одновременные запросы: один идёт в источник, остальные ждут кеш
+    let lock_key = format!("{k}:lock");
+    let mut conn = state.redis.clone();
+    let locked = !ttl.is_zero()
+        && redis::cmd("SET")
+            .arg(&lock_key)
+            .arg(1)
+            .arg("NX")
+            .arg("PX")
+            .arg(FLIGHT_LOCK_MS)
+            .query_async::<Option<String>>(&mut conn)
+            .await
+            .ok()
+            .flatten()
+            .is_some();
+    if !ttl.is_zero() && !locked {
+        let deadline = tokio::time::Instant::now() + FLIGHT_WAIT;
+        while found.is_none() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            found = read(state, &k).await;
         }
     }
+    if let Some(c) = found {
+        return Ok(c);
+    }
+    let fetched = fetch(state, provider, ext).await;
+    if locked {
+        let _: Result<(), _> = conn.del::<_, ()>(&lock_key).await;
+    }
+    match fetched {
+        Ok(c) => {
+            // У источника со связями `main = None` значит «связи получить не удалось»: такой состав кешируем ненадолго, иначе
+            // временный сбой на весь TTL оставил бы приблизительную основную историю.
+            let cache_for = if c.main.is_none() && has_story_relations(settings.code) {
+                ttl.min(RELATIONS_RETRY_TTL)
+            } else {
+                ttl
+            };
+            if !ttl.is_zero()
+                && let Ok(raw) = serde_json::to_string(&c)
+            {
+                let _: Result<(), _> = conn
+                    .set_ex::<_, _, ()>(&k, raw, cache_for.as_secs().max(1))
+                    .await;
+                for t in &c.items {
+                    cache_record(state, settings, t).await;
+                }
+            }
+            Ok(c)
+        }
+        Err(Fetch::Provider(err)) => {
+            tracing::warn!(source = settings.code, error = %err, "franchise lookup failed");
+            let (status, retryable, retry_after) = map_error(&err);
+            Err(problem_page(settings, page, status, retryable, retry_after))
+        }
+        Err(Fetch::Empty) => Err(problem_page(
+            settings,
+            page,
+            SearchStatus::Empty,
+            false,
+            None,
+        )),
+    }
+}
 
+/// Страница ответа по составу: сопоставление с каталогом и дневником, побочные истории, сводка (виды, годы), срез страницы.
+async fn assemble(
+    state: &AppState,
+    user_id: i64,
+    settings: &ProviderSettings,
+    cached: Cached,
+    main_only: bool,
+    page: i64,
+    limit: i64,
+) -> Result<FranchisePage, ApiError> {
+    let cfg = state.providers.config();
     let Cached {
         items,
         name,
         main: main_ids,
         ..
-    } = found.expect("set above");
+    } = cached;
     let lang = user_language(&state.db, user_id).await;
     let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
     // побочные истории: по связям источника, а без них — по виду (основной — ТВ-сериал или фильм)
@@ -263,38 +297,14 @@ pub async fn franchise(
         store_side_flags(state, &hits).await;
     }
     let side_total = hits.iter().filter(|h| h.side_story).count() as i64;
-    let main_only = match req.main_only {
-        Some(v) => v,
-        None => main_story_only(state, user_id).await,
-    };
     if main_only {
         hits.retain(|h| !h.side_story);
     }
-    // название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал; клип или саундтрек, вышедший раньше, имени не даёт)
-    let name = name.or_else(|| {
-        (0..hits.len())
-            .min_by_key(|i| {
-                (
-                    crate::services::diary::groups::primary_rank(hits[*i].kind.as_deref()),
-                    *i,
-                )
-            })
-            .map(|i| hits[i].display_name.clone())
-    });
+    let name = name.or_else(|| primary_name(&hits));
     let total = hits.len() as i64;
     let in_diary = hits.iter().filter(|h| h.in_diary.is_some()).count() as i64;
     let years: Vec<i32> = hits.iter().filter_map(|h| h.year).collect();
-    let mut kinds: Vec<KindCount> = Vec::new();
-    for h in &hits {
-        match kinds.iter_mut().find(|k| k.kind == h.kind) {
-            Some(k) => k.count += 1,
-            None => kinds.push(KindCount {
-                kind: h.kind.clone(),
-                count: 1,
-            }),
-        }
-    }
-    kinds.sort_by_key(|k| std::cmp::Reverse(k.count));
+    let kinds = kind_counts(&hits);
     let start = ((page - 1) * limit) as usize;
     let slice: Vec<SourceHit> = hits.into_iter().skip(start).take(limit as usize).collect();
     let has_more = (start + slice.len()) as i64 > 0 && ((start + slice.len()) as i64) < total;
@@ -320,6 +330,34 @@ pub async fn franchise(
         attribution: settings.attribution.clone(),
         items: slice,
     })
+}
+
+/// Название франшизы без своего у источника: основной тайтл (первый ТВ-сериал; клип или саундтрек, вышедший раньше, имени не даёт).
+fn primary_name(hits: &[SourceHit]) -> Option<String> {
+    (0..hits.len())
+        .min_by_key(|i| {
+            (
+                crate::services::diary::groups::primary_rank(hits[*i].kind.as_deref()),
+                *i,
+            )
+        })
+        .map(|i| hits[i].display_name.clone())
+}
+
+/// Участники по видам, по убыванию числа.
+fn kind_counts(hits: &[SourceHit]) -> Vec<KindCount> {
+    let mut kinds: Vec<KindCount> = Vec::new();
+    for h in hits {
+        match kinds.iter_mut().find(|k| k.kind == h.kind) {
+            Some(k) => k.count += 1,
+            None => kinds.push(KindCount {
+                kind: h.kind.clone(),
+                count: 1,
+            }),
+        }
+    }
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.count));
+    kinds
 }
 
 /// Через сколько повторить запрос связей, если он не удался (составу без связей долгий TTL не даём).
