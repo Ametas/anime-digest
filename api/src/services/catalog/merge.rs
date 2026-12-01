@@ -138,99 +138,64 @@ pub fn hidden_in_live_search(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
     adult_vote(r, cfg) || r.adult.is_none()
 }
 
-pub fn merge(
-    current: &Current,
-    records: &[Stored],
-    cfg: &ProvidersConfig,
-    enabled: &dyn Fn(&str) -> bool,
-) -> Merged {
-    let active: Vec<&Stored> = records
-        .iter()
-        .filter(|s| enabled(&s.record.provider))
-        .collect();
-    let mut src = Map::new();
-    let mut mark = |field: &str, s: &Stored| {
-        src.insert(
+/// Выбор значения поля по приоритету источников с записью, кто его дал (`field_sources`).
+struct Picker<'a> {
+    active: &'a [&'a Stored],
+    cfg: &'a ProvidersConfig,
+    src: Map<String, Value>,
+}
+
+impl<'a> Picker<'a> {
+    fn new(active: &'a [&'a Stored], cfg: &'a ProvidersConfig) -> Self {
+        Self {
+            active,
+            cfg,
+            src: Map::new(),
+        }
+    }
+
+    /// Значение поля `field` из группы приоритета `group`; `None` — ни один включённый источник его не знает.
+    fn pick<T>(
+        &mut self,
+        field: &str,
+        group: &str,
+        f: impl Fn(&'a SourceTitle) -> Option<T>,
+    ) -> Option<T> {
+        let (v, s) = pick(group, self.active, self.cfg, f)?;
+        self.src.insert(
             field.to_string(),
             json!({ "p": s.record.provider, "at": s.fetched_at }),
         );
-    };
-
-    macro_rules! take {
-        ($field:literal, $group:literal, $cur:expr, $f:expr) => {
-            match pick($group, &active, cfg, $f) {
-                Some((v, s)) => {
-                    mark($field, s);
-                    v
-                }
-                None => $cur,
-            }
-        };
+        Some(v)
     }
 
-    macro_rules! take_opt {
-        ($field:literal, $group:literal, $cur:expr, $f:expr) => {
-            match pick($group, &active, cfg, $f) {
-                Some((v, s)) => {
-                    mark($field, s);
-                    Some(v)
-                }
-                None => $cur,
-            }
-        };
+    /// Кто дал поле (для подписи объединённых названий); у унаследованных значений — `legacy`.
+    fn provider_of(&self, field: &str) -> &str {
+        self.src
+            .get(field)
+            .and_then(|v| v["p"].as_str())
+            .unwrap_or("legacy")
     }
+}
 
-    let name_ru = take_opt!("name_ru", "names_ru", current.name_ru.clone(), |r| {
+fn first_name(kind: NameKind) -> impl Fn(&SourceTitle) -> Option<String> {
+    move |r| {
         r.names
             .iter()
-            .find(|n| n.kind == NameKind::Main && !n.name.trim().is_empty())
+            .find(|n| n.kind == kind && !n.name.trim().is_empty())
             .map(|n| n.name.clone())
-    });
-    let name_orig = take!("name_orig", "name_orig", current.name_orig.clone(), |r| {
-        r.names
-            .iter()
-            .find(|n| n.kind == NameKind::Orig && !n.name.trim().is_empty())
-            .map(|n| n.name.clone())
-    });
-    let kind = take_opt!("kind", "kind", current.kind.clone(), |r| r.kind.clone());
-    let release_status = take!("status", "status", current.release_status.clone(), |r| r
-        .release_status
-        .map(status_str));
-    let episodes_total = take_opt!("episodes_total", "episodes", current.episodes_total, |r| r
-        .episodes_total);
-    let episodes_aired = take!("episodes_aired", "episodes", current.episodes_aired, |r| r
-        .episodes_aired);
-    let duration_min = take_opt!("duration_min", "dates", current.duration_min, |r| r
-        .duration_min);
-    let aired_on = take_opt!("aired_on", "dates", current.aired_on, |r| r.aired_on);
-    let score = take_opt!("score", "score", current.score, |r| r.score);
-    let description = take_opt!(
-        "description",
-        "description",
-        current.description.clone(),
-        |r| r.description.clone()
-    );
-    let poster_url = take_opt!("poster", "poster", current.poster_url.clone(), |r| r
-        .poster_url
-        .clone());
-    let age_rating = take_opt!(
-        "age_rating",
-        "age_rating",
-        current.age_rating.clone(),
-        |r| r.age_rating.clone()
-    );
-    let members = take!("popularity", "popularity", current.members, |r| r
-        .popularity);
-    // Следующий эфир зависит от времени: если ни один источник его не знает, он сбрасывается, а не залипает.
-    let next_episode_at = match pick("next_episode", &active, cfg, |r| r.next_episode_at) {
-        Some((v, s)) => {
-            mark("next_episode_at", s);
-            Some(v)
-        }
-        None => None,
-    };
+    }
+}
 
-    // Названия: объединение записей всех включённых провайдеров, без повторов (регистр и ё/е не различаются).
+/// Названия: объединение записей всех включённых провайдеров, без повторов (регистр и ё/е не различаются). Первыми идут выбранные
+/// русское и оригинальное, затем синонимы в порядке приоритета источников.
+fn merged_names(
+    active: &[&Stored],
+    cfg: &ProvidersConfig,
+    picker: &Picker,
+    name_ru: &Option<String>,
+    name_orig: &str,
+) -> Vec<MergedName> {
     let mut names: Vec<MergedName> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut add = |name: &str, kind: NameKind, lang: Option<&str>, provider: &str| {
@@ -244,20 +209,20 @@ pub fn merge(
             });
         }
     };
-    if let Some(ru) = &name_ru {
-        let provider = src
-            .get("name_ru")
-            .and_then(|v| v["p"].as_str())
-            .unwrap_or("legacy");
-        add(ru, NameKind::Main, Some("ru"), provider);
+    if let Some(ru) = name_ru {
+        add(
+            ru,
+            NameKind::Main,
+            Some("ru"),
+            picker.provider_of("name_ru"),
+        );
     }
-    {
-        let provider = src
-            .get("name_orig")
-            .and_then(|v| v["p"].as_str())
-            .unwrap_or("legacy");
-        add(&name_orig, NameKind::Orig, None, provider);
-    }
+    add(
+        name_orig,
+        NameKind::Orig,
+        None,
+        picker.provider_of("name_orig"),
+    );
     let mut ordered: Vec<&&Stored> = active.iter().collect();
     ordered.sort_by_key(|s| cfg.priorities.rank("names_ru", &s.record.provider));
     for s in ordered {
@@ -270,20 +235,79 @@ pub fn merge(
             );
         }
     }
+    names
+}
 
-    // 18+: голос любого провайдера (в том числе выключенного), жанры 18+ и настройка r_plus.
-    let mut adult_by: Vec<String> = Vec::new();
+/// 18+: источники, проголосовавшие «взрослое» (в том числе выключенные: осторожный вариант), без повторов.
+fn adult_providers(records: &[Stored], cfg: &ProvidersConfig) -> Vec<String> {
+    let mut by: Vec<String> = Vec::new();
     for s in records {
         let r = &s.record;
-        if adult_vote(r, cfg) && !adult_by.contains(&r.provider) {
-            adult_by.push(r.provider.clone());
+        if adult_vote(r, cfg) && !by.contains(&r.provider) {
+            by.push(r.provider.clone());
         }
     }
+    by
+}
+
+pub fn merge(
+    current: &Current,
+    records: &[Stored],
+    cfg: &ProvidersConfig,
+    enabled: &dyn Fn(&str) -> bool,
+) -> Merged {
+    let active: Vec<&Stored> = records
+        .iter()
+        .filter(|s| enabled(&s.record.provider))
+        .collect();
+    let mut p = Picker::new(&active, cfg);
+
+    let name_ru = p
+        .pick("name_ru", "names_ru", first_name(NameKind::Main))
+        .or_else(|| current.name_ru.clone());
+    let name_orig = p
+        .pick("name_orig", "name_orig", first_name(NameKind::Orig))
+        .unwrap_or_else(|| current.name_orig.clone());
+    let kind = p
+        .pick("kind", "kind", |r| r.kind.clone())
+        .or_else(|| current.kind.clone());
+    let release_status = p
+        .pick("status", "status", |r| r.release_status.map(status_str))
+        .unwrap_or_else(|| current.release_status.clone());
+    let episodes_total = p
+        .pick("episodes_total", "episodes", |r| r.episodes_total)
+        .or(current.episodes_total);
+    let episodes_aired = p
+        .pick("episodes_aired", "episodes", |r| r.episodes_aired)
+        .unwrap_or(current.episodes_aired);
+    let duration_min = p
+        .pick("duration_min", "dates", |r| r.duration_min)
+        .or(current.duration_min);
+    let aired_on = p
+        .pick("aired_on", "dates", |r| r.aired_on)
+        .or(current.aired_on);
+    let score = p.pick("score", "score", |r| r.score).or(current.score);
+    let description = p
+        .pick("description", "description", |r| r.description.clone())
+        .or_else(|| current.description.clone());
+    let poster_url = p
+        .pick("poster", "poster", |r| r.poster_url.clone())
+        .or_else(|| current.poster_url.clone());
+    let age_rating = p
+        .pick("age_rating", "age_rating", |r| r.age_rating.clone())
+        .or_else(|| current.age_rating.clone());
+    let members = p
+        .pick("popularity", "popularity", |r| r.popularity)
+        .unwrap_or(current.members);
+    // Следующий эфир зависит от времени: если ни один источник его не знает, он сбрасывается, а не залипает.
+    let next_episode_at = p.pick("next_episode_at", "next_episode", |r| r.next_episode_at);
+
+    let names = merged_names(&active, cfg, &p, &name_ru, &name_orig);
+    let adult_by = adult_providers(records, cfg);
     let is_adult = !adult_by.is_empty();
     if is_adult {
-        src.insert("adult".into(), json!(adult_by));
+        p.src.insert("adult".into(), json!(adult_by));
     }
-
     let genres = active
         .iter()
         .flat_map(|s| {
@@ -312,7 +336,7 @@ pub fn merge(
         is_adult,
         names,
         genres,
-        field_sources: Value::Object(src),
+        field_sources: Value::Object(p.src),
     }
 }
 
