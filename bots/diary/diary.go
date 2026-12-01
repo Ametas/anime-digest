@@ -65,7 +65,7 @@ type HubAPI interface {
 	FriendRemove(ctx context.Context, linkID int64) error
 	FriendBlock(ctx context.Context, linkID int64) error
 	FriendPrefs(ctx context.Context, linkID int64, level *apiclient.Level, acceptShares *bool) (*apiclient.FriendItem, error)
-	FriendDiary(ctx context.Context, linkID int64, cursor string, limit int64) (*apiclient.FriendDiary, error)
+	FriendDiary(ctx context.Context, linkID int64, status *apiclient.Status, cursor string, limit int64) (*apiclient.FriendDiary, error)
 	FriendInviteCreate(ctx context.Context) (*apiclient.InviteCreated, error)
 	FriendInvitePreview(ctx context.Context, code string) (*apiclient.InvitePreview, error)
 	FriendInviteAccept(ctx context.Context, code string) (*apiclient.AcceptResult, error)

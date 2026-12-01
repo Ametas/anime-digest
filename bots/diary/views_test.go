@@ -486,7 +486,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 	if link != "https://t.me/anime_hub_bot?start=from_diary" {
 		t.Errorf("ссылка на общие настройки в хабе: %q", link)
 	}
-	if !strings.Contains(v.Text, "Публичный список: выключено") || !strings.Contains(v.Text, "новых сериях: включено") || !strings.Contains(v.Text, "пока только сохраняются") {
+	if !strings.Contains(v.Text, "Публичный список: :toggle_off:") || !strings.Contains(v.Text, "новых сериях: :toggle_on:") || !strings.Contains(v.Text, "пока только сохраняются") {
 		t.Errorf("%s", v.Text)
 	}
 	// хаб ещё не зарегистрирован: экран без ссылки, но рабочий

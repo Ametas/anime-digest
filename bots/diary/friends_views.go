@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
@@ -35,52 +34,51 @@ func friendsView(lang string, l *apiclient.FriendList, shares int) View {
 	return simpleView(text, rows...)
 }
 
+// friendView — экран друга: таблица «что видно кому» (у каждой строки свой эмодзи), под ней дневник, уровень видимости (выбранный подсвечен цветом),
+// приём рекомендаций и опасные действия (красные).
 func friendView(lang string, f *apiclient.FriendItem) View {
 	link := strconv.FormatInt(f.LinkId, 10)
-	accept := i18n.T(lang, "diary.off")
-	acceptTarget := "1"
-	if f.AcceptShares {
-		accept, acceptTarget = i18n.T(lang, "diary.on"), "0"
+	name := spa.Truncate(f.Name, 40)
+	toggle := func(on bool) string {
+		if on {
+			return ":toggle_on:"
+		}
+		return ":toggle_off:"
 	}
-	text := i18n.T(lang, "diary.friend_title", "name", spa.Truncate(f.Name, 40),
-		"mine", levelText(lang, f.IShow), "theirs", levelText(lang, f.TheyShow), "accept", accept)
+	text := i18n.T(lang, "diary.friend_title", "name", name,
+		"mine", levelText(lang, f.IShow), "theirs", levelText(lang, f.TheyShow), "accept", toggle(f.AcceptShares))
+	rich := spa.RichTable(
+		[]spa.RichCell{{Text: ":friend: " + name, Colspan: 2, Header: true, Align: "left"}},
+		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_mine"), Align: "left"}, {Text: levelText(lang, f.IShow), Align: "left"}},
+		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_theirs"), Align: "left"}, {Text: levelText(lang, f.TheyShow), Align: "left"}},
+		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_shares"), Align: "left"}, {Text: toggle(f.AcceptShares), Align: "left"}},
+	)
 	var levels []Button
 	for _, c := range []string{"n", "l", "r", "h"} {
 		l := levelCodes[c]
 		b := btn(levelShort(lang, l), actFriendLevel, link, c)
 		if l == f.IShow {
-			b.Text = "● " + b.Text
+			b.Style = styleSuccess // выбранный уровень — цветом кнопки, не значком в подписи
 			b.Data = actNop
 		}
 		levels = append(levels, b)
 	}
-	acceptBtn := btn(i18n.T(lang, "diary.btn_friend_accept_toggle", "state", accept), actFriendAccept, link, acceptTarget)
-	return simpleView(text,
-		row(btn(i18n.T(lang, "diary.btn_friend_diary"), actFriendDiary, link)),
+	acceptBtn := btn(toggle(f.AcceptShares)+" "+i18n.T(lang, "diary.btn_friend_accept_toggle"), actFriendAccept, link, "1")
+	if f.AcceptShares {
+		acceptBtn.Data = cbData(actFriendAccept, link, "0")
+		acceptBtn.Style = styleSuccess
+	}
+	remove := btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link)
+	block := btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)
+	remove.Style, block.Style = styleDanger, styleDanger
+	v := simpleView(text,
+		row(btn(i18n.T(lang, "diary.btn_friend_diary"), actFriendDiary, link, "a", "1")),
 		levels,
 		row(acceptBtn),
-		row(btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link), btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)),
+		row(remove, block),
 	)
-}
-
-func friendDiaryView(lang, name, link string, d *apiclient.FriendDiary) View {
-	if d.Access == apiclient.None {
-		return simpleView(i18n.T(lang, "diary.friend_diary_closed"))
-	}
-	text := i18n.T(lang, "diary.friend_diary_head", "name", spa.Truncate(name, 40))
-	if len(d.Items) == 0 {
-		return simpleView(text + "\n\n" + i18n.T(lang, "diary.friend_diary_empty"))
-	}
-	var lines []string
-	for _, e := range d.Items {
-		rating := ""
-		if e.Rating != nil {
-			rating = i18n.T(lang, "diary.friend_rating", "rating", *e.Rating)
-		}
-		lines = append(lines, i18n.T(lang, "diary.friend_line", "title", spa.Truncate(e.Title.Name, 50),
-			"status", statusLabel(lang, e.Status), "progress", e.Progress, "rating", rating))
-	}
-	return simpleView(text + "\n\n" + strings.Join(lines, "\n"))
+	v.Rich = rich
+	return v
 }
 
 func sharesView(lang string, items []apiclient.IncomingShare) View {

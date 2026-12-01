@@ -128,7 +128,7 @@ var arity = map[string]int{
 	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchisePages: 5, actCardPages: 3, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
 	actResetAsk: 2, actResetYes: 2, actNotifyAll: 0, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0, actBack: 0,
-	actFriends: 0, actFriendOpen: 1, actFriendDiary: 1, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,
+	actFriends: 0, actFriendOpen: 1, actFriendDiary: 3, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,
 	actInviteNew: 0, actShares: 0, actShareAccept: 1, actShareDecline: 1, actSharePick: 2, actShareSend: 3, actInviteYes: 1,
 }
 
@@ -142,6 +142,10 @@ func parseCallback(data string) (callback, bool) {
 	// Кнопки прежних экранов поиска: sp:<страница> без sid (проверка устаревания к ним не применяется).
 	if parts[0] == actSearchPg && len(parts) == 2 {
 		parts = []string{actSearchPg, "", parts[1]}
+	}
+	// Кнопки прежнего дневника друга: ud:<связь> — первая страница вкладки «Все».
+	if parts[0] == actFriendDiary && len(parts) == 2 {
+		parts = []string{actFriendDiary, parts[1], "a", "1"}
 	}
 	if !known || len(parts)-1 != want {
 		return callback{}, false

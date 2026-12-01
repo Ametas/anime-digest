@@ -45,6 +45,15 @@ type listExtra struct {
 	Genre  int64
 	Rating int64 // фильтр по своей оценке (0 — любые)
 	Facets *apiclient.DiaryFacets
+	// Friend — это дневник друга (связь `Link`), а не мой: тот же экран (вкладки, таблица, страницы), но без жанров и сортировки, а вкладки
+	// и страницы ведут в дневник друга.
+	Friend *friendList
+}
+
+// friendList — чей дневник показывает общий экран списка.
+type friendList struct {
+	Link int64
+	Name string
 }
 
 func first(ex []listExtra) listExtra {
@@ -91,6 +100,14 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 		code = "a"
 	}
 	back := backList(status, sort, pageNo)
+	pageData := func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }
+	if ex.Friend != nil {
+		back = "m" // карточка открывается из чужого списка: после действия она вернёт в меню, а «Назад» ведёт стек навигации
+		link := strconv.FormatInt(ex.Friend.Link, 10)
+		pageData = func(n int) string { return cbData(actFriendDiary, link, code, strconv.Itoa(n)) }
+		text = i18n.T(lang, "diary.friend_list_title", "name", spa.Truncate(ex.Friend.Name, 40), "status", title, "count", count)
+		v.Text = spa.FitText(text, maxText)
+	}
 	// Записи — таблица без шапки из двух колонок (название кнопкой, тип или «франшиза»); без Rich те же записи — обычные кнопки.
 	var rows [][]spa.RichCell
 	var classic [][]Button
@@ -129,32 +146,41 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 		classic[i] = row(cls[i])
 	}
 	// Фильтры внутри сообщения: жанры с числом тайтлов, разделитель, сортировка; затем таблица и страницы под ней.
-	genreRows, sortRow := listFilters(lang, code, sort, ex)
+	var genreRows [][]Button
+	var sortRow []Button
 	var rich strings.Builder
-	for _, r := range genreRows {
-		rich.WriteString(spa.RichButtons("center", r...))
+	if ex.Friend != nil {
+		rich.WriteString(spa.RichBoldParagraph(i18n.T(lang, "diary.friend_list_head", "name", spa.Truncate(ex.Friend.Name, 40))))
+	} else {
+		genreRows, sortRow = listFilters(lang, code, sort, ex)
+		for _, r := range genreRows {
+			rich.WriteString(spa.RichButtons("center", r...))
+		}
+		if len(genreRows) > 0 {
+			rich.WriteString(spa.RichDivider)
+		}
+		rich.WriteString(spa.RichButtons("center", sortRow...))
 	}
-	if len(genreRows) > 0 {
-		rich.WriteString(spa.RichDivider)
-	}
-	rich.WriteString(spa.RichButtons("center", sortRow...))
 	if empty {
 		rich.WriteString(spa.RichParagraph(i18n.T(lang, "diary.list_empty")))
 	} else {
 		rich.WriteString(spa.RichTable(rows...))
 	}
-	pager := pager3(lang, pageNo, hasNext, func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) })
+	pager := pager3(lang, pageNo, hasNext, pageData)
 	if !empty || pageNo > 1 {
 		rich.WriteString(spa.RichButtons("center", pager...))
 	}
 	v.Rich = rich.String()
-	v.Inline = append(append([][]Button{}, genreRows...), sortRow)
+	v.Inline = append([][]Button{}, genreRows...)
+	if sortRow != nil {
+		v.Inline = append(v.Inline, sortRow)
+	}
 	v.ClassicOnly = classic
 	if !empty || pageNo > 1 {
 		v.ClassicOnly = append(v.ClassicOnly, pager)
 	}
 	// Под сообщением остаются вкладки статусов и «Меню».
-	v.Rows = append(v.Rows, tabsRow(lang, code, sort)...)
+	v.Rows = append(v.Rows, tabsRow(lang, code, sort, ex.Friend)...)
 	return v
 }
 
@@ -301,7 +327,7 @@ func countFor(s *apiclient.Summary, st apiclient.Status) int64 {
 }
 
 // tabsRow — вкладки статусов; активная зелёная.
-func tabsRow(lang, activeCode, sort string) [][]Button {
+func tabsRow(lang, activeCode, sort string, friend *friendList) [][]Button {
 	codes := []string{"a", "w", "p", "c", "h", "d"}
 	label := func(code string) string {
 		name := i18n.T(lang, "diary.btn_all")
@@ -315,6 +341,9 @@ func tabsRow(lang, activeCode, sort string) [][]Button {
 		var r []Button
 		for _, code := range codes[i : i+3] {
 			b := btn(label(code), actList, code, sort, "1")
+			if friend != nil {
+				b = btn(label(code), actFriendDiary, strconv.FormatInt(friend.Link, 10), code, "1")
+			}
 			if code == activeCode {
 				b.Style = styleSuccess
 			}

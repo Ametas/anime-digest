@@ -546,7 +546,7 @@ func TestMainOnlyToggleSavesTheTargetValueOnTheCardAndOnTheDiaryFranchise(t *tes
 func TestSettingsHaveTheMainStoryOnlySwitch(t *testing.T) {
 	b := franchiseBot()
 	b.press("se", 50, false)
-	if !strings.Contains(b.tg.shownText(), "Во франшизах только основная история: выключено") || !strings.Contains(lastKB(b), "Только основная история во франшизах|sf:m:1|") {
+	if !strings.Contains(b.tg.shownText(), "Во франшизах только основная история: ❌") || !strings.Contains(lastKB(b), "Только основная история во франшизах|sf:m:1|") {
 		t.Errorf("настройки: %q %s", b.tg.shownText(), lastKB(b))
 	}
 	b.press("sf:m:1", 50, false)

@@ -16,13 +16,14 @@ import (
 // не хранит данные друга, не раскрывает причин отказа приглашения и не выходит за лимиты Telegram.
 
 type fakeFriends struct {
-	mu       sync.Mutex
-	list     apiclient.FriendList
-	shares   []apiclient.IncomingShare
-	diary    *apiclient.FriendDiary
-	calls    []string
-	err      map[string]error
-	previews int
+	mu              sync.Mutex
+	list            apiclient.FriendList
+	shares          []apiclient.IncomingShare
+	diary           *apiclient.FriendDiary
+	lastDiaryStatus *apiclient.Status
+	calls           []string
+	err             map[string]error
+	previews        int
 }
 
 func (f *fakeFriends) rec(c string) error {
@@ -106,11 +107,12 @@ func (f *fakeAPI) FriendPrefs(ctx context.Context, id int64, level *apiclient.Le
 	return f.Friend(ctx, id)
 }
 
-func (f *fakeAPI) FriendDiary(_ context.Context, id int64, cursor string, limit int64) (*apiclient.FriendDiary, error) {
+func (f *fakeAPI) FriendDiary(_ context.Context, id int64, status *apiclient.Status, cursor string, limit int64) (*apiclient.FriendDiary, error) {
 	fr := f.friends()
 	if err := fr.rec("Diary"); err != nil {
 		return nil, err
 	}
+	fr.lastDiaryStatus = status
 	return fr.diary, nil
 }
 
@@ -196,8 +198,8 @@ func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 	for name, v := range map[string]View{
 		"friends":      friendsView("ru", list, 8),
 		"friend":       friendView("ru", &list.Items[0]),
-		"friend-diary": friendDiaryView("ru", long, "11", diary),
-		"closed":       friendDiaryView("ru", "Боря", "12", &apiclient.FriendDiary{Access: apiclient.None}),
+		"friend-diary": friendDiaryView("ru", long, 11, "a", 1, diary),
+		"closed":       friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.None}),
 		"shares":       sharesView("ru", shares),
 		"no-shares":    sharesView("ru", nil),
 		"notice-1":     friendNoticeView(friendNotice{Kind: "invite_accepted", Friend: long}),
@@ -216,7 +218,7 @@ func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 		}
 	}
 	// у закрытого дневника — ни записей, ни счётчиков
-	closed := texts(friendDiaryView("ru", "Боря", "12", &apiclient.FriendDiary{Access: apiclient.None}))
+	closed := texts(friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.None}))
 	if strings.ContainsAny(closed, "0123456789") {
 		t.Errorf("при закрытом доступе в тексте не должно быть чисел: %q", closed)
 	}
@@ -319,7 +321,7 @@ func TestFriendDiaryIsShownAsTheAPIGaveItWithoutHiddenFields(t *testing.T) {
 		{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
 	}}
 	b.press("ud:11", 7, false)
-	got := b.tg.shownText()
+	got := b.tg.shownText() + lastKB(b)
 	if !strings.Contains(got, "Берсерк") || strings.Contains(got, "★") {
 		t.Fatalf("оценок нет, пока API их не отдал: %q", got)
 	}
@@ -419,5 +421,99 @@ func TestInviteLinkUsesTheBotNameWhenKnown(t *testing.T) {
 	botUsername.Store(&empty)
 	if got := inviteLink("abcdefghijklmnop"); !strings.Contains(got, "inv_abcdefghijklmnop") {
 		t.Fatalf("запасной вариант без имени бота: %q", got)
+	}
+}
+
+func TestFriendScreenIsATableWithColoredButtonsAndNoBulletMarks(t *testing.T) {
+	f := &apiclient.FriendItem{LinkId: 11, Name: "Борис Иванов", IShow: apiclient.Ratings, TheyShow: apiclient.History, AcceptShares: true}
+	v := friendView("ru", f)
+	// имя друга и все три строки — в таблице Rich, у каждой строки свой эмодзи
+	for _, want := range []string{"<table", "Борис Иванов", ":friend:", ":upload:", ":import:", ":mail:", ":toggle_on:"} {
+		if !strings.Contains(v.Rich, want) {
+			t.Errorf("в таблице нет %q: %s", want, v.Rich)
+		}
+	}
+	var level, danger, success []string
+	for _, b := range allButtons(v) {
+		if strings.Contains(b.Text, "●") {
+			t.Errorf("выбранное отмечается цветом, не кружком: %q", b.Text)
+		}
+		switch b.Style {
+		case styleDanger:
+			danger = append(danger, b.Text)
+		case styleSuccess:
+			success = append(success, b.Text)
+		}
+		if strings.HasPrefix(b.Data, actFriendLevel+":") || b.Text == "оценки" {
+			level = append(level, b.Text)
+		}
+	}
+	if strings.Join(danger, "|") != "Удалить из друзей|Заблокировать" {
+		t.Errorf("красные: только «Удалить из друзей» и «Заблокировать»: %v", danger)
+	}
+	if !strings.Contains(strings.Join(success, "|"), "оценки") {
+		t.Errorf("выбранный уровень (оценки) зелёный: %v", success)
+	}
+	// рекомендации выключены — переключатель с выключенным эмодзи и без зелёного цвета
+	f.AcceptShares = false
+	off := friendView("ru", f)
+	if !strings.Contains(off.Rich, ":toggle_off:") {
+		t.Errorf("выключено — эмодзи выключателя: %s", off.Rich)
+	}
+	for _, b := range allButtons(off) {
+		if strings.Contains(b.Text, "Рекомендации") && (b.Style == styleSuccess || !strings.HasPrefix(b.Text, ":toggle_off:")) {
+			t.Errorf("кнопка рекомендаций при выключенном приёме: %+v", b)
+		}
+	}
+}
+
+func TestFriendDiaryReusesTheOwnListScreen(t *testing.T) {
+	d := &apiclient.FriendDiary{Access: apiclient.List,
+		Counts: apiclient.StatusCounts{Watching: 11, Completed: 2},
+		Items: []apiclient.FriendEntry{
+			{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
+		},
+		NextCursor: p("c2"),
+	}
+	v := friendDiaryView("ru", "Борис", 11, "a", 1, d)
+	if !strings.Contains(v.Rich, "Борис") || !strings.Contains(v.Rich, "<table") || !strings.Contains(v.Rich, "Берсерк") {
+		t.Errorf("шапка с именем и таблица записей, как у своего списка: %s", v.Rich)
+	}
+	var tabs, pager []string
+	for _, b := range allButtons(v) {
+		if strings.HasPrefix(b.Data, actFriendDiary+":11:") {
+			tabs = append(tabs, b.Data)
+		}
+		if b.Data == "ud:11:a:2" {
+			pager = append(pager, b.Data)
+		}
+		if strings.HasPrefix(b.Data, actList+":") || strings.HasPrefix(b.Data, actListGenre+":") {
+			t.Errorf("вкладки, страницы и фильтры не должны вести в мой дневник: %q", b.Data)
+		}
+	}
+	if len(tabs) < 6 || len(pager) != 1 {
+		t.Errorf("шесть вкладок друга и «вперёд» на вторую страницу: tabs=%v pager=%v", tabs, pager)
+	}
+	// активная вкладка зелёная, счётчик вкладки «Смотрю» учитывает записи друга
+	if !strings.Contains(v.Text, "13") {
+		t.Errorf("счёт вкладки «Все» из counts: %q", v.Text)
+	}
+	if w := friendDiaryView("ru", "Борис", 11, "w", 1, d); !strings.Contains(w.Text, "Смотрю") || !strings.Contains(w.Text, "11") {
+		t.Errorf("счёт вкладки «Смотрю»: %q", w.Text)
+	}
+	// старые кнопки «ud:<связь>» продолжают работать как первая страница «Все»
+	if cb, ok := parseCallback("ud:11"); !ok || cb.Arg(1) != "a" || cb.Arg(2) != "1" {
+		t.Errorf("прежняя кнопка: %+v %v", cb, ok)
+	}
+}
+
+func TestFriendDiaryTabAndPageGoToTheAPI(t *testing.T) {
+	b := friendsBot()
+	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.List, Items: []apiclient.FriendEntry{
+		{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
+	}}
+	b.press("ud:11:w:1", 7, false)
+	if got := b.api.friends().lastDiaryStatus; got == nil || *got != apiclient.Watching {
+		t.Errorf("вкладка «Смотрю» уходит фильтром статуса в API: %v", got)
 	}
 }

@@ -262,8 +262,8 @@ func init() {
 		"diary.settings_notify":  "Уведомления о новых сериях: {state}",
 		"diary.settings_note":    "Эти флаги пока только сохраняются: публичных страниц и уведомлений ещё нет.",
 		"diary.settings_general": "Часовой пояс, язык и время дайджеста настраиваются в боте-хабе.",
-		"diary.on":               "включено",
-		"diary.off":              "выключено",
+		"diary.on":               ":toggle_on:", // включено: эмодзи-переключатель из набора Beigeaesthetic
+		"diary.off":              ":toggle_off:",
 		"diary.btn_public_on":    "Список: сделать публичным",
 		"diary.btn_public_off":   "Список: скрыть",
 		"diary.btn_notify_on":    "Уведомления: включить",

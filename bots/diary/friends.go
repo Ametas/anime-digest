@@ -23,7 +23,7 @@ const (
 
 	actFriends      = "ul" // список друзей
 	actFriendOpen   = "uo" // uo:<связь> — экран друга
-	actFriendDiary  = "ud" // ud:<связь> — дневник друга (первая страница, в пределах выданного им уровня)
+	actFriendDiary  = "ud" // ud:<связь>:<вкладка>:<страница> — дневник друга в пределах выданного им уровня (вкладка — код статуса списка)
 	actFriendLevel  = "up" // up:<связь>:<n|l|r|h> — что я показываю этому другу (целевое значение)
 	actFriendAccept = "ua" // ua:<связь>:<0|1> — принимать ли рекомендации от этого друга (целевое значение)
 	actFriendDelAsk = "ur" // ur:<связь> — спросить, удалить ли друга
@@ -91,20 +91,6 @@ func (b *Bot) showFriend(ctx context.Context, s *botmw.Session, cur msgRef, link
 		return
 	}
 	b.render(ctx, s, cur, friendView(s.Lang, f))
-}
-
-func (b *Bot) showFriendDiary(ctx context.Context, s *botmw.Session, cur msgRef, link int64) {
-	f, err := b.api.Friend(ctx, link)
-	if err != nil {
-		b.friendFail(ctx, s, cur, err)
-		return
-	}
-	d, err := b.api.FriendDiary(ctx, link, "", 10)
-	if err != nil {
-		b.friendFail(ctx, s, cur, err)
-		return
-	}
-	b.render(ctx, s, cur, friendDiaryView(s.Lang, f.Name, strconv.FormatInt(link, 10), d))
 }
 
 func (b *Bot) showShares(ctx context.Context, s *botmw.Session, cur msgRef) {
@@ -314,7 +300,7 @@ func (b *Bot) routeFriends(ctx context.Context, s *botmw.Session, cur msgRef, cb
 		case actFriendOpen:
 			b.showFriend(ctx, s, cur, link)
 		case actFriendDiary:
-			b.showFriendDiary(ctx, s, cur, link)
+			b.showFriendDiary(ctx, s, cur, link, cb.Arg(1), atoi(cb.Arg(2)))
 		case actFriendDelAsk:
 			b.confirmFriendAction(ctx, s, cur, link, "diary.friend_del_ask", actFriendDelYes)
 		case actFriendBlkAsk:

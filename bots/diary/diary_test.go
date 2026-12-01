@@ -525,7 +525,7 @@ func TestSettingsFlagsAreSetToAbsoluteValuesAndTheOtherFlagIsKept(t *testing.T) 
 			t.Errorf("вызов %d: %v, ожидали %v", i, b.api.setCalls[i], w)
 		}
 	}
-	if !strings.Contains(b.tg.shownText(), "Публичный список: включено") {
+	if !strings.Contains(b.tg.shownText(), "Публичный список: ✅") {
 		t.Errorf("%q", b.tg.shownText())
 	}
 	b.press("sf:z:1", 50, false)
