@@ -101,8 +101,11 @@ proxy (Caddy, профиль edge) ──▶ api
 * `bots/_template` — отдельный Go-модуль; `libs/go` — общий модуль; связь через `go.work` (и `replace` в `go.mod` бота
   для сборки/`tidy` вне workspace).
 * `libs/go`: `config` (env), `logger` (slog JSON), `health` (HTTP `/healthz` + `-healthcheck`),
-  `redisconsumer` (Streams), `apiclient` (кодоген + обвязка с токеном).
-* Бот: конфиг из env, JSON-логи, graceful shutdown, healthcheck. Создание клиента Telegram с `WithSkipGetMe`, поэтому
+  `redisconsumer` (Streams), `apiclient` (кодоген + обвязка с токеном), `botrun` (общий запуск ботов: переменные окружения,
+  healthcheck, сигналы, клиент API, консьюмеры, регистрация в хабе), `botmw` (middleware: пользователь, статус бота),
+  `spa` (экраны Rich Messages с правкой на месте), `emoji` (шорткоды и премиум-эмодзи с кешем), `i18n`.
+* Бот: `main.go` — `botrun.Main(build)`; `build` собирает обработчики и возвращает `botrun.App`. Свои копии `main.go`/`config.go` не держим:
+  JSON-логи, graceful shutdown и healthcheck живут в `botrun`. Создание клиента Telegram с `WithSkipGetMe`, поэтому
   контейнер здоров и с токеном-заглушкой. `/start` → `GET /v1/ping` → ответ «pong».
 * Один `bots/Dockerfile` для всех ботов (`--build-arg BOT=<name>`, контекст — корень репозитория): multi-stage,
   итоговый образ alpine, пользователь `uid 10001`, CA-сертификаты копируются из build-стадии.

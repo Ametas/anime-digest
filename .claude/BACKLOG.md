@@ -190,7 +190,7 @@
 - [x] `api/src/services/catalog/ingest.rs` (1164): `try_ingest_record` на 304 строки, `pin` — подмодули (запись, закрепление, карантин)
 - [x] `api/src/services/catalog/source_search.rs` (935): `search` 167, `sources` 127
 - [x] `entries.rs`, `routes/diary.rs`, `jobs/import.rs` разделены; `rules.rs` и `merge.rs` — один алгоритм плюс тесты (код до ~300 строк), оставлены
-- [ ] Длинные функции, которые надо резать по смыслу (не механическим переносом): `billing/payments.rs::record_payment` (~300 строк), `catalog/ingest/record.rs::try_ingest_record` (~300), `catalog/franchise.rs::franchise` (~200), `catalog/merge.rs::merge` (~180), `jobs/import/apply.rs::apply_batch` (~170), `providers/config.rs::from_lookup` (~300) и сам `providers/config.rs` (818)
+- [x] Длинные функции разрезаны по смыслу без смены поведения: `record_payment` (шаги `decode_payload`, `renew_subscription`, `start_subscription`, …), `try_ingest_record` (`ingest/matching.rs` + шаги записи), `franchise`, `merge`, `apply_batch`, `from_lookup`; `providers/config.rs` стал каталогом из пяти файлов
 
 Свести дубли в одно место:
 - [x] Тихие часы: один и тот же SQL в `jobs/dub.rs` и `services/friends/notices.rs` → макрос `quiet_hours!`
@@ -200,8 +200,9 @@
 - [x] Допуск источника (`searchable().find` + `providers.get` с проверкой возможности) в `franchise.rs` и `source_search.rs` → одна функция
 - [x] Отбор числовых id для `get_many` у AniLiberty и Annict → общий помощник провайдеров
 - [x] Бот: «одинокий тайтл франшизы → открыть карточку» в `franchise.go` (`openLoneTitle`)
-- [ ] Два одинаковых блока «правка → запасной вариант» в `libs/go/spa/spa.go`
-- [ ] Запуск ботов: `main.go`/`bot.go`/`config.go` шесть раз побайтно одинаковы (шаблон) → общая библиотека `libs/go`, шаблон и `make new-bot` её используют
+- [x] Два одинаковых блока «правка → запасной вариант» в `libs/go/spa/spa.go` → общий `Screen.edited`
+- [x] Запуск ботов: `main.go`/`config.go` восемь раз повторялись (шесть побайтно) → `libs/go/botrun`; `bot.go` шаблона остаётся заготовкой под бизнес-логику нового бота
+- [x] Токен «назад» в `callback_data`: кнопка «Назад» уже работает от стека; токен оставлен осознанно как «откуда пришли» (удаление записи, листание соседей франшизы), потому что стек для этих случаев не подходит (см. комментарий в `bots/diary/callbacks.go`)
 
 ## UX-пакет бота дневника (заявка владельца после декомпозиции)
 
