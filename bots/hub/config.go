@@ -5,22 +5,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/config"
 )
 
 // Config бота-хаба. Токены Telegram и сервисный токен только из env самого бота.
 type Config struct {
-	Name         string // BOT_NAME ("hub")
-	Token        string // BOT_TOKEN — токен Telegram-бота
-	APIURL       string // API_URL
-	ServiceToken string // SERVICE_TOKEN (scope payments у хаба)
-	RedisURL     string // REDIS_URL
-	EventsStream string // EVENTS_STREAM
-	HealthAddr   string // HEALTH_ADDR
-	TelegramURL  string // TELEGRAM_API_URL — для тестов; пусто = api.telegram.org
-	// TestEnv — работать с тестовой средой Telegram (запросы к /bot<token>/test/<метод>): ручная проверка оплаты Stars
-	// без настоящих денег, см. docs/hub-telegram-test-checklist.md. Токен для неё выдаёт @BotFather тестовой среды.
-	TestEnv bool // TELEGRAM_TEST_ENV=true
+	botrun.Common // общие переменные ботов: имя, токены, API, Redis, стримы, TELEGRAM_TEST_ENV (тестовая среда: ручная проверка оплаты Stars без настоящих денег, docs/hub-telegram-test-checklist.md)
 
 	// AdminIDs — Telegram id администраторов: им доступна команда /refund. Пусто = возвраты через бота выключены.
 	AdminIDs []int64 // HUB_ADMIN_IDS (через запятую)
@@ -33,29 +24,20 @@ type Config struct {
 }
 
 func loadConfig() (Config, error) {
-	var l config.Loader
+	common, err := botrun.LoadCommon()
+	if err != nil {
+		return Config{Common: common}, err
+	}
+	return configFrom(common)
+}
+
+// configFrom дополняет общие переменные ботов настройками хаба.
+func configFrom(common botrun.Common) (Config, error) {
 	cfg := Config{
-		Name:           l.Required("BOT_NAME"),
-		Token:          l.Required("BOT_TOKEN"),
-		APIURL:         l.Required("API_URL"),
-		ServiceToken:   l.Required("SERVICE_TOKEN"),
-		RedisURL:       l.Required("REDIS_URL"),
-		EventsStream:   config.Get("EVENTS_STREAM", "events"),
-		HealthAddr:     config.Get("HEALTH_ADDR", ":8080"),
-		TelegramURL:    config.Get("TELEGRAM_API_URL", ""),
+		Common:         common,
 		SupportContact: config.Get("HUB_SUPPORT_CONTACT", ""),
 		TermsURL:       config.Get("HUB_TERMS_URL", ""),
 		RichMessages:   config.Get("HUB_RICH_MESSAGES", "true") != "false",
-	}
-	if err := l.Err(); err != nil {
-		return cfg, err
-	}
-	switch config.Get("TELEGRAM_TEST_ENV", "") {
-	case "", "false", "0":
-	case "true", "1":
-		cfg.TestEnv = true
-	default:
-		return cfg, fmt.Errorf("TELEGRAM_TEST_ENV must be true or false")
 	}
 	ids, err := parseIDs(config.Get("HUB_ADMIN_IDS", ""))
 	cfg.AdminIDs = ids

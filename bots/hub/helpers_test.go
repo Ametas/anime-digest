@@ -13,6 +13,7 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
@@ -351,7 +352,7 @@ func newTestHub() *testHub {
 	h := &Hub{
 		api: api, tg: tg, state: st, pending: pend, live: spa.NewMemStore(), log: log,
 		mw:  botmw.New(botmw.Config{API: api, BotCode: "hub", Log: log}),
-		cfg: Config{Name: "hub", AdminIDs: []int64{900}},
+		cfg: Config{Common: botrun.Common{Name: "hub"}, AdminIDs: []int64{900}},
 	}
 	return &testHub{Hub: h, api: api, tg: tg, state: st, pending: pend}
 }

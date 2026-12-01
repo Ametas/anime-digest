@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -445,27 +444,4 @@ func (h *Hub) onTimezoneInput(ctx context.Context, s *botmw.Session, text string
 	v := settingsView(s.Lang, p, len(supportedLanguages()) > 1)
 	v.Text = i18n.T(s.Lang, "hub.tz_saved", "tz", p.Timezone) + "\n\n" + v.Text
 	h.send(ctx, s.ChatID, v)
-}
-
-// registerSelf сообщает API username бота (getMe) и запоминает его для ссылок. Токен-заглушка: после нескольких попыток перестаём.
-func (h *Hub) registerSelf(ctx context.Context, tg *bot.Bot) {
-	for attempt := 1; attempt <= 5; attempt++ {
-		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		me, err := tg.GetMe(callCtx)
-		if err == nil && me.Username != "" {
-			h.setUsername(me.Username)
-			_, err = h.api.RegisterSelf(callCtx, me.Username)
-		}
-		cancel()
-		if err == nil {
-			h.log.Info("registered in the hub registry")
-			return
-		}
-		h.log.Warn("cannot register in the hub registry", "attempt", attempt, "err", err)
-		select {
-		case <-time.After(time.Duration(attempt) * 30 * time.Second):
-		case <-ctx.Done():
-			return
-		}
-	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
@@ -86,7 +87,7 @@ func wired(t *testing.T) (*bot.Bot, *Hub, *fakeAPI, *tgServer, *memPending) {
 	h := &Hub{
 		api: api, state: &memState{}, pending: pend, live: spa.NewMemStore(), log: log,
 		mw:  botmw.New(botmw.Config{API: api, BotCode: "hub", Log: log}),
-		cfg: Config{Name: "hub"},
+		cfg: Config{Common: botrun.Common{Name: "hub"}},
 	}
 	b, err := bot.New("123:TEST", h.options(bot.WithServerURL(tgs.srv.URL), bot.WithNotAsyncHandlers())...)
 	if err != nil {

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 )
@@ -39,7 +39,16 @@ type HubAPI interface {
 	Ping(ctx context.Context) (*apiclient.Pong, error)
 	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
 	Consume(ctx context.Context, key string, amount int64) (*apiclient.UsageResult, error)
-	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
+}
+
+// build собирает бота для общего запуска (`libs/go/botrun`): запуск, healthcheck, консьюмер и регистрация в хабе — там.
+func build(rt *botrun.Runtime) (*botrun.App, error) {
+	b := &Bot{
+		api: rt.API,
+		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
+		log: rt.Log,
+	}
+	return &botrun.App{Options: b.options, Events: b.handleEvent}, nil
 }
 
 // Bot — обработчики команд. Бизнес-логику нового бота добавляем сюда.
@@ -157,27 +166,4 @@ func (b *Bot) handleUse(ctx context.Context, tg *bot.Bot, update *models.Update)
 func (b *Bot) handleEvent(_ context.Context, ev redisconsumer.Event) error {
 	b.log.Info("event received", "id", ev.ID, "type", ev.Type, "payload", ev.Payload)
 	return nil
-}
-
-// registerSelf сообщает хабу Telegram username бота (getMe), чтобы другие боты могли строить ссылки на него.
-// Токен-заглушка: getMe не проходит, после нескольких попыток перестаём (в логе предупреждение).
-func (b *Bot) registerSelf(ctx context.Context, tg *bot.Bot) {
-	for attempt := 1; attempt <= 5; attempt++ {
-		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		me, err := tg.GetMe(callCtx)
-		if err == nil && me.Username != "" {
-			_, err = b.api.RegisterSelf(callCtx, me.Username)
-		}
-		cancel()
-		if err == nil {
-			b.log.Info("registered in the hub registry")
-			return
-		}
-		b.log.Warn("cannot register in the hub registry", "attempt", attempt, "err", err)
-		select {
-		case <-time.After(time.Duration(attempt) * 30 * time.Second):
-		case <-ctx.Done():
-			return
-		}
-	}
 }
