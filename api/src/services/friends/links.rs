@@ -67,8 +67,8 @@ impl From<Row> for FriendItem {
     }
 }
 
-const SELECT: &str = "select l.id as link_id,
-        coalesce(nullif(s.alias, ''), nullif(u.display_name, ''), 'Без имени') as name,
+const SELECT: &str = concat!("select l.id as link_id,
+        ", person_name!("s.alias", "u.display_name"), " as name,
         l.created_at as since,
         coalesce(mine.level, 'none') as i_show, coalesce(theirs.level, 'none') as they_show,
         coalesce(mine.accept_shares, true) as accept_shares
@@ -79,7 +79,7 @@ const SELECT: &str = "select l.id as link_id,
     left join friends.grants mine on mine.owner_id = $1 and mine.friend_id = o.other_id
     left join friends.grants theirs on theirs.owner_id = o.other_id and theirs.friend_id = $1
     where (l.user_a = $1 or l.user_b = $1)
-      and not exists (select 1 from friends.blocks b where (b.blocker_id = $1 and b.blocked_id = o.other_id) or (b.blocker_id = o.other_id and b.blocked_id = $1))";
+      and not exists (select 1 from friends.blocks b where (b.blocker_id = $1 and b.blocked_id = o.other_id) or (b.blocker_id = o.other_id and b.blocked_id = $1))");
 
 pub async fn list(db: &PgPool, user_id: i64) -> Result<FriendList, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

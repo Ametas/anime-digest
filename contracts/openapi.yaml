@@ -3391,6 +3391,11 @@ components:
           - integer
           - 'null'
           format: int64
+        display_name:
+          type:
+          - string
+          - 'null'
+          description: 'Имя пользователя в Telegram (имя и фамилия): так его видят друзья, если он не задал своё. Обновляется при каждом обращении.'
         event:
           $ref: '#/components/schemas/BotEvent'
         username:

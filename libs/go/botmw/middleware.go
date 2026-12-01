@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/go-telegram/bot"
@@ -122,6 +123,11 @@ func blockEvent(m *models.ChatMemberUpdated) apiclient.BotEvent {
 	}
 }
 
+// displayName — имя пользователя в Telegram (имя и фамилия): друзья видят его, пока человек не задал своё.
+func displayName(u *models.User) string {
+	return strings.TrimSpace(strings.TrimSpace(u.FirstName) + " " + strings.TrimSpace(u.LastName))
+}
+
 func newRequestID(updateID int64) string {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
@@ -151,6 +157,9 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 		}
 		if s.Username != "" {
 			req.Username = &s.Username
+		}
+		if name := displayName(a.user); name != "" {
+			req.DisplayName = &name
 		}
 		switch {
 		case update.MyChatMember != nil:

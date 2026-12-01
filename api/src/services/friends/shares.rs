@@ -163,7 +163,9 @@ struct IncomingRow {
 /// Присланные мне рекомендации, которые ждут ответа (не истёкшие, от текущих друзей, только видимые тайтлы).
 pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, ApiError> {
     let rows: Vec<IncomingRow> = sqlx::query_as(concat!(
-        "select s.id, coalesce(nullif(fs.alias, ''), nullif(u.display_name, ''), 'Без имени') as from_name, s.created_at,
+        "select s.id, ",
+        person_name!("fs.alias", "u.display_name"),
+        " as from_name, s.created_at,
                 ",
         title_brief_cols!("t"),
         "

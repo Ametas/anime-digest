@@ -226,6 +226,18 @@ struct Found {
     name: String,
 }
 
+/// Общая часть запроса действующего приглашения (после выбираемых колонок): кто создал, не истекло ли, не заблокированы ли.
+macro_rules! INVITE_FROM {
+    () => {
+        "
+         from friends.invites i join hub.users u on u.id = i.owner_id and u.status = 'active'
+         left join friends.settings s on s.user_id = i.owner_id
+         where i.code_hash = $1 and i.revoked_at is null and i.expires_at > now() and i.owner_id <> $2
+           and (i.uses < i.max_uses or exists (select 1 from friends.invite_uses iu where iu.invite_id = i.id and iu.user_id = $2))
+           and not exists (select 1 from friends.blocks b where (b.blocker_id = i.owner_id and b.blocked_id = $2) or (b.blocker_id = $2 and b.blocked_id = i.owner_id))"
+    };
+}
+
 /// Найти действующее приглашение для `user_id`; все причины отказа неразличимы. `lock` — взять строку под `for update` (принятие).
 async fn find(
     tx: &mut sqlx::PgConnection,
@@ -237,20 +249,19 @@ async fn find(
         return Err(invite_invalid());
     };
     let sql = if lock {
-        "select i.id, i.owner_id, coalesce(nullif(s.alias, ''), nullif(u.display_name, ''), 'Без имени')
-         from friends.invites i join hub.users u on u.id = i.owner_id and u.status = 'active'
-         left join friends.settings s on s.user_id = i.owner_id
-         where i.code_hash = $1 and i.revoked_at is null and i.expires_at > now() and i.owner_id <> $2
-           and (i.uses < i.max_uses or exists (select 1 from friends.invite_uses iu where iu.invite_id = i.id and iu.user_id = $2))
-           and not exists (select 1 from friends.blocks b where (b.blocker_id = i.owner_id and b.blocked_id = $2) or (b.blocker_id = $2 and b.blocked_id = i.owner_id))
+        concat!(
+            "select i.id, i.owner_id, ",
+            person_name!("s.alias", "u.display_name"),
+            INVITE_FROM!(),
+            "
          for update of i"
+        )
     } else {
-        "select i.id, i.owner_id, coalesce(nullif(s.alias, ''), nullif(u.display_name, ''), 'Без имени')
-         from friends.invites i join hub.users u on u.id = i.owner_id and u.status = 'active'
-         left join friends.settings s on s.user_id = i.owner_id
-         where i.code_hash = $1 and i.revoked_at is null and i.expires_at > now() and i.owner_id <> $2
-           and (i.uses < i.max_uses or exists (select 1 from friends.invite_uses iu where iu.invite_id = i.id and iu.user_id = $2))
-           and not exists (select 1 from friends.blocks b where (b.blocker_id = i.owner_id and b.blocked_id = $2) or (b.blocker_id = $2 and b.blocked_id = i.owner_id))"
+        concat!(
+            "select i.id, i.owner_id, ",
+            person_name!("s.alias", "u.display_name"),
+            INVITE_FROM!()
+        )
     };
     let row: Option<(i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.to_string()))
         .bind(hash)

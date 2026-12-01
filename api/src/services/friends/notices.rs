@@ -49,7 +49,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
                 {in_quiet} as quiet,
                 n.created_at < now() - interval '{MAX_AGE}' as stale,
                 u.language, u.timezone,
-                coalesce(nullif(fs.alias, ''), nullif(fu.display_name, ''), 'Без имени') as friend_name,
+                {friend_name} as friend_name,
                 case n.kind
                     when 'invite_accepted' then lk.id is not null
                     else sh.id is not null and sh.state = 'pending' and sh.expires_at > now() and t.id is not null
@@ -72,6 +72,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          for update of n skip locked",
         visible = visible!("t"),
         in_quiet = in_quiet_hours!("us", "l"),
+        friend_name = person_name!("fs.alias", "fu.display_name"),
         local_clock = local_clock!("u")
     );
     let due: Vec<Due> = sqlx::query_as(sqlx::AssertSqlSafe(sql))

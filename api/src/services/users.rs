@@ -234,6 +234,8 @@ pub struct BotStateRequest {
     pub chat_id: Option<i64>,
     /// Telegram username пользователя (без @), чтобы обновить его в identities.
     pub username: Option<String>,
+    /// Имя пользователя в Telegram (имя и фамилия): так его видят друзья, если он не задал своё. Обновляется при каждом обращении.
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -288,6 +290,21 @@ async fn bot_state_inner(
         )
         .bind(ctx.user_id)
         .bind(username)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if let Some(name) = req
+        .display_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        sqlx::query(
+            "update hub.users set display_name = $2 where id = $1 and display_name is distinct from $2",
+        )
+        .bind(ctx.user_id)
+        .bind(name.chars().take(64).collect::<String>())
         .execute(&mut *tx)
         .await?;
     }

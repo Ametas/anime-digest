@@ -50,7 +50,7 @@ func private(id int64) models.Chat { return models.Chat{ID: id, Type: models.Cha
 
 func message(userID int64, text string) *models.Update {
 	return &models.Update{ID: 100, Message: &models.Message{
-		Text: text, From: &models.User{ID: userID, Username: "anna", LanguageCode: "en-US"}, Chat: private(userID),
+		Text: text, From: &models.User{ID: userID, Username: "anna", FirstName: "Анна", LastName: "Ли", LanguageCode: "en-US"}, Chat: private(userID),
 	}}
 }
 
@@ -78,6 +78,9 @@ func TestEveryMessageTouchesTheUserAndPassesRequestIDAndUser(t *testing.T) {
 	}
 	if api.calls[0].ChatId == nil || *api.calls[0].ChatId != 777 || *api.calls[0].Username != "anna" {
 		t.Errorf("chat/username: %+v", api.calls[0])
+	}
+	if api.calls[0].DisplayName == nil || *api.calls[0].DisplayName != "Анна Ли" {
+		t.Errorf("имя из Telegram должно уходить в API: %+v", api.calls[0].DisplayName)
 	}
 	if sess.Lang != "ru" && sess.Lang != "en" || sess.IsStart || sess.State == nil || sess.RequestID != api.reqIDs[0] {
 		t.Errorf("сессия: %+v", sess)

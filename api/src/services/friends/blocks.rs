@@ -34,11 +34,13 @@ pub async fn block(db: &PgPool, user_id: i64, link_id: i64) -> Result<(), ApiErr
 }
 
 pub async fn list(db: &PgPool, user_id: i64) -> Result<Vec<BlockItem>, ApiError> {
-    let rows: Vec<(i64, String, DateTime<Utc>)> = sqlx::query_as(
-        "select b.id, coalesce(nullif(s.alias, ''), nullif(u.display_name, ''), 'Без имени'), b.created_at
+    let rows: Vec<(i64, String, DateTime<Utc>)> = sqlx::query_as(concat!(
+        "select b.id, ",
+        person_name!("s.alias", "u.display_name"),
+        ", b.created_at
          from friends.blocks b join hub.users u on u.id = b.blocked_id left join friends.settings s on s.user_id = b.blocked_id
-         where b.blocker_id = $1 order by b.created_at desc, b.id desc limit 200",
-    )
+         where b.blocker_id = $1 order by b.created_at desc, b.id desc limit 200"
+    ))
     .bind(user_id)
     .fetch_all(db)
     .await?;

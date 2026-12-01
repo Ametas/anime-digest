@@ -369,8 +369,11 @@ type BotState struct {
 
 // BotStateRequest defines model for BotStateRequest.
 type BotStateRequest struct {
-	ChatId *int64   `json:"chat_id"`
-	Event  BotEvent `json:"event"`
+	ChatId *int64 `json:"chat_id"`
+
+	// DisplayName Имя пользователя в Telegram (имя и фамилия): так его видят друзья, если он не задал своё. Обновляется при каждом обращении.
+	DisplayName *string  `json:"display_name"`
+	Event       BotEvent `json:"event"`
 
 	// Username Telegram username пользователя (без @), чтобы обновить его в identities.
 	Username *string `json:"username"`

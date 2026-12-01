@@ -518,6 +518,59 @@ async fn plan_limits_cap_friends_and_daily_invites_and_free_the_slot_on_removal(
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
 }
 
+/// Имя друга берётся из Telegram: бот передаёт его в bot-state, и без этого друзья видели бы всех «Без имени».
+#[sqlx::test]
+async fn the_friend_name_comes_from_the_telegram_name_the_bot_reports(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let id = app.user_id(B).await;
+    let before: Option<String> =
+        sqlx::query_scalar("select display_name from hub.users where id = $1")
+            .bind(id)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(before, None);
+    befriend(&app, A, B).await;
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Без имени")
+    );
+    let r = call(
+        &app,
+        Method::POST,
+        "/v1/me/bot-state",
+        B,
+        Some(json!({"event": "seen", "display_name": "  Борис Иванов  "})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Борис Иванов")
+    );
+    // своё имя (alias) главнее имени из Telegram и не затирается следующим обращением
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        B,
+        Some(json!({"alias": "Бора", "accept_shares": true})),
+    )
+    .await;
+    call(
+        &app,
+        Method::POST,
+        "/v1/me/bot-state",
+        B,
+        Some(json!({"event": "seen", "display_name": "Борис Иванов"})),
+    )
+    .await;
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Бора")
+    );
+}
+
 #[sqlx::test]
 async fn alias_replaces_the_hub_name_and_nothing_private_leaks(pool: PgPool) {
     let app = setup(pool).await;
