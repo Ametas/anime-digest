@@ -1,3 +1,4 @@
+use super::matching::{self, Resolution};
 use super::*;
 
 pub(super) const MEDIA: &str = "anime";
@@ -55,6 +56,7 @@ pub(super) async fn try_ingest(
     Ok(outcome)
 }
 
+/// Принимает одну запись источника: сопоставление с тайтлом → соответствия id → запись источника → пересборка и расписание.
 pub(super) async fn try_ingest_record(
     tx: &mut PgConnection,
     cfg: &ProvidersConfig,
@@ -69,10 +71,49 @@ pub(super) async fn try_ingest_record(
         .with_context(|| format!("unknown provider {}", rec.provider))?;
     let provider = rec.provider.as_str();
     let ext = rec.external_id.as_str();
-    // Блокируются все идентификаторы записи (свой и перекрёстные) в фиксированном порядке: два воркера, которые принимают разные записи
-    // одного и того же аниме (общий id MyAnimeList), выстраиваются в очередь, и второй находит тайтл, созданный первым.
+    lock_record_ids(&mut *tx, rec).await?;
+    let payload = serde_json::to_value(rec)?;
+
+    let (title_id, created, was_linked) =
+        match matching::resolve_title(&mut *tx, rec, settings, &payload).await? {
+            Resolution::Matched {
+                title_id,
+                created,
+                was_linked,
+            } => (title_id, created, was_linked),
+            Resolution::Parked(outcome) => return Ok(outcome),
+        };
+
+    link_ids(&mut *tx, rec, title_id, &payload).await?;
+    let (hash, prev) = store_source_record(&mut *tx, provider, ext, title_id, &payload).await?;
+    let unchanged = !created
+        && was_linked
+        && prev
+            .as_ref()
+            .is_some_and(|(h, t)| *h == hash && *t == Some(title_id));
+
+    // Пересборка итогового тайтла и расписание. Пересборка идёт и для неизменившейся записи: итог зависит ещё и от конфигурации
+    // (приоритеты, `CATALOG_HIDE_R_PLUS`, набор включённых источников), которая могла измениться между прогонами.
+    let merged = rebuild(&mut *tx, cfg, enabled, title_id).await?;
+    if !merged.is_adult {
+        schedule_next_episode(&mut *tx, rec, title_id).await?;
+    }
+    Ok(if created {
+        Outcome::Created(title_id)
+    } else if unchanged {
+        Outcome::Unchanged(title_id)
+    } else if was_linked {
+        Outcome::Updated(title_id)
+    } else {
+        Outcome::Linked(title_id)
+    })
+}
+
+/// Блокируются все идентификаторы записи (свой и перекрёстные) в фиксированном порядке: два воркера, которые принимают разные записи
+/// одного и того же аниме (общий id MyAnimeList), выстраиваются в очередь, и второй находит тайтл, созданный первым.
+async fn lock_record_ids(tx: &mut PgConnection, rec: &SourceTitle) -> Result<()> {
     let mut keys: BTreeSet<String> = BTreeSet::new();
-    keys.insert(format!("{provider}:{ext}"));
+    keys.insert(format!("{}:{}", rec.provider, rec.external_id));
     keys.extend(
         rec.cross_ids
             .iter()
@@ -84,157 +125,18 @@ pub(super) async fn try_ingest_record(
             .execute(&mut *tx)
             .await?;
     }
-    let payload = serde_json::to_value(rec)?;
+    Ok(())
+}
 
-    // 1–2. ручное закрепление, затем существующее соответствие
-    let pinned: Option<i64> = sqlx::query_scalar(
-        "select title_id from catalog.match_overrides where kind = 'pin' and provider = $1 and media_type = $2 and external_id = $3",
-    )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let existing: Option<i64> = sqlx::query_scalar(
-        "select title_id from catalog.title_external_ids where provider = $1 and media_type = $2 and external_id = $3",
-    )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
-    .fetch_optional(&mut *tx)
-    .await?;
-
-    // 3. перекрёстные id (без запрещённых `block`)
-    let cross: Vec<(String, String)> = rec
-        .cross_ids
-        .iter()
-        .map(|c| (c.provider.clone(), c.id.clone()))
-        .collect();
-    let cross_providers: Vec<String> = cross.iter().map(|c| c.0.clone()).collect();
-    let cross_ids: Vec<String> = cross.iter().map(|c| c.1.clone()).collect();
-    let candidates: Vec<i64> = sqlx::query_scalar(
-        "select distinct e.title_id
-         from catalog.title_external_ids e
-         join unnest($1::text[], $2::text[]) as c(p, i) on e.provider = c.p and e.external_id = c.i
-         where e.media_type = $3
-           and not exists (select 1 from catalog.match_overrides b
-                           where b.kind = 'block' and b.provider = $4 and b.media_type = $3 and b.external_id = $5 and b.title_id = e.title_id)
-         order by 1",
-    )
-    .bind(&cross_providers)
-    .bind(&cross_ids)
-    .bind(MEDIA)
-    .bind(provider)
-    .bind(ext)
-    .fetch_all(&mut *tx)
-    .await?;
-
-    let (title_id, created, was_linked) = match pinned.or(existing) {
-        Some(t) => {
-            // перекрёстный id указывает на другой тайтл: чужую привязку не делаем, а разбор оставляем человеку
-            let others: Vec<i64> = candidates.iter().copied().filter(|c| *c != t).collect();
-            if !others.is_empty() {
-                quarantine(
-                    &mut *tx,
-                    provider,
-                    ext,
-                    QuarantineKind::IdConflict,
-                    "cross id points to another title; kept the existing mapping",
-                    json!(
-                        others
-                            .iter()
-                            .map(|id| json!({ "title_id": id }))
-                            .collect::<Vec<_>>()
-                    ),
-                    &payload,
-                )
-                .await?;
-            }
-            (t, false, existing == Some(t))
-        }
-        None => match candidates.as_slice() {
-            [] => {
-                if !rec.is_displayable() {
-                    return quarantined(
-                        &mut *tx,
-                        provider,
-                        ext,
-                        QuarantineKind::ParseError,
-                        "record has no name or release status",
-                        json!([]),
-                        &payload,
-                    )
-                    .await;
-                }
-                let similar = similar_titles(&mut *tx, rec).await?;
-                if similar.as_array().is_some_and(|a| !a.is_empty()) {
-                    return quarantined(
-                        &mut *tx,
-                        provider,
-                        ext,
-                        QuarantineKind::AmbiguousMatch,
-                        "no shared id, but similar titles exist",
-                        similar,
-                        &payload,
-                    )
-                    .await;
-                }
-                if !settings.can_create_titles {
-                    return quarantined(
-                        &mut *tx,
-                        provider,
-                        ext,
-                        QuarantineKind::UnknownEntity,
-                        "title is not in the catalog and this provider cannot create titles",
-                        json!([]),
-                        &payload,
-                    )
-                    .await;
-                }
-                (create_title(&mut *tx, rec).await?, true, false)
-            }
-            [t] => {
-                let own: Option<String> = sqlx::query_scalar(
-                    "select external_id from catalog.title_external_ids where title_id = $1 and provider = $2",
-                )
-                .bind(t)
-                .bind(provider)
-                .fetch_optional(&mut *tx)
-                .await?;
-                if let Some(own) = own.filter(|o| o != ext) {
-                    return quarantined(
-                        &mut *tx,
-                        provider,
-                        ext,
-                        QuarantineKind::IdConflict,
-                        &format!("title {t} already has {provider} id {own}"),
-                        json!([{ "title_id": t }]),
-                        &payload,
-                    )
-                    .await;
-                }
-                (*t, false, false)
-            }
-            many => {
-                return quarantined(
-                    &mut *tx,
-                    provider,
-                    ext,
-                    QuarantineKind::IdConflict,
-                    "cross ids point to different titles",
-                    json!(
-                        many.iter()
-                            .map(|id| json!({ "title_id": id }))
-                            .collect::<Vec<_>>()
-                    ),
-                    &payload,
-                )
-                .await;
-            }
-        },
-    };
-
-    // 4. соответствия: свой id и перекрёстные
+/// Соответствия: свой id и перекрёстные. Перекрёстный id, уже занятый другим тайтлом, уходит в карточку карантина.
+async fn link_ids(
+    tx: &mut PgConnection,
+    rec: &SourceTitle,
+    title_id: i64,
+    payload: &Value,
+) -> Result<()> {
+    let provider = rec.provider.as_str();
+    let ext = rec.external_id.as_str();
     link(
         &mut *tx,
         title_id,
@@ -244,7 +146,8 @@ pub(super) async fn try_ingest_record(
         "provider",
     )
     .await?;
-    for (q, id) in &cross {
+    for c in &rec.cross_ids {
+        let (q, id) = (c.provider.as_str(), c.id.as_str());
         if q == provider {
             continue;
         }
@@ -277,15 +180,25 @@ pub(super) async fn try_ingest_record(
                     QuarantineKind::IdConflict,
                     &format!("cross id {q}:{id} belongs to another title"),
                     json!([{ "title_id": owner }]),
-                    &payload,
+                    payload,
                 )
                 .await?;
             }
         }
     }
+    Ok(())
+}
 
-    // 5. запись источника
-    let hash = payload_hash(&payload);
+/// Сохраняет запись источника и снимает открытые записи карантина по этому внешнему тайтлу.
+/// Возвращает хеш новой записи и прежнюю пару (хеш, тайтл), если запись уже была.
+async fn store_source_record(
+    tx: &mut PgConnection,
+    provider: &str,
+    ext: &str,
+    title_id: i64,
+    payload: &Value,
+) -> Result<(String, Option<(String, Option<i64>)>)> {
+    let hash = payload_hash(payload);
     let prev: Option<(String, Option<i64>)> = sqlx::query_as(
         "select payload_hash, title_id from catalog.source_records where provider = $1 and media_type = $2 and external_id = $3",
     )
@@ -304,11 +217,10 @@ pub(super) async fn try_ingest_record(
     .bind(MEDIA)
     .bind(ext)
     .bind(title_id)
-    .bind(&payload)
+    .bind(payload)
     .bind(&hash)
     .execute(&mut *tx)
     .await?;
-    // привязка снимает открытые записи карантина по этому внешнему тайтлу
     sqlx::query(
         "update catalog.quarantine set status = 'resolved', resolved_at = now(), resolution = $4
          where provider = $1 and media_type = $2 and external_id = $3 and status = 'open' and kind <> 'id_conflict'",
@@ -319,44 +231,34 @@ pub(super) async fn try_ingest_record(
     .bind(json!({ "linked_title_id": title_id }))
     .execute(&mut *tx)
     .await?;
+    Ok((hash, prev))
+}
 
-    let unchanged = !created
-        && was_linked
-        && prev
-            .as_ref()
-            .is_some_and(|(h, t)| *h == hash && *t == Some(title_id));
-
-    // 6. пересборка итогового тайтла и расписание. Пересборка идёт и для неизменившейся записи: итог зависит ещё и от конфигурации
-    // (приоритеты, `CATALOG_HIDE_R_PLUS`, набор включённых источников), которая могла измениться между прогонами.
-    let merged = rebuild(&mut *tx, cfg, enabled, title_id).await?;
-    if let Some(at) = rec.next_episode_at
-        && !merged.is_adult
-    {
-        let episode = rec
-            .next_episode
-            .unwrap_or(rec.episodes_aired.unwrap_or(0) + 1);
-        upsert_events(
-            &mut *tx,
-            &[(
-                title_id,
-                provider.to_string(),
-                ScheduleKind::AirJp,
-                episode as f64,
-                at,
-                TimePrecision::Exact,
-            )],
-        )
-        .await?;
-    }
-    Ok(if created {
-        Outcome::Created(title_id)
-    } else if unchanged {
-        Outcome::Unchanged(title_id)
-    } else if was_linked {
-        Outcome::Updated(title_id)
-    } else {
-        Outcome::Linked(title_id)
-    })
+/// Ближайший эфир японского телевидения попадает в расписание.
+async fn schedule_next_episode(
+    tx: &mut PgConnection,
+    rec: &SourceTitle,
+    title_id: i64,
+) -> Result<()> {
+    let Some(at) = rec.next_episode_at else {
+        return Ok(());
+    };
+    let episode = rec
+        .next_episode
+        .unwrap_or(rec.episodes_aired.unwrap_or(0) + 1);
+    upsert_events(
+        &mut *tx,
+        &[(
+            title_id,
+            rec.provider.clone(),
+            ScheduleKind::AirJp,
+            episode as f64,
+            at,
+            TimePrecision::Exact,
+        )],
+    )
+    .await?;
+    Ok(())
 }
 
 pub(super) async fn link(

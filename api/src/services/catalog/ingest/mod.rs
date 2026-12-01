@@ -45,6 +45,7 @@ impl Outcome {
 mod quarantine;
 #[allow(unused_imports)]
 pub use quarantine::*;
+mod matching;
 mod record;
 #[allow(unused_imports)]
 pub use record::*;
