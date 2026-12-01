@@ -24,8 +24,22 @@ func Register(lang string, msgs map[string]string) {
 		catalogs[lang] = map[string]string{}
 	}
 	for k, v := range msgs {
+		if old, dup := catalogs[lang][k]; dup && old != v {
+			conflicts = append(conflicts, lang+":"+k)
+		}
 		catalogs[lang][k] = v
 	}
+}
+
+// conflicts — ключи, которые разные файлы зарегистрировали с разным текстом: побеждает тот, чей init выполнился позже, и это тихая ошибка
+// (так «принимаются» из текстов друзей молча подменялось общим «включено»).
+var conflicts []string
+
+// Conflicts возвращает такие ключи (вида `язык:ключ`); у исправного бота список пуст, это проверяют тесты бота.
+func Conflicts() []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	return append([]string(nil), conflicts...)
 }
 
 // Supported — есть ли каталог для языка.

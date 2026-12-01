@@ -1,6 +1,9 @@
 package i18n
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTranslationFallbackAndParams(t *testing.T) {
 	Register("ru", map[string]string{"t.hello": "Привет, {name}! Тебе {age}.", "t.only_ru": "только русский"})
@@ -29,5 +32,14 @@ func TestLangMapsTelegramCodes(t *testing.T) {
 		if got := Lang(code); got != want {
 			t.Errorf("Lang(%q) = %q, want %q", code, got, want)
 		}
+	}
+}
+
+func TestConflictsReportsKeysRegisteredTwiceWithDifferentText(t *testing.T) {
+	Register("zz", map[string]string{"a": "1", "b": "same"})
+	Register("zz", map[string]string{"a": "2", "b": "same"})
+	got := strings.Join(Conflicts(), ",")
+	if !strings.Contains(got, "zz:a") || strings.Contains(got, "zz:b") {
+		t.Errorf("конфликтует только a: %q", got)
 	}
 }

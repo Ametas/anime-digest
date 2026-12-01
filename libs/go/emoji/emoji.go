@@ -9,6 +9,7 @@ package emoji
 import (
 	"context"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +34,18 @@ var Names = map[string]string{
 	"notify": "🔔", "mute": "🔕", "dub": "🎙", "friends": "👥", "friend": "👤", "mail": "📬", "add": "➕", "book": "📖", "note": "📝",
 	"edit": "✏️", "ok": "✅", "star": "⭐", "party": "🎉", "finish": "🏁", "fire": "🔥", "wait": "⏱", "clock": "🕘", "alarm": "⏰",
 	"tv": "📺", "popcorn": "🍿", "sparkles": "✨", "wave": "👋", "robot": "🤖", "help": "❓", "repeat": "🔁", "globe": "🌍", "moon": "🌙",
-	"boom": "💥", "tea": "🍵", "web": "🌐",
+	"boom": "💥", "tea": "🍵", "web": "🌐", "upload": "📤", "eye": "👁", "toggle_on": "✅", "toggle_off": "❌",
+}
+
+// ExtraSets — имена, эмодзи которых берутся не из основного набора, а из другого (имя → набор). Переключатели «включено/выключено» лежат в
+// наборе Beigeaesthetic: в основном наборе у ✅ и ❌ другие картинки, поэтому поиск по символу для них идёт в своём наборе.
+var ExtraSets = map[string]string{"toggle_on": "Beigeaesthetic", "toggle_off": "Beigeaesthetic"}
+
+// Alternatives — запасные символы для поиска в наборе: если эмодзи основного символа в наборе нет, берётся первое найденное из этих.
+// Обычный символ в сообщении остаётся основным (Names). Так «конверт» находится в наборе, где он нарисован как ✉️ или 📩, а не 📬.
+var Alternatives = map[string][]string{
+	"mail":   {"✉️", "📩", "📨", "📧", "💌", "📮", "📫", "📪", "📭"},
+	"upload": {"⬆️", "🔼", "📲"},
 }
 
 var shortcode = regexp.MustCompile(`:([a-z][a-z0-9_]{1,24}):`)
@@ -61,7 +73,7 @@ type Library struct {
 	ttl   time.Duration
 
 	mu  sync.RWMutex
-	ids map[string]string // символ без селектора вариации → id
+	ids map[string]map[string]string // набор → (символ без селектора вариации → id)
 }
 
 // New создаёт библиотеку набора set. fetch == nil — премиум выключен (всегда обычные символы); cache == nil — только память.
@@ -69,7 +81,7 @@ func New(set string, fetch Fetcher, cache Cache) *Library {
 	if set == "" {
 		set = DefaultSet
 	}
-	return &Library{set: set, fetch: fetch, cache: cache, ttl: 24 * time.Hour, ids: map[string]string{}}
+	return &Library{set: set, fetch: fetch, cache: cache, ttl: 24 * time.Hour, ids: map[string]map[string]string{}}
 }
 
 // norm убирает селектор вариации: набор и словарь могут писать один и тот же эмодзи по-разному («⚙» и «⚙️»).
@@ -78,18 +90,43 @@ func norm(s string) string { return strings.ReplaceAll(s, "️", "") }
 // Char — обычный эмодзи по имени; неизвестное имя даёт пустую строку.
 func Char(name string) string { return Names[name] }
 
-// Load загружает набор: из кеша, а если там пусто — из Telegram (и кладёт в кеш). Ошибка не стирает уже загруженное.
+// sets — основной набор и наборы из [ExtraSets] (без повторов).
+func (l *Library) sets() []string {
+	out := []string{l.set}
+	seen := map[string]bool{l.set: true}
+	for _, set := range ExtraSets {
+		if !seen[set] {
+			seen[set] = true
+			out = append(out, set)
+		}
+	}
+	sort.Strings(out[1:])
+	return out
+}
+
+// Load загружает наборы: из кеша, а если там пусто — из Telegram (и кладёт в кеш). Ошибка одного набора не стирает уже загруженное
+// и не мешает остальным; возвращается первая ошибка.
 func (l *Library) Load(ctx context.Context) error {
 	if l == nil || l.fetch == nil {
 		return nil
 	}
-	key := "emoji:set:" + l.set
+	var first error
+	for _, set := range l.sets() {
+		if err := l.loadSet(ctx, set); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+func (l *Library) loadSet(ctx context.Context, set string) error {
+	key := "emoji:set:" + set
 	if l.cache != nil {
-		if raw, ok := l.cache.Get(ctx, key); ok && l.parse(raw) {
+		if raw, ok := l.cache.Get(ctx, key); ok && l.parse(set, raw) {
 			return nil
 		}
 	}
-	items, err := l.fetch(ctx, l.set)
+	items, err := l.fetch(ctx, set)
 	if err != nil {
 		return err
 	}
@@ -106,7 +143,7 @@ func (l *Library) Load(ctx context.Context) error {
 		}
 	}
 	l.mu.Lock()
-	l.ids = ids
+	l.ids[set] = ids
 	l.mu.Unlock()
 	if l.cache != nil && len(lines) > 0 {
 		l.cache.Set(ctx, key, strings.Join(lines, "\n"), l.ttl)
@@ -114,7 +151,7 @@ func (l *Library) Load(ctx context.Context) error {
 	return nil
 }
 
-func (l *Library) parse(raw string) bool {
+func (l *Library) parse(set, raw string) bool {
 	ids := map[string]string{}
 	for _, line := range strings.Split(raw, "\n") {
 		if k, id, ok := strings.Cut(line, "\t"); ok && k != "" && id != "" {
@@ -125,7 +162,7 @@ func (l *Library) parse(raw string) bool {
 		return false
 	}
 	l.mu.Lock()
-	l.ids = ids
+	l.ids[set] = ids
 	l.mu.Unlock()
 	return true
 }
@@ -153,16 +190,33 @@ func (l *Library) ID(name string) string {
 	if l == nil {
 		return ""
 	}
-	return l.idOfChar(Names[name])
+	set := l.set
+	if extra, ok := ExtraSets[name]; ok {
+		set = extra
+	}
+	for _, char := range append([]string{Names[name]}, Alternatives[name]...) {
+		if id := l.idIn(set, char); id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
+// idOfChar — идентификатор по обычному символу в основном наборе.
 func (l *Library) idOfChar(char string) string {
-	if l == nil || char == "" {
+	if l == nil {
+		return ""
+	}
+	return l.idIn(l.set, char)
+}
+
+func (l *Library) idIn(set, char string) string {
+	if char == "" {
 		return ""
 	}
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return l.ids[norm(char)]
+	return l.ids[set][norm(char)]
 }
 
 // Icon — идентификатор для иконки кнопки (`icon_custom_emoji_id`); пусто — без иконки.
@@ -198,6 +252,16 @@ func (l *Library) Expand(s string, m Mode) string {
 // Leading отделяет эмодзи в начале подписи кнопки (шорткод или обычный символ из словаря): icon — идентификатор иконки (пусто, если набора нет
 // или в нём нет такого эмодзи), rest — подпись без эмодзи. Нет эмодзи в начале или нет иконки — подпись возвращается с обычным символом.
 func (l *Library) Leading(text string) (icon, rest string) {
+	// Шорткод в начале: иконка ищется по имени (у имени может быть свой набор), а не по символу.
+	if loc := shortcode.FindStringIndex(text); loc != nil && loc[0] == 0 {
+		if name := text[1 : loc[1]-1]; Names[name] != "" {
+			rest = strings.TrimLeft(l.Expand(text[loc[1]:], Plain), " ")
+			if id := l.ID(name); id != "" {
+				return id, rest
+			}
+			return "", l.Expand(text, Plain)
+		}
+	}
 	text = l.Expand(text, Plain)
 	for _, char := range leadingChars() {
 		if strings.HasPrefix(text, char) {

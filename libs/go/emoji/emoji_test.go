@@ -113,13 +113,15 @@ func TestLoadUsesTheCacheAfterTheFirstFetchAndKeepsTheOldSetOnFailure(t *testing
 		return pack(), nil
 	}
 	a := New("tgiosicons", fetch, cache)
-	if err := a.Load(context.Background()); err != nil || fetches != 1 {
+	// основной набор и набор переключателей: по одному обращению к Telegram на набор
+	sets := len(a.sets())
+	if err := a.Load(context.Background()); err != nil || fetches != sets {
 		t.Fatalf("первая загрузка: err=%v fetches=%d", err, fetches)
 	}
 	// «рестарт»: новая библиотека берёт набор из кеша, Telegram не трогает
 	fail = true
 	b := New("tgiosicons", fetch, cache)
-	if err := b.Load(context.Background()); err != nil || fetches != 1 || b.ID("home") != "111" {
+	if err := b.Load(context.Background()); err != nil || fetches != sets || b.ID("home") != "111" {
 		t.Fatalf("из кеша: err=%v fetches=%d id=%q", err, fetches, b.ID("home"))
 	}
 	// пустой кеш и сбой Telegram: ошибка, обычные символы
@@ -150,10 +152,13 @@ func TestEveryNameHasAnEmojiAndNamesAreValidShortcodes(t *testing.T) {
 		if char == "" || !shortcode.MatchString(":"+name+":") {
 			t.Errorf("имя %q: пустой эмодзи или не шорткод", name)
 		}
-		if prev, dup := seen[norm(char)]; dup && prev != name {
-			t.Errorf("%q и %q — один и тот же эмодзи %q: набор не различит их", prev, name, char)
+		// различать эмодзи надо в пределах своего набора: у переключателей он свой
+		set := ExtraSets[name]
+		key := set + "|" + norm(char)
+		if prev, dup := seen[key]; dup && prev != name {
+			t.Errorf("%q и %q — один и тот же эмодзи %q в одном наборе: набор не различит их", prev, name, char)
 		}
-		seen[norm(char)] = name
+		seen[key] = name
 		if strings.ContainsAny(char, " :") {
 			t.Errorf("%q: %q", name, char)
 		}
@@ -180,5 +185,32 @@ func TestRunRefreshesUntilTheContextEnds(t *testing.T) {
 	defer mu.Unlock()
 	if calls < 2 {
 		t.Errorf("набор обновляется: %d", calls)
+	}
+}
+
+// Переключатели берутся из своего набора, а не из основного: у ✅ в основном наборе другая картинка.
+func TestTogglesComeFromTheirOwnSetAndLeadTheButtonLabel(t *testing.T) {
+	fetch := func(_ context.Context, set string) ([]Item, error) {
+		if set == "Beigeaesthetic" {
+			return []Item{{Emoji: "✅", ID: "901"}, {Emoji: "❌", ID: "902"}}, nil
+		}
+		return []Item{{Emoji: "✅", ID: "111"}, {Emoji: "🏠", ID: "112"}}, nil
+	}
+	l := New("tgiosicons", fetch, nil)
+	if err := l.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l.ID("toggle_on") != "901" || l.ID("toggle_off") != "902" || l.ID("ok") != "111" {
+		t.Errorf("наборы перепутаны: on=%q off=%q ok=%q", l.ID("toggle_on"), l.ID("toggle_off"), l.ID("ok"))
+	}
+	if icon, rest := l.Leading(":toggle_on: Рекомендации"); icon != "901" || rest != "Рекомендации" {
+		t.Errorf("иконка кнопки: %q %q", icon, rest)
+	}
+	if got := l.HTML("toggle_off"); got != `<tg-emoji emoji-id="902">❌</tg-emoji>` {
+		t.Errorf("html: %s", got)
+	}
+	var nilLib *Library
+	if icon, rest := nilLib.Leading(":toggle_on: X"); icon != "" || rest != "✅ X" {
+		t.Errorf("без набора — символ: %q %q", icon, rest)
 	}
 }

@@ -219,6 +219,9 @@ const RichDivider = "<hr>"
 // RichParagraph — абзац обычного текста.
 func RichParagraph(text string) string { return "<p>" + HTMLEscape(text) + "</p>" }
 
+// RichBoldParagraph — абзац жирным (заголовок экрана).
+func RichBoldParagraph(text string) string { return "<p><b>" + HTMLEscape(text) + "</b></p>" }
+
 // RichFromText превращает обычный текст экрана в Rich HTML: пустая строка разделяет абзацы, перевод строки внутри абзаца — `<br>`.
 // Так любой текстовый экран можно показать Rich Message без отдельной вёрстки.
 func RichFromText(text string) string {

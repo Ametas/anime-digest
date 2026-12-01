@@ -777,3 +777,9 @@ func TestClassicMessagesGetPlainSymbolsAndButtonIconsEvenWithAPremiumSet(t *test
 		t.Errorf("%+v", p)
 	}
 }
+
+func TestRichBoldParagraphEscapesText(t *testing.T) {
+	if got := RichBoldParagraph("A <b> & :book:"); got != "<p><b>A &lt;b&gt; &amp; :book:</b></p>" {
+		t.Errorf("%s", got)
+	}
+}
