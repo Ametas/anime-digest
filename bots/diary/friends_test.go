@@ -24,6 +24,9 @@ type fakeFriends struct {
 	calls           []string
 	err             map[string]error
 	previews        int
+	settings        apiclient.FriendSettings
+	unnamed         []int64
+	names           []apiclient.TelegramName
 }
 
 func (f *fakeFriends) rec(c string) error {
@@ -80,7 +83,72 @@ func (f *fakeAPI) Friend(_ context.Context, id int64) (*apiclient.FriendItem, er
 func (f *fakeAPI) FriendRemove(_ context.Context, id int64) error { return f.friends().rec("Remove") }
 func (f *fakeAPI) FriendBlock(_ context.Context, id int64) error  { return f.friends().rec("Block") }
 
-func (f *fakeAPI) FriendPrefs(ctx context.Context, id int64, level *apiclient.Level, accept *bool) (*apiclient.FriendItem, error) {
+func (f *fakeAPI) FriendSettings(context.Context) (*apiclient.FriendSettings, error) {
+	fr := f.friends()
+	if err := fr.rec("Settings"); err != nil {
+		return nil, err
+	}
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	st := fr.settings
+	return &st, nil
+}
+
+func (f *fakeAPI) FriendSettingsPut(_ context.Context, alias *string, accept bool, level *apiclient.Level) (*apiclient.FriendSettings, error) {
+	fr := f.friends()
+	call := "SettingsPut:accept=" + map[bool]string{true: "1", false: "0"}[accept]
+	if level != nil {
+		call += ":level=" + string(*level)
+	}
+	if alias != nil {
+		call += ":alias=" + *alias
+	}
+	if err := fr.rec(call); err != nil {
+		return nil, err
+	}
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	fr.settings.Alias, fr.settings.AcceptShares = alias, accept
+	if level != nil {
+		fr.settings.DefaultLevel = *level
+	}
+	st := fr.settings
+	return &st, nil
+}
+
+func (f *fakeAPI) FriendsUnnamed(context.Context) ([]int64, error) {
+	fr := f.friends()
+	if err := fr.rec("Unnamed"); err != nil {
+		return nil, err
+	}
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	return append([]int64(nil), fr.unnamed...), nil
+}
+
+// FriendsNamesPut: как API — имена получают те, кто был безымянным; список друзей обновляется, безымянные пропадают.
+func (f *fakeAPI) FriendsNamesPut(_ context.Context, names []apiclient.TelegramName) (int64, error) {
+	fr := f.friends()
+	if err := fr.rec("NamesPut"); err != nil {
+		return 0, err
+	}
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	fr.names = append(fr.names, names...)
+	saved := int64(0)
+	for _, n := range names {
+		for i, id := range fr.unnamed {
+			if id == n.TelegramId {
+				fr.unnamed = append(fr.unnamed[:i], fr.unnamed[i+1:]...)
+				saved++
+				break
+			}
+		}
+	}
+	return saved, nil
+}
+
+func (f *fakeAPI) FriendPrefs(ctx context.Context, id int64, level *apiclient.PrefLevel, accept *bool) (*apiclient.FriendItem, error) {
 	fr := f.friends()
 	call := "Prefs"
 	if level != nil {
@@ -96,7 +164,10 @@ func (f *fakeAPI) FriendPrefs(ctx context.Context, id int64, level *apiclient.Le
 	for i := range fr.list.Items {
 		if fr.list.Items[i].LinkId == id {
 			if level != nil {
-				fr.list.Items[i].IShow = *level
+				fr.list.Items[i].IShowCustom = *level != apiclient.PrefLevelInherit
+				if *level != apiclient.PrefLevelInherit {
+					fr.list.Items[i].IShow = apiclient.Level(*level)
+				}
 			}
 			if accept != nil {
 				fr.list.Items[i].AcceptShares = *accept
@@ -171,7 +242,7 @@ func friendsBot() *testBot {
 	b.dubs.gap = time.Millisecond
 	fr := b.api.friends()
 	fr.list = apiclient.FriendList{Used: 1, Items: []apiclient.FriendItem{
-		{LinkId: 11, Name: "Боря", IShow: apiclient.None, TheyShow: apiclient.List, AcceptShares: true},
+		{LinkId: 11, Name: "Боря", IShow: apiclient.LevelNone, TheyShow: apiclient.LevelList, AcceptShares: true},
 	}}
 	return b
 }
@@ -185,21 +256,21 @@ func inviteCtx(b *testBot, code string) context.Context {
 func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 	long := strings.Repeat("Очень длинное имя ", 10)
 	list := &apiclient.FriendList{Used: 2, Limit: p(int64(10)), Items: []apiclient.FriendItem{
-		{LinkId: 11, Name: long, IShow: apiclient.History, TheyShow: apiclient.Ratings, AcceptShares: true},
-		{LinkId: 12, Name: "Боря", IShow: apiclient.None, TheyShow: apiclient.None},
+		{LinkId: 11, Name: long, IShow: apiclient.LevelHistory, TheyShow: apiclient.LevelRatings, AcceptShares: true},
+		{LinkId: 12, Name: "Боря", IShow: apiclient.LevelNone, TheyShow: apiclient.LevelNone},
 	}}
 	shares := []apiclient.IncomingShare{}
 	for i := 0; i < 8; i++ {
 		shares = append(shares, apiclient.IncomingShare{Id: int64(900000000 + i), FromName: long, Title: titleBrief(int64(i+1), long, nil, 0, "ongoing")})
 	}
-	diary := &apiclient.FriendDiary{Access: apiclient.Ratings, Items: []apiclient.FriendEntry{
+	diary := &apiclient.FriendDiary{Access: apiclient.LevelRatings, Items: []apiclient.FriendEntry{
 		{Title: titleBrief(1, long, nil, 0, "ongoing"), Status: apiclient.Watching, Progress: 3, Rating: p(int32(9))},
 	}}
 	for name, v := range map[string]View{
 		"friends":      friendsView("ru", list, 8),
 		"friend":       friendView("ru", &list.Items[0]),
 		"friend-diary": friendDiaryView("ru", long, 11, "a", 1, diary),
-		"closed":       friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.None}),
+		"closed":       friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}),
 		"shares":       sharesView("ru", shares),
 		"no-shares":    sharesView("ru", nil),
 		"notice-1":     friendNoticeView(friendNotice{Kind: "invite_accepted", Friend: long}),
@@ -218,7 +289,7 @@ func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 		}
 	}
 	// у закрытого дневника — ни записей, ни счётчиков
-	closed := texts(friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.None}))
+	closed := texts(friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}))
 	if strings.ContainsAny(closed, "0123456789") {
 		t.Errorf("при закрытом доступе в тексте не должно быть чисел: %q", closed)
 	}
@@ -317,7 +388,7 @@ func TestFriendThatDisappearedLooksLikeAnyUnknownFriend(t *testing.T) {
 
 func TestFriendDiaryIsShownAsTheAPIGaveItWithoutHiddenFields(t *testing.T) {
 	b := friendsBot()
-	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.List, Items: []apiclient.FriendEntry{
+	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.LevelList, Items: []apiclient.FriendEntry{
 		{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
 	}}
 	b.press("ud:11", 7, false)
@@ -330,7 +401,7 @@ func TestFriendDiaryIsShownAsTheAPIGaveItWithoutHiddenFields(t *testing.T) {
 	if b.api.friends().called("Diary") != 2 {
 		t.Fatalf("каждый показ — запрос к API: %v", b.api.friends().calls)
 	}
-	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.None}
+	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.LevelNone}
 	b.press("ud:11", 7, false)
 	if !strings.Contains(b.tg.shownText(), "ничего не показывает") {
 		t.Fatalf("отзыв доступа виден сразу: %q", b.tg.shownText())
@@ -425,7 +496,7 @@ func TestInviteLinkUsesTheBotNameWhenKnown(t *testing.T) {
 }
 
 func TestFriendScreenIsATableWithColoredButtonsAndNoBulletMarks(t *testing.T) {
-	f := &apiclient.FriendItem{LinkId: 11, Name: "Борис Иванов", IShow: apiclient.Ratings, TheyShow: apiclient.History, AcceptShares: true}
+	f := &apiclient.FriendItem{LinkId: 11, Name: "Борис Иванов", IShow: apiclient.LevelRatings, IShowCustom: true, TheyShow: apiclient.LevelHistory, AcceptShares: true}
 	v := friendView("ru", f)
 	// имя друга и все три строки — в таблице Rich, у каждой строки свой эмодзи
 	for _, want := range []string{"<table", "Борис Иванов", ":friend:", ":upload:", ":import:", ":mail:", ":toggle_on:"} {
@@ -468,7 +539,7 @@ func TestFriendScreenIsATableWithColoredButtonsAndNoBulletMarks(t *testing.T) {
 }
 
 func TestFriendDiaryReusesTheOwnListScreen(t *testing.T) {
-	d := &apiclient.FriendDiary{Access: apiclient.List,
+	d := &apiclient.FriendDiary{Access: apiclient.LevelList,
 		Counts: apiclient.StatusCounts{Watching: 11, Completed: 2},
 		Items: []apiclient.FriendEntry{
 			{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
@@ -509,7 +580,7 @@ func TestFriendDiaryReusesTheOwnListScreen(t *testing.T) {
 
 func TestFriendDiaryTabAndPageGoToTheAPI(t *testing.T) {
 	b := friendsBot()
-	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.List, Items: []apiclient.FriendEntry{
+	b.api.friends().diary = &apiclient.FriendDiary{Access: apiclient.LevelList, Items: []apiclient.FriendEntry{
 		{Title: titleBrief(1, "Берсерк", nil, 0, "released"), Status: apiclient.Watching, Progress: 3},
 	}}
 	b.press("ud:11:w:1", 7, false)

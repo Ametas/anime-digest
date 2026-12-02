@@ -21,26 +21,41 @@ import (
 const (
 	topicFriendNotice = "diary.friend_notice"
 
-	actFriends      = "ul" // список друзей
-	actFriendOpen   = "uo" // uo:<связь> — экран друга
-	actFriendDiary  = "ud" // ud:<связь>:<вкладка>:<страница> — дневник друга в пределах выданного им уровня (вкладка — код статуса списка)
-	actFriendLevel  = "up" // up:<связь>:<n|l|r|h> — что я показываю этому другу (целевое значение)
-	actFriendAccept = "ua" // ua:<связь>:<0|1> — принимать ли рекомендации от этого друга (целевое значение)
-	actFriendDelAsk = "ur" // ur:<связь> — спросить, удалить ли друга
-	actFriendDelYes = "uy" // uy:<связь> — подтверждено
-	actFriendBlkAsk = "ub" // ub:<связь> — спросить, заблокировать ли
-	actFriendBlkYes = "uq" // uq:<связь> — подтверждено
-	actInviteNew    = "ui" // создать приглашение
-	actShares       = "us" // ожидающие рекомендации
-	actShareAccept  = "uw" // uw:<рекомендация> — добавить в дневник
-	actShareDecline = "un" // un:<рекомендация> — отклонить
-	actSharePick    = "uk" // uk:<тайтл>:<назад> — выбрать друга для отправки тайтла из карточки
-	actShareSend    = "uz" // uz:<тайтл>:<связь>:<назад> — отправить
-	actInviteYes    = "uc" // uc:<код> — принять приглашение после предпросмотра
+	actFriends       = "ul" // список друзей
+	actFriendOpen    = "uo" // uo:<связь> — экран друга
+	actFriendDiary   = "ud" // ud:<связь>:<вкладка>:<страница> — дневник друга в пределах выданного им уровня (вкладка — код статуса списка)
+	actFriendLevel   = "up" // up:<связь>:<n|l|r|h|i> — что я показываю этому другу (целевое значение; i — как у всех)
+	actFriendAccept  = "ua" // ua:<связь>:<0|1> — принимать ли рекомендации от этого друга (целевое значение)
+	actFriendDelAsk  = "ur" // ur:<связь> — спросить, удалить ли друга
+	actFriendDelYes  = "uy" // uy:<связь> — подтверждено
+	actFriendBlkAsk  = "ub" // ub:<связь> — спросить, заблокировать ли
+	actFriendBlkYes  = "uq" // uq:<связь> — подтверждено
+	actInviteNew     = "ui" // создать приглашение
+	actShares        = "us" // ожидающие рекомендации
+	actShareAccept   = "uw" // uw:<рекомендация> — добавить в дневник
+	actShareDecline  = "un" // un:<рекомендация> — отклонить
+	actSharePick     = "uk" // uk:<тайтл>:<назад> — выбрать друга для отправки тайтла из карточки
+	actShareSend     = "uz" // uz:<тайтл>:<связь>:<назад> — отправить
+	actInviteYes     = "uc" // uc:<код> — принять приглашение после предпросмотра
+	actFriendsSet    = "uf" // экран общих настроек показа друзьям
+	actFriendsLevel  = "ug" // ug:<n|l|r|h> — общий уровень показа всем друзьям (целевое значение)
+	actFriendsAccept = "uv" // uv:<0|1> — общий приём рекомендаций (целевое значение)
 )
 
 // levelCodes — короткие коды уровней в кнопках.
-var levelCodes = map[string]apiclient.Level{"n": apiclient.None, "l": apiclient.List, "r": apiclient.Ratings, "h": apiclient.History}
+var levelCodes = map[string]apiclient.Level{"n": apiclient.LevelNone, "l": apiclient.LevelList, "r": apiclient.LevelRatings, "h": apiclient.LevelHistory}
+
+// inheritCode — код «как у всех» в кнопке уровня для конкретного друга.
+const inheritCode = "i"
+
+// prefLevel переводит код кнопки в выбор для друга: уровень или «как у всех».
+func prefLevel(code string) (apiclient.PrefLevel, bool) {
+	if code == inheritCode {
+		return apiclient.PrefLevelInherit, true
+	}
+	l, ok := levelCodes[code]
+	return apiclient.PrefLevel(l), ok
+}
 
 func levelCode(l apiclient.Level) string {
 	for c, v := range levelCodes {
@@ -72,6 +87,9 @@ func (b *Bot) friendFail(ctx context.Context, s *botmw.Session, cur msgRef, err 
 func (b *Bot) showFriends(ctx context.Context, s *botmw.Session, cur msgRef) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	l, err := b.api.Friends(ctx)
+	if err == nil && b.healFriendNames(ctx) {
+		l, err = b.api.Friends(ctx)
+	}
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
@@ -85,6 +103,7 @@ func (b *Bot) showFriends(ctx context.Context, s *botmw.Session, cur msgRef) {
 }
 
 func (b *Bot) showFriend(ctx context.Context, s *botmw.Session, cur msgRef, link int64) {
+	b.healFriendNames(ctx)
 	f, err := b.api.Friend(ctx, link)
 	if err != nil {
 		b.friendFail(ctx, s, cur, err)
@@ -146,7 +165,7 @@ func (b *Bot) acceptInvite(ctx context.Context, s *botmw.Session, cur msgRef, co
 		row(btn(i18n.T(s.Lang, "diary.btn_friends"), actFriendOpen, link))))
 }
 
-func (b *Bot) setFriendLevel(ctx context.Context, s *botmw.Session, cur msgRef, link int64, level apiclient.Level) {
+func (b *Bot) setFriendLevel(ctx context.Context, s *botmw.Session, cur msgRef, link int64, level apiclient.PrefLevel) {
 	f, err := b.api.FriendPrefs(ctx, link, &level, nil)
 	if err != nil {
 		b.friendFail(ctx, s, cur, err)
@@ -269,6 +288,7 @@ var friendActions = map[string]bool{
 	actFriends: true, actFriendOpen: true, actFriendDiary: true, actFriendLevel: true, actFriendAccept: true, actFriendDelAsk: true,
 	actFriendDelYes: true, actFriendBlkAsk: true, actFriendBlkYes: true, actInviteNew: true, actShares: true, actShareAccept: true,
 	actShareDecline: true, actSharePick: true, actShareSend: true, actInviteYes: true,
+	actFriendsSet: true, actFriendsLevel: true, actFriendsAccept: true,
 }
 
 // routeFriends выполняет кнопки друзей; ok=false — это не кнопка друзей.
@@ -291,6 +311,8 @@ func (b *Bot) routeFriends(ctx context.Context, s *botmw.Session, cur msgRef, cb
 		b.showShares(ctx, s, cur)
 	case actInviteYes:
 		b.acceptInvite(ctx, s, cur, cb.Arg(0))
+	case actFriendsSet, actFriendsLevel, actFriendsAccept:
+		return b.routeFriendsSettings(ctx, s, cur, cb), true
 	case actFriendOpen, actFriendDiary, actFriendDelAsk, actFriendDelYes, actFriendBlkAsk, actFriendBlkYes:
 		link, valid := num(0)
 		if !valid {
@@ -312,7 +334,7 @@ func (b *Bot) routeFriends(ctx context.Context, s *botmw.Session, cur msgRef, cb
 		}
 	case actFriendLevel:
 		link, valid := num(0)
-		level, known := levelCodes[cb.Arg(1)]
+		level, known := prefLevel(cb.Arg(1))
 		if !valid || !known {
 			return stale, true
 		}

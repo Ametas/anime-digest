@@ -28,7 +28,7 @@ var inPlace = map[string]bool{
 	actListGenre: true, actListRating: true, actMainOnlyCard: true, actMainOnlyDiary: true, actFranchiseAdd: true, actFranchiseSrcAdd: true,
 	actSourceSw: true, actSearchMode: true, actFranchisePages: true, actCardPages: true,
 	actFriendLevel: true, actFriendAccept: true, actShareAccept: true, actShareDecline: true, actShareSend: true,
-	actFriendDelYes: true, actFriendBlkYes: true, actInviteYes: true,
+	actFriendDelYes: true, actFriendBlkYes: true, actInviteYes: true, actFriendsLevel: true, actFriendsAccept: true,
 }
 
 // NavStore — адрес текущего экрана и стек предыдущих.

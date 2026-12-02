@@ -22,7 +22,6 @@ func init() {
 		"diary.friends_limit":            " из {limit}",
 		"diary.friends_empty":            "Друзей пока нет. Друзья добавляются только по приглашению: создайте его и передайте ссылку тому, кого знаете.",
 		"diary.friends_line":             "{name} — вы показываете: {mine}; вам: {theirs}",
-		"diary.friend_title":             ":friend: {name}\nВы показываете: {mine}\nДруг показывает вам: {theirs}\nРекомендации от друга: {accept}",
 		"diary.friend_row_mine":          ":upload: Вы показываете",
 		"diary.friend_row_theirs":        ":import: Друг показывает вам",
 		"diary.friend_row_shares":        ":mail: Рекомендации от друга",
@@ -65,5 +64,13 @@ func init() {
 		"diary.notice_share":             ":mail: {friend} советует: {title}",
 		"diary.btn_notice_open":          "Открыть",
 		"diary.btn_friend_accept_toggle": "Рекомендации от друга",
+		"diary.btn_friend_inherit":       ":globe: Как у всех",
+		"diary.btn_friends_settings":     ":settings: Настройки показа",
+		"diary.btn_fset_accept":          "Рекомендации от друзей",
+		"diary.friend_inherited":         "(как у всех)",
+		"diary.fset_head":                ":settings: Настройки показа друзьям",
+		"diary.fset_row_level":           ":upload: Показываю всем друзьям",
+		"diary.fset_row_shares":          ":mail: Рекомендации от друзей",
+		"diary.fset_note":                "Это действует на всех друзей, у которых не задано своё. Личная настройка на экране друга главнее общей; кнопка «Как у всех» её снимает.",
 	})
 }

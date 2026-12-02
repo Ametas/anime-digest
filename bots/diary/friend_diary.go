@@ -50,7 +50,7 @@ func (b *Bot) showFriendDiary(ctx context.Context, s *botmw.Session, cur msgRef,
 
 // friendDiaryView переиспользует `renderList`: записи друга превращаются в записи списка, счётчики — в сводку для вкладок.
 func friendDiaryView(lang, name string, link int64, code string, page int, d *apiclient.FriendDiary) View {
-	if d.Access == apiclient.None {
+	if d.Access == apiclient.LevelNone {
 		return simpleView(i18n.T(lang, "diary.friend_diary_closed"))
 	}
 	items := make([]listItem, 0, len(d.Items))

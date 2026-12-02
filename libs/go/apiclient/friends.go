@@ -49,8 +49,8 @@ func (h *Hub) FriendBlock(ctx context.Context, linkID int64) error {
 	return nil
 }
 
-// FriendPrefs задаёт целевые значения: уровень, который я показываю другу, и приём его рекомендаций (nil — не менять).
-func (h *Hub) FriendPrefs(ctx context.Context, linkID int64, level *Level, acceptShares *bool) (*FriendItem, error) {
+// FriendPrefs задаёт целевые значения: уровень, который я показываю другу (PrefLevelInherit — «как у всех»), и приём его рекомендаций (nil — не менять).
+func (h *Hub) FriendPrefs(ctx context.Context, linkID int64, level *PrefLevel, acceptShares *bool) (*FriendItem, error) {
 	r, err := h.c.PutFriendPrefsWithResponse(ctx, linkID, PutPrefs{Level: level, AcceptShares: acceptShares})
 	if err != nil {
 		return nil, err
@@ -139,4 +139,52 @@ func (h *Hub) ShareDecline(ctx context.Context, shareID int64) error {
 		return parseProblem(r.StatusCode(), r.Body)
 	}
 	return nil
+}
+
+// FriendSettings — общие настройки друзей: как меня видят друзья, общий приём рекомендаций и общий уровень показа.
+func (h *Hub) FriendSettings(ctx context.Context) (*FriendSettings, error) {
+	r, err := h.c.GetFriendSettingsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return decode[FriendSettings](r.Body, r.StatusCode())
+}
+
+// FriendSettingsPut меняет общие настройки: имя (alias) и приём передаются целиком, общий уровень nil — не менять.
+func (h *Hub) FriendSettingsPut(ctx context.Context, alias *string, acceptShares bool, level *Level) (*FriendSettings, error) {
+	r, err := h.c.PutFriendSettingsWithResponse(ctx, PutFriendSettings{Alias: alias, AcceptShares: acceptShares, DefaultLevel: level})
+	if err != nil {
+		return nil, err
+	}
+	return decode[FriendSettings](r.Body, r.StatusCode())
+}
+
+// FriendsUnnamed — Telegram-идентификаторы друзей без имени: бот спрашивает их имена у Telegram. Пользователю идентификаторы не показываются.
+func (h *Hub) FriendsUnnamed(ctx context.Context) ([]int64, error) {
+	r, err := h.c.ListUnnamedFriendsWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := decode[UnnamedFriends](r.Body, r.StatusCode())
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(v.Items))
+	for _, it := range v.Items {
+		ids = append(ids, it.TelegramId)
+	}
+	return ids, nil
+}
+
+// FriendsNamesPut записывает имена друзей, полученные у Telegram; возвращает число записанных (известные имена API не перезаписывает).
+func (h *Hub) FriendsNamesPut(ctx context.Context, names []TelegramName) (int64, error) {
+	r, err := h.c.PutFriendNamesWithResponse(ctx, PutNames{Items: names})
+	if err != nil {
+		return 0, err
+	}
+	v, err := decode[NamesSaved](r.Body, r.StatusCode())
+	if err != nil {
+		return 0, err
+	}
+	return v.Saved, nil
 }

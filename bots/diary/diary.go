@@ -64,7 +64,11 @@ type HubAPI interface {
 	Friend(ctx context.Context, linkID int64) (*apiclient.FriendItem, error)
 	FriendRemove(ctx context.Context, linkID int64) error
 	FriendBlock(ctx context.Context, linkID int64) error
-	FriendPrefs(ctx context.Context, linkID int64, level *apiclient.Level, acceptShares *bool) (*apiclient.FriendItem, error)
+	FriendPrefs(ctx context.Context, linkID int64, level *apiclient.PrefLevel, acceptShares *bool) (*apiclient.FriendItem, error)
+	FriendSettings(ctx context.Context) (*apiclient.FriendSettings, error)
+	FriendSettingsPut(ctx context.Context, alias *string, acceptShares bool, level *apiclient.Level) (*apiclient.FriendSettings, error)
+	FriendsUnnamed(ctx context.Context) ([]int64, error)
+	FriendsNamesPut(ctx context.Context, names []apiclient.TelegramName) (int64, error)
 	FriendDiary(ctx context.Context, linkID int64, status *apiclient.Status, cursor string, limit int64) (*apiclient.FriendDiary, error)
 	FriendInviteCreate(ctx context.Context) (*apiclient.InviteCreated, error)
 	FriendInvitePreview(ctx context.Context, code string) (*apiclient.InvitePreview, error)
@@ -84,6 +88,7 @@ type Telegram interface {
 	EditMessageCaption(ctx context.Context, p *bot.EditMessageCaptionParams) (*models.Message, error)
 	DeleteMessage(ctx context.Context, p *bot.DeleteMessageParams) (bool, error)
 	AnswerCallbackQuery(ctx context.Context, p *bot.AnswerCallbackQueryParams) (bool, error)
+	GetChat(ctx context.Context, p *bot.GetChatParams) (*models.ChatFullInfo, error)
 }
 
 type Bot struct {
@@ -103,6 +108,9 @@ type Bot struct {
 	// dedup и dubs: дедупликация доменных событий по event_id и ограничитель скорости уведомлений.
 	dedup Dedup
 	dubs  dubSender
+
+	// nameTries — кого недавно спрашивали о имени у Telegram (friend_names.go).
+	nameTries nameTries
 
 	// bg — контекст жизни бота для фоновых обновлений прогресса импорта; pollEvery — как часто их обновлять.
 	bg        context.Context

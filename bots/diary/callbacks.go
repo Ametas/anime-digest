@@ -130,6 +130,7 @@ var arity = map[string]int{
 	actNoteClear: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportSoon: 0, actImportRef: 1, actHelp: 0, actBack: 0,
 	actFriends: 0, actFriendOpen: 1, actFriendDiary: 3, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,
 	actInviteNew: 0, actShares: 0, actShareAccept: 1, actShareDecline: 1, actSharePick: 2, actShareSend: 3, actInviteYes: 1,
+	actFriendsSet: 0, actFriendsLevel: 1, actFriendsAccept: 1,
 }
 
 // parseCallback разбирает данные кнопки; неизвестное действие или неверное число аргументов — ok=false.

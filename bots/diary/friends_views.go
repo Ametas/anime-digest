@@ -31,6 +31,7 @@ func friendsView(lang string, l *apiclient.FriendList, shares int) View {
 	}
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_invite"), actInviteNew)))
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friend_shares", "n", shares), actShares)))
+	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_friends_settings"), actFriendsSet)))
 	return simpleView(text, rows...)
 }
 
@@ -39,31 +40,21 @@ func friendsView(lang string, l *apiclient.FriendList, shares int) View {
 func friendView(lang string, f *apiclient.FriendItem) View {
 	link := strconv.FormatInt(f.LinkId, 10)
 	name := spa.Truncate(f.Name, 40)
-	toggle := func(on bool) string {
-		if on {
-			return ":toggle_on:"
-		}
-		return ":toggle_off:"
+	mine := levelText(lang, f.IShow)
+	if !f.IShowCustom {
+		mine += " " + i18n.T(lang, "diary.friend_inherited") // уровень не задан лично: действует общий
 	}
-	text := i18n.T(lang, "diary.friend_title", "name", name,
-		"mine", levelText(lang, f.IShow), "theirs", levelText(lang, f.TheyShow), "accept", toggle(f.AcceptShares))
-	rich := spa.RichTable(
-		[]spa.RichCell{{Text: ":friend: " + name, Colspan: 2, Header: true, Align: "left"}},
-		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_mine"), Align: "left"}, {Text: levelText(lang, f.IShow), Align: "left"}},
-		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_theirs"), Align: "left"}, {Text: levelText(lang, f.TheyShow), Align: "left"}},
-		[]spa.RichCell{{Text: i18n.T(lang, "diary.friend_row_shares"), Align: "left"}, {Text: toggle(f.AcceptShares), Align: "left"}},
-	)
-	var levels []Button
-	for _, c := range []string{"n", "l", "r", "h"} {
-		l := levelCodes[c]
-		b := btn(levelShort(lang, l), actFriendLevel, link, c)
-		if l == f.IShow {
-			b.Style = styleSuccess // выбранный уровень — цветом кнопки, не значком в подписи
-			b.Data = actNop
-		}
-		levels = append(levels, b)
+	t := kvTable{Head: ":friend: " + name}
+	t.Add(i18n.T(lang, "diary.friend_row_mine"), mine)
+	t.Add(i18n.T(lang, "diary.friend_row_theirs"), levelText(lang, f.TheyShow))
+	t.Add(i18n.T(lang, "diary.friend_row_shares"), toggleIcon(f.AcceptShares))
+	levels := levelRow(lang, f.IShow, f.IShowCustom, func(c string) string { return cbData(actFriendLevel, link, c) })
+	inherit := btn(i18n.T(lang, "diary.btn_friend_inherit"), actFriendLevel, link, inheritCode)
+	if !f.IShowCustom {
+		inherit.Style = styleSuccess // уровень не задан лично: подсвечено «как у всех»
+		inherit.Data = actNop
 	}
-	acceptBtn := btn(toggle(f.AcceptShares)+" "+i18n.T(lang, "diary.btn_friend_accept_toggle"), actFriendAccept, link, "1")
+	acceptBtn := btn(toggleIcon(f.AcceptShares)+" "+i18n.T(lang, "diary.btn_friend_accept_toggle"), actFriendAccept, link, "1")
 	if f.AcceptShares {
 		acceptBtn.Data = cbData(actFriendAccept, link, "0")
 		acceptBtn.Style = styleSuccess
@@ -71,13 +62,14 @@ func friendView(lang string, f *apiclient.FriendItem) View {
 	remove := btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link)
 	block := btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)
 	remove.Style, block.Style = styleDanger, styleDanger
-	v := simpleView(text,
+	v := simpleView(t.Text(),
 		row(btn(i18n.T(lang, "diary.btn_friend_diary"), actFriendDiary, link, "a", "1")),
 		levels,
+		row(inherit),
 		row(acceptBtn),
 		row(remove, block),
 	)
-	v.Rich = rich
+	v.Rich = t.Rich()
 	return v
 }
 

@@ -423,6 +423,10 @@ type fakeTG struct {
 	deleted  []int
 	answers  []string
 
+	// chats — что отвечает getChat по идентификатору (нет записи — ошибка); chatCalls — сколько раз спрашивали.
+	chats     map[int64]*models.ChatFullInfo
+	chatCalls int
+
 	photoErr   error
 	sendErr    error
 	richErr    error
@@ -494,6 +498,17 @@ func (t *fakeTG) AnswerCallbackQuery(_ context.Context, pr *bot.AnswerCallbackQu
 	defer t.mu.Unlock()
 	t.answers = append(t.answers, pr.Text)
 	return true, nil
+}
+
+func (t *fakeTG) GetChat(_ context.Context, pr *bot.GetChatParams) (*models.ChatFullInfo, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.chatCalls++
+	id, _ := pr.ChatID.(int64)
+	if c, ok := t.chats[id]; ok {
+		return c, nil
+	}
+	return nil, errors.New("Bad Request: chat not found")
 }
 
 type testBot struct {
