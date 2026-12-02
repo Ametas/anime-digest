@@ -54,11 +54,8 @@ func friendView(lang string, f *apiclient.FriendItem) View {
 		inherit.Style = styleSuccess // уровень не задан лично: подсвечено «как у всех»
 		inherit.Data = actNop
 	}
-	acceptBtn := btn(toggleIcon(f.AcceptShares)+" "+i18n.T(lang, "diary.btn_friend_accept_toggle"), actFriendAccept, link, "1")
-	if f.AcceptShares {
-		acceptBtn.Data = cbData(actFriendAccept, link, "0")
-		acceptBtn.Style = styleSuccess
-	}
+	acceptBtn := toggleButton(i18n.T(lang, "diary.btn_friend_accept_toggle"), f.AcceptShares,
+		cbData(actFriendAccept, link, "1"), cbData(actFriendAccept, link, "0"))
 	remove := btn(i18n.T(lang, "diary.btn_friend_remove"), actFriendDelAsk, link)
 	block := btn(i18n.T(lang, "diary.btn_friend_block"), actFriendBlkAsk, link)
 	remove.Style, block.Style = styleDanger, styleDanger

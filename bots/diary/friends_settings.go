@@ -41,11 +41,7 @@ func friendsSettingsView(lang string, st *apiclient.FriendSettings) View {
 	t.Add(i18n.T(lang, "diary.fset_row_level"), levelText(lang, st.DefaultLevel))
 	t.Add(i18n.T(lang, "diary.fset_row_shares"), toggleIcon(st.AcceptShares))
 	note := i18n.T(lang, "diary.fset_note")
-	accept := btn(toggleIcon(st.AcceptShares)+" "+i18n.T(lang, "diary.btn_fset_accept"), actFriendsAccept, "1")
-	if st.AcceptShares {
-		accept.Data = cbData(actFriendsAccept, "0")
-		accept.Style = styleSuccess
-	}
+	accept := toggleButton(i18n.T(lang, "diary.btn_fset_accept"), st.AcceptShares, cbData(actFriendsAccept, "1"), cbData(actFriendsAccept, "0"))
 	v := simpleView(t.Text()+"\n\n"+note,
 		levelRow(lang, st.DefaultLevel, true, func(c string) string { return cbData(actFriendsLevel, c) }),
 		row(accept),

@@ -13,44 +13,37 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
+// notifyMenuView — меню уведомлений тайтла: таблица «что включено» (у строки свой эмодзи, состояние — эмодзи выключателя) и под ней
+// выключатели тех же настроек и выбор времени.
 func notifyMenuView(lang, name string, st *apiclient.TitleNotify, id, back string) View {
-	lines := []string{i18n.T(lang, "diary.notify_title", "name", spa.Truncate(name, 80)), ""}
-	switch {
-	case !st.Available:
-		lines = append(lines, i18n.T(lang, "diary.notify_finished"))
-	case st.Subscribed:
-		lines = append(lines, i18n.T(lang, "diary.notify_state_on"))
-	default:
-		lines = append(lines, i18n.T(lang, "diary.notify_state_off"))
+	t := kvTable{Head: i18n.T(lang, "diary.notify_title", "name", spa.Truncate(name, 80))}
+	series := toggleIcon(st.Subscribed)
+	if !st.Available {
+		series = i18n.T(lang, "diary.notify_row_finished")
 	}
-	lines = append(lines, i18n.T(lang, "diary.notify_time", "lead", leadText(lang, st.Settings.LeadMinutes)))
-	if !st.Settings.CustomLeadAllowed {
-		lines = append(lines, i18n.T(lang, "diary.notify_time_free"))
-	}
-	if st.Subscribed && st.DubAvailable {
-		state := i18n.T(lang, "diary.state_off")
-		if st.WithDub {
-			state = i18n.T(lang, "diary.state_on")
-		}
-		lines = append(lines, i18n.T(lang, "diary.notify_dub_para", "state", state))
-	}
-	v := View{Text: spa.FitText(strings.Join(lines, "\n"), maxText)}
-	if st.Available {
+	t.Add(i18n.T(lang, "diary.notify_row_series"), series)
+	t.Add(i18n.T(lang, "diary.notify_row_time"), leadText(lang, st.Settings.LeadMinutes))
+	if st.DubAvailable {
+		t.Add(i18n.T(lang, "diary.notify_row_dub"), toggleIcon(st.DubSubscribed))
 		if st.Subscribed {
-			off := btn(i18n.T(lang, "diary.btn_rel_off"), actNotifySet, id, "0", back)
-			v.Rows = append(v.Rows, row(off))
-		} else {
-			on := btn(i18n.T(lang, "diary.btn_rel_on"), actNotifySet, id, "1", back)
-			on.Style = stylePrimary
-			v.Rows = append(v.Rows, row(on))
+			t.Add(i18n.T(lang, "diary.notify_row_withdub"), toggleIcon(st.WithDub))
 		}
 	}
+	text := t.Text()
+	rich := t.Rich()
+	if !st.Settings.CustomLeadAllowed {
+		note := i18n.T(lang, "diary.notify_time_free")
+		text += "\n\n" + note
+		rich += spa.RichParagraph(note)
+	}
+	v := View{Text: spa.FitText(text, maxText), Rich: rich}
+	if st.Available {
+		v.Rows = append(v.Rows, row(toggleButton(i18n.T(lang, "diary.btn_notify_series"), st.Subscribed,
+			cbData(actNotifySet, id, "1", back), cbData(actNotifySet, id, "0", back))))
+	}
 	if st.Subscribed && st.DubAvailable {
-		target, key := "1", "diary.btn_notify_dub_on"
-		if st.WithDub {
-			target, key = "0", "diary.btn_notify_dub_off"
-		}
-		v.Rows = append(v.Rows, row(btn(i18n.T(lang, key), actNotifyDub, id, target, back)))
+		v.Rows = append(v.Rows, row(toggleButton(i18n.T(lang, "diary.btn_notify_withdub"), st.WithDub,
+			cbData(actNotifyDub, id, "1", back), cbData(actNotifyDub, id, "0", back))))
 	}
 	if st.DubAvailable {
 		v.Rows = append(v.Rows, row(dubButton(lang, id, st.DubSubscribed, back)))
@@ -158,17 +151,35 @@ func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.D
 			add(it.Title).dub = true
 		}
 	}
-	text := i18n.T(lang, "diary.notify_all_title")
+	limits := []string{}
 	if subs != nil {
-		text += "\n" + i18n.T(lang, "diary.notify_all_series", "used", subs.Used, "limit", limitText(subs.Limit))
+		limits = append(limits, i18n.T(lang, "diary.notify_all_series", "used", subs.Used, "limit", limitText(subs.Limit)))
 	}
 	if dubs != nil {
-		text += "\n" + i18n.T(lang, "diary.notify_all_dub", "used", dubs.Used, "limit", limitText(dubs.Limit))
+		limits = append(limits, i18n.T(lang, "diary.notify_all_dub", "used", dubs.Used, "limit", limitText(dubs.Limit)))
 	}
+	title := "diary.notify_all_title"
+	if dubs == nil {
+		title = "diary.notify_all_title_series" // озвучка выключена: легенду про неё не показываем
+	}
+	text := strings.Join(append([]string{i18n.T(lang, title)}, limits...), "\n")
 	if len(order) == 0 {
 		text += "\n\n" + i18n.T(lang, "diary.notify_all_empty")
 	}
 	v := View{Text: spa.FitText(text, maxText)}
+
+	// таблица для Rich: название кнопкой, затем по столбцу на каждый вид уведомления (озвучки в таблице нет, пока функция выключена)
+	cols := 2
+	if dubs != nil {
+		cols = 3
+	}
+	table := [][]spa.RichCell{
+		{{Text: i18n.T(lang, "diary.notify_all_head"), Colspan: cols, Bold: true}},
+		{{Text: i18n.T(lang, "diary.col_name"), Header: true}, {Text: i18n.T(lang, "diary.notify_col_series"), Header: true}},
+	}
+	if dubs != nil {
+		table[1] = append(table[1], spa.RichCell{Text: i18n.T(lang, "diary.notify_col_dub"), Header: true})
+	}
 	for _, id := range order {
 		e := byID[id]
 		marks := ""
@@ -178,7 +189,24 @@ func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.D
 		if e.dub {
 			marks += ":dub:"
 		}
-		v.Rows = append(v.Rows, row(btn(marks+" "+spa.Truncate(e.name, 40), actNotifyMenu, strconv.FormatInt(id, 10), "na")))
+		data := []string{strconv.FormatInt(id, 10), "na"}
+		v.ClassicOnly = append(v.ClassicOnly, row(btn(marks+" "+spa.Truncate(e.name, 40), actNotifyMenu, data...)))
+		cells := []spa.RichCell{buttonCell(btn(spa.Truncate(e.name, 40), actNotifyMenu, data...)), textCell(toggleIcon(e.serie))}
+		if dubs != nil {
+			cells = append(cells, textCell(toggleIcon(e.dub)))
+		}
+		table = append(table, cells)
+	}
+	if len(order) > 0 {
+		v.Rich = spa.RichTable(table...)
+	} else {
+		v.Rich = spa.RichBoldParagraph(i18n.T(lang, "diary.notify_all_head"))
+	}
+	for _, l := range limits {
+		v.Rich += spa.RichParagraph(l)
+	}
+	if len(order) == 0 {
+		v.Rich += spa.RichParagraph(i18n.T(lang, "diary.notify_all_empty"))
 	}
 	return v
 }

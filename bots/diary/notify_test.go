@@ -64,7 +64,7 @@ func TestNotifyMenuForFreeShowsTheFixedTimeAndAProOffer(t *testing.T) {
 	b.api.card = cardFix(7, nil)
 	b.press("nm:7:m", 50, false)
 	text, kb := b.tg.shownText(), lastKB(b)
-	for _, want := range []string{"Выход серий: выключено", "за 15 минут до выхода", "Free", "Врата Штейна"} {
+	for _, want := range []string{"Выход серий: ❌", "за 15 минут до выхода", "Free", "Врата Штейна"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("нет %q: %q", want, text)
 		}
@@ -80,7 +80,7 @@ func TestNotifyMenuForFreeShowsTheFixedTimeAndAProOffer(t *testing.T) {
 	if got := b.api.notifyCalls; len(got) != 2 || got[0] != "sub:7:-" || got[1] != "sub:7:-" {
 		t.Fatalf("подписка идёт целевым значением: %v", got)
 	}
-	if !strings.Contains(b.tg.shownText(), "Выход серий: включено") || !strings.Contains(lastKB(b), "nv:7:0:m") {
+	if !strings.Contains(b.tg.shownText(), "Выход серий: ✅") || !strings.Contains(lastKB(b), "nv:7:0:m") {
 		t.Errorf("после подписки: %q %s", b.tg.shownText(), lastKB(b))
 	}
 	b.press("nv:7:0:m", 50, false)
@@ -121,7 +121,7 @@ func TestNotifyMenuForAFinishedTitleHasNoSubscribeButton(t *testing.T) {
 	st.Available = false
 	b.api.notifyState = st
 	b.press("nm:7:m", 50, false)
-	if !strings.Contains(b.tg.shownText(), "Тайтл завершён") || strings.Contains(lastKB(b), "nv:7:") {
+	if !strings.Contains(b.tg.shownText(), "завершён, новых серий не будет") || strings.Contains(lastKB(b), "nv:7:") {
 		t.Errorf("завершён: %q %s", b.tg.shownText(), lastKB(b))
 	}
 	// гонка: тайтл завершился между экраном и нажатием — API отвечает conflict, бот говорит подсказкой
@@ -137,7 +137,7 @@ func TestPlanLimitOnSubscribingShowsTheLimitScreen(t *testing.T) {
 	b := newTestBot()
 	b.api.notifyErr = problem("limit_exceeded", 429, map[string]any{"limit": 3, "used": 3})
 	b.press("nv:7:1:m", 50, false)
-	if len(b.tg.sent)+len(b.tg.edits)+len(b.tg.captions) == 0 || strings.Contains(b.tg.shownText(), "Выход серий: включено") {
+	if len(b.tg.sent)+len(b.tg.edits)+len(b.tg.captions) == 0 || strings.Contains(b.tg.shownText(), "Выход серий: ✅") {
 		t.Errorf("лимит: %q", b.tg.shownText())
 	}
 }
@@ -424,5 +424,61 @@ func TestTheMainMenuAndTheNotifyCommandOpenTheNotificationWindow(t *testing.T) {
 	}
 	if b.api.called("NotifySubscriptions") == 0 {
 		t.Error("окно строится по данным API")
+	}
+}
+
+// ---------- вид экранов уведомлений ----------
+
+func TestOneWindowIsATableWithAColumnPerKindAndDropsTheDubLegendWhenDubIsOff(t *testing.T) {
+	subs := &apiclient.Subscriptions{Items: []apiclient.Subscription{subOf(7, "Врата Штейна"), subOf(8, "Берсерк")}, Used: 2, Limit: p(int64(15))}
+	dubs := &apiclient.DubSubscriptions{Items: []apiclient.DubSubscription{{Title: titleBrief(8, "Берсерк", nil, 0, "ongoing")}}, Used: 1}
+	v := notifyAllView("ru", subs, dubs)
+	for _, want := range []string{"<table", ":notify: Серии", ":dub: Озвучка", "Название", "nm:7:na", "nm:8:na", ":toggle_on:", ":toggle_off:", "Выход серий: 2 из 15", "Русская озвучка: 1 из без предела"} {
+		if !strings.Contains(v.Rich, want) {
+			t.Errorf("в таблице нет %q: %s", want, v.Rich)
+		}
+	}
+	if strings.Count(v.Rich, "Берсерк") != 1 {
+		t.Errorf("тайтл в обоих списках — одна строка таблицы: %s", v.Rich)
+	}
+	if len(v.Rows) != 0 || len(v.ClassicOnly) != 2 {
+		t.Errorf("в Rich кнопки стоят в таблице, обычная клавиатура получает свои ряды: rows=%d classic=%d", len(v.Rows), len(v.ClassicOnly))
+	}
+	checkScreen(t, "notify-all", v, maxText)
+
+	// озвучка выключена в API: ни столбца, ни легенды про неё
+	off := notifyAllView("ru", subs, nil)
+	if strings.Contains(off.Rich, "Озвучка") || strings.Contains(off.Text, "озвучка") || strings.Contains(off.Text, "Озвучка") {
+		t.Errorf("озвучка выключена: %q / %s", off.Text, off.Rich)
+	}
+	empty := notifyAllView("ru", &apiclient.Subscriptions{}, nil)
+	if strings.Contains(empty.Rich, "<table") || !strings.Contains(empty.Rich, "пока не включены") {
+		t.Errorf("пустое окно: %s", empty.Rich)
+	}
+}
+
+func TestNotifyMenuIsATableWithToggleButtonsColoredWhenOn(t *testing.T) {
+	st := notifyFix(true)
+	st.DubAvailable, st.DubSubscribed, st.WithDub = true, true, false
+	v := notifyMenuView("ru", "Врата Штейна", st, "7", "m")
+	for _, want := range []string{"<table", "Врата Штейна", ":notify: Выход серий", ":wait: Время", ":dub: Русская озвучка", ":dub: Озвучка в уведомлении", ":toggle_on:", ":toggle_off:"} {
+		if !strings.Contains(v.Rich, want) {
+			t.Errorf("в таблице нет %q: %s", want, v.Rich)
+		}
+	}
+	on := styled(v, styleSuccess)
+	if len(on) != 2 { // включены серии и подписка на озвучку; озвучка в уведомлении выключена — без цвета
+		t.Errorf("зелёные только включённые выключатели: %v", on)
+	}
+	for _, b := range allButtons(v) {
+		if strings.Contains(b.Text, "вкл") || strings.Contains(b.Text, "●") {
+			t.Errorf("состояние — эмодзи выключателя, не слова и не кружки: %q", b.Text)
+		}
+	}
+	checkScreen(t, "notify-menu", v, maxText)
+	// озвучки у тайтла нет — строк и кнопок про неё нет
+	plain := notifyMenuView("ru", "Врата Штейна", notifyFix(false), "7", "m")
+	if strings.Contains(plain.Rich, "озвучка") || strings.Contains(plain.Rich, "Озвучка") {
+		t.Errorf("озвучки нет: %s", plain.Rich)
 	}
 }

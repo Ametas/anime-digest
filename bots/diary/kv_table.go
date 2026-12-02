@@ -38,3 +38,12 @@ func (t kvTable) Text() string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// toggleButton — кнопка-выключатель: эмодзи состояния в подписи, включённый — зелёный. Данные несут целевое значение (повторный тап безопасен):
+// у включённого — выключить (setOff), у выключенного — включить (setOn).
+func toggleButton(label string, on bool, setOn, setOff string) Button {
+	if on {
+		return Button{Text: toggleIcon(true) + " " + label, Data: setOff, Style: styleSuccess}
+	}
+	return Button{Text: toggleIcon(false) + " " + label, Data: setOn}
+}

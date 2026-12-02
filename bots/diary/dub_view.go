@@ -14,12 +14,9 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// dubButton — переключатель подписки: несёт целевое значение (подписаться или отписаться), поэтому двойной тап безопасен.
+// dubButton — выключатель подписки на выход озвучки: несёт целевое значение (подписаться или отписаться), поэтому двойной тап безопасен.
 func dubButton(lang, id string, subscribed bool, back string) Button {
-	if subscribed {
-		return btn(i18n.T(lang, "diary.btn_dub_off"), actDubSet, id, "0", back)
-	}
-	return btn(i18n.T(lang, "diary.btn_dub_on"), actDubSet, id, "1", back)
+	return toggleButton(i18n.T(lang, "diary.btn_dub_toggle"), subscribed, cbData(actDubSet, id, "1", back), cbData(actDubSet, id, "0", back))
 }
 
 // appendDub добавляет кнопку подписки, только если у тайтла есть озвучка: предлагать подписку на то, чего нет, нельзя.
