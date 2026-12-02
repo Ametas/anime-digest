@@ -18,10 +18,19 @@ macro_rules! person_name {
     };
 }
 
+/// Какой уровень видимости действует: личная настройка для друга (`friends.grants.level`), иначе общий уровень владельца
+/// (`friends.settings.default_level`), иначе `none`. Единственное место этого правила: личная настройка всегда выше общей.
+macro_rules! effective_level {
+    ($grant:literal, $settings:literal) => {
+        concat!("coalesce(", $grant, ", ", $settings, ", 'none')")
+    };
+}
+
 pub mod access;
 pub mod blocks;
 pub mod invites;
 pub mod links;
+pub mod names;
 pub mod notices;
 pub mod settings;
 pub mod shares;

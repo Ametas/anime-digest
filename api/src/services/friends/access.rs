@@ -52,15 +52,19 @@ pub struct Resolved {
 
 /// Проверить связь `link_id` для `viewer`: она есть, `viewer` в ней участник, ни одна сторона не блокирует другую. Иначе — единый `friend_not_found`.
 pub async fn resolve(db: &PgPool, viewer: i64, link_id: i64) -> Result<Resolved, ApiError> {
-    let row: Option<(i64, Option<String>)> = sqlx::query_as(
-        "select case when l.user_a = $1 then l.user_b else l.user_a end as other, g.level
+    let row: Option<(i64, String)> = sqlx::query_as(concat!(
+        "select o.other_id, ",
+        effective_level!("g.level", "os.default_level"),
+        " as level
          from friends.links l
-         left join friends.grants g on g.owner_id = case when l.user_a = $1 then l.user_b else l.user_a end and g.friend_id = $1
+         cross join lateral (select case when l.user_a = $1 then l.user_b else l.user_a end as other_id) o
+         left join friends.grants g on g.owner_id = o.other_id and g.friend_id = $1
+         left join friends.settings os on os.user_id = o.other_id
          where l.id = $2 and (l.user_a = $1 or l.user_b = $1)
            and not exists (select 1 from friends.blocks b
-                           where (b.blocker_id = $1 and b.blocked_id = case when l.user_a = $1 then l.user_b else l.user_a end)
-                              or (b.blocked_id = $1 and b.blocker_id = case when l.user_a = $1 then l.user_b else l.user_a end))",
-    )
+                           where (b.blocker_id = $1 and b.blocked_id = o.other_id)
+                              or (b.blocked_id = $1 and b.blocker_id = o.other_id))"
+    ))
     .bind(viewer)
     .bind(link_id)
     .fetch_optional(db)
@@ -68,7 +72,7 @@ pub async fn resolve(db: &PgPool, viewer: i64, link_id: i64) -> Result<Resolved,
     let (other, level) = row.ok_or_else(friend_not_found)?;
     Ok(Resolved {
         other,
-        level: level.as_deref().map(Level::parse).unwrap_or(Level::None),
+        level: Level::parse(&level),
     })
 }
 

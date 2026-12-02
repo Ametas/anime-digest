@@ -19,9 +19,11 @@ pub struct FriendItem {
     /// Как человек называется у друзей: его alias, иначе имя из хаба.
     pub name: String,
     pub since: DateTime<Utc>,
-    /// Что я показываю этому другу.
+    /// Что я показываю этому другу сейчас: личная настройка, иначе мой общий уровень.
     pub i_show: Level,
-    /// Что он показывает мне (`none` — мне закрыто).
+    /// `true` — уровень для этого друга задан лично (выше общего); `false` — действует мой общий уровень.
+    pub i_show_custom: bool,
+    /// Что он показывает мне (`none` — мне закрыто): его личная настройка для меня, иначе его общий уровень.
     pub they_show: Level,
     /// Принимаю ли я от него рекомендации.
     pub accept_shares: bool,
@@ -35,11 +37,36 @@ pub struct FriendList {
     pub used: i64,
 }
 
+/// Что выбрано для конкретного друга: уровень или «как у всех».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrefLevel {
+    None,
+    List,
+    Ratings,
+    History,
+    /// Сбросить личную настройку: действует общий уровень (`PUT /me/friends/settings`).
+    Inherit,
+}
+
+impl PrefLevel {
+    /// Значение для `friends.grants.level`: `None` — наследовать.
+    fn stored(self) -> Option<Level> {
+        match self {
+            Self::None => Some(Level::None),
+            Self::List => Some(Level::List),
+            Self::Ratings => Some(Level::Ratings),
+            Self::History => Some(Level::History),
+            Self::Inherit => None,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PutPrefs {
-    /// Что показывать этому другу; отсутствует — не менять.
-    pub level: Option<Level>,
+    /// Что показывать этому другу (или `inherit` — как у всех); отсутствует — не менять. Личная настройка выше общей.
+    pub level: Option<PrefLevel>,
     /// Принимать ли от него рекомендации; отсутствует — не менять.
     pub accept_shares: Option<bool>,
 }
@@ -50,6 +77,7 @@ struct Row {
     name: String,
     since: DateTime<Utc>,
     i_show: String,
+    i_show_custom: bool,
     they_show: String,
     accept_shares: bool,
 }
@@ -61,6 +89,7 @@ impl From<Row> for FriendItem {
             name: r.name,
             since: r.since,
             i_show: Level::parse(&r.i_show),
+            i_show_custom: r.i_show_custom,
             they_show: Level::parse(&r.they_show),
             accept_shares: r.accept_shares,
         }
@@ -70,12 +99,14 @@ impl From<Row> for FriendItem {
 const SELECT: &str = concat!("select l.id as link_id,
         ", person_name!("s.alias", "u.display_name"), " as name,
         l.created_at as since,
-        coalesce(mine.level, 'none') as i_show, coalesce(theirs.level, 'none') as they_show,
+        ", effective_level!("mine.level", "ms.default_level"), " as i_show, mine.level is not null as i_show_custom,
+        ", effective_level!("theirs.level", "s.default_level"), " as they_show,
         coalesce(mine.accept_shares, true) as accept_shares
     from friends.links l
     cross join lateral (select case when l.user_a = $1 then l.user_b else l.user_a end as other_id) o
     join hub.users u on u.id = o.other_id and u.status = 'active'
     left join friends.settings s on s.user_id = o.other_id
+    left join friends.settings ms on ms.user_id = $1
     left join friends.grants mine on mine.owner_id = $1 and mine.friend_id = o.other_id
     left join friends.grants theirs on theirs.owner_id = o.other_id and theirs.friend_id = $1
     where (l.user_a = $1 or l.user_b = $1)
@@ -133,14 +164,15 @@ pub async fn put_prefs(
     let r = access::resolve(db, user_id, link_id).await?;
     let mut tx = db.begin().await?;
     sqlx::query(
-        "insert into friends.grants (owner_id, friend_id, level, accept_shares) values ($1, $2, coalesce($3, 'none'), coalesce($4, true))
-         on conflict (owner_id, friend_id) do update set level = coalesce($3, friends.grants.level),
+        "insert into friends.grants (owner_id, friend_id, level, accept_shares) values ($1, $2, $3, coalesce($4, true))
+         on conflict (owner_id, friend_id) do update set level = case when $5 then $3 else friends.grants.level end,
              accept_shares = coalesce($4, friends.grants.accept_shares), updated_at = now()",
     )
     .bind(user_id)
     .bind(r.other)
-    .bind(req.level.map(Level::as_str))
+    .bind(req.level.and_then(PrefLevel::stored).map(Level::as_str))
     .bind(req.accept_shares)
+    .bind(req.level.is_some())
     .execute(&mut *tx)
     .await?;
     if let Some(level) = req.level {
@@ -148,7 +180,7 @@ pub async fn put_prefs(
             &mut tx,
             "friends.visibility_changed",
             user_id,
-            serde_json::json!({ "link_id": link_id, "level": level.as_str() }),
+            serde_json::json!({ "link_id": link_id, "level": level.stored().map(Level::as_str) }),
         )
         .await?;
     }

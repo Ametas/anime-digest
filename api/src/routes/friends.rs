@@ -12,6 +12,7 @@ use crate::{
             self, AcceptResult, CodeBody, CreateInvite, InviteCreated, InviteItem, InvitePreview,
         },
         links::{self, FriendItem, FriendList, PutPrefs},
+        names::{self, NamesSaved, PutNames, UnnamedFriends},
         settings::{self, FriendSettings, PutFriendSettings},
         shares::{self, IncomingShare, SendResult, ShareAcceptResult as ShareAccepted},
         view::{self, FriendDiary, FriendHistory},
@@ -309,4 +310,27 @@ pub async fn friend_history(
     Ok(Json(
         view::history(&state.db, ctx.user_id, link, p.cursor.as_deref(), p.limit).await?,
     ))
+}
+
+/// Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+/// Идентификаторы нужны только боту; на экраны они не попадают.
+#[utoipa::path(get, path = "/v1/me/friends/unnamed", operation_id = "list_unnamed_friends", tag = "friends", security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = UnnamedFriends)))]
+pub async fn unnamed(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<UnnamedFriends>, ApiError> {
+    Ok(Json(names::unnamed(&state.db, ctx.user_id).await?))
+}
+
+/// Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+#[utoipa::path(post, path = "/v1/me/friends/names", operation_id = "put_friend_names", tag = "friends", security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = PutNames,
+    responses((status = 200, body = NamesSaved)))]
+pub async fn put_names(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<PutNames>,
+) -> Result<Json<NamesSaved>, ApiError> {
+    Ok(Json(names::fill(&state.db, ctx.user_id, body).await?))
 }

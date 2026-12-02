@@ -1656,3 +1656,222 @@ async fn unanswered_shares_expire_and_the_expiry_is_silent(pool: PgPool) {
     assert_eq!(st, "expired");
     assert_eq!(incoming(&app, B).await.as_array().unwrap().len(), 0);
 }
+
+// ---------- общий уровень показа и самолечение имён ----------
+
+async fn put_default_level(app: &TestApp, owner: i64, level: &str) {
+    let r = call(
+        app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        owner,
+        Some(json!({"accept_shares": true, "default_level": level})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["default_level"].as_str(), Some(level));
+}
+
+async fn access_of(app: &TestApp, viewer: i64, link: i64) -> Option<String> {
+    diary_of(app, viewer, link, "").await.body["access"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Общий уровень действует на всех друзей без личной настройки (и на новых), личная настройка всегда выше общей, `inherit` её снимает.
+#[sqlx::test]
+async fn a_personal_level_beats_the_global_one_and_inherit_hands_control_back(pool: PgPool) {
+    let app = setup(pool).await;
+    let to_b = befriend(&app, A, B).await;
+    let to_c = befriend(&app, A, C).await;
+    // по умолчанию всё закрыто, настроек нет
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("none"));
+    let s = call(&app, Method::GET, "/v1/me/friends/settings", A, None).await;
+    assert_eq!(s.body["default_level"].as_str(), Some("none"));
+
+    // общий уровень открывает всем друзьям сразу, без личных настроек
+    put_default_level(&app, A, "list").await;
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("list"));
+    assert_eq!(access_of(&app, C, to_c).await.as_deref(), Some("list"));
+    let item = &friends(&app, A).await["items"][0];
+    assert_eq!(
+        (item["i_show"].as_str(), item["i_show_custom"].as_bool()),
+        (Some("list"), Some(false))
+    );
+    // и в списке у друга видно, что ему открыто
+    let theirs = friends(&app, B).await["items"][0]["they_show"].clone();
+    assert_eq!(theirs.as_str(), Some("list"));
+
+    // личная настройка выше общей — и когда она уже, и когда шире; смена общего её не трогает
+    set_level(&app, A, to_b, "none").await;
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("none"));
+    put_default_level(&app, A, "history").await;
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("none"));
+    assert_eq!(access_of(&app, C, to_c).await.as_deref(), Some("history"));
+    set_level(&app, A, to_c, "ratings").await;
+    put_default_level(&app, A, "none").await;
+    assert_eq!(access_of(&app, C, to_c).await.as_deref(), Some("ratings"));
+    let got = call(
+        &app,
+        Method::GET,
+        &format!("/v1/me/friends/{to_c}"),
+        A,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            got.body["i_show"].as_str(),
+            got.body["i_show_custom"].as_bool()
+        ),
+        (Some("ratings"), Some(true))
+    );
+
+    // inherit снимает личную настройку: снова действует общий уровень
+    put_default_level(&app, A, "list").await;
+    let r = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{to_b}/prefs"),
+        A,
+        Some(json!({"level": "inherit"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["i_show"].as_str(), r.body["i_show_custom"].as_bool()),
+        (Some("list"), Some(false))
+    );
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("list"));
+
+    // смена только приёма рекомендаций не превращает наследование в личное «никому»
+    let r = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/me/friends/{to_b}/prefs"),
+        A,
+        Some(json!({"accept_shares": false})),
+    )
+    .await;
+    assert_eq!(r.body["i_show_custom"].as_bool(), Some(false), "{}", r.body);
+    assert_eq!(access_of(&app, B, to_b).await.as_deref(), Some("list"));
+
+    // новый друг получает общий уровень сразу, а смена общего без поля default_level его не сбрасывает
+    let d = 7004;
+    app.user_id(d).await;
+    let to_d = befriend(&app, A, d).await;
+    assert_eq!(access_of(&app, d, to_d).await.as_deref(), Some("list"));
+    let r = call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        A,
+        Some(json!({"alias": "Анька", "accept_shares": true})),
+    )
+    .await;
+    assert_eq!(r.body["default_level"].as_str(), Some("list"));
+}
+
+/// Общий уровень одного человека не открывает дневник другого и не работает после разрыва дружбы или блокировки.
+#[sqlx::test]
+async fn the_global_level_widens_nothing_for_strangers_removed_or_blocked_friends(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    put_default_level(&app, A, "history").await;
+    assert_eq!(access_of(&app, B, link).await.as_deref(), Some("history"));
+    assert_eq!(
+        diary_of(&app, C, link, "").await.status,
+        StatusCode::NOT_FOUND,
+        "чужой не видит"
+    );
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/{link}/block"),
+        A,
+        None,
+    )
+    .await;
+    assert_eq!(
+        diary_of(&app, B, link, "").await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
+async fn the_bot_heals_unnamed_friends_but_never_overwrites_a_name_or_fills_a_stranger(
+    pool: PgPool,
+) {
+    let app = TestApp::new(pool).await;
+    for tg in [A, B, C] {
+        app.user_id(tg).await;
+    }
+    befriend(&app, A, B).await;
+    let r = call(&app, Method::GET, "/v1/me/friends/unnamed", A, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["items"], json!([{"telegram_id": B}]));
+
+    // чужой (не друг) и сам вызывающий не принимаются, пустое имя пропускается
+    let r = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/names",
+        A,
+        Some(json!({"items": [
+            {"telegram_id": C, "name": "Чужая"},
+            {"telegram_id": A, "name": "Сам"},
+            {"telegram_id": B, "name": "   "},
+        ]})),
+    )
+    .await;
+    assert_eq!(r.body["saved"].as_i64(), Some(0), "{}", r.body);
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Без имени")
+    );
+
+    // имя друга записывается (управляющие символы убираются) и друг перестаёт быть безымянным
+    let r = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/names",
+        A,
+        Some(json!({"items": [{"telegram_id": B, "name": " Борис\u{0}\u{7} Иванов "}]})),
+    )
+    .await;
+    assert_eq!(r.body["saved"].as_i64(), Some(1), "{}", r.body);
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Борис Иванов")
+    );
+    let r = call(&app, Method::GET, "/v1/me/friends/unnamed", A, None).await;
+    assert_eq!(r.body["items"], json!([]));
+
+    // известное имя не перезаписывается: ни повтором, ни именем «из Telegram», пришедшим от другого друга
+    let r = call(
+        &app,
+        Method::POST,
+        "/v1/me/friends/names",
+        A,
+        Some(json!({"items": [{"telegram_id": B, "name": "Взломщик"}]})),
+    )
+    .await;
+    assert_eq!(r.body["saved"].as_i64(), Some(0));
+    assert_eq!(
+        friends(&app, A).await["items"][0]["name"].as_str(),
+        Some("Борис Иванов")
+    );
+
+    // друг с alias не считается безымянным
+    befriend(&app, A, C).await;
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/friends/settings",
+        C,
+        Some(json!({"alias": "Вика", "accept_shares": true})),
+    )
+    .await;
+    let r = call(&app, Method::GET, "/v1/me/friends/unnamed", A, None).await;
+    assert_eq!(r.body["items"], json!([]));
+}

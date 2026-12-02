@@ -84,22 +84,22 @@ func (e BreakerState) Valid() bool {
 
 // Defines values for Level.
 const (
-	History Level = "history"
-	List    Level = "list"
-	None    Level = "none"
-	Ratings Level = "ratings"
+	LevelHistory Level = "history"
+	LevelList    Level = "list"
+	LevelNone    Level = "none"
+	LevelRatings Level = "ratings"
 )
 
 // Valid indicates whether the value is a known member of the Level enum.
 func (e Level) Valid() bool {
 	switch e {
-	case History:
+	case LevelHistory:
 		return true
-	case List:
+	case LevelList:
 		return true
-	case None:
+	case LevelNone:
 		return true
-	case Ratings:
+	case LevelRatings:
 		return true
 	default:
 		return false
@@ -148,6 +148,33 @@ func (e PolicyStatus) Valid() bool {
 	case OwnerAccepted:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrefLevel.
+const (
+	PrefLevelHistory PrefLevel = "history"
+	PrefLevelInherit PrefLevel = "inherit"
+	PrefLevelList    PrefLevel = "list"
+	PrefLevelNone    PrefLevel = "none"
+	PrefLevelRatings PrefLevel = "ratings"
+)
+
+// Valid indicates whether the value is a known member of the PrefLevel enum.
+func (e PrefLevel) Valid() bool {
+	switch e {
+	case PrefLevelHistory:
+		return true
+	case PrefLevelInherit:
+		return true
+	case PrefLevelList:
+		return true
+	case PrefLevelNone:
+		return true
+	case PrefLevelRatings:
 		return true
 	default:
 		return false
@@ -809,15 +836,18 @@ type FriendItem struct {
 	// AcceptShares Принимаю ли я от него рекомендации.
 	AcceptShares bool `json:"accept_shares"`
 
-	// IShow Что я показываю этому другу.
-	IShow  Level `json:"i_show"`
-	LinkId int64 `json:"link_id"`
+	// IShow Что я показываю этому другу сейчас: личная настройка, иначе мой общий уровень.
+	IShow Level `json:"i_show"`
+
+	// IShowCustom `true` — уровень для этого друга задан лично (выше общего); `false` — действует мой общий уровень.
+	IShowCustom bool  `json:"i_show_custom"`
+	LinkId      int64 `json:"link_id"`
 
 	// Name Как человек называется у друзей: его alias, иначе имя из хаба.
 	Name  string    `json:"name"`
 	Since time.Time `json:"since"`
 
-	// TheyShow Что он показывает мне (`none` — мне закрыто).
+	// TheyShow Что он показывает мне (`none` — мне закрыто): его личная настройка для меня, иначе его общий уровень.
 	TheyShow Level `json:"they_show"`
 }
 
@@ -837,6 +867,9 @@ type FriendSettings struct {
 
 	// Alias Как вас видят друзья; `null` — показывается имя из хаба.
 	Alias *string `json:"alias"`
+
+	// DefaultLevel Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`.
+	DefaultLevel Level `json:"default_level"`
 }
 
 // GenreCount defines model for GenreCount.
@@ -1023,6 +1056,12 @@ type MonthPoint struct {
 	Month string `json:"month"`
 }
 
+// NamesSaved defines model for NamesSaved.
+type NamesSaved struct {
+	// Saved Сколько имён записано (чужие, известные и пустые пропускаются).
+	Saved int64 `json:"saved"`
+}
+
 // NotifySettings Настройки времени уведомления пользователя.
 type NotifySettings struct {
 	// CustomLeadAllowed Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.
@@ -1177,6 +1216,9 @@ type PreCheckoutRequest struct {
 	TotalAmount int64  `json:"total_amount"`
 }
 
+// PrefLevel Что выбрано для конкретного друга: уровень или «как у всех».
+type PrefLevel string
+
 // Problem Тело ошибки.
 type Problem struct {
 	// Code Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
@@ -1280,7 +1322,13 @@ type PutFriendSettings struct {
 	AcceptShares bool `json:"accept_shares"`
 
 	// Alias Имя для друзей, 1..32 символа; пустая строка или отсутствие сбрасывает на имя из хаба.
-	Alias *string `json:"alias"`
+	Alias        *string `json:"alias"`
+	DefaultLevel *Level  `json:"default_level"`
+}
+
+// PutNames defines model for PutNames.
+type PutNames struct {
+	Items []TelegramName `json:"items"`
 }
 
 // PutNotifySettings defines model for PutNotifySettings.
@@ -1295,8 +1343,8 @@ type PutNotifySettings struct {
 // PutPrefs defines model for PutPrefs.
 type PutPrefs struct {
 	// AcceptShares Принимать ли от него рекомендации; отсутствует — не менять.
-	AcceptShares *bool  `json:"accept_shares"`
-	Level        *Level `json:"level"`
+	AcceptShares *bool      `json:"accept_shares"`
+	Level        *PrefLevel `json:"level"`
 }
 
 // PutSettings defines model for PutSettings.
@@ -1755,6 +1803,13 @@ type Summary struct {
 	Used int64 `json:"used"`
 }
 
+// TelegramName defines model for TelegramName.
+type TelegramName struct {
+	// Name Имя и фамилия из Telegram.
+	Name       string `json:"name"`
+	TelegramId int64  `json:"telegram_id"`
+}
+
 // TestEventAccepted defines model for TestEventAccepted.
 type TestEventAccepted struct {
 	// Id id записи в Redis Stream.
@@ -1899,6 +1954,17 @@ type UnlinkBody struct {
 type UnlinkResult struct {
 	// TitleId Тайтл, от которого отвязали; пусто — такого соответствия не было.
 	TitleId *int64 `json:"title_id"`
+}
+
+// UnnamedFriend defines model for UnnamedFriend.
+type UnnamedFriend struct {
+	// TelegramId Telegram-идентификатор друга, чтобы бот спросил его имя у Telegram. Пользователю не показывается.
+	TelegramId int64 `json:"telegram_id"`
+}
+
+// UnnamedFriends defines model for UnnamedFriends.
+type UnnamedFriends struct {
+	Items []UnnamedFriend `json:"items"`
 }
 
 // UsageRequest defines model for UsageRequest.
@@ -2124,6 +2190,9 @@ type AcceptFriendInviteJSONRequestBody = CodeBody
 
 // PreviewFriendInviteJSONRequestBody defines body for PreviewFriendInvite for application/json ContentType.
 type PreviewFriendInviteJSONRequestBody = CodeBody
+
+// PutFriendNamesJSONRequestBody defines body for PutFriendNames for application/json ContentType.
+type PutFriendNamesJSONRequestBody = PutNames
 
 // PutFriendSettingsJSONRequestBody defines body for PutFriendSettings for application/json ContentType.
 type PutFriendSettingsJSONRequestBody = PutFriendSettings
@@ -2781,6 +2850,20 @@ type ClientInterface interface {
 	// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
 	RevokeFriendInvite(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PutFriendNamesWithBody Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+	PutFriendNamesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFriendNames Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+	PutFriendNames(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetFriendSettings Как меня видят друзья и общий выключатель приёма рекомендаций.
 	//
 	// Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
@@ -2808,6 +2891,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
 	DeclineFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUnnamedFriends Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+	// Идентификаторы нужны только боту; на экраны они не попадают.
+	//
+	// Corresponds with GET /v1/me/friends/unnamed (the `ListUnnamedFriends` operationId).
+	ListUnnamedFriends(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RemoveFriend Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
 	//
@@ -4442,6 +4531,40 @@ func (c *Client) RevokeFriendInvite(ctx context.Context, id int64, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// PutFriendNamesWithBody Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+func (c *Client) PutFriendNamesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendNamesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFriendNames Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+func (c *Client) PutFriendNames(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFriendNamesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetFriendSettings Как меня видят друзья и общий выключатель приёма рекомендаций.
 //
 // Corresponds with GET /v1/me/friends/settings (the `GetFriendSettings` operationId).
@@ -4520,6 +4643,22 @@ func (c *Client) AcceptFriendShare(ctx context.Context, id int64, reqEditors ...
 // Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
 func (c *Client) DeclineFriendShare(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeclineFriendShareRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUnnamedFriends Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+// Идентификаторы нужны только боту; на экраны они не попадают.
+//
+// Corresponds with GET /v1/me/friends/unnamed (the `ListUnnamedFriends` operationId).
+func (c *Client) ListUnnamedFriends(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUnnamedFriendsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7786,6 +7925,46 @@ func NewRevokeFriendInviteRequest(server string, id int64) (*http.Request, error
 	return req, nil
 }
 
+// NewPutFriendNamesRequest calls the generic PutFriendNames builder with application/json body
+func NewPutFriendNamesRequest(server string, body PutFriendNamesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFriendNamesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutFriendNamesRequestWithBody constructs an http.Request for the PutFriendNames method, with any body, and a specified content type
+func NewPutFriendNamesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/names"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetFriendSettingsRequest constructs an http.Request for the GetFriendSettings method
 func NewGetFriendSettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -7941,6 +8120,33 @@ func NewDeclineFriendShareRequest(server string, id int64) (*http.Request, error
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUnnamedFriendsRequest constructs an http.Request for the ListUnnamedFriends method
+func NewListUnnamedFriendsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/unnamed"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -9654,6 +9860,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /v1/me/friends/invites/{id} (the `RevokeFriendInvite` operationId).
 	RevokeFriendInviteWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*RevokeFriendInviteResponse, error)
 
+	// PutFriendNamesWithBodyWithResponse Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+	PutFriendNamesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendNamesResponse, error)
+
+	// PutFriendNamesWithResponse Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+	PutFriendNamesWithResponse(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendNamesResponse, error)
+
 	// GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -9691,6 +9911,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/shares/{id}/decline (the `DeclineFriendShare` operationId).
 	DeclineFriendShareWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*DeclineFriendShareResponse, error)
+
+	// ListUnnamedFriendsWithResponse Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+	// Идентификаторы нужны только боту; на экраны они не попадают.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/unnamed (the `ListUnnamedFriends` operationId).
+	ListUnnamedFriendsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUnnamedFriendsResponse, error)
 
 	// RemoveFriendWithResponse Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
 	//
@@ -13324,6 +13552,47 @@ func (r RevokeFriendInviteResponse) ContentType() string {
 	return ""
 }
 
+type PutFriendNamesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NamesSaved
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFriendNamesResponse) GetJSON200() *NamesSaved {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFriendNamesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFriendNamesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFriendNamesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFriendNamesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetFriendSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13551,6 +13820,47 @@ func (r DeclineFriendShareResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeclineFriendShareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUnnamedFriendsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UnnamedFriends
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUnnamedFriendsResponse) GetJSON200() *UnnamedFriends {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUnnamedFriendsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUnnamedFriendsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUnnamedFriendsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUnnamedFriendsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -16100,6 +16410,32 @@ func (c *ClientWithResponses) RevokeFriendInviteWithResponse(ctx context.Context
 	return ParseRevokeFriendInviteResponse(rsp)
 }
 
+// PutFriendNamesWithBodyWithResponse Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+func (c *ClientWithResponses) PutFriendNamesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFriendNamesResponse, error) {
+	rsp, err := c.PutFriendNamesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendNamesResponse(rsp)
+}
+
+// PutFriendNamesWithResponse Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
+func (c *ClientWithResponses) PutFriendNamesWithResponse(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendNamesResponse, error) {
+	rsp, err := c.PutFriendNames(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFriendNamesResponse(rsp)
+}
+
 // GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -16172,6 +16508,20 @@ func (c *ClientWithResponses) DeclineFriendShareWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseDeclineFriendShareResponse(rsp)
+}
+
+// ListUnnamedFriendsWithResponse Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+// Идентификаторы нужны только боту; на экраны они не попадают.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/unnamed (the `ListUnnamedFriends` operationId).
+func (c *ClientWithResponses) ListUnnamedFriendsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUnnamedFriendsResponse, error) {
+	rsp, err := c.ListUnnamedFriends(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUnnamedFriendsResponse(rsp)
 }
 
 // RemoveFriendWithResponse Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`.
@@ -19112,6 +19462,32 @@ func ParseRevokeFriendInviteResponse(rsp *http.Response) (*RevokeFriendInviteRes
 	return response, nil
 }
 
+// ParsePutFriendNamesResponse parses an HTTP response from a PutFriendNamesWithResponse call
+func ParsePutFriendNamesResponse(rsp *http.Response) (*PutFriendNamesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFriendNamesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NamesSaved
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetFriendSettingsResponse parses an HTTP response from a GetFriendSettingsWithResponse call
 func ParseGetFriendSettingsResponse(rsp *http.Response) (*GetFriendSettingsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -19267,6 +19643,32 @@ func ParseDeclineFriendShareResponse(rsp *http.Response) (*DeclineFriendShareRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUnnamedFriendsResponse parses an HTTP response from a ListUnnamedFriendsWithResponse call
+func ParseListUnnamedFriendsResponse(rsp *http.Response) (*ListUnnamedFriendsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUnnamedFriendsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UnnamedFriends
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	}
 

@@ -2117,6 +2117,27 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/friends/names:
+    post:
+      tags:
+      - friends
+      summary: 'Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается.'
+      operationId: put_friend_names
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutNames'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamesSaved'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/friends/settings:
     get:
       tags:
@@ -2233,6 +2254,23 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/unnamed:
+    get:
+      tags:
+      - friends
+      summary: |-
+        Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+        Идентификаторы нужны только боту; на экраны они не попадают.
+      operationId: list_unnamed_friends
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnnamedFriends'
       security:
       - on_behalf_of: []
         service_token: []
@@ -4210,6 +4248,7 @@ components:
       - name
       - since
       - i_show
+      - i_show_custom
       - they_show
       - accept_shares
       properties:
@@ -4218,7 +4257,10 @@ components:
           description: Принимаю ли я от него рекомендации.
         i_show:
           $ref: '#/components/schemas/Level'
-          description: Что я показываю этому другу.
+          description: 'Что я показываю этому другу сейчас: личная настройка, иначе мой общий уровень.'
+        i_show_custom:
+          type: boolean
+          description: '`true` — уровень для этого друга задан лично (выше общего); `false` — действует мой общий уровень.'
         link_id:
           type: integer
           format: int64
@@ -4230,7 +4272,7 @@ components:
           format: date-time
         they_show:
           $ref: '#/components/schemas/Level'
-          description: Что он показывает мне (`none` — мне закрыто).
+          description: 'Что он показывает мне (`none` — мне закрыто): его личная настройка для меня, иначе его общий уровень.'
     FriendList:
       type: object
       required:
@@ -4254,6 +4296,7 @@ components:
       type: object
       required:
       - accept_shares
+      - default_level
       properties:
         accept_shares:
           type: boolean
@@ -4263,6 +4306,9 @@ components:
           - string
           - 'null'
           description: Как вас видят друзья; `null` — показывается имя из хаба.
+        default_level:
+          $ref: '#/components/schemas/Level'
+          description: Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`.
     GenreCount:
       type: object
       required:
@@ -4613,6 +4659,15 @@ components:
         month:
           type: string
           description: '`YYYY-MM`.'
+    NamesSaved:
+      type: object
+      required:
+      - saved
+      properties:
+        saved:
+          type: integer
+          format: int64
+          description: Сколько имён записано (чужие, известные и пустые пропускаются).
     NotifySettings:
       type: object
       description: Настройки времени уведомления пользователя.
@@ -4934,6 +4989,15 @@ components:
           type: integer
           format: int64
       additionalProperties: false
+    PrefLevel:
+      type: string
+      description: 'Что выбрано для конкретного друга: уровень или «как у всех».'
+      enum:
+      - none
+      - list
+      - ratings
+      - history
+      - inherit
     Problem:
       type: object
       description: Тело ошибки.
@@ -5147,6 +5211,21 @@ components:
           - string
           - 'null'
           description: Имя для друзей, 1..32 символа; пустая строка или отсутствие сбрасывает на имя из хаба.
+        default_level:
+          oneOf:
+          - $ref: '#/components/schemas/Level'
+            description: Общий уровень показа друзьям; отсутствует — не менять.
+          - type: 'null'
+      additionalProperties: false
+    PutNames:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TelegramName'
       additionalProperties: false
     PutNotifySettings:
       type: object
@@ -5173,8 +5252,8 @@ components:
           description: Принимать ли от него рекомендации; отсутствует — не менять.
         level:
           oneOf:
-          - $ref: '#/components/schemas/Level'
-            description: Что показывать этому другу; отсутствует — не менять.
+          - $ref: '#/components/schemas/PrefLevel'
+            description: Что показывать этому другу (или `inherit` — как у всех); отсутствует — не менять. Личная настройка выше общей.
           - type: 'null'
       additionalProperties: false
     PutSettings:
@@ -6076,6 +6155,19 @@ components:
           type: integer
           format: int64
           description: Сколько записей занято по счётчику лимита.
+    TelegramName:
+      type: object
+      required:
+      - telegram_id
+      - name
+      properties:
+        name:
+          type: string
+          description: Имя и фамилия из Telegram.
+        telegram_id:
+          type: integer
+          format: int64
+      additionalProperties: false
     TestEventAccepted:
       type: object
       required:
@@ -6377,6 +6469,24 @@ components:
           - 'null'
           format: int64
           description: Тайтл, от которого отвязали; пусто — такого соответствия не было.
+    UnnamedFriend:
+      type: object
+      required:
+      - telegram_id
+      properties:
+        telegram_id:
+          type: integer
+          format: int64
+          description: Telegram-идентификатор друга, чтобы бот спросил его имя у Telegram. Пользователю не показывается.
+    UnnamedFriends:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnnamedFriend'
     UsageRequest:
       type: object
       properties:
