@@ -61,13 +61,13 @@ func pageGrid(lang string, total, current, block int, page func(n int) string, b
 		prev := Button{Text: "■", Data: actNop}
 		if block > 0 {
 			from := (block-1)*gridPerBlock + 1
-			prev = Button{Text: "◀ " + strconv.Itoa(from) + "–" + strconv.Itoa(from+gridPerBlock-1), Data: blockData(block - 1)}
+			prev = Button{Text: ":prev: " + strconv.Itoa(from) + "–" + strconv.Itoa(from+gridPerBlock-1), Data: blockData(block - 1)}
 		}
 		next := Button{Text: "■", Data: actNop}
 		if block < blocks-1 {
 			from := (block+1)*gridPerBlock + 1
 			to := min(from+gridPerBlock-1, total)
-			next = Button{Text: strconv.Itoa(from) + "–" + strconv.Itoa(to) + " ▶", Data: blockData(block + 1)}
+			next = Button{Text: ":next: " + strconv.Itoa(from) + "–" + strconv.Itoa(to), Data: blockData(block + 1)}
 		}
 		rows = append(rows, row(prev, next))
 	}

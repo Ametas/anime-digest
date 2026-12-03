@@ -280,7 +280,7 @@ func TestSearchScreenStatesAndCallbackLimits(t *testing.T) {
 			if len(bt.Data) > maxCallbackData {
 				t.Errorf("%s: callback_data %d байт: %q", name, len(bt.Data), bt.Data)
 			}
-			if bt.Text == "Повторить" {
+			if bt.Text == ":refresh: Повторить" {
 				retry++
 			}
 			if strings.HasPrefix(bt.Data, "ts:") || strings.HasPrefix(bt.Data, "t:") {
@@ -685,7 +685,7 @@ func TestFranchiseViewStatesAndBrokenButtons(t *testing.T) {
 	b := franchiseBot()
 	b.api.franchiseErr = errNet
 	b.press("fr:shikimori:52299:1:1", 50, false)
-	if text, kb := b.tg.shownText(), lastKB(b); !strings.Contains(text, "сейчас недоступен") || !strings.Contains(kb, "Повторить|fr:shikimori:52299:1:1|") {
+	if text, kb := b.tg.shownText(), lastKB(b); !strings.Contains(text, "сейчас недоступен") || !strings.Contains(kb, "🔄 Повторить|fr:shikimori:52299:1:1|") {
 		t.Errorf("нет ответа от API: источник недоступен с повтором: %q %s", text, kb)
 	}
 	b2 := franchiseBot()

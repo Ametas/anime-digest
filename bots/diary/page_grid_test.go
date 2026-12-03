@@ -93,15 +93,15 @@ func TestThePageGridArrowsPageThroughBlocksAndHighlightTheCurrentPage(t *testing
 	blockData := func(b int) string { return "b" + strconv.Itoa(b) }
 	rows := pageGrid("ru", 120, 7, 0, page, blockData)
 	arrows := rows[len(rows)-1]
-	if arrows[0].Text != "■" || arrows[0].Data != actNop || arrows[1].Text != "51–100 ▶" || arrows[1].Data != "b1" {
+	if arrows[0].Text != "■" || arrows[0].Data != actNop || arrows[1].Text != ":next: 51–100" || arrows[1].Data != "b1" {
 		t.Errorf("первый блок: назад некуда, вперёд — 51–100: %+v", arrows)
 	}
 	mid := pageGrid("ru", 120, 7, 1, page, blockData)
-	if a := mid[len(mid)-1]; a[0].Text != "◀ 1–50" || a[0].Data != "b0" || a[1].Text != "101–120 ▶" || a[1].Data != "b2" {
+	if a := mid[len(mid)-1]; a[0].Text != ":prev: 1–50" || a[0].Data != "b0" || a[1].Text != ":next: 101–120" || a[1].Data != "b2" {
 		t.Errorf("средний блок: %+v", a)
 	}
 	end := pageGrid("ru", 120, 7, 2, page, blockData)
-	if a := end[len(end)-1]; a[0].Text != "◀ 51–100" || a[1].Text != "■" || a[1].Data != actNop {
+	if a := end[len(end)-1]; a[0].Text != ":prev: 51–100" || a[1].Text != "■" || a[1].Data != actNop {
 		t.Errorf("последний блок: %+v", a)
 	}
 	if len(end) != 3 || len(end[0]) != 10 || end[1][len(end[1])-1].Text != "120" && end[1][0].Text != "111" {
@@ -293,7 +293,7 @@ func TestTheNavMiddleButtonOnTheCardOpensTheGridInTheBot(t *testing.T) {
 	}
 	b.press("fh:1004:m:0", 50, false)
 	kb = lastKB(b)
-	for _, want := range []string{"1|t:1001:m|", "4|t:1004:m|primary", "6|t:1006:m|", "← Назад|"} {
+	for _, want := range []string{"1|t:1001:m|", "4|t:1004:m|primary", "6|t:1006:m|", "↩️ Назад|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
 		}

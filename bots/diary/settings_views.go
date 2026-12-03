@@ -1,64 +1,32 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// settingsView — флаги модуля и ссылка на общие настройки в боте-хабе. Кнопки несут целевое значение флага.
+// settingsView — настройки модуля: таблица «параметр — состояние», кнопки-выключатели (по две в ряд; включённый зелёный, эмодзи состояния в подписи),
+// выбор источника данных и ссылка на общие настройки в боте-хабе. Данные кнопки несут целевое значение флага.
 func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sources []apiclient.SourceInfo) View {
-	state := func(on bool) string {
-		if on {
-			return i18n.T(lang, "diary.on")
-		}
-		return i18n.T(lang, "diary.off")
+	flag := func(key string, on bool) Button {
+		return toggleButton(i18n.T(lang, "diary.btn_set_"+key), on, cbData(actSetFlag, key, "1"), cbData(actSetFlag, key, "0"))
 	}
-	b2i := func(on bool) string {
-		if on {
-			return "1"
-		}
-		return "0"
-	}
-	pubKey, notifyKey := "diary.btn_public_on", "diary.btn_notify_on"
-	if st.ListPublic {
-		pubKey = "diary.btn_public_off"
-	}
-	if st.NotifyNewEpisodes {
-		notifyKey = "diary.btn_notify_off"
-	}
-	mainKey := "diary.btn_main_set_on"
-	if st.MainStoryOnly {
-		mainKey = "diary.btn_main_set_off"
-	}
-	groupKey := "diary.btn_group_on"
-	if st.GroupFranchises {
-		groupKey = "diary.btn_group_off"
-	}
-	preferred := i18n.T(lang, "diary.pref_default")
-	if st.PreferredSource != nil && *st.PreferredSource != "" {
-		preferred = sourceName(sources, *st.PreferredSource)
-	}
-	lines := []string{
-		i18n.T(lang, "diary.settings_title"), "",
-		i18n.T(lang, "diary.settings_public", "state", state(st.ListPublic)),
-		i18n.T(lang, "diary.settings_notify", "state", state(st.NotifyNewEpisodes)),
-		i18n.T(lang, "diary.settings_group", "state", state(st.GroupFranchises)),
-		i18n.T(lang, "diary.settings_main", "state", state(st.MainStoryOnly)),
-	}
-	if len(sources) > 1 {
-		lines = append(lines, i18n.T(lang, "diary.settings_source", "source", preferred))
-	}
-	text := strings.Join(append(lines, "", i18n.T(lang, "diary.settings_note"), i18n.T(lang, "diary.settings_general")), "\n")
+	t := kvTable{Head: i18n.T(lang, "diary.settings_title")}
+	t.Add(i18n.T(lang, "diary.settings_row_public"), toggleIcon(st.ListPublic))
+	t.Add(i18n.T(lang, "diary.settings_row_notify"), toggleIcon(st.NotifyNewEpisodes))
+	t.Add(i18n.T(lang, "diary.settings_row_group"), toggleIcon(st.GroupFranchises))
+	t.Add(i18n.T(lang, "diary.settings_row_main"), toggleIcon(st.MainStoryOnly))
 	rows := [][]Button{
-		row(btn(i18n.T(lang, pubKey), actSetFlag, "p", b2i(!st.ListPublic))),
-		row(btn(i18n.T(lang, notifyKey), actSetFlag, "n", b2i(!st.NotifyNewEpisodes))),
-		row(btn(i18n.T(lang, groupKey), actSetFlag, "g", b2i(!st.GroupFranchises))),
-		row(btn(i18n.T(lang, mainKey), actSetFlag, "m", b2i(!st.MainStoryOnly))),
+		row(flag("p", st.ListPublic), flag("n", st.NotifyNewEpisodes)),
+		row(flag("g", st.GroupFranchises), flag("m", st.MainStoryOnly)),
 	}
 	if len(sources) > 1 {
+		preferred := i18n.T(lang, "diary.pref_default")
+		if st.PreferredSource != nil && *st.PreferredSource != "" {
+			preferred = sourceName(sources, *st.PreferredSource)
+		}
+		t.Add(i18n.T(lang, "diary.settings_row_source"), preferred)
 		// выбор источника данных: активный подсвечен цветом, «по умолчанию» возвращает общий приоритет каталога
 		var picks []Button
 		def := btn(i18n.T(lang, "diary.pref_default"), actPrefSource, "-")
@@ -78,5 +46,8 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 	if hubURL != "" {
 		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))
 	}
-	return View{Text: spa.FitText(text, maxText), Rows: rows}
+	note := i18n.T(lang, "diary.settings_note") + "\n" + i18n.T(lang, "diary.settings_general")
+	v := simpleView(t.Text()+"\n\n"+note, rows...)
+	v.Rich = t.Rich() + spa.RichParagraph(note)
+	return v
 }

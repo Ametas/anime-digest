@@ -92,7 +92,7 @@ func TestRatingRowAppearsOnlyWithARatingAndTheRateButtonSitsNextToTheNote(t *tes
 	// «Оценить» и «Добавить заметку» — в одном ряду
 	var same bool
 	for _, r := range v.Rows {
-		if len(r) == 2 && r[0].Text == "Оценить" && strings.Contains(r[1].Text, "Добавить заметку") {
+		if len(r) == 2 && r[0].Text == ":star: Оценить" && strings.Contains(r[1].Text, "Добавить заметку") {
 			same = true
 		}
 	}
@@ -108,7 +108,7 @@ func TestRatingRowAppearsOnlyWithARatingAndTheRateButtonSitsNextToTheNote(t *tes
 	}
 	for _, row := range v.Rows {
 		for _, bt := range row {
-			if bt.Text == "Оценить" {
+			if bt.Text == ":star: Оценить" {
 				t.Errorf("оценка есть — кнопки «Оценить» нет")
 			}
 		}
@@ -183,7 +183,7 @@ func TestAddWholeFranchiseButtonIsHiddenWhenEverythingShownIsAdded(t *testing.T)
 	v := franchiseDiaryView("ru", f, "m", backFranchiseView(7, "m"), false)
 	found := false
 	for _, b := range allButtons(v) {
-		if b.Text == "Добавить всю франшизу" {
+		if b.Text == ":add: Добавить всю франшизу" {
 			found = true
 		}
 		if b.Text == "Добавить весь состав" {

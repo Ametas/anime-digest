@@ -117,7 +117,7 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	kb := lastKB(b)
 	for _, want := range []string{
 		"Сезон 1 · 2024 · Просмотрено · 12/12|t:11:v.7.l.w.r.2|success", "Сезон 2 · 2025 · Смотрю · 4/12|t:12:v.7.l.w.r.2|success",
-		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить всю франшизу|fa:7:l.w.r.2|primary", "← Назад|m|",
+		"Фильм · 2026 · —|t:13:v.7.l.w.r.2|", "Добавить всю франшизу|fa:7:l.w.r.2|primary", "↩️ Назад|m|",
 	} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
@@ -150,7 +150,7 @@ func TestFranchiseScreenShowsAllCatalogTitlesWithDiaryMarksAndCardsComeBackToIt(
 	b2 := newTestBot()
 	b2.api.franchiseViewErr = problem("not_found", 404, nil)
 	b2.press("fv:7:l.a.r.1", 50, false)
-	if kb := lastKB(b2); !strings.Contains(kb, "← Назад|") {
+	if kb := lastKB(b2); !strings.Contains(kb, "↩️ Назад|") {
 		t.Errorf("при ошибке есть возврат: %s", kb)
 	}
 	// испорченные кнопки не доходят до API
@@ -185,7 +185,7 @@ func TestTheCardOffersTheFranchiseOnlyWhenThereIsOneAndTheScreenReturnsToTheCard
 	b := newTestBot()
 	b.api.franchiseView = franchiseFix()
 	b.press("fv:7:c.55", 50, false)
-	if kb := lastKB(b); !strings.Contains(kb, "← Назад|") || !strings.Contains(kb, "fa:7:c.55") {
+	if kb := lastKB(b); !strings.Contains(kb, "↩️ Назад|") || !strings.Contains(kb, "fa:7:c.55") {
 		t.Errorf("возврат на карточку: %s", kb)
 	}
 	// запись дневника после изменения тоже несёт кнопку
@@ -333,7 +333,7 @@ func TestTheCardHasAPencilToSwitchTheDataSourceAndTheSourceScreenAppliesIt(t *te
 	b.api.card.Title.ChosenSource = p("shikimori") // выбор именно для этого тайтла
 	b.press("so:7:s.2", 50, false)
 	kb := lastKB(b)
-	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "← Назад|"} {
+	for _, want := range []string{"По умолчанию|sz:-:7:s.2|", "Shikimori|sz:shikimori:7:s.2|primary", "AniList|sz:anilist:7:s.2|", "↩️ Назад|"} {
 		if !strings.Contains(kb, want) {
 			t.Errorf("нет %q в\n%s", want, kb)
 		}
@@ -396,12 +396,12 @@ func TestDeleteIsAlwaysTheRowRightAboveBack(t *testing.T) {
 	}
 	n := len(order)
 	// «Удалить» — последний ряд самой карточки; «Назад · Меню» добавляет под ним withNav (см. TestWithNavAlwaysAddsBackAndMenuAtTheBottom)
-	if n < 3 || order[n-1] != "Удалить" || order[n-2] != ":friends: Другу" || order[n-3] != "Франшиза" {
+	if n < 3 || order[n-1] != ":trash: Удалить" || order[n-2] != ":friends: Другу" || order[n-3] != ":franchise: Франшиза" {
 		t.Errorf("порядок рядов карточки: %v", order)
 	}
 	nv := withNav("ru", v, "t:1:m")
 	last := nv.Rows[len(nv.Rows)-2:]
-	if last[0][0].Text != "Удалить" || last[1][0].Text != "← Назад" || last[1][1].Text != ":home: Меню" {
+	if last[0][0].Text != ":trash: Удалить" || last[1][0].Text != ":back: Назад" || last[1][1].Text != ":home: Меню" {
 		t.Errorf("«Удалить» над рядом навигации: %v", nv.Rows)
 	}
 }
@@ -546,11 +546,11 @@ func TestMainOnlyToggleSavesTheTargetValueOnTheCardAndOnTheDiaryFranchise(t *tes
 func TestSettingsHaveTheMainStoryOnlySwitch(t *testing.T) {
 	b := franchiseBot()
 	b.press("se", 50, false)
-	if !strings.Contains(b.tg.shownText(), "Во франшизах только основная история: ❌") || !strings.Contains(lastKB(b), "Только основная история во франшизах|sf:m:1|") {
+	if !strings.Contains(b.tg.shownText(), "Во франшизах только основная история: ❌") || !strings.Contains(lastKB(b), "❌ Основная история|sf:m:1|") {
 		t.Errorf("настройки: %q %s", b.tg.shownText(), lastKB(b))
 	}
 	b.press("sf:m:1", 50, false)
-	if !b.api.settings.MainStoryOnly || !strings.Contains(lastKB(b), "Все истории во франшизах|sf:m:0|") {
+	if !b.api.settings.MainStoryOnly || !strings.Contains(lastKB(b), "✅ Основная история|sf:m:0|success") {
 		t.Errorf("переключено: %+v %s", b.api.settings, lastKB(b))
 	}
 }

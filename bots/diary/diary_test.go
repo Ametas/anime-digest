@@ -895,7 +895,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			rich = append(rich, b.Text)
 		}
 	}
-	if strings.Join(rich, "|") != "Оценить|:note: Добавить заметку|:friends: Другу|Удалить" {
+	if strings.Join(rich, "|") != ":star: Оценить|:note: Добавить заметку|:friends: Другу|:trash: Удалить" {
 		t.Errorf("клавиатура rich: %v", rich)
 	}
 	// без rich те же действия — обычные кнопки с подписями, и «−1/+1» первым рядом
@@ -905,7 +905,7 @@ func TestEditActionsAreCellButtonsInRichAndKeyboardRowsOtherwise(t *testing.T) {
 			classic = append(classic, b.Text)
 		}
 	}
-	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", "Статус", "Источник данных", "Оценить", ":note: Добавить заметку", ":friends: Другу", "Удалить"}
+	want := []string{"С нуля", "−1", "Серия", "+1", "Просмотрено", ":status: Статус", ":web: Источник данных", ":star: Оценить", ":note: Добавить заметку", ":friends: Другу", ":trash: Удалить"}
 	if strings.Join(classic, "|") != strings.Join(want, "|") {
 		t.Errorf("обычная клавиатура: %v", classic)
 	}
@@ -930,7 +930,7 @@ func TestDeleteButtonIsRedAndNamedDelete(t *testing.T) {
 	for _, b := range allButtons(v) {
 		if strings.HasPrefix(b.Data, "dl:") {
 			found = true
-			if b.Text != "Удалить" || b.Style != "danger" {
+			if b.Text != ":trash: Удалить" || b.Style != "danger" {
 				t.Errorf("кнопка удаления: %+v", b)
 			}
 		}
@@ -942,7 +942,7 @@ func TestDeleteButtonIsRedAndNamedDelete(t *testing.T) {
 	var styled bool
 	for _, r := range mk.InlineKeyboard {
 		for _, b := range r {
-			if b.Text == "Удалить" && b.Style == "danger" {
+			if b.Text == ":trash: Удалить" && b.Style == "danger" {
 				styled = true
 			}
 		}
@@ -951,7 +951,7 @@ func TestDeleteButtonIsRedAndNamedDelete(t *testing.T) {
 		t.Error("стиль danger доходит до клавиатуры")
 	}
 	cv := confirmView("ru", "diary.confirm_delete", cardFromEntry(e), "diary.btn_yes_delete", actDelYes, "m")
-	if cv.Rows[0][0].Text != "Да, удалить" || cv.Rows[0][0].Style != "danger" {
+	if cv.Rows[0][0].Text != ":trash: Да, удалить" || cv.Rows[0][0].Style != "danger" {
 		t.Errorf("подтверждение: %+v", cv.Rows[0][0])
 	}
 }
@@ -1092,7 +1092,7 @@ func TestWatchedSendsTheCompletedStatusAndFromStartAsksBeforeResetting(t *testin
 		if m, ok := b2.tg.captions[n-1].ReplyMarkup.(*models.InlineKeyboardMarkup); ok {
 			for _, r := range m.InlineKeyboard {
 				for _, bt := range r {
-					if bt.Text == "Да, с нуля" {
+					if bt.Text == "🔁 Да, с нуля" {
 						yes = bt.CallbackData
 					}
 				}

@@ -519,7 +519,7 @@ func TestFriendScreenIsATableWithColoredButtonsAndNoBulletMarks(t *testing.T) {
 			level = append(level, b.Text)
 		}
 	}
-	if strings.Join(danger, "|") != "Удалить из друзей|Заблокировать" {
+	if strings.Join(danger, "|") != ":trash: Удалить из друзей|:cancel: Заблокировать" {
 		t.Errorf("красные: только «Удалить из друзей» и «Заблокировать»: %v", danger)
 	}
 	if !strings.Contains(strings.Join(success, "|"), "оценки") {

@@ -32,7 +32,7 @@ func TestWithNavAlwaysAddsBackAndMenuAtTheBottomInThatOrder(t *testing.T) {
 	v := View{Text: "x", Rows: [][]Button{row(btn("Раз", actSettings)), row(btn("Два", actImport))}}
 	got := withNav("ru", v, "t:7:m")
 	last := got.Rows[len(got.Rows)-1]
-	if len(got.Rows) != 3 || len(last) != 2 || last[0].Text != "← Назад" || last[0].Data != actBack || last[1].Text != ":home: Меню" || last[1].Data != actMenu {
+	if len(got.Rows) != 3 || len(last) != 2 || last[0].Text != ":back: Назад" || last[0].Data != actBack || last[1].Text != ":home: Меню" || last[1].Data != actMenu {
 		t.Fatalf("внизу «Назад», затем «Меню»: %+v", got.Rows)
 	}
 	if len(v.Rows) != 2 {
@@ -40,7 +40,7 @@ func TestWithNavAlwaysAddsBackAndMenuAtTheBottomInThatOrder(t *testing.T) {
 	}
 	// вернуться некуда: «Назад» ведёт в меню, но ряд тот же
 	empty := withNav("ru", v, "")
-	if l := empty.Rows[len(empty.Rows)-1]; l[0].Text != "← Назад" || l[0].Data != actMenu || l[1].Data != actMenu {
+	if l := empty.Rows[len(empty.Rows)-1]; l[0].Text != ":back: Назад" || l[0].Data != actMenu || l[1].Data != actMenu {
 		t.Errorf("без предыдущего экрана: %+v", l)
 	}
 	// у экрана без рядов ряд навигации — единственный
@@ -54,7 +54,7 @@ func TestEveryScreenEndsWithTheNavRowAndTheMainMenuHasNone(t *testing.T) {
 	b.press("m", 50, false)
 	for _, r := range kbRows(b) {
 		for _, c := range r {
-			if strings.HasSuffix(c, "|"+actBack) || strings.Contains(c, "← Назад") {
+			if strings.HasSuffix(c, "|"+actBack) || strings.Contains(c, "Назад") {
 				t.Fatalf("у главного меню нет «Назад»: %v", kbRows(b))
 			}
 		}
@@ -64,7 +64,7 @@ func TestEveryScreenEndsWithTheNavRowAndTheMainMenuHasNone(t *testing.T) {
 	for _, d := range []string{"se", "im", "bl", "st:a", "ul"} {
 		b.press(d, 50, false)
 		last := lastRow(b)
-		if len(last) != 2 || !strings.HasPrefix(last[0], "← Назад|") || last[1] != "🏠 Меню|m" {
+		if len(last) != 2 || !strings.HasPrefix(last[0], "↩️ Назад|") || last[1] != "🏠 Меню|m" {
 			t.Errorf("%s: последний ряд — «Назад · Меню»: %v", d, kbRows(b))
 		}
 	}

@@ -651,3 +651,23 @@ func TestSearchWaitScreenHasNoButtonsAndNamesTheQuery(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// Экран настроек — таблица «параметр — состояние» и кнопки-выключатели по две в ряд.
+func TestSettingsAreATableWithPairedToggleButtons(t *testing.T) {
+	st := &apiclient.DiarySettings{ListPublic: true, GroupFranchises: true}
+	v := settingsView("ru", st, "https://t.me/hub", []apiclient.SourceInfo{{Code: "shikimori", Name: "Shikimori"}, {Code: "anilibria", Name: "AniLiberty"}})
+	if !strings.Contains(v.Rich, "<table") || !strings.Contains(v.Rich, "Публичный список") || !strings.Contains(v.Rich, "Источник названий и постеров") {
+		t.Errorf("настройки — таблица: %s", v.Rich)
+	}
+	if len(v.Rows) < 3 || len(v.Rows[0]) != 2 || len(v.Rows[1]) != 2 {
+		t.Fatalf("выключатели по два в ряд: %+v", v.Rows)
+	}
+	pub := v.Rows[0][0]
+	if pub.Style != styleSuccess || pub.Data != "sf:p:0" || !strings.HasPrefix(pub.Text, ":toggle_on:") {
+		t.Errorf("включённый — зелёный, тап выключает: %+v", pub)
+	}
+	notify := v.Rows[0][1]
+	if notify.Style != "" || notify.Data != "sf:n:1" || !strings.HasPrefix(notify.Text, ":toggle_off:") {
+		t.Errorf("выключенный — без цвета, тап включает: %+v", notify)
+	}
+}
