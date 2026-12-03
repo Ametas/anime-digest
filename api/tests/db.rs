@@ -1201,8 +1201,8 @@ async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
     }
     assert_eq!(
         scalar_i64(&pool, "select count(*) from hub.bots").await,
-        2,
-        "diary и hub"
+        3,
+        "diary, hub и moderation"
     );
     assert_eq!(
         scalar_i64(&pool, "select count(*) from billing.plans").await,
@@ -1228,7 +1228,7 @@ async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
 #[sqlx::test]
 async fn sqlx_rerun_on_migrated_database_is_a_noop(pool: PgPool) {
     MIGRATOR.run(&pool).await.unwrap();
-    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 2);
+    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 3);
 }
 
 #[sqlx::test]

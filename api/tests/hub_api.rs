@@ -469,7 +469,7 @@ async fn bot_registry_lists_bots_and_bots_register_their_own_username(pool: PgPo
         .iter()
         .map(|b| b["code"].as_str().unwrap())
         .collect();
-    assert_eq!(codes, ["diary", "hub"]);
+    assert_eq!(codes, ["diary", "hub", "moderation"]);
     assert!(r.body[0]["url"].is_null(), "username ещё не сообщён");
 
     let r = app
