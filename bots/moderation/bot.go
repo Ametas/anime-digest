@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -12,6 +14,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/botrun"
+	"github.com/ametas/anime-digest/libs/go/config"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 )
@@ -39,16 +42,47 @@ type HubAPI interface {
 	Ping(ctx context.Context) (*apiclient.Pong, error)
 	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
 	Consume(ctx context.Context, key string, amount int64) (*apiclient.UsageResult, error)
+	// SiteVerdict — вердикт по сайту из ссылки «где смотрел» (токен бота модерации).
+	SiteVerdict(ctx context.Context, siteID, moderatorTelegramID int64, approve bool) (*apiclient.SiteReview, error)
 }
 
 // build собирает бота для общего запуска (`libs/go/botrun`): запуск, healthcheck, консьюмер и регистрация в хабе — там.
 func build(rt *botrun.Runtime) (*botrun.App, error) {
-	b := &Bot{
-		api: rt.API,
-		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
-		log: rt.Log,
+	chatID, err := parseChatID(config.Get("MODERATION_CHAT_ID", ""))
+	if err != nil {
+		return nil, err
 	}
-	return &botrun.App{Options: b.options, Events: b.handleEvent}, nil
+	b := &Bot{
+		api:       rt.API,
+		mw:        botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
+		log:       rt.Log,
+		chatID:    chatID,
+		topicName: config.Get("MODERATION_TOPIC_NAME", "Проверка сайтов"),
+		kv:        redisKV{c: rt.Redis},
+		now:       time.Now,
+	}
+	return &botrun.App{
+		Options:  b.options,
+		Events:   b.handleEvent,
+		Attached: func(tg *bot.Bot) { b.tg = tg },
+		// Доменный стрим модерации: записи без адресата (проверка сайтов из ссылок дневника).
+		Extra:      []botrun.Consumer{{Stream: config.Get("MODERATION_EVENTS_STREAM", "events.moderation"), Handler: b.handleDomainEvent, Broadcast: true}},
+		Background: []func(context.Context, *bot.Bot){b.startup},
+		StartInfo:  []any{"chat", chatID},
+	}, nil
+}
+
+// parseChatID читает MODERATION_CHAT_ID (id супергруппы с топиками, обычно отрицательный); пусто — не задан.
+func parseChatID(raw string) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id == 0 {
+		return 0, fmt.Errorf("MODERATION_CHAT_ID must be a Telegram chat id like -1001234567890, got %q", raw)
+	}
+	return id, nil
 }
 
 // Bot — обработчики команд. Бизнес-логику нового бота добавляем сюда.
@@ -56,6 +90,13 @@ type Bot struct {
 	api HubAPI
 	mw  *botmw.Middleware
 	log *slog.Logger
+
+	// Проверка сайтов (review.go).
+	chatID    int64 // MODERATION_CHAT_ID; 0 — чат не настроен
+	topicName string
+	kv        kvStore
+	tg        *bot.Bot // клиент Telegram, выставляется при запуске (Attached)
+	now       func() time.Time
 }
 
 // options собирает опции Telegram-клиента: middleware, нужные апдейты и команды.
@@ -71,6 +112,7 @@ func (b *Bot) options(extra ...bot.Option) []bot.Option {
 		bot.WithMessageTextHandler("start", bot.MatchTypeCommandStartOnly, b.handleStart),
 		bot.WithMessageTextHandler("plan", bot.MatchTypeCommandStartOnly, b.handlePlan),
 		bot.WithMessageTextHandler("use", bot.MatchTypeCommandStartOnly, b.handleUse),
+		bot.WithCallbackQueryDataHandler(cbVerdict+":", bot.MatchTypePrefix, b.handleVerdict),
 	}
 	return append(opts, extra...)
 }
