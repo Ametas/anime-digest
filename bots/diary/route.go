@@ -30,6 +30,8 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 	switch fsm.Kind {
 	case fsmNote:
 		b.saveNote(ctx, s, m, fsm, text)
+	case fsmLink:
+		b.saveLink(ctx, s, m, fsm, text)
 	case fsmNick:
 		b.startImport(ctx, s, m, fsm, text)
 	case fsmLead:

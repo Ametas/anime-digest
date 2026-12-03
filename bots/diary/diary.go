@@ -52,6 +52,9 @@ type HubAPI interface {
 	DiaryAdd(ctx context.Context, req apiclient.CreateEntry) (*apiclient.CreateResult, error)
 	DiaryEntry(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	EntryNeighbors(ctx context.Context, titleID int64) (*apiclient.EntryNeighbors, error)
+	WatchLinkGet(ctx context.Context, titleID int64) (*apiclient.WatchLink, error)
+	WatchLinkPut(ctx context.Context, titleID int64, url string) (*apiclient.WatchLink, error)
+	WatchLinkDelete(ctx context.Context, titleID int64) error
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
 	DiaryDelete(ctx context.Context, titleID int64) error
 	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)

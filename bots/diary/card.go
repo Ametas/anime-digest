@@ -187,6 +187,10 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		for _, r := range inline {
 			b.WriteString(spa.RichButtons("center", r...))
 		}
+		// Ссылка для просмотра — кнопка между рядом серий и заметкой; Изм. открывает её редактирование.
+		if len(c.LinkRow) > 0 {
+			b.WriteString(spa.RichButtons("center", c.LinkRow...))
+		}
 		// Заметка — отдельная таблица из двух ячеек: заголовок с карандашом сверху, текст (или прочерк) снизу.
 		// Таблицы заметки нет, пока самой заметки нет: добавляется кнопкой «Добавить заметку» внизу (см. cardView), после чего появляется таблица с карандашом.
 		if c.Note != nil && *c.Note != "" {

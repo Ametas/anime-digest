@@ -98,6 +98,11 @@ type fakeAPI struct {
 	franchiseViewErr error
 	franchiseViews   []int64
 	neighbors        *apiclient.EntryNeighbors
+	watchLink        *apiclient.WatchLink
+	watchLinkErr     error // ответ WatchLinkGet
+	watchPutErr      error
+	watchPuts        []string // тексты, ушедшие в WatchLinkPut
+	watchDeletes     []int64
 	listViewState    *apiclient.ListView
 	listViewSets     []apiclient.ListView
 	facets           *apiclient.DiaryFacets
@@ -781,6 +786,42 @@ func (f *fakeAPI) EntryNeighbors(_ context.Context, id int64) (*apiclient.EntryN
 	}
 	n := *f.neighbors
 	return &n, nil
+}
+
+func (f *fakeAPI) WatchLinkGet(context.Context, int64) (*apiclient.WatchLink, error) {
+	f.rec("WatchLinkGet")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.watchLinkErr != nil {
+		return nil, f.watchLinkErr
+	}
+	if f.watchLink == nil {
+		return nil, nil
+	}
+	l := *f.watchLink
+	return &l, nil
+}
+
+func (f *fakeAPI) WatchLinkPut(_ context.Context, _ int64, url string) (*apiclient.WatchLink, error) {
+	f.rec("WatchLinkPut")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.watchPuts = append(f.watchPuts, url)
+	if f.watchPutErr != nil {
+		return nil, f.watchPutErr
+	}
+	f.watchLink = &apiclient.WatchLink{Url: url, Host: "site.example", Status: apiclient.SitePending}
+	l := *f.watchLink
+	return &l, nil
+}
+
+func (f *fakeAPI) WatchLinkDelete(_ context.Context, id int64) error {
+	f.rec("WatchLinkDelete")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.watchDeletes = append(f.watchDeletes, id)
+	f.watchLink = nil
+	return nil
 }
 
 func (f *fakeAPI) DiaryListView(context.Context) (*apiclient.ListView, error) {

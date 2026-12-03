@@ -26,7 +26,7 @@ func (b *Bot) renderCard(ctx context.Context, s *botmw.Session, cur msgRef, card
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	_ = b.store.SetDub(ctx, s.TelegramID, card.Title.Id, card.DubSubscriptionAvailable, card.DubSubscribed)
 	c := cardFromTitle(card)
-	b.fillNeighbors(ctx, &c)
+	b.fillCardExtras(ctx, &c)
 	b.render(ctx, s, cur, cardView(s.Lang, c, back, o))
 }
 
@@ -42,9 +42,15 @@ func (b *Bot) showCardPages(ctx context.Context, s *botmw.Session, cur msgRef, i
 	}
 	_ = b.store.SetDub(ctx, s.TelegramID, card.Title.Id, card.DubSubscriptionAvailable, card.DubSubscribed)
 	c := cardFromTitle(card)
-	b.fillNeighbors(ctx, &c)
+	b.fillCardExtras(ctx, &c)
 	b.render(ctx, s, cur, cardGridView(s.Lang, c, back, cardOpts{}, block))
 	return ""
+}
+
+// fillCardExtras дополняет карточку записи дневника тем, что лежит отдельно от записи: соседи по франшизе и ссылка для просмотра.
+func (b *Bot) fillCardExtras(ctx context.Context, c *cardData) {
+	b.fillNeighbors(ctx, c)
+	b.fillWatchLink(ctx, c)
 }
 
 // fillNeighbors спрашивает у API соседей записи по франшизе для кнопок «Пред / След». Только для записи дневника, у тайтла которой есть франшиза;
@@ -147,7 +153,7 @@ func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur ms
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.
 func (b *Bot) entryView(ctx context.Context, s *botmw.Session, e *apiclient.Entry, back string) View {
 	c := cardFromEntry(e)
-	b.fillNeighbors(ctx, &c)
+	b.fillCardExtras(ctx, &c)
 	// В ответе дневника флагов озвучки нет: берём то, что API сообщил при показе карточки этого тайтла.
 	if avail, sub, ok, _ := b.store.Dub(context.Background(), s.TelegramID, e.Title.Id); ok {
 		c.DubAvailable, c.DubSubscribed = avail, sub
@@ -313,6 +319,12 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 		return b.setRating(ctx, s, cur, cb.TitleID(0), n, cb.Arg(2)), true
 	case actNoteAsk:
 		b.askNote(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actLinkMenu:
+		b.pickLink(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actLinkAsk:
+		b.askLink(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
+	case actLinkDel:
+		return b.deleteLink(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actNoteClear:
 		return b.patchAndShow(ctx, s, cur, cb.TitleID(0), apiclient.EntryPatch{Note: apiclient.Clear[string]()}, cb.Arg(1), ""), true
 	case actDelAsk:

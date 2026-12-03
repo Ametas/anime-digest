@@ -31,7 +31,7 @@ const (
 // Names — словарь: имя → обычный эмодзи (запасной вариант и ключ поиска в наборе). Добавлять имена только здесь.
 var Names = map[string]string{
 	"home": "🏠", "prev": "◀️", "next": "▶️", "search": "🔎", "stats": "📊", "import": "📥", "settings": "⚙️", "list": "📋",
-	"notify": "🔔", "mute": "🔕", "dub": "🎙", "friends": "👥", "friend": "👤", "mail": "📬", "add": "➕", "book": "📖", "note": "📝",
+	"notify": "🔔", "mute": "🔕", "dub": "🎙", "friends": "👥", "friend": "👤", "mail": "📬", "add": "➕", "book": "📖", "note": "📝", "link": "🔗",
 	"edit": "✏️", "ok": "✅", "star": "⭐", "party": "🎉", "finish": "🏁", "fire": "🔥", "wait": "⏱", "clock": "🕘", "alarm": "⏰",
 	"tv": "📺", "popcorn": "🍿", "sparkles": "✨", "wave": "👋", "robot": "🤖", "help": "❓", "repeat": "🔁", "globe": "🌍", "moon": "🌙",
 	"boom": "💥", "tea": "🍵", "web": "🌐", "upload": "📤", "eye": "👁", "toggle_on": "✅", "toggle_off": "❌",

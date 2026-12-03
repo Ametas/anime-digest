@@ -18,6 +18,7 @@ import (
 const (
 	fsmSearch  = "search"  // ждём текст поиска
 	fsmNote    = "note"    // ждём текст заметки (TitleID, Back)
+	fsmLink    = "link"    // ждём ссылку для просмотра (TitleID, Back)
 	fsmNick    = "nick"    // ждём ник для импорта
 	fsmEpisode = "episode" // ждём номер серии (TitleID, Back)
 	fsmLead    = "lead"    // ждём время уведомления текстом, Pro (TitleID, Back)

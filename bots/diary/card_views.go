@@ -33,6 +33,11 @@ type cardData struct {
 	FranchiseID *int64
 	// Neighbors — соседи записи по франшизе для кнопок «Пред / След» (nil — не запрашивались).
 	Neighbors *apiclient.EntryNeighbors
+	// Link — ссылка для просмотра записи (nil — не задана); LinkKnown — API на неё ответил (иначе кнопки ссылки нет вовсе: состояние неизвестно).
+	// LinkRow — готовый ряд «ссылка · Изм.» (собирает cardView).
+	Link      *apiclient.WatchLink
+	LinkKnown bool
+	LinkRow   []Button
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -98,6 +103,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	} else if c.InDiary {
 		inline = append(inline, episodeRow(lang, c, id, back))
 	}
+	if c.InDiary && !o.JustCompleted {
+		c.LinkRow = linkRow(lang, c, id, back)
+	}
 	var edit *cardEdit
 	if c.InDiary && !o.JustCompleted {
 		pencil := i18n.T(lang, "diary.btn_edit")
@@ -140,6 +148,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		classicEdit = append(classicEdit, btn(i18n.T(lang, "diary.btn_note"), actNoteAsk, id, back))
 	}
 	classic := [][]Button{row(btn(i18n.T(lang, "diary.btn_status"), actStatusMenu, id, back))}
+	if len(c.LinkRow) > 0 {
+		classic = append([][]Button{c.LinkRow}, classic...) // без rich ссылка стоит сразу под рядом серий, как в таблице
+	}
 	if len(classicEdit) > 0 {
 		classic = append(classic, classicEdit)
 	}
@@ -155,6 +166,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	if c.Note == nil || *c.Note == "" {
 		add = append(add, btn(i18n.T(lang, "diary.btn_note_add"), actNoteAsk, id, back))
+	}
+	if c.LinkKnown && c.Link == nil {
+		add = append(add, btn(i18n.T(lang, "diary.btn_link_add"), actLinkAsk, id, back))
 	}
 	if len(add) > 0 {
 		v.Rows = append(v.Rows, add)
