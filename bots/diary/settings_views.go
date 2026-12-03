@@ -46,7 +46,7 @@ func settingsView(lang string, st *apiclient.DiarySettings, hubURL string, sourc
 	if hubURL != "" {
 		rows = append(rows, row(Button{Text: i18n.T(lang, "diary.btn_hub_settings"), URL: hubURL}))
 	}
-	note := i18n.T(lang, "diary.settings_note") + "\n" + i18n.T(lang, "diary.settings_general")
+	note := i18n.T(lang, "diary.settings_general")
 	v := simpleView(t.Text()+"\n\n"+note, rows...)
 	v.Rich = t.Rich() + spa.RichParagraph(note)
 	return v

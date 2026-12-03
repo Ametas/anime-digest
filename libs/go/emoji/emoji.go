@@ -42,6 +42,10 @@ var Names = map[string]string{
 // наборе Beigeaesthetic: в основном наборе у ✅ и ❌ другие картинки, поэтому поиск по символу для них идёт в своём наборе.
 var ExtraSets = map[string]string{"toggle_on": "Beigeaesthetic", "toggle_off": "Beigeaesthetic"}
 
+// Following — имена, чей эмодзи в наборе стоит сразу за эмодзи другого имени (имя → базовое имя). У переключателя «включено» нет своего символа:
+// в наборе Beigeaesthetic он идёт следом за «выключено», поэтому ищется по порядку набора, а не по символу.
+var Following = map[string]string{"toggle_on": "toggle_off"}
+
 // Alternatives — запасные символы для поиска в наборе: если эмодзи основного символа в наборе нет, берётся первое найденное из этих.
 // Обычный символ в сообщении остаётся основным (Names). Так «конверт» находится в наборе, где он нарисован как ✉️ или 📩, а не 📬.
 var Alternatives = map[string][]string{
@@ -75,8 +79,9 @@ type Library struct {
 
 	pinned bool // использовать закреплённые алиасы ([Pinned]) вместо поиска по символу
 
-	mu  sync.RWMutex
-	ids map[string]map[string]string // набор → (символ без селектора вариации → id)
+	mu    sync.RWMutex
+	ids   map[string]map[string]string // набор → (символ без селектора вариации → id)
+	order map[string][]Item            // набор → все эмодзи в порядке набора (с повторами символов)
 }
 
 // WithPinned включает закреплённые алиасы: у имён из [Pinned] берётся заданный эмодзи (в том числе анимированный из [SetMac]), а не первое
@@ -99,7 +104,7 @@ func New(set string, fetch Fetcher, cache Cache) *Library {
 	if set == "" {
 		set = DefaultSet
 	}
-	return &Library{set: set, fetch: fetch, cache: cache, ttl: 24 * time.Hour, ids: map[string]map[string]string{}}
+	return &Library{set: set, fetch: fetch, cache: cache, ttl: 24 * time.Hour, ids: map[string]map[string]string{}, order: map[string][]Item{}}
 }
 
 // norm убирает селектор вариации: набор и словарь могут писать один и тот же эмодзи по-разному («⚙» и «⚙️»).
@@ -138,7 +143,7 @@ func (l *Library) Load(ctx context.Context) error {
 }
 
 func (l *Library) loadSet(ctx context.Context, set string) error {
-	key := "emoji:set:" + set
+	key := "emoji:set2:" + set // v2: в кеше весь набор по порядку, с повторами символов
 	if l.cache != nil {
 		if raw, ok := l.cache.Get(ctx, key); ok && l.parse(set, raw) {
 			return nil
@@ -150,18 +155,20 @@ func (l *Library) loadSet(ctx context.Context, set string) error {
 	}
 	ids := map[string]string{}
 	var lines []string
+	var order []Item
 	for _, it := range items {
 		k := norm(it.Emoji)
 		if k == "" || it.ID == "" {
 			continue
 		}
+		order = append(order, Item{Emoji: k, ID: it.ID})
+		lines = append(lines, k+"\t"+it.ID)
 		if _, dup := ids[k]; !dup { // первый стикер на символ
 			ids[k] = it.ID
-			lines = append(lines, k+"\t"+it.ID)
 		}
 	}
 	l.mu.Lock()
-	l.ids[set] = ids
+	l.ids[set], l.order[set] = ids, order
 	l.mu.Unlock()
 	if l.cache != nil && len(lines) > 0 {
 		l.cache.Set(ctx, key, strings.Join(lines, "\n"), l.ttl)
@@ -171,16 +178,20 @@ func (l *Library) loadSet(ctx context.Context, set string) error {
 
 func (l *Library) parse(set, raw string) bool {
 	ids := map[string]string{}
+	var order []Item
 	for _, line := range strings.Split(raw, "\n") {
 		if k, id, ok := strings.Cut(line, "\t"); ok && k != "" && id != "" {
-			ids[k] = id
+			order = append(order, Item{Emoji: k, ID: id})
+			if _, dup := ids[k]; !dup {
+				ids[k] = id
+			}
 		}
 	}
 	if len(ids) == 0 {
 		return false
 	}
 	l.mu.Lock()
-	l.ids[set] = ids
+	l.ids[set], l.order[set] = ids, order
 	l.mu.Unlock()
 	return true
 }
@@ -218,9 +229,30 @@ func (l *Library) ID(name string) string {
 	if extra, ok := ExtraSets[name]; ok {
 		set = extra
 	}
+	if base, ok := Following[name]; ok {
+		if id := l.following(set, l.ID(base)); id != "" {
+			return id
+		}
+	}
 	for _, char := range append([]string{Names[name]}, Alternatives[name]...) {
 		if id := l.idIn(set, char); id != "" {
 			return id
+		}
+	}
+	return ""
+}
+
+// following — идентификатор эмодзи, стоящего в наборе сразу за эмодзи baseID; пусто, если базового нет или оно последнее.
+func (l *Library) following(set, baseID string) string {
+	if baseID == "" {
+		return ""
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	items := l.order[set]
+	for i, it := range items {
+		if it.ID == baseID && i+1 < len(items) {
+			return items[i+1].ID
 		}
 	}
 	return ""

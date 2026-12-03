@@ -23,7 +23,7 @@ func (t *kvTable) Add(key, value string) {
 
 // Rich — таблица Rich HTML.
 func (t kvTable) Rich() string {
-	rows := [][]spa.RichCell{{{Text: t.Head, Colspan: 2, Header: true, Align: "left"}}}
+	rows := [][]spa.RichCell{{{Text: t.Head, Colspan: 2, Bold: true}}}
 	for _, r := range t.Rows {
 		rows = append(rows, []spa.RichCell{{Text: r[0], Align: "left"}, {Text: r[1], Align: "left"}})
 	}

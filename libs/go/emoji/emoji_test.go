@@ -138,7 +138,7 @@ func TestLoadUsesTheCacheAfterTheFirstFetchAndKeepsTheOldSetOnFailure(t *testing
 		t.Errorf("прежний набор остался: %v %q", err, d.ID("home"))
 	}
 	// испорченный кеш игнорируется
-	bad := &memCache{m: map[string]string{"emoji:set:tgiosicons": "мусор без табуляции"}}
+	bad := &memCache{m: map[string]string{"emoji:set2:tgiosicons": "мусор без табуляции"}}
 	fail = false
 	e := New("tgiosicons", fetch, bad)
 	if err := e.Load(context.Background()); err != nil || e.ID("home") != "111" {
@@ -192,7 +192,8 @@ func TestRunRefreshesUntilTheContextEnds(t *testing.T) {
 func TestTogglesComeFromTheirOwnSetAndLeadTheButtonLabel(t *testing.T) {
 	fetch := func(_ context.Context, set string) ([]Item, error) {
 		if set == "Beigeaesthetic" {
-			return []Item{{Emoji: "✅", ID: "901"}, {Emoji: "❌", ID: "902"}}, nil
+			// «включено» нет по символу: оно стоит сразу за «выключено» (✅ в наборе — другая картинка, галочка)
+			return []Item{{Emoji: "✅", ID: "901"}, {Emoji: "❌", ID: "902"}, {Emoji: "🟢", ID: "903"}}, nil
 		}
 		return []Item{{Emoji: "✅", ID: "111"}, {Emoji: "🏠", ID: "112"}}, nil
 	}
@@ -200,10 +201,10 @@ func TestTogglesComeFromTheirOwnSetAndLeadTheButtonLabel(t *testing.T) {
 	if err := l.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if l.ID("toggle_on") != "901" || l.ID("toggle_off") != "902" || l.ID("ok") != "111" {
+	if l.ID("toggle_on") != "903" || l.ID("toggle_off") != "902" || l.ID("ok") != "111" {
 		t.Errorf("наборы перепутаны: on=%q off=%q ok=%q", l.ID("toggle_on"), l.ID("toggle_off"), l.ID("ok"))
 	}
-	if icon, rest := l.Leading(":toggle_on: Рекомендации"); icon != "901" || rest != "Рекомендации" {
+	if icon, rest := l.Leading(":toggle_on: Рекомендации"); icon != "903" || rest != "Рекомендации" {
 		t.Errorf("иконка кнопки: %q %q", icon, rest)
 	}
 	if got := l.HTML("toggle_off"); got != `<tg-emoji emoji-id="902">❌</tg-emoji>` {
@@ -297,5 +298,36 @@ func TestPinnedAliasesWinOverTheSymbolLookupOnlyWhenEnabledAndTheSetIsLoaded(t *
 	var nilLib *Library
 	if nilLib.WithPinned() != nil || nilLib.ID("link") != "" {
 		t.Error("нулевая библиотека безопасна")
+	}
+}
+
+func TestTheOnToggleFollowsTheOffOneInTheSetAndFallsBackToTheSymbol(t *testing.T) {
+	last := func(_ context.Context, set string) ([]Item, error) {
+		if set == "Beigeaesthetic" {
+			return []Item{{Emoji: "✅", ID: "901"}, {Emoji: "❌", ID: "902"}}, nil // «выключено» последнее: следующего нет
+		}
+		return []Item{{Emoji: "🏠", ID: "1"}}, nil
+	}
+	l := New("tgiosicons", last, &memCache{m: map[string]string{}})
+	if err := l.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l.ID("toggle_on") != "901" {
+		t.Errorf("следующего нет — ищем по символу: %q", l.ID("toggle_on"))
+	}
+	// порядок переживает кеш: второй экземпляр читает набор из него, а не из Telegram
+	cache := &memCache{m: map[string]string{}}
+	first := New("tgiosicons", func(_ context.Context, set string) ([]Item, error) {
+		return []Item{{Emoji: "❌", ID: "5"}, {Emoji: "❌", ID: "6"}, {Emoji: "🟢", ID: "7"}}, nil
+	}, cache)
+	if err := first.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	second := New("tgiosicons", func(context.Context, string) ([]Item, error) { return nil, errors.New("telegram недоступен") }, cache)
+	if err := second.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if second.ID("toggle_off") != "5" || second.ID("toggle_on") != "6" {
+		t.Errorf("порядок и повторы символов сохраняются в кеше: off=%q on=%q", second.ID("toggle_off"), second.ID("toggle_on"))
 	}
 }
