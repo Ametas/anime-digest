@@ -120,6 +120,7 @@ fn orig_name(rec: &SourceTitle) -> Option<String> {
 }
 
 /// Подмена полей записью предпочитаемого источника. Постер — только если политика источника разрешает его показ.
+/// Оценка тоже своя у каждого источника (у Shikimori это оценка MyAnimeList, у AniLiberty — зрителей сайта): берём из выбранного, если она у него есть.
 fn overlay(
     cfg: &ProvidersConfig,
     personal: &Personal,
@@ -127,7 +128,11 @@ fn overlay(
     name: &mut String,
     name_orig: &mut String,
     poster: &mut Option<String>,
+    score: &mut Option<f64>,
 ) {
+    if rec.score.is_some() {
+        *score = rec.score;
+    }
     if let Some(n) = display_name(&rec.names, &personal.lang) {
         *name = n.to_string();
     }
@@ -188,6 +193,7 @@ pub async fn decorate_briefs(
                 &mut b.name,
                 &mut b.name_orig,
                 &mut b.poster_url,
+                &mut b.score,
             );
         }
     }
@@ -226,6 +232,7 @@ pub async fn decorate_card(
             &mut d.name,
             &mut d.name_orig,
             &mut d.poster_url,
+            &mut d.score,
         );
         if let Some(desc) = rec.description.as_ref().filter(|x| !x.trim().is_empty()) {
             d.description = Some(desc.clone());

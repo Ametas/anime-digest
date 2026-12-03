@@ -153,9 +153,11 @@ async fn the_preferred_source_replaces_name_poster_and_description_everywhere_an
 ) {
     let (app, title) = two_source_title(pool).await;
     let before = card(&app, title).await;
+    assert_eq!(before["score"], 8.14, "общая оценка — Shikimori");
     prefer(&app, "anilibria").await;
     let c = card(&app, title).await;
     assert_eq!(c["name"], "Имя из AniLiberty", "{c}");
+    assert_eq!(c["score"], 9.49, "оценка выбранного источника, не общая");
     assert_eq!(c["name_orig"], "Liberty Orig");
     assert_eq!(c["poster_url"], "https://example.test/liberty.jpg");
     assert_eq!(c["description"], "Описание AniLiberty");
@@ -172,6 +174,7 @@ async fn the_preferred_source_replaces_name_poster_and_description_everywhere_an
         .get(&format!("/v1/me/diary/entries/{title}"), TOK_DIARY, USER)
         .await;
     assert_eq!(e.body["title"]["name"], "Имя из AniLiberty");
+    assert_eq!(e.body["title"]["score"], 9.49);
     let l = app.get("/v1/me/diary/entries", TOK_DIARY, USER).await;
     assert_eq!(
         l.body["items"][0]["title"]["poster_url"],
@@ -184,7 +187,9 @@ async fn the_preferred_source_replaces_name_poster_and_description_everywhere_an
     );
     // сброс возвращает общий приоритет каталога
     prefer(&app, "").await;
-    assert_eq!(card(&app, title).await["name"], before["name"]);
+    let reset = card(&app, title).await;
+    assert_eq!(reset["name"], before["name"]);
+    assert_eq!(reset["score"], 8.14);
 }
 
 #[sqlx::test]
@@ -485,5 +490,63 @@ async fn a_source_that_does_not_know_the_title_keeps_the_choice_but_says_there_i
         card(&app, title).await["chosen_source"],
         "anilibria",
         "выбор сохранён"
+    );
+}
+
+#[sqlx::test]
+async fn a_title_added_from_a_source_search_keeps_that_source_for_the_person(pool: PgPool) {
+    let (app, title) = two_source_title(pool).await;
+    // первый человек искал у Shikimori (источник по умолчанию) и ничего не закреплял
+    assert_eq!(
+        app.count("select count(*) from diary.title_source_prefs")
+            .await,
+        0
+    );
+    // второй искал у AniLiberty: у него источник этого тайтла — AniLiberty, у первого прежний
+    let other = USER + 1;
+    let other_id = app.user_id(other).await;
+    let r = app
+        .post(
+            "/v1/me/diary/entries/from-source",
+            TOK_DIARY,
+            other,
+            json!({"source": "anilibria", "external_id": "9600"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let pref: Option<String> = sqlx::query_scalar(
+        "select source from diary.title_source_prefs where user_id = $1 and title_id = $2",
+    )
+    .bind(other_id)
+    .bind(title)
+    .fetch_optional(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(pref.as_deref(), Some("anilibria"));
+    let c = app
+        .get(&format!("/v1/catalog/titles/{title}"), TOK_DIARY, other)
+        .await;
+    // данные тайтла у второго — из AniLiberty (оценка зрителей сайта), у первого — общие (Shikimori)
+    assert_eq!(c.body["title"]["score"], 9.49, "{:?}", c.body);
+    assert_eq!(
+        c.body["title"]["chosen_source"], "anilibria",
+        "{:?}",
+        c.body
+    );
+    assert_eq!(card(&app, title).await["score"], 8.14);
+    // повторное добавление уже имеющейся записи выбор не трогает
+    let again = app
+        .post(
+            "/v1/me/diary/entries/from-source",
+            TOK_DIARY,
+            USER,
+            json!({"source": "anilibria", "external_id": "9600"}),
+        )
+        .await;
+    assert!(again.status.is_success(), "{:?}", again.body);
+    assert_eq!(
+        app.count("select count(*) from diary.title_source_prefs")
+            .await,
+        1
     );
 }

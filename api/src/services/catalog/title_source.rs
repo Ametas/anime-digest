@@ -65,6 +65,49 @@ fn check_source(cfg: &ProvidersConfig, source: Option<&str>) -> Result<Option<St
     }
 }
 
+/// Запись добавлена из результата поиска источника `provider`: человек искал именно там, значит, и данные тайтла ему показываем оттуда
+/// (личный выбор для этого тайтла). Если источник и так тот, что показывался бы без выбора (общий выбор в настройках, а без него —
+/// первый в приоритете каталога), строку не пишем: настройки каталога потом остаются в силе. Ошибка не мешает добавлению: выбор можно сделать в карточке.
+pub async fn pin_added_source(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+    title_id: i64,
+    provider: &str,
+) {
+    let searchable = |code: &str| cfg.searchable().iter().any(|s| s.code == code);
+    let global: Option<String> =
+        sqlx::query_scalar("select preferred_source from diary.settings where user_id = $1")
+            .bind(user_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+    let baseline = global.filter(|g| searchable(g)).or_else(|| {
+        cfg.priorities
+            .default_order()
+            .iter()
+            .find(|p| searchable(p))
+            .cloned()
+    });
+    if baseline.as_deref() == Some(provider) || !searchable(provider) {
+        return;
+    }
+    let saved = sqlx::query(
+        "insert into diary.title_source_prefs (user_id, title_id, source) values ($1, $2, $3)
+         on conflict (user_id, title_id) do nothing",
+    )
+    .bind(user_id)
+    .bind(title_id)
+    .bind(provider)
+    .execute(db)
+    .await;
+    if let Err(e) = saved {
+        tracing::warn!(error = %e, "cannot pin the source of an added title");
+    }
+}
+
 /// Выбрать (или сбросить) источник для одного тайтла.
 pub async fn set(
     state: &AppState,

@@ -17,12 +17,20 @@ use super::{
     types::canonical_kind,
 };
 
+/// Оценка зрителей AniLiberty (`rating.average`, шкала 0–10). Без голосов оценки нет: пустой рейтинг не должен выглядеть как «0».
+fn site_score(el: &Value) -> Option<f64> {
+    let votes = el.pointer("/rating/votes").and_then(Value::as_i64)?;
+    el.pointer("/rating/average")
+        .and_then(Value::as_f64)
+        .filter(|x| votes > 0 && *x > 0.0 && *x <= 10.0)
+}
+
 /// Поля релиза, которые мы читаем. Эпизоды целиком не запрашиваются: нужны только номер и время публикации последнего.
 const INCLUDE: &str = "id,type,year,name,alias,season,shikimori,mal,poster,is_ongoing,age_rating,publish_day,description,episodes_total,\
-    average_duration_of_episode,is_in_production,genres,latest_episode.ordinal,latest_episode.published_at";
+    average_duration_of_episode,is_in_production,genres,rating.average,rating.votes,latest_episode.ordinal,latest_episode.published_at";
 const SCHEDULE_INCLUDE: &str = "release.id,release.type,release.year,release.name,release.alias,release.shikimori,release.mal,release.poster,\
     release.is_ongoing,release.age_rating,release.publish_day,release.description,release.episodes_total,release.average_duration_of_episode,\
-    release.is_in_production,release.genres,published_release_episode.ordinal,published_release_episode.published_at,next_release_episode_number";
+    release.is_in_production,release.genres,release.rating.average,release.rating.votes,published_release_episode.ordinal,published_release_episode.published_at,next_release_episode_number";
 const PAGE: u32 = 50;
 
 pub struct AniLibertyProvider {
@@ -465,7 +473,7 @@ pub fn parse_release(el: &Value, origin: &str) -> Result<SourceTitle, String> {
             .and_then(|y| i32::try_from(y).ok()),
         next_episode_at: None,
         next_episode: None,
-        score: None,
+        score: site_score(el),
         description: s(el, "/description")
             .map(clean_description)
             .filter(|d| !d.is_empty()),
@@ -574,6 +582,7 @@ mod tests {
         assert_eq!(t.kind.as_deref(), Some("tv"));
         assert_eq!(t.release_status, Some(ReleaseStatus::Released));
         assert_eq!(t.episodes_total, Some(12));
+        assert_eq!(t.score, Some(9.49), "оценка зрителей AniLiberty");
         assert_eq!(t.adult, Some(false));
         assert_eq!(t.age_rating.as_deref(), Some("R16_PLUS"));
         assert!(
@@ -631,6 +640,23 @@ mod tests {
         );
         assert_eq!(events[1].external_id.as_str(), "6");
         assert!(parse_schedule(&json!({"data": []})).is_err());
+    }
+
+    #[test]
+    fn the_site_score_needs_votes_and_a_sane_value() {
+        let sc = |v: Value| site_score(&v);
+        assert_eq!(
+            sc(json!({"rating": {"average": 8.43, "votes": 178}})),
+            Some(8.43)
+        );
+        assert_eq!(
+            sc(json!({"rating": {"average": 0.0, "votes": 0}})),
+            None,
+            "пустой рейтинг — не оценка «0»"
+        );
+        assert_eq!(sc(json!({"rating": {"average": 9.0, "votes": 0}})), None);
+        assert_eq!(sc(json!({"rating": {"average": 11.0, "votes": 5}})), None);
+        assert_eq!(sc(json!({})), None);
     }
 
     #[test]

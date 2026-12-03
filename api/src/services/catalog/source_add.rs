@@ -285,7 +285,7 @@ pub async fn add(
     // франшиза у источников, не называющих её в поиске (AniLiberty, Annict): привязка к франшизе каталога по составу; не влияет на результат
     super::franchise::link_known_members(state, settings.code, &req.external_id, title_id).await;
 
-    create_with(
+    let res = create_with(
         &state.db,
         user_id,
         CreateEntry {
@@ -297,7 +297,12 @@ pub async fn add(
         },
         Some(settings.code),
     )
-    .await
+    .await?;
+    if res.created {
+        super::title_source::pin_added_source(&state.db, cfg, user_id, title_id, settings.code)
+            .await;
+    }
+    Ok(res)
 }
 
 /// Источник сам тайтлы не создаёт (AniLiberty): тайтл создаётся записью источника, который может, по перекрёстному идентификатору;
