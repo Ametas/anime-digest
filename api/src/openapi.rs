@@ -33,6 +33,7 @@ use crate::{
         crate::routes::payments::auto_renew,
         crate::routes::diary::summary, crate::routes::diary::list, crate::routes::diary::list_groups, crate::routes::diary::get_franchise, crate::routes::diary::get_list_view, crate::routes::diary::put_list_view, crate::routes::diary::get_facets, crate::routes::diary::entry_neighbors, crate::routes::diary::add_franchise, crate::routes::diary::add_franchise_from_source, crate::routes::diary::put_title_source, crate::routes::diary::put_franchise_source, crate::routes::diary::create, crate::routes::diary::get,
         crate::routes::diary::create_from_source, crate::routes::diary::list_dub_subscriptions,
+        crate::routes::diary::get_watch_link, crate::routes::diary::put_watch_link, crate::routes::diary::delete_watch_link, crate::routes::moderation::put_site_verdict,
         crate::routes::friends::list, crate::routes::friends::get, crate::routes::friends::remove, crate::routes::friends::put_prefs, crate::routes::friends::block,
         crate::routes::friends::list_blocks, crate::routes::friends::unblock, crate::routes::friends::create_invite, crate::routes::friends::list_invites,
         crate::routes::friends::revoke_invite, crate::routes::friends::preview_invite, crate::routes::friends::accept_invite,
@@ -76,6 +77,7 @@ use crate::{
         diary::entries::EntryNeighbors, diary::stats::MonthPoint, diary::list_view::ListView, diary::list_view::DiaryFacets, diary::list_view::GenreFacet,
         diary::dub::DubSubscription, diary::dub::DubSubscriptions, diary::dub::DubSubscribeResult,
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,
+        diary::watch_link::WatchLink, diary::watch_link::PutWatchLink, diary::watch_link::PutVerdict, diary::watch_link::Verdict, diary::watch_link::SiteReview,
         diary::imports::StartImport, diary::imports::ImportJob, diary::imports::ActiveImport,
         admin_svc::GrantRequest, admin_svc::RevokeResult, admin_svc::AdminUserView, admin_svc::PaymentBrief,
         catalog::admin::ProvidersHealth, catalog::admin::QuarantineItem, catalog::admin::QuarantineList,
@@ -96,6 +98,7 @@ use crate::{
         (name = "friends", description = "Друзья: связи по приглашению, блокировка, видимость, отправка тайтла"),
         (name = "notify", description = "Уведомления о выходе серий: подписка, время уведомления, реакция"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
+        (name = "moderation", description = "Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)"),
         (name = "admin", description = "Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия"),
     )
 )]
@@ -110,7 +113,7 @@ impl Modify for SecurityAddon {
             "service_token",
             SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
                 SERVICE_TOKEN_HEADER,
-                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin.",
+                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.",
             ))),
         );
         components.add_security_scheme(

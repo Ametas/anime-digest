@@ -1292,6 +1292,95 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/entries/{title_id}/link:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
+        `rejected` (бот не показывает такую ссылку кнопкой).
+      operationId: get_watch_link
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchLink'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - diary
+      summary: |-
+        Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+        (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+      operationId: put_watch_link
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutWatchLink'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchLink'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - diary
+      summary: Убрать ссылку записи (идемпотентно).
+      operationId: delete_watch_link
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Ссылки больше нет
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/entries/{title_id}/neighbors:
     get:
       tags:
@@ -2845,6 +2934,44 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/moderation/site-reviews/{id}/verdict:
+    post:
+      tags:
+      - moderation
+      summary: 'Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.'
+      operationId: put_site_verdict
+      parameters:
+      - name: id
+        in: path
+        description: id проверки (`site_id` из события `moderation.site_review`)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutVerdict'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteReview'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/payments/by-charge/{charge_id}:
     get:
       tags:
@@ -5292,6 +5419,26 @@ components:
           - string
           - 'null'
           description: Код допущенного источника; `null` или пусто — сбросить выбор для этого тайтла (снова действует общий).
+    PutVerdict:
+      type: object
+      required:
+      - verdict
+      - moderator_telegram_id
+      properties:
+        moderator_telegram_id:
+          type: integer
+          format: int64
+          description: Telegram id админа, нажавшего кнопку (для журнала аудита). Права админа бот модерации проверяет сам.
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+    PutWatchLink:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: Адрес сайта или страницы; схему можно опустить.
     QuarantineItem:
       type: object
       required:
@@ -5611,6 +5758,29 @@ components:
         title_id:
           type: integer
           format: int64
+    SiteReview:
+      type: object
+      description: Итог проверки сайта.
+      required:
+      - id
+      - host
+      - status
+      - sample_url
+      - changed
+      properties:
+        changed:
+          type: boolean
+          description: '`true` — вердикт принят сейчас; `false` — по сайту уже решено (первый вердикт не перезаписывается), в `status` действующее решение.'
+        host:
+          type: string
+        id:
+          type: integer
+          format: int64
+        sample_url:
+          type: string
+        status:
+          type: string
+          description: '`pending`, `approved` или `rejected`.'
     Sort:
       type: string
       enum:
@@ -6525,6 +6695,30 @@ components:
         used:
           type: integer
           format: int64
+    Verdict:
+      type: string
+      enum:
+      - approve
+      - reject
+    WatchLink:
+      type: object
+      description: Ссылка записи дневника и вердикт по её сайту.
+      required:
+      - url
+      - host
+      - status
+      - updated_at
+      properties:
+        host:
+          type: string
+        status:
+          type: string
+          description: '`pending` — сайт ещё не проверен, `approved` — одобрен, `rejected` — отклонён (ссылку не показываем как кнопку).'
+        updated_at:
+          type: string
+          format: date-time
+        url:
+          type: string
   securitySchemes:
     on_behalf_of:
       type: apiKey
@@ -6535,7 +6729,7 @@ components:
       type: apiKey
       in: header
       name: x-service-token
-      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin.'
+      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.'
 tags:
 - name: system
   description: Служебные эндпоинты
@@ -6557,5 +6751,7 @@ tags:
   description: 'Уведомления о выходе серий: подписка, время уведомления, реакция'
 - name: catalog
   description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
+- name: moderation
+  description: Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)
 - name: admin
   description: 'Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия'

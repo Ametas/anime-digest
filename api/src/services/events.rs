@@ -31,6 +31,8 @@ pub mod topic {
     pub const DIARY_NOTIFY_REMINDER: &str = "diary.notify_reminder";
     /// Уведомление о дружбе: приглашение принято или другу прислали тайтл (адресное событие: `chat_id` в данных; домен `diary` — стрим бота).
     pub const DIARY_FRIEND_NOTICE: &str = "diary.friend_notice";
+    /// Новый сайт в ссылке «где смотрел» ждёт проверки админами (домен `moderation` — стрим бота модерации; без адресата).
+    pub const MODERATION_SITE_REVIEW: &str = "moderation.site_review";
 }
 
 pub async fn emit(

@@ -15,6 +15,8 @@ const ADMIN_TOKEN_PREFIX: &str = "ADMIN_TOKEN_";
 pub const SUBSCRIPTION_PERIOD_SECS: i64 = 2_592_000;
 /// Бот-хаб: единственный по умолчанию, кому разрешены платёжные эндпоинты.
 pub const HUB_BOT_CODE: &str = "hub";
+/// Бот модерации: единственный по умолчанию получает scope `moderation`.
+pub const MODERATION_BOT_CODE: &str = "moderation";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BillingMode {
@@ -108,6 +110,8 @@ impl Config {
                     Some(list) if !list.is_empty() => Scope::parse_list(&list)?,
                     // По умолчанию платёжные права только у бота-хаба.
                     _ if name == HUB_BOT_CODE => vec![Scope::Bot, Scope::Payments],
+                    // Вердикты по сайтам выносит только бот модерации.
+                    _ if name == MODERATION_BOT_CODE => vec![Scope::Bot, Scope::Moderation],
                     _ => vec![Scope::Bot],
                 };
                 principals.add(name, value.clone(), scopes);
@@ -198,6 +202,7 @@ mod tests {
         let cfg = Config::from_vars(vars(&[
             ("SERVICE_TOKEN_ANNOUNCER", "aaa"),
             ("SERVICE_TOKEN_HUB", "hhh"),
+            ("SERVICE_TOKEN_MODERATION", "mmm"),
             ("BOT_ANNOUNCER_TOKEN", "must-be-ignored"),
         ]))
         .unwrap();
@@ -207,6 +212,9 @@ mod tests {
         assert!(announcer.has(Scope::Bot) && !announcer.has(Scope::Payments));
         let hub = cfg.principals.authenticate("hhh").unwrap();
         assert!(hub.has(Scope::Bot) && hub.has(Scope::Payments));
+        let moderation = cfg.principals.authenticate("mmm").unwrap();
+        assert!(moderation.has(Scope::Moderation) && !moderation.has(Scope::Payments));
+        assert!(!announcer.has(Scope::Moderation) && !hub.has(Scope::Moderation));
         assert!(cfg.principals.authenticate("must-be-ignored").is_none());
     }
 

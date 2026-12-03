@@ -35,6 +35,9 @@ pub use records::*;
 mod franchises;
 #[allow(unused_imports)]
 pub use franchises::*;
+mod watch_links;
+#[allow(unused_imports)]
+pub use watch_links::*;
 mod stats_settings;
 #[allow(unused_imports)]
 pub use stats_settings::*;

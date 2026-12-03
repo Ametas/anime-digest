@@ -33,6 +33,7 @@ pub const TOK_DIARY: &str = "tok-diary";
 pub const TOK_SUBS: &str = "tok-subs";
 pub const TOK_HUB: &str = "tok-hub";
 pub const TOK_ADMIN: &str = "tok-admin";
+pub const TOK_MODERATION: &str = "tok-moderation";
 
 pub struct TestApp {
     pub router: Router,
@@ -65,6 +66,7 @@ pub fn base_vars(unique: &str) -> Vec<(String, String)> {
         ("SERVICE_TOKEN_DIARY", TOK_DIARY.to_string()),
         ("SERVICE_TOKEN_SUBS", TOK_SUBS.to_string()),
         ("SERVICE_TOKEN_HUB", TOK_HUB.to_string()),
+        ("SERVICE_TOKEN_MODERATION", TOK_MODERATION.to_string()),
         ("ADMIN_TOKEN_OPS", TOK_ADMIN.to_string()),
         ("PAYMENT_PAYLOAD_SECRET", SECRET.to_string()),
         ("RATE_LIMIT_PREFIX", format!("{unique}:")),

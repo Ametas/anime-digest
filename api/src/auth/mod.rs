@@ -33,6 +33,8 @@ pub enum Scope {
     Payments,
     /// Заготовка под админку.
     Admin,
+    /// Вердикты по сайтам из ссылок «где смотрел» (только бот модерации).
+    Moderation,
 }
 
 impl Scope {
@@ -41,6 +43,7 @@ impl Scope {
             Scope::Bot => "bot",
             Scope::Payments => "payments",
             Scope::Admin => "admin",
+            Scope::Moderation => "moderation",
         }
     }
 
@@ -50,7 +53,10 @@ impl Scope {
                 "bot" => Ok(Scope::Bot),
                 "payments" => Ok(Scope::Payments),
                 "admin" => Ok(Scope::Admin),
-                other => bail!("unknown scope {other:?} (allowed: bot, payments, admin)"),
+                "moderation" => Ok(Scope::Moderation),
+                other => {
+                    bail!("unknown scope {other:?} (allowed: bot, payments, admin, moderation)")
+                }
             })
             .collect()
     }

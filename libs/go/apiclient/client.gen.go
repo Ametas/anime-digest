@@ -250,6 +250,24 @@ func (e Status) Valid() bool {
 	}
 }
 
+// Defines values for Verdict.
+const (
+	Approve Verdict = "approve"
+	Reject  Verdict = "reject"
+)
+
+// Valid indicates whether the value is a known member of the Verdict enum.
+func (e Verdict) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Reject:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -1367,6 +1385,19 @@ type PutTitleSource struct {
 	Source *string `json:"source"`
 }
 
+// PutVerdict defines model for PutVerdict.
+type PutVerdict struct {
+	// ModeratorTelegramId Telegram id админа, нажавшего кнопку (для журнала аудита). Права админа бот модерации проверяет сам.
+	ModeratorTelegramId int64   `json:"moderator_telegram_id"`
+	Verdict             Verdict `json:"verdict"`
+}
+
+// PutWatchLink defines model for PutWatchLink.
+type PutWatchLink struct {
+	// Url Адрес сайта или страницы; схему можно опустить.
+	Url string `json:"url"`
+}
+
 // QuarantineItem defines model for QuarantineItem.
 type QuarantineItem struct {
 	// Candidates Кандидаты на сопоставление (id тайтлов и причина), если они были.
@@ -1534,6 +1565,18 @@ type ShareAcceptResult struct {
 	// Added `false` — тайтл уже был в дневнике (запись не изменена).
 	Added   bool  `json:"added"`
 	TitleId int64 `json:"title_id"`
+}
+
+// SiteReview Итог проверки сайта.
+type SiteReview struct {
+	// Changed `true` — вердикт принят сейчас; `false` — по сайту уже решено (первый вердикт не перезаписывается), в `status` действующее решение.
+	Changed   bool   `json:"changed"`
+	Host      string `json:"host"`
+	Id        int64  `json:"id"`
+	SampleUrl string `json:"sample_url"`
+
+	// Status `pending`, `approved` или `rejected`.
+	Status string `json:"status"`
 }
 
 // Sort defines model for Sort.
@@ -1983,6 +2026,19 @@ type UsageResult struct {
 	Used        int64              `json:"used"`
 }
 
+// Verdict defines model for Verdict.
+type Verdict string
+
+// WatchLink Ссылка записи дневника и вердикт по её сайту.
+type WatchLink struct {
+	Host string `json:"host"`
+
+	// Status `pending` — сайт ещё не проверен, `approved` — одобрен, `rejected` — отклонён (ссылку не показываем как кнопку).
+	Status    string    `json:"status"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
 // CatalogQuarantineParams defines parameters for CatalogQuarantine.
 type CatalogQuarantineParams struct {
 	// Status `open` (по умолчанию), `resolved`, `ignored`.
@@ -2161,6 +2217,9 @@ type CreateDiaryEntryFromSourceJSONRequestBody = AddFromSource
 // PatchDiaryEntryJSONRequestBody defines body for PatchDiaryEntry for application/json ContentType.
 type PatchDiaryEntryJSONRequestBody = PatchEntry
 
+// PutWatchLinkJSONRequestBody defines body for PutWatchLink for application/json ContentType.
+type PutWatchLinkJSONRequestBody = PutWatchLink
+
 // AddDiaryFranchiseFromSourceJSONRequestBody defines body for AddDiaryFranchiseFromSource for application/json ContentType.
 type AddDiaryFranchiseFromSourceJSONRequestBody = AddFromSourceFranchise
 
@@ -2217,6 +2276,9 @@ type PutSettingsJSONRequestBody = PutSettings
 
 // PostUsageJSONRequestBody defines body for PostUsage for application/json ContentType.
 type PostUsageJSONRequestBody = UsageRequest
+
+// PutSiteVerdictJSONRequestBody defines body for PutSiteVerdict for application/json ContentType.
+type PutSiteVerdictJSONRequestBody = PutVerdict
 
 // CreateInvoiceJSONRequestBody defines body for CreateInvoice for application/json ContentType.
 type CreateInvoiceJSONRequestBody = InvoiceRequest
@@ -2606,6 +2668,33 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWatchLink Убрать ссылку записи (идемпотентно).
+	//
+	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
+	DeleteWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
+	// `rejected` (бот не показывает такую ссылку кнопкой).
+	//
+	// Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
+	GetWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutWatchLinkWithBody Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+	PutWatchLinkWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutWatchLink Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+	PutWatchLink(ctx context.Context, titleId int64, body PutWatchLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEntryNeighbors Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
 	//
@@ -3052,6 +3141,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/usage/{key} (the `PostUsage` operationId).
 	PostUsage(ctx context.Context, key string, body PostUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSiteVerdictWithBody Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+	PutSiteVerdictWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSiteVerdict Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+	PutSiteVerdict(ctx context.Context, id int64, body PutSiteVerdictJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ByCharge Платёж по charge id (нужен боту-хабу, чтобы узнать пользователя для `refundStarPayment`).
 	//
@@ -3908,6 +4011,73 @@ func (c *Client) PatchDiaryEntryWithBody(ctx context.Context, titleId int64, con
 // Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchDiaryEntryRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWatchLink Убрать ссылку записи (идемпотентно).
+//
+// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
+func (c *Client) DeleteWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWatchLinkRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
+// `rejected` (бот не показывает такую ссылку кнопкой).
+//
+// Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
+func (c *Client) GetWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWatchLinkRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutWatchLinkWithBody Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+func (c *Client) PutWatchLinkWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutWatchLinkRequestWithBody(c.Server, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutWatchLink Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+func (c *Client) PutWatchLink(ctx context.Context, titleId int64, body PutWatchLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutWatchLinkRequest(c.Server, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5054,6 +5224,40 @@ func (c *Client) PostUsageWithBody(ctx context.Context, key string, contentType 
 // Corresponds with POST /v1/me/usage/{key} (the `PostUsage` operationId).
 func (c *Client) PostUsage(ctx context.Context, key string, body PostUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostUsageRequest(c.Server, key, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSiteVerdictWithBody Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+func (c *Client) PutSiteVerdictWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSiteVerdictRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSiteVerdict Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+func (c *Client) PutSiteVerdict(ctx context.Context, id int64, body PutSiteVerdictJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSiteVerdictRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6814,6 +7018,121 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteWatchLinkRequest constructs an http.Request for the DeleteWatchLink method
+func NewDeleteWatchLinkRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/link"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWatchLinkRequest constructs an http.Request for the GetWatchLink method
+func NewGetWatchLinkRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/link"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutWatchLinkRequest calls the generic PutWatchLink builder with application/json body
+func NewPutWatchLinkRequest(server string, titleId int64, body PutWatchLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutWatchLinkRequestWithBody(server, titleId, "application/json", bodyReader)
+}
+
+// NewPutWatchLinkRequestWithBody constructs an http.Request for the PutWatchLink method, with any body, and a specified content type
+func NewPutWatchLinkRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/link"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -8878,6 +9197,53 @@ func NewPostUsageRequestWithBody(server string, key string, contentType string, 
 	return req, nil
 }
 
+// NewPutSiteVerdictRequest calls the generic PutSiteVerdict builder with application/json body
+func NewPutSiteVerdictRequest(server string, id int64, body PutSiteVerdictJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSiteVerdictRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPutSiteVerdictRequestWithBody constructs an http.Request for the PutSiteVerdict method, with any body, and a specified content type
+func NewPutSiteVerdictRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/moderation/site-reviews/" + pathParam0 + "/verdict"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewByChargeRequest constructs an http.Request for the ByCharge method
 func NewByChargeRequest(server string, chargeId string) (*http.Request, error) {
 	var err error
@@ -9583,6 +9949,37 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
+	// DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
+	DeleteWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteWatchLinkResponse, error)
+
+	// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
+	// `rejected` (бот не показывает такую ссылку кнопкой).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
+	GetWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetWatchLinkResponse, error)
+
+	// PutWatchLinkWithBodyWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+	PutWatchLinkWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutWatchLinkResponse, error)
+
+	// PutWatchLinkWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+	PutWatchLinkWithResponse(ctx context.Context, titleId int64, body PutWatchLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*PutWatchLinkResponse, error)
+
 	// GetEntryNeighborsWithResponse Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10094,6 +10491,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/usage/{key} (the `PostUsage` operationId).
 	PostUsageWithResponse(ctx context.Context, key string, body PostUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostUsageResponse, error)
+
+	// PutSiteVerdictWithBodyWithResponse Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+	PutSiteVerdictWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSiteVerdictResponse, error)
+
+	// PutSiteVerdictWithResponse Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+	PutSiteVerdictWithResponse(ctx context.Context, id int64, body PutSiteVerdictJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSiteVerdictResponse, error)
 
 	// ByChargeWithResponse Платёж по charge id (нужен боту-хабу, чтобы узнать пользователя для `refundStarPayment`).
 	//
@@ -12173,6 +12584,143 @@ func (r PatchDiaryEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PatchDiaryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWatchLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWatchLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWatchLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWatchLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWatchLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWatchLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WatchLink
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWatchLinkResponse) GetJSON200() *WatchLink {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWatchLinkResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWatchLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWatchLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWatchLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWatchLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutWatchLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WatchLink
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutWatchLinkResponse) GetJSON200() *WatchLink {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutWatchLinkResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutWatchLinkResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutWatchLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutWatchLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutWatchLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutWatchLinkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14746,6 +15294,61 @@ func (r PostUsageResponse) ContentType() string {
 	return ""
 }
 
+type PutSiteVerdictResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SiteReview
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutSiteVerdictResponse) GetJSON200() *SiteReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutSiteVerdictResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutSiteVerdictResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSiteVerdictResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSiteVerdictResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSiteVerdictResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSiteVerdictResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ByChargeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15911,6 +16514,61 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
+func (c *ClientWithResponses) DeleteWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteWatchLinkResponse, error) {
+	rsp, err := c.DeleteWatchLink(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWatchLinkResponse(rsp)
+}
+
+// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
+// `rejected` (бот не показывает такую ссылку кнопкой).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
+func (c *ClientWithResponses) GetWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetWatchLinkResponse, error) {
+	rsp, err := c.GetWatchLink(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWatchLinkResponse(rsp)
+}
+
+// PutWatchLinkWithBodyWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+func (c *ClientWithResponses) PutWatchLinkWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutWatchLinkResponse, error) {
+	rsp, err := c.PutWatchLinkWithBody(ctx, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutWatchLinkResponse(rsp)
+}
+
+// PutWatchLinkWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/diary/entries/{title_id}/link (the `PutWatchLink` operationId).
+func (c *ClientWithResponses) PutWatchLinkWithResponse(ctx context.Context, titleId int64, body PutWatchLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*PutWatchLinkResponse, error) {
+	rsp, err := c.PutWatchLink(ctx, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutWatchLinkResponse(rsp)
+}
+
 // GetEntryNeighborsWithResponse Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -16841,6 +17499,32 @@ func (c *ClientWithResponses) PostUsageWithResponse(ctx context.Context, key str
 		return nil, err
 	}
 	return ParsePostUsageResponse(rsp)
+}
+
+// PutSiteVerdictWithBodyWithResponse Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+func (c *ClientWithResponses) PutSiteVerdictWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSiteVerdictResponse, error) {
+	rsp, err := c.PutSiteVerdictWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSiteVerdictResponse(rsp)
+}
+
+// PutSiteVerdictWithResponse Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/moderation/site-reviews/{id}/verdict (the `PutSiteVerdict` operationId).
+func (c *ClientWithResponses) PutSiteVerdictWithResponse(ctx context.Context, id int64, body PutSiteVerdictJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSiteVerdictResponse, error) {
+	rsp, err := c.PutSiteVerdict(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSiteVerdictResponse(rsp)
 }
 
 // ByChargeWithResponse Платёж по charge id (нужен боту-хабу, чтобы узнать пользователя для `refundStarPayment`).
@@ -18476,6 +19160,95 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Entry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWatchLinkResponse parses an HTTP response from a DeleteWatchLinkWithResponse call
+func ParseDeleteWatchLinkResponse(rsp *http.Response) (*DeleteWatchLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWatchLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetWatchLinkResponse parses an HTTP response from a GetWatchLinkWithResponse call
+func ParseGetWatchLinkResponse(rsp *http.Response) (*GetWatchLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWatchLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WatchLink
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutWatchLinkResponse parses an HTTP response from a PutWatchLinkWithResponse call
+func ParsePutWatchLinkResponse(rsp *http.Response) (*PutWatchLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutWatchLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WatchLink
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -20302,6 +21075,46 @@ func ParsePostUsageResponse(rsp *http.Response) (*PostUsageResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutSiteVerdictResponse parses an HTTP response from a PutSiteVerdictWithResponse call
+func ParsePutSiteVerdictResponse(rsp *http.Response) (*PutSiteVerdictResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutSiteVerdictResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SiteReview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

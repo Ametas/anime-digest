@@ -9,6 +9,7 @@ pub mod list_view;
 pub mod rules;
 pub mod settings;
 pub mod stats;
+pub mod watch_link;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};

@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod diary;
 pub mod friends;
 pub mod me;
+pub mod moderation;
 pub mod notify;
 pub mod payments;
 pub mod system;
@@ -109,6 +110,12 @@ pub fn router(state: AppState) -> Router {
             get(diary::entry_neighbors),
         )
         .route(
+            "/me/diary/entries/{title_id}/link",
+            get(diary::get_watch_link)
+                .put(diary::put_watch_link)
+                .delete(diary::delete_watch_link),
+        )
+        .route(
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
@@ -189,6 +196,17 @@ pub fn router(state: AppState) -> Router {
             require_scope,
         ));
 
+    // Модерация сайтов: scope moderation (бот модерации).
+    let moderation_routes = Router::new()
+        .route(
+            "/moderation/site-reviews/{id}/verdict",
+            post(moderation::put_site_verdict),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            Scope::Moderation,
+            require_scope,
+        ));
+
     // Админка: scope admin.
     let admin_routes = Router::new()
         .route("/admin/users/{telegram_id}", get(admin::view_user))
@@ -226,6 +244,7 @@ pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .merge(bot_routes)
         .merge(payment_routes)
+        .merge(moderation_routes)
         .merge(admin_routes)
         .layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
