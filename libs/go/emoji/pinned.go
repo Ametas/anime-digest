@@ -21,24 +21,30 @@ type pin struct {
 
 var pins = map[string]pin{
 	// анимированные акценты
-	"ok":       {SetMac, "✅", 0},
-	"star":     {SetMac, "⭐", 0},
-	"search":   {SetMac, "🔎", 0},
-	"settings": {SetMac, "⚙", 0},
-	"dub":      {SetMac, "🎙", 0},
-	"mute":     {SetMac, "🔕", 0},
-	"robot":    {SetMac, "🤖", 0},
-	"eye":      {SetMac, "👁", 0},
-	"clock":    {SetMac, "🕘", 0},
-	"note":     {SetMac, "📝", 0},
-	"fire":     {SetMac, "⚡", 0}, // в наборах нет 🔥: ближайший по смыслу — молния
-	"boom":     {SetMac, "🌠", 0}, // в наборах нет 💥: падающая звезда
-	"tea":      {SetMac, "🍴", 0}, // в наборах нет 🍵: еда и напитки
+	"ok":        {SetMac, "✅", 0},
+	"star":      {SetMac, "⭐", 0},
+	"search":    {SetMac, "🔎", 0},
+	"settings":  {SetMac, "⚙", 0},
+	"dub":       {SetMac, "🎙", 0},
+	"mute":      {SetMac, "🔕", 0},
+	"robot":     {SetMac, "🤖", 0},
+	"eye":       {SetMac, "👁", 0},
+	"clock":     {SetMac, "🕘", 0},
+	"note":      {SetMac, "📝", 0},
+	"fire":      {SetMac, "⚡", 0}, // в наборах нет 🔥: ближайший по смыслу — молния
+	"boom":      {SetMac, "🌠", 0}, // в наборах нет 💥: падающая звезда
+	"tea":       {SetMac, "🍴", 0}, // в наборах нет 🍵: еда и напитки
+	"franchise": {SetMac, "📚", 0},
 
 	// статичные: строки, кнопки, заголовки
 	"home":     {DefaultSet, "🏠", 0},
 	"prev":     {DefaultSet, "⬅", 0},
-	"next":     {DefaultSet, "▶", 0},
+	"next":     {DefaultSet, "➡", 0},
+	"back":     {DefaultSet, "↩", 0},
+	"trash":    {DefaultSet, "🗑", 0},
+	"cancel":   {DefaultSet, "❌", 0},
+	"refresh":  {DefaultSet, "🔄", 0},
+	"status":   {DefaultSet, "🏷", 0},
 	"stats":    {DefaultSet, "📊", 0},
 	"import":   {DefaultSet, "📥", 0},
 	"list":     {DefaultSet, "🗂", 0},

@@ -35,6 +35,7 @@ var Names = map[string]string{
 	"edit": "✏️", "ok": "✅", "star": "⭐", "party": "🎉", "finish": "🏁", "fire": "🔥", "wait": "⏱", "clock": "🕘", "alarm": "⏰",
 	"tv": "📺", "popcorn": "🍿", "sparkles": "✨", "wave": "👋", "robot": "🤖", "help": "❓", "repeat": "🔁", "globe": "🌍", "moon": "🌙",
 	"boom": "💥", "tea": "🍵", "web": "🌐", "upload": "📤", "eye": "👁", "toggle_on": "✅", "toggle_off": "❌",
+	"back": "↩️", "trash": "🗑", "cancel": "❌", "refresh": "🔄", "franchise": "📚", "status": "🏷",
 }
 
 // ExtraSets — имена, эмодзи которых берутся не из основного набора, а из другого (имя → набор). Переключатели «включено/выключено» лежат в
