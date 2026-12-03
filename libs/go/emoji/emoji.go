@@ -72,8 +72,25 @@ type Library struct {
 	cache Cache
 	ttl   time.Duration
 
+	pinned bool // использовать закреплённые алиасы ([Pinned]) вместо поиска по символу
+
 	mu  sync.RWMutex
 	ids map[string]map[string]string // набор → (символ без селектора вариации → id)
+}
+
+// WithPinned включает закреплённые алиасы: у имён из [Pinned] берётся заданный эмодзи (в том числе анимированный из [SetMac]), а не первое
+// по символу в основном наборе. Алиасы работают, когда основной набор загружен: до этого и при сбое Telegram остаются обычные символы.
+func (l *Library) WithPinned() *Library {
+	if l != nil {
+		l.pinned = true
+	}
+	return l
+}
+
+func (l *Library) loaded() bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return len(l.ids[l.set]) > 0
 }
 
 // New создаёт библиотеку набора set. fetch == nil — премиум выключен (всегда обычные символы); cache == nil — только память.
@@ -189,6 +206,12 @@ func (l *Library) Run(ctx context.Context, every time.Duration, onErr func(error
 func (l *Library) ID(name string) string {
 	if l == nil {
 		return ""
+	}
+	// Закреплённый алиас (pinned.go) точнее поиска по символу; пока основной набор не загружен, эмодзи остаются обычными символами.
+	if l.pinned && l.fetch != nil && l.loaded() {
+		if id := Pinned(name); id != "" {
+			return id
+		}
 	}
 	set := l.set
 	if extra, ok := ExtraSets[name]; ok {

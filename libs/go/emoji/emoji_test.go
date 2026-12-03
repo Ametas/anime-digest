@@ -214,3 +214,88 @@ func TestTogglesComeFromTheirOwnSetAndLeadTheButtonLabel(t *testing.T) {
 		t.Errorf("без набора — символ: %q %q", icon, rest)
 	}
 }
+
+func TestPinnedAliasesResolveAndNamesMatchTheDictionary(t *testing.T) {
+	if len(TgMacIcons) != 138 || len(TgIOSIcons) != 399 {
+		t.Fatalf("наборы должны совпадать со списками владельца: %d и %d", len(TgMacIcons), len(TgIOSIcons))
+	}
+	seen := map[string]bool{}
+	for _, set := range [][]Item{TgMacIcons, TgIOSIcons} {
+		for _, it := range set {
+			if it.Emoji == "" || len(it.ID) < 15 || seen[it.ID] {
+				t.Errorf("пустой символ, короткий или повторный id: %+v", it)
+			}
+			seen[it.ID] = true
+		}
+	}
+	for name, p := range pins {
+		if _, ok := Names[name]; !ok {
+			t.Errorf("алиас %q не из словаря Names", name)
+		}
+		if Pinned(name) == "" {
+			t.Errorf("алиас %q (%s %s #%d) не нашёл эмодзи в наборе", name, p.set, p.char, p.n)
+		}
+		if _, extra := ExtraSets[name]; extra {
+			t.Errorf("%q живёт в своём наборе: закреплять не нужно", name)
+		}
+	}
+	// имена, которым раньше не находилось эмодзи по символу, теперь закреплены
+	for _, name := range []string{"mail", "clock", "fire", "boom", "finish", "globe", "list", "popcorn", "prev", "tea", "wait"} {
+		if Pinned(name) == "" {
+			t.Errorf("%q остался без эмодзи", name)
+		}
+	}
+}
+
+func TestPinnedAliasesKnowWhichOnesAreAnimated(t *testing.T) {
+	for _, name := range []string{"ok", "star", "search", "settings", "dub", "fire"} {
+		if !Animated(name) {
+			t.Errorf("%q — акцент, ждали анимированное из набора tgmacicons", name)
+		}
+	}
+	for _, name := range []string{"link", "home", "edit", "add", "friends", "mail"} {
+		if Animated(name) {
+			t.Errorf("%q повторяется в строках и кнопках, ждали статичное", name)
+		}
+	}
+	if Pinned("no_such_name") != "" || Animated("no_such_name") {
+		t.Error("у неизвестного имени алиаса нет")
+	}
+}
+
+func TestPinnedAliasesWinOverTheSymbolLookupOnlyWhenEnabledAndTheSetIsLoaded(t *testing.T) {
+	fetch := func(context.Context, string) ([]Item, error) {
+		return []Item{{Emoji: "🔗", ID: "111"}, {Emoji: "🔗", ID: "112"}}, nil
+	}
+	plain := New(DefaultSet, fetch, nil)
+	if err := plain.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := plain.ID("link"); got != "111" {
+		t.Fatalf("без закрепления — первое по символу: %q", got)
+	}
+
+	pinned := New(DefaultSet, fetch, nil).WithPinned()
+	if got := pinned.ID("link"); got != "" {
+		t.Errorf("пока набор не загружен — обычные символы: %q", got)
+	}
+	_ = pinned.Load(context.Background())
+	if got, want := pinned.ID("link"), Pinned("link"); got != want || got == "111" {
+		t.Errorf("закреплённый алиас должен победить: %q, ждали %q", got, want)
+	}
+	if got := pinned.ID("fire"); got != Pinned("fire") {
+		t.Errorf("анимированный алиас без символа в загруженном наборе: %q", got)
+	}
+	if html := pinned.HTML("fire"); !strings.Contains(html, `emoji-id="`+Pinned("fire")+`"`) || !strings.Contains(html, "🔥") {
+		t.Errorf("в HTML — закреплённый id и обычный символ: %q", html)
+	}
+
+	off := New(DefaultSet, nil, nil).WithPinned() // премиум выключен
+	if off.ID("link") != "" {
+		t.Error("без клиента набора премиум-эмодзи нет")
+	}
+	var nilLib *Library
+	if nilLib.WithPinned() != nil || nilLib.ID("link") != "" {
+		t.Error("нулевая библиотека безопасна")
+	}
+}

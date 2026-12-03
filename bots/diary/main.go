@@ -31,6 +31,9 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 			b.tg = tg
 			if cfg.PremiumEmoji {
 				b.emoji = emoji.New(cfg.EmojiSet, stickerSetFetcher(tg), redisEmojiCache{c: rt.Redis})
+				if cfg.EmojiSet == emoji.DefaultSet {
+					b.emoji.WithPinned() // закреплённые алиасы (libs/go/emoji/pinned.go) написаны под набор по умолчанию
+				}
 				startEmoji(rt.Ctx, b.emoji, rt.Log)
 			}
 		},
