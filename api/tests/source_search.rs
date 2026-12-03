@@ -874,10 +874,16 @@ async fn adding_an_annict_result_creates_the_title_through_shikimori_and_links_a
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let title = r.body["entry"]["title"]["id"].as_i64().unwrap();
-    assert_eq!(
-        r.body["entry"]["title"]["name"], "Поднятие уровня в одиночку",
-        "данные берутся у Shikimori: у Annict нет ни статуса выхода, ни русских названий"
-    );
+    // в каталоге данные берутся у Shikimori: у Annict нет ни статуса выхода, ни русских названий
+    let stored: Option<String> =
+        sqlx::query_scalar("select name_ru from catalog.titles where id = $1")
+            .bind(title)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored.as_deref(), Some("Поднятие уровня в одиночку"));
+    // а у человека, искавшего у Annict, источник этого тайтла — Annict (он не первый в приоритете каталога)
+    assert_eq!(r.body["entry"]["title"]["name"], "Solo Leveling");
     let providers: Vec<(String, String)> = sqlx::query_as("select provider, origin from catalog.title_external_ids where title_id = $1 order by provider")
         .bind(title)
         .fetch_all(&pool)
