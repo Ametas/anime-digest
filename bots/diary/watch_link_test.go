@@ -48,22 +48,10 @@ func TestTheLinkButtonSitsBetweenTheEpisodeRowAndTheNoteBlock(t *testing.T) {
 	}
 }
 
-func TestAPendingSiteStillShowsTheLinkAndARejectedOneDoesNot(t *testing.T) {
+func TestAPendingSiteStillShowsTheLink(t *testing.T) {
 	pending := cardView("ru", linkedCard(apiclient.SitePending), "m", cardOpts{})
 	if pending.ClassicOnly[0][0].URL == "" {
 		t.Errorf("пока сайт на проверке, ссылка работает: %+v", pending.ClassicOnly[0])
-	}
-	rej := cardView("ru", linkedCard(apiclient.SiteRejected), "m", cardOpts{})
-	for _, bt := range append(buttonsOf(rej.ClassicOnly), buttonsOf(rej.Rows)...) {
-		if bt.URL != "" {
-			t.Errorf("отклонённый сайт не показываем кнопкой-ссылкой: %+v", bt)
-		}
-	}
-	if strings.Contains(rej.Rich, "https://site.example") || !strings.Contains(rej.Rich, "Ссылка не принята") {
-		t.Errorf("в rich вместо ссылки заглушка: %s", rej.Rich)
-	}
-	if rej.ClassicOnly[0][0].Data != "lk:7:m" {
-		t.Errorf("заглушка открывает редактирование: %+v", rej.ClassicOnly[0])
 	}
 }
 
@@ -144,15 +132,29 @@ func TestABadLinkKeepsWaitingWithAHint(t *testing.T) {
 	}
 }
 
+func TestARejectedSiteIsExplainedAndTheBotKeepsWaiting(t *testing.T) {
+	b := newTestBot()
+	b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(24)))
+	b.api.watchPutErr = problem("conflict", 409, nil)
+	b.press("la:7:m", 50, true)
+	b.say("https://bad.example/x")
+	if fsm, _ := b.store.FSM(context.Background(), testUser); fsm.Kind != fsmLink {
+		t.Fatalf("можно прислать другую ссылку: %+v", fsm)
+	}
+	if !strings.Contains(b.tg.shownText(), "не прошёл проверку модераторов") {
+		t.Errorf("нужно объяснение: %s", b.tg.shownText())
+	}
+}
+
 func TestTheLinkMenuChangesOrDeletesAndAMissingLinkGoesStraightToInput(t *testing.T) {
 	b := newTestBot()
 	b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(24)))
 	b.api.card = cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3})
-	b.api.watchLink = &apiclient.WatchLink{Url: "https://site.example/watch/7", Host: "site.example", Status: apiclient.SiteRejected}
+	b.api.watchLink = &apiclient.WatchLink{Url: "https://site.example/watch/7", Host: "site.example", Status: apiclient.SitePending}
 
 	b.press("lk:7:m", 50, true)
 	text := b.tg.shownText()
-	for _, want := range []string{"https://site.example/watch/7", "не прошёл проверку"} {
+	for _, want := range []string{"https://site.example/watch/7", "ещё проверяют"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("в меню ссылки нет %q: %s", want, text)
 		}

@@ -1,8 +1,8 @@
 use super::*;
 use crate::services::diary::watch_link::{self, PutWatchLink, WatchLink};
 
-/// Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-/// `rejected` (бот не показывает такую ссылку кнопкой).
+/// Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+/// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
 #[utoipa::path(
     get,
     path = "/v1/me/diary/entries/{title_id}/link",
@@ -27,7 +27,8 @@ pub async fn get_watch_link(
 }
 
 /// Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-/// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+/// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+/// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 #[utoipa::path(
     put,
     path = "/v1/me/diary/entries/{title_id}/link",
@@ -40,6 +41,7 @@ pub async fn get_watch_link(
         (status = 200, body = WatchLink),
         (status = 400, body = Problem, content_type = "application/problem+json"),
         (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 409, body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn put_watch_link(

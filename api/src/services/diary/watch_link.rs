@@ -1,7 +1,8 @@
 //! Ссылка «где смотрел» у записи дневника и проверка сайтов модераторами.
 //!
 //! Ссылка сохраняется сразу, проверка её не блокирует. Вердикт хранится по сайту (хосту), а не по ссылке: решили один раз — действует для всех
-//! ссылок на этот хост. Новый хост порождает событие `moderation.site_review` (стрим `events.moderation`), его читает бот модерации и присылает
+//! ссылок на этот хост. Отклонённый сайт — чёрный список: все ссылки на него молча удаляются, новые не принимаются (`409`, `site_rejected`).
+//! Новый хост порождает событие `moderation.site_review` (стрим `events.moderation`), его читает бот модерации и присылает
 //! админам чата с топиками две кнопки. Правила разбора адреса живут здесь, в одном месте ([`parse`]). Ссылка видна только владельцу: друзьям
 //! не показывается (как и заметки).
 
@@ -74,7 +75,7 @@ pub fn parse(raw: &str) -> Result<Parsed, ApiError> {
 pub struct WatchLink {
     pub url: String,
     pub host: String,
-    /// `pending` — сайт ещё не проверен, `approved` — одобрен, `rejected` — отклонён (ссылку не показываем как кнопку).
+    /// `pending` — сайт ещё не проверен, `approved` — одобрен. Ссылки отклонённых сайтов не хранятся (см. [`decide`]).
     pub status: String,
     pub updated_at: DateTime<Utc>,
 }
@@ -98,7 +99,11 @@ pub async fn get(db: &PgPool, user_id: i64, title_id: i64) -> Result<Option<Watc
     .await?)
 }
 
-/// Сохранить (заменить) ссылку. `404` — тайтла нет в дневнике. Новый сайт ставится на проверку: событие в той же транзакции.
+/// Ответ на ссылку на сайт, отклонённый модерацией. Бот переводит его в понятное пользователю сообщение.
+pub const SITE_REJECTED: &str = "site_rejected";
+
+/// Сохранить (заменить) ссылку. `404` — тайтла нет в дневнике; `409` (`site_rejected`) — сайт отклонён модерацией, прежняя ссылка остаётся.
+/// Новый сайт ставится на проверку: событие в той же транзакции.
 pub async fn put(
     db: &PgPool,
     user_id: i64,
@@ -116,6 +121,15 @@ pub async fn put(
     .await?;
     if !in_diary {
         return Err(ApiError::NotFound("entry not found".into()));
+    }
+    let rejected: bool = sqlx::query_scalar(
+        "select exists (select 1 from diary.watch_sites where host = $1 and status = 'rejected')",
+    )
+    .bind(&parsed.host)
+    .fetch_one(&mut *tx)
+    .await?;
+    if rejected {
+        return Err(ApiError::Conflict(SITE_REJECTED.into()));
     }
     let created: Option<i64> = sqlx::query_scalar(
         "insert into diary.watch_sites (host, sample_url) values ($1, $2)
@@ -196,7 +210,7 @@ pub struct SiteReview {
 }
 
 /// Вынести вердикт по сайту. Первый вердикт окончательный: гонка двух админов безопасна, второй увидит `changed = false` и действующее решение.
-/// `404` — такого сайта нет.
+/// Отклонение молча удаляет у всех пользователей ссылки на этот сайт (записи дневника остаются). `404` — такого сайта нет.
 pub async fn decide(db: &PgPool, site_id: i64, body: PutVerdict) -> Result<SiteReview, ApiError> {
     let status = match body.verdict {
         Verdict::Approve => "approved",
@@ -213,6 +227,12 @@ pub async fn decide(db: &PgPool, site_id: i64, body: PutVerdict) -> Result<SiteR
     .fetch_optional(&mut *tx)
     .await?;
     if let Some((id, host, _)) = &changed {
+        if body.verdict == Verdict::Reject {
+            sqlx::query("delete from diary.watch_links where site_id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
         events::audit(
             &mut tx,
             "bot",

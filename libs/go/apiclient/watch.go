@@ -2,11 +2,11 @@ package apiclient
 
 import "context"
 
-// Статусы сайта у ссылки «где смотрел».
+// Статусы сайта у ссылки «где смотрел». Ссылки отклонённых сайтов API не хранит (они удаляются, новые отвечают 409), поэтому у ссылки
+// бывают только эти два.
 const (
 	SitePending  = "pending"
 	SiteApproved = "approved"
-	SiteRejected = "rejected"
 )
 
 // WatchLinkGet — ссылка записи дневника; (nil, nil), если ссылки нет.
@@ -21,7 +21,7 @@ func (h *Hub) WatchLinkGet(ctx context.Context, titleID int64) (*WatchLink, erro
 	return decode[WatchLink](r.Body, r.StatusCode())
 }
 
-// WatchLinkPut сохраняет (заменяет) ссылку. Адрес не годится — *APIError с кодом invalid_payload.
+// WatchLinkPut сохраняет (заменяет) ссылку. Адрес не годится — *APIError с кодом invalid_payload; сайт отклонён модерацией — код conflict (detail site_rejected).
 func (h *Hub) WatchLinkPut(ctx context.Context, titleID int64, url string) (*WatchLink, error) {
 	r, err := h.c.PutWatchLinkWithResponse(ctx, titleID, PutWatchLink{Url: url})
 	if err != nil {

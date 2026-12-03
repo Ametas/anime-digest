@@ -1297,8 +1297,8 @@ paths:
       tags:
       - diary
       summary: |-
-        Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-        `rejected` (бот не показывает такую ссылку кнопкой).
+        Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+        Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
       operationId: get_watch_link
       parameters:
       - name: title_id
@@ -1327,7 +1327,8 @@ paths:
       - diary
       summary: |-
         Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-        (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+        (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+        отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
       operationId: put_watch_link
       parameters:
       - name: title_id
@@ -1355,6 +1356,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
           content:
             application/problem+json:
               schema:
@@ -6713,7 +6719,7 @@ components:
           type: string
         status:
           type: string
-          description: '`pending` — сайт ещё не проверен, `approved` — одобрен, `rejected` — отклонён (ссылку не показываем как кнопку).'
+          description: '`pending` — сайт ещё не проверен, `approved` — одобрен. Ссылки отклонённых сайтов не хранятся (см. [`decide`]).'
         updated_at:
           type: string
           format: date-time

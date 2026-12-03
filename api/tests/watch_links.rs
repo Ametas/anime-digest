@@ -194,11 +194,13 @@ async fn the_verdict_covers_every_link_of_the_site_and_the_first_one_is_final(po
 }
 
 #[sqlx::test]
-async fn a_rejected_site_stays_rejected_for_new_links(pool: PgPool) {
+async fn a_rejected_site_drops_its_links_and_blocks_new_ones(pool: PgPool) {
     let app = TestApp::new(pool).await;
-    let t = title(&app, 1).await;
-    add(&app, USER, t).await;
-    put_link(&app, USER, t, "https://bad.example/a").await;
+    let (t1, t2) = (title(&app, 1).await, title(&app, 2).await);
+    add(&app, USER, t1).await;
+    add(&app, USER, t2).await;
+    put_link(&app, USER, t1, "https://bad.example/a").await;
+    put_link(&app, USER, t2, "https://ok.example/a").await;
     verdict(
         &app,
         site_id(&app, "bad.example").await,
@@ -206,9 +208,23 @@ async fn a_rejected_site_stays_rejected_for_new_links(pool: PgPool) {
         "reject",
     )
     .await;
-    let r = put_link(&app, USER, t, "https://www.bad.example/b").await;
-    assert_eq!(r.body["status"], "rejected");
-    assert_eq!(app.events("moderation.site_review").await, 1);
+
+    // ссылка молча исчезла, у другого сайта осталась, записи дневника целы
+    let link = |t: i64| format!("/v1/me/diary/entries/{t}/link");
+    let r = app.get(&link(t1), TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(app.count("select count(*) from diary.watch_links").await, 1);
+    assert_eq!(app.count("select count(*) from diary.entries").await, 2);
+
+    // тот же сайт (с www и другим путём) больше не принимается; прежняя ссылка записи не затирается
+    let r = put_link(&app, USER, t1, "https://www.bad.example/b").await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["detail"], "site_rejected");
+    let r = put_link(&app, USER, t2, "https://bad.example/c").await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let kept = app.get(&link(t2), TOK_DIARY, USER).await;
+    assert_eq!(kept.body["host"], "ok.example");
+    assert_eq!(app.events("moderation.site_review").await, 2);
 }
 
 #[sqlx::test]

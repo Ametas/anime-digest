@@ -2033,7 +2033,7 @@ type Verdict string
 type WatchLink struct {
 	Host string `json:"host"`
 
-	// Status `pending` — сайт ещё не проверен, `approved` — одобрен, `rejected` — отклонён (ссылку не показываем как кнопку).
+	// Status `pending` — сайт ещё не проверен, `approved` — одобрен. Ссылки отклонённых сайтов не хранятся (см. [`decide`]).
 	Status    string    `json:"status"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Url       string    `json:"url"`
@@ -2674,14 +2674,15 @@ type ClientInterface interface {
 	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
 	DeleteWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-	// `rejected` (бот не показывает такую ссылку кнопкой).
+	// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+	// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
 	//
 	// Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
 	GetWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutWatchLinkWithBody Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+	// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2689,7 +2690,8 @@ type ClientInterface interface {
 	PutWatchLinkWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutWatchLink Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+	// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4036,8 +4038,8 @@ func (c *Client) DeleteWatchLink(ctx context.Context, titleId int64, reqEditors 
 	return c.Client.Do(req)
 }
 
-// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-// `rejected` (бот не показывает такую ссылку кнопкой).
+// GetWatchLink Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
 //
 // Corresponds with GET /v1/me/diary/entries/{title_id}/link (the `GetWatchLink` operationId).
 func (c *Client) GetWatchLink(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4053,7 +4055,8 @@ func (c *Client) GetWatchLink(ctx context.Context, titleId int64, reqEditors ...
 }
 
 // PutWatchLinkWithBody Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 //
 // Takes any type of body and a specified content type.
 //
@@ -4071,7 +4074,8 @@ func (c *Client) PutWatchLinkWithBody(ctx context.Context, titleId int64, conten
 }
 
 // PutWatchLink Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9956,8 +9960,8 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
 	DeleteWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DeleteWatchLinkResponse, error)
 
-	// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-	// `rejected` (бот не показывает такую ссылку кнопкой).
+	// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+	// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -9965,7 +9969,8 @@ type ClientWithResponsesInterface interface {
 	GetWatchLinkWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetWatchLinkResponse, error)
 
 	// PutWatchLinkWithBodyWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+	// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9973,7 +9978,8 @@ type ClientWithResponsesInterface interface {
 	PutWatchLinkWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutWatchLinkResponse, error)
 
 	// PutWatchLinkWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+	// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+	// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12681,6 +12687,8 @@ type PutWatchLinkResponse struct {
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -12696,6 +12704,11 @@ func (r PutWatchLinkResponse) GetApplicationproblemJSON400() *Problem {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r PutWatchLinkResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutWatchLinkResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -16527,8 +16540,8 @@ func (c *ClientWithResponses) DeleteWatchLinkWithResponse(ctx context.Context, t
 	return ParseDeleteWatchLinkResponse(rsp)
 }
 
-// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен), `approved`,
-// `rejected` (бот не показывает такую ссылку кнопкой).
+// GetWatchLinkWithResponse Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16542,7 +16555,8 @@ func (c *ClientWithResponses) GetWatchLinkWithResponse(ctx context.Context, titl
 }
 
 // PutWatchLinkWithBodyWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16556,7 +16570,8 @@ func (c *ClientWithResponses) PutWatchLinkWithBodyWithResponse(ctx context.Conte
 }
 
 // PutWatchLinkWithResponse Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
-// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике.
+// (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+// отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -19267,6 +19282,13 @@ func ParsePutWatchLinkResponse(rsp *http.Response) (*PutWatchLinkResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

@@ -25,16 +25,13 @@ func (b *Bot) fillWatchLink(ctx context.Context, c *cardData) {
 	}
 }
 
-// linkRow — ряд «ссылка · Изм.» между рядом серий и заметкой. Одобренная и ожидающая проверки ссылка — кнопка-ссылка (название сайта);
-// отклонённый сайт — кнопка-заглушка, которая открывает редактирование. Ссылки нет — ряда нет (есть кнопка «Добавить ссылку»).
+// linkRow — ряд «ссылка · Изм.» между рядом серий и заметкой: кнопка-ссылка (название сайта; сайт на проверке тоже работает) и «Изм.».
+// Ссылки нет — ряда нет (есть кнопка «Добавить ссылку»). Ссылки отклонённых сайтов API удаляет сам, здесь их не бывает.
 func linkRow(lang string, c cardData, id, back string) []Button {
 	if c.Link == nil {
 		return nil
 	}
 	edit := btn(i18n.T(lang, "diary.btn_edit"), actLinkMenu, id, back)
-	if c.Link.Status == apiclient.SiteRejected {
-		return row(btn(i18n.T(lang, "diary.link_rejected"), actLinkMenu, id, back), edit)
-	}
 	return row(Button{Text: i18n.T(lang, "diary.link_label", "host", spa.Truncate(c.Link.Host, 32)), URL: c.Link.Url}, edit)
 }
 
@@ -86,14 +83,15 @@ func (b *Bot) askLink(ctx context.Context, s *botmw.Session, cur msgRef, id int6
 	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmLink, MsgID: ref.ID, TitleID: id, Back: back})
 }
 
-// saveLink: пришёл текст ссылки. Разбор и допустимость решает API: «не годится» — подсказка, ожидание сохраняется; сохранено — карточка.
+// saveLink: пришёл текст ссылки. Разбор и допустимость решает API: «не годится» или сайт отклонён модерацией — подсказка, ожидание
+// сохраняется (можно прислать другую ссылку); сохранено — карточка.
 func (b *Bot) saveLink(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, text string) {
 	b.screen().Forget(ctx, s.ChatID, m.ID)
 	cur := b.liveOr(ctx, s, fsm.MsgID)
 	if _, err := b.api.WatchLinkPut(ctx, fsm.TitleID, text); err != nil {
-		if apiclient.IsCode(err, "invalid_payload") {
+		if problem := linkProblem(s.Lang, err); problem != "" {
 			if e, derr := b.api.DiaryEntry(ctx, fsm.TitleID); derr == nil {
-				b.render(ctx, s, cur, linkPromptView(s.Lang, cardFromEntry(e), fsm.Back, i18n.T(s.Lang, "diary.link_bad")))
+				b.render(ctx, s, cur, linkPromptView(s.Lang, cardFromEntry(e), fsm.Back, problem))
 				return
 			}
 		}
@@ -103,6 +101,17 @@ func (b *Bot) saveLink(ctx context.Context, s *botmw.Session, m *models.Message,
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	b.showCard(ctx, s, cur, fsm.TitleID, fsm.Back, cardOpts{})
+}
+
+// linkProblem — подсказка пользователю, если ссылку нельзя принять по её содержимому; пусто — это другая ошибка.
+func linkProblem(lang string, err error) string {
+	switch {
+	case apiclient.IsCode(err, "invalid_payload"):
+		return i18n.T(lang, "diary.link_bad")
+	case apiclient.IsCode(err, "conflict"): // единственный конфликт при сохранении ссылки — сайт отклонён модерацией
+		return i18n.T(lang, "diary.link_site_rejected")
+	}
+	return ""
 }
 
 func (b *Bot) deleteLink(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
