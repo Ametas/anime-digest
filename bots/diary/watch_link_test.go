@@ -181,3 +181,70 @@ func TestLinkCallbacksFitTelegramLimitsAndAreKnownToTheParser(t *testing.T) {
 		t.Error("неверное число аргументов — испорченная кнопка")
 	}
 }
+
+// «Назад» после работы со ссылкой ведёт на экран перед карточкой, а не на ту же карточку или на экран ссылки.
+func TestBackAfterTheLinkFlowSkipsTheCardAndTheLinkScreens(t *testing.T) {
+	flows := map[string]func(b *testBot){
+		"сохранение ссылки": func(b *testBot) {
+			b.press("la:7:m", 50, true)
+			b.say("site.example/watch")
+		},
+		"отмена ввода": func(b *testBot) {
+			b.press("la:7:m", 50, true)
+			b.press("t:7:m", 50, true) // «Отмена» на экране ввода
+		},
+		"изменение через меню": func(b *testBot) {
+			b.api.watchLink = &apiclient.WatchLink{Url: "https://site.example/a", Host: "site.example", Status: apiclient.SiteApproved}
+			b.press("lk:7:m", 50, true)
+			b.press("la:7:m", 50, true)
+			b.say("other.example/b")
+		},
+		"удаление": func(b *testBot) {
+			b.api.watchLink = &apiclient.WatchLink{Url: "https://site.example/a", Host: "site.example", Status: apiclient.SiteApproved}
+			b.press("lk:7:m", 50, true)
+			b.press("ld:7:m", 50, true)
+		},
+	}
+	for name, flow := range flows {
+		t.Run(name, func(t *testing.T) {
+			b := newTestBot()
+			b.api.entry = entryFix(7, apiclient.Watching, 3, p(int32(24)))
+			b.api.card = cardFix(7, &apiclient.EntryData{Status: apiclient.Watching, Progress: 3})
+			b.press("m", 50, false)
+			b.press("t:7:m", 50, false) // карточка
+			flow(b)
+			if cur, _ := b.store.NavCurrent(context.Background(), testUser); cur != "t:7:m" {
+				t.Fatalf("после ссылки текущий экран — карточка: %q", cur)
+			}
+			if prev, _, _ := b.store.NavPeek(context.Background(), testUser); prev == "t:7:m" || isLinkScreen(prev) {
+				t.Fatalf("в стеке не должно быть карточки и экранов ссылки: %q", prev)
+			}
+			b.press("bk", 50, false)
+			if !strings.Contains(b.tg.shownText(), "Дневник просмотра") {
+				t.Errorf("«Назад» ведёт на экран перед карточкой (меню): %q", b.tg.shownText())
+			}
+		})
+	}
+}
+
+func TestAnAnnouncementHasNoProgressRowAndNoEpisodeButtons(t *testing.T) {
+	c := linkedCard(apiclient.SiteApproved)
+	c.ReleaseStatus = "anons"
+	v := cardView("ru", c, "m", cardOpts{})
+	if strings.Contains(v.Rich, "Прогресс") {
+		t.Errorf("у анонса нет строки прогресса: %s", v.Rich)
+	}
+	for _, bt := range append(buttonsOf(v.ClassicOnly), buttonsOf(v.Rows)...) {
+		if bt.Text == "Серия" || bt.Text == "+1" || bt.Text == "Просмотрено" || bt.Text == "С нуля" {
+			t.Errorf("кнопки серий у анонса не нужны: %+v", bt)
+		}
+	}
+	c.ReleaseStatus = "ongoing"
+	ongoing := cardView("ru", c, "m", cardOpts{})
+	if !strings.Contains(ongoing.Rich, "Прогресс") || !strings.Contains(ongoing.Rich, "Серия") {
+		t.Error("у выходящего тайтла прогресс и кнопки серий есть")
+	}
+	if strings.Contains(strings.Join(cardTail("ru", cardData{InDiary: true, ReleaseStatus: "anons"}), "\n"), "Прогресс") {
+		t.Error("и в текстовом режиме у анонса нет прогресса")
+	}
+}

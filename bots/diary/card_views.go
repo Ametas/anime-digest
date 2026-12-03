@@ -100,7 +100,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	var inline [][]Button // один ряд из пяти кнопок: в rich встроен в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
 		head = i18n.T(lang, "diary.completed")
-	} else if c.InDiary {
+	} else if c.InDiary && !c.announced() { // у анонса серий нет: ни шкалы прогресса, ни кнопок серий
 		inline = append(inline, episodeRow(lang, c, id, back))
 	}
 	if c.InDiary && !o.JustCompleted {
@@ -180,6 +180,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	v.Rows = append(v.Rows, row(remove))
 	return v
 }
+
+// announced — тайтл ещё не вышел (анонс): прогресс просмотра у него не показываем и не двигаем.
+func (c cardData) announced() bool { return c.ReleaseStatus == "anons" }
 
 // episodeRow — управление просмотром одним рядом из пяти кнопок: «С нуля · −1 · Серия · +1 · Просмотрено». Крайние зеркальны: «С нуля» и «Просмотрено»
 // переводят запись в начало и в конец, «−1» и «+1» двигают на серию, «Серия» просит ввести номер. Кнопки, которым сейчас некуда вести (в начале нет «−1»

@@ -101,8 +101,10 @@ func cardTail(lang string, c cardData) []string {
 	if !c.InDiary {
 		return nil
 	}
-	lines := []string{i18n.T(lang, "diary.card_status", "status", statusLabel(lang, c.Status)),
-		i18n.T(lang, "diary.card_progress", "bar", progressBar(c.Progress, c.EpisodesTotal))}
+	lines := []string{i18n.T(lang, "diary.card_status", "status", statusLabel(lang, c.Status))}
+	if !c.announced() {
+		lines = append(lines, i18n.T(lang, "diary.card_progress", "bar", progressBar(c.Progress, c.EpisodesTotal)))
+	}
 	if c.Rating != nil {
 		lines = append(lines, i18n.T(lang, "diary.card_rating", "rating", *c.Rating))
 	}
@@ -177,7 +179,10 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		}
 		mine := [][]spa.RichCell{
 			{{Text: i18n.T(lang, "diary.row_status"), Bold: true, Colspan: 2}, {Text: statusLabel(lang, c.Status), Colspan: 3}, narrow(pencil(statusBtn))},
-			{{Text: i18n.T(lang, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}},
+		}
+		// У анонса прогресса нет: смотреть пока нечего, шкала «0 / ?» только мешает.
+		if !c.announced() {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}})
 		}
 		// Строки «Моя оценка» нет, пока оценка не выставлена: её ставит кнопка «Оценить» под карточкой, после чего строка появляется с кнопкой изменения.
 		if c.Rating != nil {
