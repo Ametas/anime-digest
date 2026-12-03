@@ -167,7 +167,7 @@ func TestImportCallsParseJobsAndTheActiveSlot(t *testing.T) {
 	})
 	ctx := WithUser(context.Background(), 1)
 
-	j, err := h.ImportStart(ctx, "morr")
+	j, err := h.ImportStart(ctx, "shikimori", "morr")
 	if err != nil || method != "POST" || body != `{"source":"shikimori","username":"morr"}` {
 		t.Fatalf("старт: %v %s %s", err, method, body)
 	}

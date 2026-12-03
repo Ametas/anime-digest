@@ -140,13 +140,19 @@ mod tests {
     fn by_default_only_shikimori_is_enabled() {
         let c = cfg(&[]).unwrap();
         assert_eq!(c.enabled_codes(), vec!["shikimori"]);
-        assert_eq!(c.providers.len(), 5);
+        assert_eq!(c.providers.len(), 6);
         assert!(c.settings("shikimori").unwrap().bulk_crawl);
         assert!(
             !c.settings("anilist").unwrap().bulk_crawl,
             "массовый обход AniList запрещён условиями"
         );
         assert!(!c.settings("anilibria").unwrap().can_create_titles);
+        // Kitsu: допуск по решению владельца, каталог не создаёт; включается перечислением в CATALOG_PROVIDERS
+        let k = c.settings("kitsu").unwrap();
+        assert_eq!(k.status, PolicyStatus::OwnerAccepted);
+        assert!(!k.enabled && !k.can_create_titles && !k.bulk_crawl);
+        let on = cfg(&[("CATALOG_PROVIDERS", "shikimori,kitsu")]).unwrap();
+        assert_eq!(on.enabled_codes(), vec!["shikimori", "kitsu"]);
     }
 
     #[test]

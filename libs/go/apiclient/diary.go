@@ -330,10 +330,10 @@ func (h *Hub) DiarySetSettings(ctx context.Context, req PutDiarySettings) (*Diar
 	return decode[DiarySettings](r.Body, r.StatusCode())
 }
 
-// ImportStart запускает импорт публичного списка Shikimori (работу делает воркер, ответ приходит сразу).
+// ImportStart запускает импорт публичного списка из источника source (`shikimori`, `kitsu`; работу делает воркер, ответ приходит сразу).
 // Нет флага тарифа: IsCode(err, "feature_disabled"); уже идёт другой импорт: IsCode(err, "conflict").
-func (h *Hub) ImportStart(ctx context.Context, username string) (*ImportJob, error) {
-	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: "shikimori", Username: username})
+func (h *Hub) ImportStart(ctx context.Context, source, username string) (*ImportJob, error) {
+	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: source, Username: username})
 	if err != nil {
 		return nil, err
 	}

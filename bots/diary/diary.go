@@ -60,7 +60,7 @@ type HubAPI interface {
 	DiaryStats(ctx context.Context, period apiclient.Period) (*apiclient.Stats, error)
 	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)
 	DiarySetSettings(ctx context.Context, req apiclient.PutDiarySettings) (*apiclient.DiarySettings, error)
-	ImportStart(ctx context.Context, username string) (*apiclient.ImportJob, error)
+	ImportStart(ctx context.Context, source, username string) (*apiclient.ImportJob, error)
 	ImportGet(ctx context.Context, id string) (*apiclient.ImportJob, error)
 	ImportActive(ctx context.Context) (*apiclient.ImportJob, error)
 	Friends(ctx context.Context) (*apiclient.FriendList, error)

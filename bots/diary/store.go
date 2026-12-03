@@ -67,20 +67,27 @@ type FSM struct {
 	MsgID   int
 	TitleID int64
 	Back    string
+	// Arg — дополнительный аргумент ожидания (для ника импорта — код источника); пусто у состояний, где он не нужен.
+	Arg string
 }
 
 func (f FSM) encode() string {
-	return strings.Join([]string{f.Kind, strconv.Itoa(f.MsgID), strconv.FormatInt(f.TitleID, 10), f.Back}, "|")
+	return strings.Join([]string{f.Kind, strconv.Itoa(f.MsgID), strconv.FormatInt(f.TitleID, 10), f.Back, f.Arg}, "|")
 }
 
+// decodeFSM разбирает запись; прежняя запись из четырёх полей (без Arg) тоже читается.
 func decodeFSM(s string) FSM {
-	p := strings.SplitN(s, "|", 4)
-	if len(p) != 4 {
+	p := strings.SplitN(s, "|", 5)
+	if len(p) < 4 {
 		return FSM{}
 	}
 	msg, _ := strconv.Atoi(p[1])
 	id, _ := strconv.ParseInt(p[2], 10, 64)
-	return FSM{Kind: p[0], MsgID: msg, TitleID: id, Back: p[3]}
+	f := FSM{Kind: p[0], MsgID: msg, TitleID: id, Back: p[3]}
+	if len(p) == 5 {
+		f.Arg = p[4]
+	}
+	return f
 }
 
 // Store — хранилище бота: FSM, последний поиск, курсоры списков, живой экран и кеш постеров. Ключи принадлежат этому боту.

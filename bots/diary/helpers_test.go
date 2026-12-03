@@ -123,6 +123,7 @@ type fakeAPI struct {
 	importStartRes *apiclient.ImportJob
 	importStartErr error
 	importStarts   []string
+	importSources  []string
 	importGets     []*apiclient.ImportJob // ответы по очереди; последний повторяется
 	importGetErr   error
 	importActive   *apiclient.ImportJob
@@ -393,10 +394,11 @@ func (f *fakeAPI) DiaryFranchise(_ context.Context, id int64) (*apiclient.Franch
 	return f.franchiseView, f.franchiseViewErr
 }
 
-func (f *fakeAPI) ImportStart(_ context.Context, username string) (*apiclient.ImportJob, error) {
+func (f *fakeAPI) ImportStart(_ context.Context, source, username string) (*apiclient.ImportJob, error) {
 	f.rec("ImportStart")
 	f.mu.Lock()
 	f.importStarts = append(f.importStarts, username)
+	f.importSources = append(f.importSources, source)
 	f.mu.Unlock()
 	return f.importStartRes, f.importStartErr
 }

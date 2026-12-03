@@ -497,13 +497,26 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 
 // ---------- импорт ----------
 
-func TestImportSourceScreenOffersShikimoriAndMarksTheRestAsSoon(t *testing.T) {
+func TestImportSourceScreenOffersShikimoriKitsuAndTheInstructionForOtherSites(t *testing.T) {
 	v := importSourceView("ru")
 	checkScreen(t, "import-source", v, maxText)
-	if !hasData(v, "ims") || !hasData(v, "imx") || !strings.Contains(texts(v), "MyAnimeList (скоро)") {
+	if !hasData(v, "ims") || !hasData(v, "imk") || !hasData(v, "imh") || !strings.Contains(texts(v), "Kitsu") {
 		t.Errorf("%v", allButtons(v))
 	}
-	checkScreen(t, "import-ask", importAskView("ru"), maxText)
+	for _, src := range importSources {
+		ask := importAskView("ru", src)
+		checkScreen(t, "import-ask-"+src, ask, maxText)
+		if !strings.Contains(ask.Text, importSourceName(src)) {
+			t.Errorf("%s: в просьбе ввести ник нет названия сайта: %q", src, ask.Text)
+		}
+	}
+	help := importHelpView("ru")
+	checkScreen(t, "import-help", help, maxText)
+	for _, want := range []string{"AnimeOn", "anixart-to-shikimori"} {
+		if !strings.Contains(help.Text, want) || !hasData(help, "ims") {
+			t.Errorf("инструкция без %q или без кнопки Shikimori: %q", want, help.Text)
+		}
+	}
 }
 
 func TestImportProgressShowsLiveCountersAndARefreshButton(t *testing.T) {
@@ -564,6 +577,7 @@ func TestImportFailureMessagesAreSpecificAndFriendly(t *testing.T) {
 		"profile_private":       "Профиль или список закрыт",
 		"empty_list":            "Список пуст или закрыт",
 		"shikimori_unavailable": "Shikimori сейчас недоступен",
+		"kitsu_unavailable":     "Shikimori сейчас недоступен", // источник берётся из задачи (в тесте shikimori)
 		"something_new":         "Не удалось выполнить импорт",
 	}
 	for code, text := range want {

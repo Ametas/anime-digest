@@ -639,15 +639,51 @@ func TestImportCommandResumesTheActiveJobAndRefreshButtonUpdatesIt(t *testing.T)
 	if got := b.tg.editTexts(); len(got) != 1 || !strings.Contains(got[0], "6 / 10") {
 		t.Errorf("обновление: %v", got)
 	}
-	// без активной задачи — выбор источника; «скоро» — подсказка
+	// без активной задачи — выбор источника; «Другие сайты» — инструкция
 	b2 := newTestBot()
 	b2.say("/import")
 	if !strings.Contains(b2.tg.shownText(), "Откуда перенести") {
 		t.Errorf("%q", b2.tg.shownText())
 	}
-	b2.press("imx", 50, false)
-	if len(b2.tg.answers) != 1 || b2.tg.answers[0] != "Скоро!" {
-		t.Errorf("%v", b2.tg.answers)
+	b2.press("imh", 50, false)
+	if !strings.Contains(b2.tg.shownText(), "anixart-to-shikimori") {
+		t.Errorf("инструкция: %q", b2.tg.shownText())
+	}
+}
+
+func TestKitsuImportAsksTheNickAndStartsAKitsuJob(t *testing.T) {
+	b := newTestBot()
+	job := importJob("queued", 0, 0)
+	job.Source = "kitsu"
+	b.api.importStartRes = job
+	b.press("imk", 50, false)
+	if got := b.tg.shownText(); !strings.Contains(got, "ник на Kitsu") {
+		t.Fatalf("просьба ввести ник: %q", got)
+	}
+	if fsm, _ := b.store.FSM(context.Background(), testUser); fsm.Kind != fsmNick || fsm.Arg != "kitsu" {
+		t.Fatalf("ждём ник Kitsu: %+v", fsm)
+	}
+	b.say("josh")
+	if len(b.api.importSources) != 1 || b.api.importSources[0] != "kitsu" || b.api.importStarts[0] != "josh" {
+		t.Fatalf("задача Kitsu: источники %v, ники %v", b.api.importSources, b.api.importStarts)
+	}
+	if got := b.tg.shownText(); !strings.Contains(got, "Импорт из Kitsu · morr") {
+		t.Errorf("прогресс называет источник: %q", got)
+	}
+	// кнопка прежних экранов (ims) по-прежнему ведёт на Shikimori
+	b.press("ims", 50, false)
+	if fsm, _ := b.store.FSM(context.Background(), testUser); fsm.Arg != "shikimori" {
+		t.Errorf("ims — Shikimori: %+v", fsm)
+	}
+}
+
+func TestFSMEncodingKeepsTheArgAndReadsTheOldFourFieldRecord(t *testing.T) {
+	f := FSM{Kind: fsmNick, MsgID: 7, TitleID: 3, Back: "m", Arg: "kitsu"}
+	if got := decodeFSM(f.encode()); got != f {
+		t.Errorf("%+v", got)
+	}
+	if got := decodeFSM("nick|7|3|m"); got.Kind != fsmNick || got.MsgID != 7 || got.Arg != "" {
+		t.Errorf("прежняя запись: %+v", got)
 	}
 }
 

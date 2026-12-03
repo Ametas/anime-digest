@@ -42,16 +42,24 @@ func (b *Bot) refreshImport(ctx context.Context, s *botmw.Session, cur msgRef, i
 	}
 }
 
+// askNick: выбран источник — просим ник и ждём его текстом. Пустой источник — прежняя кнопка Shikimori.
+func (b *Bot) askNick(ctx context.Context, s *botmw.Session, cur msgRef, source string) {
+	source = importSourceOrDefault(source)
+	ref := b.render(ctx, s, cur, importAskView(s.Lang, source))
+	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmNick, MsgID: ref.ID, Arg: source})
+}
+
 // startImport: пришёл ник. Задача создаётся сразу (импорт идёт в воркере), прогресс обновляется в том же сообщении.
 func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, nick string) {
 	b.screen().Forget(ctx, s.ChatID, m.ID)
 	cur := b.liveOr(ctx, s, fsm.MsgID)
-	job, err := b.api.ImportStart(ctx, nick)
+	source := importSourceOrDefault(fsm.Arg)
+	job, err := b.api.ImportStart(ctx, source, nick)
 	if err != nil {
 		if ae, ok := apiclient.AsAPIError(err); ok {
 			switch ae.Code {
 			case "invalid_payload":
-				b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick"),
+				b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(source)),
 					Rows: [][]Button{row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actImport))}})
 				return // ожидание ника сохраняется
 			case "feature_disabled":
@@ -151,10 +159,11 @@ func (b *Bot) routeImport(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
 		b.showImport(ctx, s, cur)
 	case actImportSrc:
-		ref := b.render(ctx, s, cur, importAskView(s.Lang))
-		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmNick, MsgID: ref.ID})
-	case actImportSoon:
-		return i18n.T(s.Lang, "diary.import_soon"), true
+		b.askNick(ctx, s, cur, "shikimori")
+	case actImportKitsu:
+		b.askNick(ctx, s, cur, "kitsu")
+	case actImportHelp:
+		b.render(ctx, s, cur, importHelpView(s.Lang))
 	case actImportRef:
 		b.refreshImport(ctx, s, cur, cb.Arg(0))
 	default:
