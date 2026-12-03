@@ -22,7 +22,7 @@ pub(super) struct Def {
 
 // Значения лимитов ниже реальных порогов: Shikimori 5 rps/90 rpm (документация), AniList сейчас 30 rpm (заголовок X-RateLimit-Limit;
 // в документации 90), у MAL и AniLiberty числа не опубликованы — осторожные.
-pub(super) fn defs() -> [Def; 5] {
+pub(super) fn defs() -> [Def; 6] {
     [
         Def {
             code: "shikimori",
@@ -99,6 +99,23 @@ pub(super) fn defs() -> [Def; 5] {
             create: false,
             timeout: 10,
             status: PolicyStatus::Confirmed,
+            images: ImagePolicy::None,
+        },
+        // Kitsu: только публичные списки пользователей для импорта (по нику, без токена). Условий API найти не удалось, допуск — решение
+        // владельца (03.12.2026, `docs/sources-policy.md`, раздел 9). Официальных лимитов нет: осторожные значения. Каталог сам не создаёт.
+        Def {
+            code: "kitsu",
+            prefix: "KITSU",
+            base: "https://kitsu.io",
+            rps: 2,
+            rpm_worker: 30,
+            rpm_api: 60,
+            ceil_rps: 5,
+            ceil_rpm: 120,
+            bulk: false,
+            create: false,
+            timeout: 15,
+            status: PolicyStatus::OwnerAccepted,
             images: ImagePolicy::None,
         },
     ]

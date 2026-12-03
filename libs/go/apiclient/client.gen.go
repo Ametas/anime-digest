@@ -952,7 +952,7 @@ type ImportJob struct {
 	Added     int32     `json:"added"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`), `source_unsupported`.
+	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`.
 	Error      *string            `json:"error"`
 	FinishedAt *time.Time         `json:"finished_at"`
 	Id         openapi_types.UUID `json:"id"`
@@ -1724,7 +1724,7 @@ type SourceSearchPage struct {
 
 // StartImport defines model for StartImport.
 type StartImport struct {
-	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`).
+	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`).
 	Source string `json:"source"`
 
 	// Username Ник пользователя на внешнем сервисе (публичный список).

@@ -4568,7 +4568,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`), `source_unsupported`.'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`.'
         finished_at:
           type:
           - string
@@ -6089,7 +6089,7 @@ components:
       properties:
         source:
           type: string
-          description: 'Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`).'
+          description: 'Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`).'
         username:
           type: string
           description: Ник пользователя на внешнем сервисе (публичный список).

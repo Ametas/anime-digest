@@ -8,13 +8,15 @@
 //! * [`shikimori`] — GraphQL (списки пользователей через REST);
 //! * [`anilist`] — GraphQL;
 //! * [`mal`] — официальный REST API v2 (нужен `MAL_CLIENT_ID`);
-//! * [`anilibria`] — AniLiberty REST v1 (метаданные и расписание; потоковые ссылки и торренты не читаются и не хранятся).
+//! * [`anilibria`] — AniLiberty REST v1 (метаданные и расписание; потоковые ссылки и торренты не читаются и не хранятся);
+//! * [`kitsu`] — только публичные списки пользователей для импорта (записи ключуются в пространстве Shikimori, `Provider::list_id_space`).
 
 pub mod anilibria;
 pub mod anilist;
 pub mod annict;
 pub mod config;
 pub mod gate;
+pub mod kitsu;
 pub mod limiter;
 pub mod mal;
 pub mod names;
@@ -162,6 +164,12 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("franchises"))
     }
 
+    /// В каком источнике каталога ключуются записи списка (`ListEntry::external_id`). По умолчанию в своём; источник без каталога (Kitsu)
+    /// отдаёт id другого источника (MyAnimeList = Shikimori), и тайтлы ищутся и подгружаются через него.
+    fn list_id_space(&self) -> &'static str {
+        self.code()
+    }
+
     /// Публичный список пользователя целиком.
     async fn user_list(&self, _call: Call, _user: &str) -> Result<Page<ListEntry>, ProviderError> {
         Err(ProviderError::Unsupported("user_lists"))
@@ -216,6 +224,7 @@ impl Registry {
                     Arc::new(anilibria::AniLibertyProvider::new(settings.clone(), gate)?)
                 }
                 "annict" => Arc::new(annict::AnnictProvider::new(settings.clone(), gate)?),
+                "kitsu" => Arc::new(kitsu::KitsuProvider::new(settings.clone(), gate)?),
                 other => anyhow::bail!("unknown provider {other}"),
             };
             providers.push(provider);

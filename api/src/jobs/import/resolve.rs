@@ -52,8 +52,9 @@ pub(super) fn classify(row: &CatalogRow) -> Resolution {
     }
 }
 
-/// Сопоставляет пачку с каталогом; недостающие и непроверенные тайтлы подгружает ОДНИМ пакетным запросом к источнику (до 50) через
-/// лимитер и принимает общим приёмом (сопоставление по перекрёстным id, слияние, 18+). Тайтл, которого источник не вернул, — `not_found`.
+/// Сопоставляет пачку с каталогом; `provider` — источник пространства id списка (`Provider::list_id_space`). Недостающие и непроверенные
+/// тайтлы подгружает ОДНИМ пакетным запросом к нему (до 50) через лимитер и принимает общим приёмом (сопоставление по перекрёстным id,
+/// слияние, 18+). Тайтл, которого источник не вернул, — `not_found`.
 /// Ошибка сети — `Err(Outcome::Transient)`: ничего не применяется, строки остаются `pending`.
 pub(super) async fn resolve(
     db: &PgPool,
@@ -64,7 +65,7 @@ pub(super) async fn resolve(
     items: &[Item],
 ) -> Result<Result<HashMap<String, Resolution>, Outcome>> {
     let ids: Vec<String> = items.iter().map(|i| i.external_id.clone()).collect();
-    let mut known = catalog_rows(db, &job.source, &ids).await?;
+    let mut known = catalog_rows(db, provider.code(), &ids).await?;
     let unknown: Vec<String> = ids
         .iter()
         .filter(|id| !known.get(*id).is_some_and(|r| r.verified))
@@ -79,13 +80,13 @@ pub(super) async fn resolve(
         let enabled = |p: &str| reg.is_enabled(p);
         for rec in &page.items {
             if let Err(err) = ingest::ingest_title(db, reg.config(), &enabled, rec).await {
-                tracing::warn!(source = %job.source, external_id = %rec.external_id, error = %err, "cannot ingest a title, counting as not found");
+                tracing::warn!(source = provider.code(), external_id = %rec.external_id, error = %err, "cannot ingest a title, counting as not found");
             }
         }
         for bad in &page.bad {
-            let _ = ingest::ingest_bad(db, &job.source, bad).await;
+            let _ = ingest::ingest_bad(db, provider.code(), bad).await;
         }
-        known = catalog_rows(db, &job.source, &ids).await?;
+        known = catalog_rows(db, provider.code(), &ids).await?;
     }
     Ok(Ok(items
         .iter()

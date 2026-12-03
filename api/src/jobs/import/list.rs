@@ -69,7 +69,7 @@ pub(super) async fn load_list(
     .bind(&ratings)
     .bind(&notes)
     .bind(&states)
-    .bind(&job.source)
+    .bind(provider.list_id_space())
     .execute(&mut *tx)
     .await?;
     sqlx::query(

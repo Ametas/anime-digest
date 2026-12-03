@@ -1,5 +1,5 @@
 //! Импорт публичного списка пользователя из внешнего источника (воркер). Источник — любой включённый провайдер, который заявил `user_lists`
-//! (Shikimori, AniList, MyAnimeList); он записан в самой задаче (`import_jobs.source`).
+//! (Shikimori, AniList, MyAnimeList, Kitsu); он записан в самой задаче (`import_jobs.source`).
 //!
 //! Поток: воркер «арендует» задачу (`locked_until`), скачивает публичный список целиком в снимок `diary.import_items`
 //! (статусы приводит к нашим сам провайдер, 18+ отмечается сразу, если источник это знает), затем обрабатывает снимок пачками:
@@ -138,6 +138,7 @@ fn unavailable_code(source: &str) -> &'static str {
         "shikimori" => "shikimori_unavailable",
         "anilist" => "anilist_unavailable",
         "mal" => "mal_unavailable",
+        "kitsu" => "kitsu_unavailable",
         _ => "source_unavailable",
     }
 }
@@ -180,6 +181,15 @@ async fn process(
             0,
         ));
     };
+    // Записи списка ключуются в пространстве `space`: у большинства источников это они сами, у Kitsu — Shikimori (id MyAnimeList). Тайтлы ищутся
+    // и подгружаются через источник этого пространства; если он выключен, ждём, как и с выключенным источником списка.
+    let space = provider.list_id_space();
+    let Some(catalog) = reg.get(space) else {
+        return Ok((
+            Outcome::Transient(format!("source {space} is not enabled")),
+            0,
+        ));
+    };
     if !job.list_loaded
         && let Some(stop) = load_list(db, provider.as_ref(), job).await?
     {
@@ -199,7 +209,7 @@ async fn process(
         if items.is_empty() {
             return Ok((Outcome::Finished, done));
         }
-        let resolved = match resolve(db, reg, provider.as_ref(), cfg, job, &items).await? {
+        let resolved = match resolve(db, reg, catalog.as_ref(), cfg, job, &items).await? {
             Ok(r) => r,
             Err(stop) => return Ok((stop, done)),
         };
