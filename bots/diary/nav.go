@@ -41,9 +41,33 @@ type NavStore interface {
 	NavReset(ctx context.Context, user int64, current string) error
 }
 
+// isLinkScreen — экран ссылки «где смотрел» (меню, ввод, удаление): временный, он не должен оставаться в пути «Назад».
+func isLinkScreen(data string) bool {
+	cb, ok := parseCallback(data)
+	return ok && (cb.Action == actLinkMenu || cb.Action == actLinkAsk || cb.Action == actLinkDel)
+}
+
+// navLeaveLink — человек уходит с экрана ссылки обратно на карточку (сохранил, удалил, отменил): экраны ссылки снимаются со стека, адрес
+// карточки, с которой он пришёл, снова текущий. Иначе «Назад» вёл бы на ту же карточку (или на экран ссылки). Возвращает новый текущий адрес.
+func (b *Bot) navLeaveLink(ctx context.Context, s *botmw.Session) string {
+	for {
+		d, ok, _ := b.store.NavPop(ctx, s.TelegramID)
+		if !ok {
+			return ""
+		}
+		if !isLinkScreen(d) {
+			_ = b.store.NavSetCurrent(ctx, s.TelegramID, d)
+			return d
+		}
+	}
+}
+
 // navEnter — человек перешёл на экран с адресом data: прежний экран уходит в стек. Повторный вход на тот же экран стек не растит.
 func (b *Bot) navEnter(ctx context.Context, s *botmw.Session, data string) {
 	cur, _ := b.store.NavCurrent(ctx, s.TelegramID)
+	if isLinkScreen(cur) {
+		cur = b.navLeaveLink(ctx, s)
+	}
 	if cur != "" && cur != data {
 		_ = b.store.NavPush(ctx, s.TelegramID, cur)
 	}

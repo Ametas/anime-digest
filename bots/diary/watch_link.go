@@ -100,6 +100,7 @@ func (b *Bot) saveLink(ctx context.Context, s *botmw.Session, m *models.Message,
 		return
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	b.navLeaveLink(ctx, s)
 	b.showCard(ctx, s, cur, fsm.TitleID, fsm.Back, cardOpts{})
 }
 
@@ -121,6 +122,7 @@ func (b *Bot) deleteLink(ctx context.Context, s *botmw.Session, cur msgRef, id i
 	if err := b.api.WatchLinkDelete(ctx, id); err != nil {
 		return b.entryFailed(ctx, s, cur, err, back)
 	}
+	b.navLeaveLink(ctx, s)
 	b.showCard(ctx, s, cur, id, back, cardOpts{})
 	return i18n.T(s.Lang, "diary.link_removed_toast")
 }
