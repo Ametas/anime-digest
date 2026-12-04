@@ -8,7 +8,7 @@
   },
   "scripts": {
     "lint": "eslint . && stylelint \"**/*.css\" && jscpd && pnpm -r --if-present typecheck",
-    "test": "node --test scripts/bundle-guard.test.mjs && pnpm -r --if-present test",
+    "test": "node --test scripts/bundle-guard.test.mjs scripts/csp.test.mjs && pnpm -r --if-present test",
     "build": "pnpm -r --if-present build && node scripts/bundle-guard.mjs"
   },
   "devDependencies": {

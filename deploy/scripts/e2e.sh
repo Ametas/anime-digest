@@ -174,6 +174,22 @@ for b in $bots; do
   check_not "$b: нет DATABASE_URL" sh -c "docker compose exec -T bot-$b env | grep -q DATABASE_URL"
 done
 
+echo "== 6. Сайт за proxy (только если поднят профиль edge)"
+if dc ps --format '{{.Service}}' | grep -qx proxy; then
+  # edge_status <путь> [заголовок]: статус ответа proxy изнутри его контейнера
+  edge_status() { dc exec -T proxy sh -c "wget -S -q -O /dev/null $2 http://127.0.0.1:80$1 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1; }
+  check "/: отдаётся приложение сайта" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'id=\"root\"'"
+  check "/login.html: CSP разрешает скрипт Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
+  check_not "/: в CSP приложения нет telegram.org" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i content-security-policy | grep -q telegram.org"
+  check "/: заголовки безопасности (nosniff, no-referrer)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'x-content-type-options: nosniff' && docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'referrer-policy: no-referrer'"
+  expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
+  for closed in /api/v1/admin/users/1 /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/openapi.json; do
+    expect_status "$closed закрыт на уровне Caddy" 404 "$(edge_status "$closed")"
+  done
+else
+  echo "  --   proxy не поднят (make up-edge), пропускаем"
+fi
+
 echo
 if [[ $fail -eq 0 ]]; then echo "E2E: всё зелёное"; else echo "E2E: есть ошибки"; fi
 exit $fail

@@ -282,7 +282,7 @@ services:
       start_period: 15s
 
   proxy:
-    image: caddy:2-alpine
+    build: { context: ., dockerfile: deploy/proxy.Dockerfile }
     profiles: [edge]
     restart: unless-stopped
     networks: [edge]
@@ -292,7 +292,6 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on:
       api: { condition: service_healthy }
