@@ -18,6 +18,7 @@ pub mod annict;
 pub mod config;
 pub mod gate;
 pub mod kitsu;
+pub mod kitsu_franchise;
 pub mod limiter;
 pub mod mal;
 pub mod names;

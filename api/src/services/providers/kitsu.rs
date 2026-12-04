@@ -8,6 +8,9 @@
 //! с каталогом. Русских названий нет. Флаг `nsfw` шире понятия «хентай», поэтому голосом о 18+ не считается: голос даёт только рейтинг `R18`, а `nsfw`
 //! при другом рейтинге оставляет вердикт «не подтверждён» (запись скрыта, пока MAL-id не позволит проверить её по другому источнику).
 //!
+//! **Франшиза:** по связям `anime/{id}/media-relationships?include=destination` (`kitsu_franchise.rs`), один запрос на аниме, не больше 25 участников;
+//! манга и роли `character`/`other`/`adaptation` отбрасываются. Ключ франшизы — наименьший id Kitsu, так что тайтлы без id других источников тоже собираются.
+//!
 //! **Список:** по нику без токена: `users?filter[slug]` даёт id, затем `library-entries?filter[userId]` с id тайтла Kitsu в связи `anime`. Записи ключуются
 //! в собственном пространстве Kitsu: недостающие тайтлы импорт подгружает этим же провайдером пакетом (`get_many`), а сопоставление с каталогом идёт по
 //! перекрёстным id (MAL, AniList), поэтому тайтл без id MyAnimeList тоже импортируется.
@@ -17,8 +20,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Gate, ListEntry, ListStatus, NameEntry, NameKind, Page,
-    Provider, ProviderError, ReleaseStatus, SourceTitle,
+    BadRecord, Call, Capabilities, CrossId, Franchise, Gate, ListEntry, ListStatus, NameEntry,
+    NameKind, Page, Provider, ProviderError, ReleaseStatus, SourceTitle,
     config::ProviderSettings,
     read_json,
     text::{clean_description, numeric_ids},
@@ -50,7 +53,7 @@ impl KitsuProvider {
         })
     }
 
-    async fn get(
+    pub(super) async fn get(
         &self,
         call: Call,
         path: &str,
@@ -117,12 +120,17 @@ impl Provider for KitsuProvider {
             user_lists: true,
             adult_flag: true,
             cross_ids: true,
+            franchises: true,
             ..Capabilities::default()
         }
     }
 
     fn gate(&self) -> &Gate {
         &self.gate
+    }
+
+    async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
+        self.franchise_of(call, external_id).await
     }
 
     async fn search_page(
