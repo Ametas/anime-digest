@@ -15,7 +15,8 @@ export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
 export function Chip({ pressed, onPressedChange, count, dim, className, children, ...rest }: ChipProps) {
   const cls = [styles.chip, dim && styles.dim, className].filter(Boolean).join(' ');
   return (
-    <button type="button" className={cls} aria-pressed={pressed} onClick={() => onPressedChange(!pressed)} {...rest}>
+    <button type="button" className={cls} aria-pressed={pressed} data-rad onClick={() => onPressedChange(!pressed)} {...rest}>
+      <span className={styles.fill} aria-hidden="true" />
       {children}
       {count != null && <>{' '}<span className={styles.count}>{count}</span></>}
     </button>

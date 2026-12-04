@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './Section.module.css';
 
 export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -9,8 +10,9 @@ export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, 'title'>
 
 /** Раздел страницы: линия сверху, заголовок и подпись в одну строку, под ними содержимое. В отличие от `Panel` — без рамки. */
 export function Section({ title, aside, className, children, ...rest }: SectionProps) {
+  const rise = useRise();
   return (
-    <section className={className ? `${styles.section} ${className}` : styles.section} {...rest}>
+    <section {...rise} className={className ? `${styles.section} ${className}` : styles.section} {...rest}>
       <header className={styles.head}>
         <h3 className={styles.title}>{title}</h3>
         {aside && <span className={styles.aside}>{aside}</span>}

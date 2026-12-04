@@ -1,6 +1,7 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 import clsx from 'clsx';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useRef } from 'react';
+import { useSlider } from '../../hooks/useSlider';
 import styles from './Tabs.module.css';
 
 export const Tabs = RadixTabs.Root;
@@ -10,8 +11,15 @@ export interface TabsListProps extends ComponentProps<typeof RadixTabs.List> {
   bare?: boolean;
 }
 
-export function TabsList({ bare, className, ...rest }: TabsListProps) {
-  return <RadixTabs.List className={clsx(styles.list, bare && styles.bare, className)} {...rest} />;
+export function TabsList({ bare, className, children, ...rest }: TabsListProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSlider(ref, "[data-state='active']", null);
+  return (
+    <RadixTabs.List ref={ref} className={clsx(styles.list, bare && styles.bare, className)} {...rest}>
+      {children}
+      <span className={styles.indicator} aria-hidden="true" />
+    </RadixTabs.List>
+  );
 }
 
 export interface TabsTriggerProps extends ComponentProps<typeof RadixTabs.Trigger> {

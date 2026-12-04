@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './SettingRow.module.css';
 
 export interface SettingRowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -13,8 +14,9 @@ export interface SettingRowProps extends Omit<HTMLAttributes<HTMLElement>, 'titl
 
 /** Строка настроек: название и пояснение слева, орган управления справа, линия сверху. Одна на все экраны настроек. */
 export function SettingRow({ title, hint, badge, className, children, ...rest }: SettingRowProps) {
+  const rise = useRise();
   return (
-    <section className={className ? `${styles.row} ${className}` : styles.row} {...rest}>
+    <section {...rise} className={className ? `${styles.row} ${className}` : styles.row} {...rest}>
       <div className={styles.text}>
         <h3 className={styles.title}>{title}{badge}</h3>
         {hint && <p className={styles.hint}>{hint}</p>}

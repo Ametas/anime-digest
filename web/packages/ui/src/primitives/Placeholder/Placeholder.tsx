@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './Placeholder.module.css';
 
 export interface PlaceholderProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -13,8 +14,9 @@ export interface PlaceholderProps extends Omit<HTMLAttributes<HTMLElement>, 'tit
 
 /** Заглушка раздела, которого ещё нет: пунктирная рамка, метка и серые полоски вместо будущего содержимого (полоски декоративны). */
 export function Placeholder({ title, label, className, children, ...rest }: PlaceholderProps) {
+  const rise = useRise();
   return (
-    <section data-snow className={clsx(styles.placeholder, className)} {...rest}>
+    <section {...rise} data-snow className={clsx(styles.placeholder, className)} {...rest}>
       <header className={styles.head}>
         {title && <h3 className={styles.title}>{title}</h3>}
         <span className={styles.label}>{label}</span>

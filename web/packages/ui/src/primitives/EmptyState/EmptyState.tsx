@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './EmptyState.module.css';
 
 export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
@@ -9,8 +10,9 @@ export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
 
 /** Пустое место экрана: пунктирная рамка, крупное слово и пояснение. Одно на весь проект (дневник, расписание, поиск). */
 export function EmptyState({ title, action, className, children, ...rest }: EmptyStateProps) {
+  const rise = useRise();
   return (
-    <div className={className ? `${styles.empty} ${className}` : styles.empty} {...rest}>
+    <div {...rise} className={className ? `${styles.empty} ${className}` : styles.empty} {...rest}>
       <b>{title}</b>
       {children}
       {action && <div className={styles.action}>{action}</div>}

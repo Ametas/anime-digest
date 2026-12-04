@@ -1,4 +1,6 @@
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
+import { useRef } from 'react';
+import { useSlider } from '../../hooks/useSlider';
 import clsx from 'clsx';
 import styles from './Segmented.module.css';
 
@@ -18,16 +20,19 @@ export interface SegmentedProps<T extends string> {
 
 /** Сегментированный выбор «ровно один из». Radix сбрасывает значение повторным кликом, здесь это запрещено. */
 export function Segmented<T extends string>({ value, onValueChange, options, className, ...rest }: SegmentedProps<T>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSlider(ref, "[data-state='on']", value);
   return (
-    <ToggleGroup.Root
+    <ToggleGroup.Root ref={ref}
       type="single"
       value={value}
       onValueChange={(next) => { if (next) onValueChange(next as T); }}
       className={clsx(styles.root, className)}
       aria-label={rest['aria-label']}
     >
+      <span className={styles.indicator} aria-hidden="true" />
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} value={o.value} className={styles.item}>
+        <ToggleGroup.Item key={o.value} value={o.value} data-rad className={styles.item}>
           {o.label}
         </ToggleGroup.Item>
       ))}

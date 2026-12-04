@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Cover, Highlight } from '@anime-hub/ui';
+import { Badge, Button, Cover, Highlight, useRise } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
 import { type Hit, seedOf } from './model';
 import styles from './HitRow.module.css';
@@ -15,11 +15,12 @@ interface Props {
 /** Строка результата: обложка, название с подсветкой совпадения, оригинал · тип · год; справа — «в дневнике: …» или «В дневник». Отказ источника объясняется текстом, а не молчанием. */
 export function HitRow({ hit, query, adding, onAdd }: Props) {
   const { t } = useTranslation('site');
+  const rise = useRise();
   const kind = hit.kind ? t(`diary.kind.${hit.kind}`, { defaultValue: hit.kind.toUpperCase() }) : null;
   const episodes = hit.episodes === null ? null : t('search.episodes', { count: hit.episodes });
   const meta = [kind, hit.year, episodes].filter(Boolean).join(' · ');
   return (
-    <li className={styles.row}>
+    <li {...rise} data-row className={styles.row}>
       <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
       <div className={styles.main}>
         <span className={styles.name}><Highlight text={hit.name} query={query} /></span>

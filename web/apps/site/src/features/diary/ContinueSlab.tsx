@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button } from '@anime-hub/ui';
+import { Button, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { useContinue, usePatchEntry } from './hooks';
 import { maxProgress } from './model';
@@ -14,11 +14,12 @@ export function ContinueSlab() {
   const { t } = useTranslation('site');
   const latest = useContinue();
   const patch = usePatchEntry();
+  const rise = useRise();
   if (latest.isPending) return null;
   const entry = latest.data;
   if (!entry) {
     return (
-      <section className={styles.slab} aria-label={t('diary.continue.label')}>
+      <section {...rise} data-snow className={styles.slab} aria-label={t('diary.continue.label')}>
         <div className={styles.content}>
           <span className={styles.tag}>{t('diary.continue.emptyTag')}</span>
           <h2>{t('diary.continue.emptyTitle')}</h2>
@@ -34,15 +35,15 @@ export function ContinueSlab() {
   const meta = [entry.title.kind ? t(`diary.kind.${entry.title.kind}`, { defaultValue: entry.title.kind.toUpperCase() }) : null, entry.title.year].filter(Boolean).join(', ');
   const set = (progress: number) => patch.mutate({ titleId: entry.title.id, body: { progress } });
   return (
-    <section className={styles.slab} aria-label={t('diary.continue.label')}>
+    <section {...rise} data-snow className={styles.slab} aria-label={t('diary.continue.label')}>
       <div className={styles.cover}><TitleCover title={entry.title} fill /></div>
       <div className={styles.content}>
         <span className={styles.tag}>{t('diary.continue.tag')}</span>
         <h2>{entry.title.name}</h2>
         <p>{[total === null ? t('diary.continue.nextOpen', { next }) : t('diary.continue.next', { next, total }), meta].filter(Boolean).join(' · ')}</p>
         <div className={styles.acts}>
-          <Button variant="light" disabled={entry.progress >= max || patch.isPending} onClick={() => set(entry.progress + 1)}>{t('diary.continue.mark', { next })}</Button>
-          <Button variant="onFill" disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>{t('diary.continue.unmark')}</Button>
+          <Button radial variant="light" disabled={entry.progress >= max || patch.isPending} onClick={() => set(entry.progress + 1)}>{t('diary.continue.mark', { next })}</Button>
+          <Button radial variant="onFill" disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>{t('diary.continue.unmark')}</Button>
         </div>
       </div>
     </section>

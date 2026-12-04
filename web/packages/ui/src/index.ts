@@ -35,3 +35,5 @@ export * from './primitives/ThemePicker';
 export * from './primitives/Tooltip';
 export * from './icons';
 export { useDebounce } from './hooks/useDebounce';
+export { resetRise, useRise } from './hooks/useRise';
+export { useSlider } from './hooks/useSlider';

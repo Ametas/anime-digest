@@ -29,7 +29,8 @@ export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTa
     <RadixTabs.Root value={value} onValueChange={onValueChange}>
       <RadixTabs.List className={styles.week} aria-label={rest['aria-label']}>
         {days.map((d) => (
-          <RadixTabs.Trigger key={d.value} value={d.value} className={styles.day} aria-current={d.today ? 'date' : undefined}>
+          <RadixTabs.Trigger key={d.value} value={d.value} className={styles.day} data-rad aria-current={d.today ? 'date' : undefined}>
+            <span className={styles.fill} aria-hidden="true" />
             <span className={styles.w}>{d.weekday}</span>{' '}
             <span className={d.today ? `${styles.d} ${styles.today}` : styles.d}>{d.number}</span>{' '}
             <span className={styles.c}>{d.note}</span>

@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { type InputHTMLAttributes, useEffect, useId, useRef } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './SearchField.module.css';
 
 export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'type' | 'value' | 'onChange'> {
@@ -15,6 +16,7 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
 
 /** Крупная строка поиска: значок, рамка акцентом, «×» при введённом тексте, подсказка клавиши (`/`) и она же — быстрый переход в поле. */
 export function SearchField({ value, onValueChange, label, clearLabel, shortcut, className, ...rest }: SearchFieldProps) {
+  const rise = useRise();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -28,7 +30,7 @@ export function SearchField({ value, onValueChange, label, clearLabel, shortcut,
     return () => document.removeEventListener('keydown', onKey);
   }, [shortcut]);
   return (
-    <div className={className ? `${styles.field} ${className}` : styles.field}>
+    <div {...rise} className={className ? `${styles.field} ${className}` : styles.field}>
       <Search aria-hidden="true" size={24} className={styles.icon} />
       <label htmlFor={id} className={styles.label}>{label}</label>
       <input ref={input} id={id} type="search" autoComplete="off" className={styles.input} value={value} onChange={(e) => onValueChange(e.target.value)} {...rest} />

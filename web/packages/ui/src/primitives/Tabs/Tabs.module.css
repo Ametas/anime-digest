@@ -1,10 +1,9 @@
-.list { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.list { position: relative; display: flex; flex-wrap: wrap; gap: 8px 36px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
 
 .trigger {
   min-height: 44px;
   padding: 0 0 10px;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: none;
   color: var(--muted);
   font: inherit;
@@ -14,7 +13,12 @@
 
 .trigger:hover { color: var(--fg); }
 
-.trigger[data-state='active'] { border-bottom-color: var(--accent); color: var(--fg); }
+.trigger[data-state='active'] { color: var(--fg); }
+
+/* подчёркивание перетекает к выбранной вкладке (позицию пишет `useSlider`) */
+.indicator { position: absolute; bottom: -1px; left: var(--sl-x, 0); width: var(--sl-w, 0); height: 3px; background: var(--accent); opacity: var(--sl-o, 0); pointer-events: none; }
+
+.list[data-ready] .indicator { transition: left 0.5s var(--out), width 0.5s var(--out), opacity 0.2s; }
 
 /* вкладка с крупной цифрой: цифра и подпись в одну строку по базовой линии */
 .withCount { display: flex; align-items: baseline; gap: 10px; }

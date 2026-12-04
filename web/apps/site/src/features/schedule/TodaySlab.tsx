@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button } from '@anime-hub/ui';
+import { Button, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { useSchedule, useToday } from './hooks';
 import { episodeLabel } from './model';
@@ -15,11 +15,12 @@ export function TodaySlab() {
 function Today({ today, timeZone }: { today: string; timeZone: string }) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
+  const rise = useRise();
   const schedule = useSchedule(today, today);
   const items = schedule.data?.days.find((d) => d.date === today)?.items ?? [];
   const title = t('schedule.todayTitle');
   return (
-    <section className={styles.slab} aria-label={title}>
+    <section {...rise} data-snow className={styles.slab} aria-label={title}>
       <h3>{title}</h3>
       {schedule.isPending ? <p role="status">{t('schedule.loading')}</p>
         : schedule.isError ? <p role="alert">{t('schedule.error')}</p>

@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { OverlayButton, Progress } from '@anime-hub/ui';
+import { OverlayButton, Progress, useRise } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
@@ -13,8 +13,9 @@ export function EntryCard({ entry }: { entry: Entry }) {
   const share = percent(entry);
   const watching = entry.status === 'watching';
   const { openTitle } = useOpenTitle();
+  const rise = useRise();
   return (
-    <li className={styles.card}>
+    <li {...rise} className={styles.card}>
       <div className={styles.cover}>
         <TitleCover title={entry.title} />
         <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />

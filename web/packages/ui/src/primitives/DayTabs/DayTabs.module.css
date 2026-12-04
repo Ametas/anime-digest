@@ -1,6 +1,9 @@
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 36px; }
 
 .day {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -18,7 +21,23 @@
 
 .day:hover { border-color: var(--accent); }
 
-.day[data-state='active'] { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
+.day:active { transform: scale(0.97); }
+
+.day[data-state='active'] { border-color: var(--fill); color: var(--on-fill); }
+
+/* выбранный день заливается справа налево */
+.fill { position: absolute; inset: 0; z-index: -1; background: var(--fill); clip-path: inset(0 0 0 100%); transition: clip-path 0.55s var(--out); }
+
+.day[data-state='active'] .fill { clip-path: inset(0); }
+
+/* радиальный ховер от точки входа курсора */
+.day::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--fill); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }
+
+.day[data-state='inactive']:hover::before, .day[data-state='inactive']:focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+
+.day[data-state='inactive']:hover { color: var(--on-fill); }
+
+.day[data-state='inactive']:hover .w, .day[data-state='inactive']:hover .c { color: inherit; }
 
 .w, .c { color: var(--muted); font-size: 0.75rem; transition: color var(--dur); }
 
@@ -38,4 +57,8 @@
   .d { font-size: 1.2rem; }
 
   .c { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill, .day::before { transition: none; }
 }

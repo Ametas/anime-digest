@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './PageHeader.module.css';
 
 export interface PageHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -9,8 +10,9 @@ export interface PageHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'titl
 
 /** Шапка экрана: огромный заголовок с акцентной точкой и подпись справа. Точка декоративна и в имя заголовка не входит. */
 export function PageHeader({ title, caption, className, ...rest }: PageHeaderProps) {
+  const rise = useRise();
   return (
-    <header className={className ? `${styles.top} ${className}` : styles.top} {...rest}>
+    <header {...rise} className={className ? `${styles.top} ${className}` : styles.top} {...rest}>
       <h1 className={styles.title}>{title}<i aria-hidden="true">.</i></h1>
       {caption && <p className={styles.caption}>{caption}</p>}
     </header>

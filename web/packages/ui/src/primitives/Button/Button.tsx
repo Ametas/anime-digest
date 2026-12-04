@@ -8,16 +8,19 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'md' | 'sm';
   /** Идёт операция: кнопка не нажимается, скринридер слышит «занято». */
   loading?: boolean;
+  /** Заливка растёт кругом от точки входа курсора (для нескольких кнопок в ряду); по умолчанию — поднимается снизу. */
+  radial?: boolean;
   /** Отрисовать вместо `<button>` переданный дочерний элемент (например, ссылку роутера). */
   asChild?: boolean;
 }
 
 /** Единственная кнопка проекта: заливка по ховеру, нажатие, состояния загрузки и недоступности. */
-export function Button({ variant = 'outline', size = 'md', loading, asChild, className, disabled, type, ...rest }: ButtonProps) {
+export function Button({ variant = 'outline', size = 'md', loading, radial, asChild, className, disabled, type, ...rest }: ButtonProps) {
   const Comp = asChild ? Slot : 'button';
   return (
     <Comp
-      className={clsx(styles.btn, styles[variant], size === 'sm' && styles.sm, className)}
+      className={clsx(styles.btn, styles[variant], size === 'sm' && styles.sm, radial && styles.radial, className)}
+      data-rad={radial ? '' : undefined}
       disabled={asChild ? undefined : disabled || loading}
       aria-busy={loading || undefined}
       aria-disabled={asChild && (disabled || loading) ? true : undefined}

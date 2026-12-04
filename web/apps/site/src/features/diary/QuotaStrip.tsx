@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Progress } from '@anime-hub/ui';
+import { Button, Progress, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { useEntitlements } from '../plan';
 import { useSummary } from './hooks';
@@ -8,6 +8,7 @@ import styles from './QuotaStrip.module.css';
 /** Полоса лимита записей тарифа над «Продолжить»: тариф, «N из L», шкала и переход на страницу тарифа. Лимит и счёт — из API; у безлимитного тарифа полосы нет. */
 export function QuotaStrip() {
   const { t } = useTranslation('site');
+  const rise = useRise();
   const summary = useSummary();
   const plan = useEntitlements();
   const limit = summary.data?.limit;
@@ -17,7 +18,7 @@ export function QuotaStrip() {
   const full = used >= limit;
   const tone = full ? 'bad' : percent >= 90 ? 'warn' : 'normal';
   return (
-    <div className={`${styles.quota} ${full ? styles.full : percent >= 90 ? styles.warn : ''}`}>
+    <div {...rise} className={`${styles.quota} ${full ? styles.full : percent >= 90 ? styles.warn : ''}`}>
       <p className={styles.text}>
         <b>{plan.data?.plan.name ?? t('diary.quota.plan')}</b> · {t('diary.quota.entries')} <b>{t('diary.quota.of', { used, limit })}</b>
         {full && ` — ${t('diary.quota.full')}`}

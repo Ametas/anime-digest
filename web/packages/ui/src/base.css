@@ -38,6 +38,26 @@ html[data-fest='1'] [data-snow]::after {
     radial-gradient(circle at 14px 1px, var(--snow) 6.5px, #0000 7.1px) 5px 0 / 37px 100% repeat-x;
 }
 
+/* вход на экран: блоки с `data-rise` выезжают по очереди (см. `useRise`); `data-enter` у html держится 1.6 с после смены экрана */
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+
+html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+
+/* строка списка: по наведению проявляется фон, а содержимое «отъезжает» от краёв transform-ом (размеры строки не меняются, текст не переносится заново) */
+[data-row] { position: relative; isolation: isolate; }
+
+[data-row]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-md); background: var(--s1); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+
+[data-row] > * { transition: transform var(--dur) var(--out); }
+
+@media (hover: hover) {
+  [data-row]:hover::before { opacity: 1; }
+
+  [data-row]:hover > :not(:last-child, [data-row-fixed]) { transform: translateX(12px); }
+
+  [data-row]:hover > :last-child { transform: translateX(-12px); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }

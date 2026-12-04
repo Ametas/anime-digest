@@ -1,0 +1,36 @@
+import { type RefObject, useLayoutEffect } from 'react';
+
+/**
+ * Скользящий индикатор: «пилюля» или подчёркивание перетекает к выбранной кнопке ряда. Хук мерит выбранный элемент (`activeSelector`) внутри `ref`
+ * (тот должен быть `position: relative`) и пишет `--sl-x`, `--sl-y`, `--sl-w`, `--sl-h`, `--sl-o` — по ним рисует индикатор сам компонент.
+ * Первая расстановка мгновенная (атрибут `data-ready` включает переход только после неё); пересчёт — при смене `key` и при изменении размеров.
+ */
+export function useSlider(ref: RefObject<HTMLElement | null>, activeSelector: string, key: unknown): void {
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const place = () => {
+      const el = root.querySelector<HTMLElement>(activeSelector);
+      if (!el) { root.style.setProperty('--sl-o', '0'); return; }
+      root.style.setProperty('--sl-x', `${el.offsetLeft}px`);
+      root.style.setProperty('--sl-y', `${el.offsetTop}px`);
+      root.style.setProperty('--sl-w', `${el.offsetWidth}px`);
+      root.style.setProperty('--sl-h', `${el.offsetHeight}px`);
+      root.style.setProperty('--sl-o', '1');
+    };
+    place();
+    const raf = requestAnimationFrame(() => root.setAttribute('data-ready', ''));
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    observer?.observe(root);
+    // выбранный элемент меняет `data-state` сам (Radix): индикатор следует за ним без передачи значения в хук
+    const mutations = new MutationObserver(place);
+    mutations.observe(root, { attributes: true, attributeFilter: ['data-state'], subtree: true });
+    window.addEventListener('resize', place);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      mutations.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [ref, activeSelector, key]);
+}

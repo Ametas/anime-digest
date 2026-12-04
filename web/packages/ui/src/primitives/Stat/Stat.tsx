@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useRise } from '../../hooks/useRise';
 import styles from './Stat.module.css';
 
 export interface StatProps extends HTMLAttributes<HTMLDivElement> {
@@ -14,8 +15,9 @@ export interface StatProps extends HTMLAttributes<HTMLDivElement> {
 
 /** Плитка метрики: подпись, крупное число, пояснение. */
 export function Stat({ label, value, hint, tone = 'plain', hero, className, ...rest }: StatProps) {
+  const rise = useRise();
   return (
-    <div data-snow className={clsx(styles.stat, tone !== 'plain' && styles[tone], hero && styles.hero, className)} {...rest}>
+    <div {...rise} data-snow className={clsx(styles.stat, tone !== 'plain' && styles[tone], hero && styles.hero, className)} {...rest}>
       <span className={styles.label}>{label}</span>
       <strong className={styles.value}>{value}</strong>
       {hint && <span className={styles.hint}>{hint}</span>}

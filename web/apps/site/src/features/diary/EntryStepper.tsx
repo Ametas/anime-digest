@@ -11,8 +11,8 @@ export function EntryStepper({ entry, variant = 'fill', size = 'sm' }: { entry: 
   const set = (progress: number) => patch.mutate({ titleId: entry.title.id, body: { progress } });
   return (
     <>
-      <Button variant={variant} size={size} aria-label={t('diary.episodes.minus', { name })} disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>−</Button>
-      <Button variant={variant} size={size} aria-label={t('diary.episodes.plus', { name })} disabled={entry.progress >= maxProgress(entry) || patch.isPending} onClick={() => set(entry.progress + 1)}>
+      <Button radial variant={variant} size={size} aria-label={t('diary.episodes.minus', { name })} disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>−</Button>
+      <Button radial variant={variant} size={size} aria-label={t('diary.episodes.plus', { name })} disabled={entry.progress >= maxProgress(entry) || patch.isPending} onClick={() => set(entry.progress + 1)}>
         {t('diary.episodes.addOne')}
       </Button>
     </>

@@ -1,4 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { useRise } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { untilNewYear } from './model';
 import styles from './FestStrip.module.css';
@@ -16,6 +17,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** Праздничная полоса на главной: до 7 января — «С Новым годом!», раньше — «С наступающим!» и отсчёт до Нового года, тикающий раз в секунду. Шарики на нитях — декор. */
 export function FestStrip() {
   const { t } = useTranslation('site');
+  const rise = useRise();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => { if (!document.hidden) setNow(new Date()); }, 1000);
@@ -24,7 +26,7 @@ export function FestStrip() {
   const after = now.getMonth() === 0 && now.getDate() <= 7;
   const left = untilNewYear(now);
   return (
-    <section className={styles.fest} aria-label={t('look.fest.label')}>
+    <section {...rise} className={styles.fest} aria-label={t('look.fest.label')}>
       <span className={styles.orns} aria-hidden="true">
         {ORNAMENTS.map((o) => <i key={o.x} style={{ '--x': o.x, '--l': o.l, '--c': o.c, '--d': o.d } as React.CSSProperties} />)}
       </span>

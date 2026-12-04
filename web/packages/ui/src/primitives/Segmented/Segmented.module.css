@@ -1,11 +1,31 @@
 .root {
+  position: relative;
   display: inline-flex;
   overflow: hidden;
   border: 1px solid var(--bd);
   border-radius: var(--r-pill);
 }
 
+/* «пилюля» перетекает к выбранной кнопке (позицию пишет `useSlider`) */
+.indicator {
+  position: absolute;
+  top: var(--sl-y, 0);
+  left: var(--sl-x, 0);
+  width: var(--sl-w, 0);
+  height: var(--sl-h, 0);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  opacity: var(--sl-o, 0);
+  pointer-events: none;
+}
+
+.root[data-ready] .indicator { transition: left 0.5s var(--out), top 0.5s var(--out), width 0.5s var(--out), height 0.5s var(--out), opacity 0.2s; }
+
 .item {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
   min-height: 44px;
   padding: 0 18px;
   border: 0;
@@ -14,9 +34,20 @@
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
-  transition: background-color var(--dur), color var(--dur);
+  transition: color var(--dur), transform var(--dur-fast) ease;
 }
 
-.item:hover { color: var(--fg); }
+/* радиальная заливка от точки, куда вошёл курсор */
+.item::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--fill); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }
 
-.item[data-state='on'] { background: var(--paper); color: var(--ink); font-weight: 700; }
+.item:not([data-state='on']):hover::before, .item:not([data-state='on']):focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+
+.item:not([data-state='on']):hover, .item:not([data-state='on']):focus-visible { color: var(--on-fill); }
+
+.item:active { transform: scale(0.97); }
+
+.item[data-state='on'] { color: var(--ink); font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-ready] .indicator, .item, .item::before { transition: none; }
+}

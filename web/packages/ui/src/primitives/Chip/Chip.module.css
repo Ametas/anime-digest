@@ -1,4 +1,7 @@
 .chip {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -18,10 +21,26 @@
 
 .chip:active { transform: scale(0.97); }
 
-.chip[aria-pressed='true'] { border: 1px solid var(--accent); background: var(--deep); color: var(--on-fill); }
+.chip[aria-pressed='true'] { border: 1px solid var(--accent); color: var(--on-fill); }
+
+/* включённый чип заливается справа налево, выключенный — обратно */
+.fill { position: absolute; inset: 0; z-index: -1; background: var(--deep); clip-path: inset(0 0 0 100%); transition: clip-path 0.55s var(--out); }
+
+.chip[aria-pressed='true'] .fill { clip-path: inset(0); }
+
+/* радиальный ховер от точки входа курсора */
+.chip::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--fill); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }
+
+.chip:not([aria-pressed='true']):hover::before, .chip:not([aria-pressed='true']):focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+
+.chip:not([aria-pressed='true']):hover { color: var(--on-fill); }
 
 .dim { opacity: 0.5; }
 
 .count { min-width: 1.2ch; margin-left: 2px; color: var(--muted); font-size: 0.6875rem; text-align: right; }
 
 .chip[aria-pressed='true'] .count { color: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill, .chip::before { transition: none; }
+}
