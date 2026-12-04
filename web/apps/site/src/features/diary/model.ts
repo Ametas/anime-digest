@@ -4,6 +4,7 @@ export type Status = components['schemas']['Status'];
 export type ListView = components['schemas']['ListView'];
 export type Entry = components['schemas']['Entry'];
 export type GroupedItem = components['schemas']['GroupedItem'];
+export type DiarySettings = components['schemas']['DiarySettings'];
 
 /** Порядок вкладок статусов. Названия — в переводах (`diary.status.*`). */
 export const STATUSES: readonly Status[] = ['watching', 'planned', 'completed', 'on_hold', 'dropped'];

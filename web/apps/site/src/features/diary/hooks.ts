@@ -1,6 +1,6 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GroupedItem, ListView, Status } from './model';
+import type { DiarySettings, GroupedItem, ListView, Status } from './model';
 
 const KEY = ['diary'] as const;
 const PAGE_SIZE = 20;
@@ -76,16 +76,24 @@ export function useDiarySettings() {
   });
 }
 
-export function useSaveGrouping() {
+export type SettingsPatch = Partial<Pick<DiarySettings, 'group_franchises' | 'main_story_only' | 'list_public' | 'notify_new_episodes'>> & { preferred_source?: string };
+
+/**
+ * Сохранение настроек дневника. API принимает только свои поля (лишние, как `updated_at`, отвергает), а `list_public`
+ * и `notify_new_episodes` обязательны, поэтому тело собирается явно из текущих значений и изменения.
+ */
+export function useSaveDiarySettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (group: boolean) => {
-      const current = (await createSiteClient().GET('/v1/me/diary/settings')).data!;
-      return (await createSiteClient().PUT('/v1/me/diary/settings', { body: { ...current, group_franchises: group } })).data!;
+    mutationFn: async (patch: SettingsPatch) => {
+      const client = createSiteClient();
+      const current = (await client.GET('/v1/me/diary/settings')).data!;
+      const body = { list_public: current.list_public, notify_new_episodes: current.notify_new_episodes, ...patch };
+      return (await client.PUT('/v1/me/diary/settings', { body })).data!;
     },
     onSuccess: (settings) => {
       queryClient.setQueryData([...KEY, 'settings'], settings);
-      return queryClient.invalidateQueries({ queryKey: [...KEY, 'groups'] });
+      return queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] !== 'settings' });
     },
   });
 }

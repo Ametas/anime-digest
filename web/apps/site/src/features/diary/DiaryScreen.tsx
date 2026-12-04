@@ -2,7 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { ContinueSlab } from './ContinueSlab';
 import { DiaryList } from './DiaryList';
 import { Filters } from './Filters';
-import { useDiarySettings, useListView, useSaveGrouping, useSaveListView, useSummary } from './hooks';
+import { useDiarySettings, useListView, useSaveDiarySettings, useSaveListView, useSummary } from './hooks';
 import { StatusTabs } from './StatusTabs';
 import { useStoredMode } from './useStoredMode';
 import { ViewTools } from './ViewTools';
@@ -15,7 +15,7 @@ export function DiaryScreen() {
   const save = useSaveListView();
   const summary = useSummary();
   const settings = useDiarySettings();
-  const saveGrouping = useSaveGrouping();
+  const saveSettings = useSaveDiarySettings();
   const [mode, setMode] = useStoredMode();
   if (listView.isPending) return <p role="status">{t('diary.loading')}</p>;
   if (listView.isError) return <p role="alert">{t('diary.error')}</p>;
@@ -29,7 +29,7 @@ export function DiaryScreen() {
       <StatusTabs view={view} onStatus={(status) => save.mutate({ ...view, status })}>
         <div className={styles.filters}>
           <Filters view={view} onChange={(next) => save.mutate(next)} />
-          <ViewTools mode={mode} onMode={setMode} grouped={grouped} onGrouped={(g) => saveGrouping.mutate(g)} />
+          <ViewTools mode={mode} onMode={setMode} grouped={grouped} onGrouped={(g) => saveSettings.mutate({ group_franchises: g })} />
         </div>
         <DiaryList view={view} mode={mode} grouped={grouped} />
       </StatusTabs>

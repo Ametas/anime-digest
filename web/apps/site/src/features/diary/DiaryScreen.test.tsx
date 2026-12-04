@@ -23,7 +23,7 @@ function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; wa
   const calls: Call[] = [];
   const pages = opts.pages ?? [{ items: [{ entry: entry(1, 'Бездомный бог', 3, 12) }, { franchise: { id: 5, name: 'Монстр', entries_count: 4, completed_count: 1, updated_at: '2026-01-01T00:00:00Z' } }], next_cursor: null }];
   let view: object = opts.view ?? { status: null, sort: 'recent', genre_id: null };
-  let settings: object = { group_franchises: opts.grouped ?? true, hide_adult: true };
+  let settings: object = { group_franchises: opts.grouped ?? true, main_story_only: false, list_public: false, notify_new_episodes: true, preferred_source: null, updated_at: '2026-01-01T00:00:00Z' };
   const watching = opts.watching === undefined ? entry(1, 'Бездомный бог', 3, 12) : opts.watching;
   const fetchImpl = async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -38,7 +38,14 @@ function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; wa
         return ok({ counts: zero, total: 9, grouped: { ...zero, watching: 4, completed: 2 }, grouped_total: 6, used: 9, limit: 50, remaining: 41 });
       case 'GET /v1/me/diary/facets': return ok({ total: 6, genres: [{ id: 3, name: 'Комедия', count: 2 }] });
       case 'GET /v1/me/diary/settings': return ok(settings);
-      case 'PUT /v1/me/diary/settings': settings = call.body as object; return ok(settings);
+      case 'PUT /v1/me/diary/settings': {
+        // как у API: `additionalProperties: false`, `list_public` и `notify_new_episodes` обязательны
+        const allowed = ['group_franchises', 'main_story_only', 'list_public', 'notify_new_episodes', 'preferred_source'];
+        const body = call.body as Record<string, unknown>;
+        if (Object.keys(body).some((k) => !allowed.includes(k)) || typeof body.list_public !== 'boolean' || typeof body.notify_new_episodes !== 'boolean') return new Response('{}', { status: 400, headers: { 'content-type': 'application/problem+json' } });
+        settings = { ...settings, ...body };
+        return ok(settings);
+      }
       case 'GET /v1/me/diary/entries':
         if (call.query.get('limit') === '1') return ok({ items: watching ? [watching] : [], next_cursor: null });
         return ok({ items: (pages[0] as { items: { entry?: unknown }[] }).items.flatMap((i) => (i.entry ? [i.entry] : [])), next_cursor: null });
@@ -147,7 +154,7 @@ describe('экран дневника', () => {
     const api = fakeApi();
     await renderScreen(api);
     await userEvent.click(await screen.findByRole('switch', { name: 'По франшизам' }));
-    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/settings')?.body).toMatchObject({ group_franchises: false }));
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/settings')?.body).toMatchObject({ group_franchises: false, list_public: false, notify_new_episodes: true }));
     await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/entries' && c.query.get('limit') === '20')).toBe(true));
     expect(screen.queryByText('Монстр')).toBeNull();
   });
