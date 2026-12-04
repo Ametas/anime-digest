@@ -136,5 +136,51 @@
       "no_creatable_id": "Этот тайтл нельзя добавить: у источника нет общего идентификатора.",
       "other": "Добавить нельзя."
     }
+  },
+  "plan": {
+    "loading": "Загружаем тариф…",
+    "error": "Не удалось загрузить тариф. Попробуйте позже.",
+    "mine": "Мой тариф",
+    "compare": "Сравнение тарифов",
+    "current": "Ваш тариф",
+    "until": "Действует до {{date}}",
+    "renews": "Продлится {{date}}",
+    "free": "Бесплатно",
+    "forever": "бессрочно",
+    "payInBot": "Оплата и продление — в боте Telegram.",
+    "value": {
+      "on": "Включено",
+      "off": "Нет",
+      "unlimited": "Без лимита",
+      "upTo": "до {{limit}}",
+      "usedOf": "{{used}} из {{limit}}"
+    },
+    "period": {
+      "none": "",
+      "day": "в день",
+      "month": "в месяц"
+    },
+    "feature": {
+      "diary": {
+        "max_entries": "Записей в дневнике",
+        "import": "Импорт списков",
+        "dub_subscriptions": "Подписки на озвучку",
+        "notify_subscriptions": "Уведомления о сериях",
+        "notify_custom_lead": "Своё время уведомления"
+      },
+      "friends": {
+        "max_friends": "Друзей",
+        "invites_day": "Приглашений друзьям",
+        "shares_day": "Отправок тайтла другу"
+      }
+    },
+    "price_one": "{{count}} звезда",
+    "price_few": "{{count}} звезды",
+    "price_many": "{{count}} звёзд",
+    "price_other": "{{count}} звезды",
+    "days_one": "{{count}} день",
+    "days_few": "{{count}} дня",
+    "days_many": "{{count}} дней",
+    "days_other": "{{count}} дня"
   }
 }
