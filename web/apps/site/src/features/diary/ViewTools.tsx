@@ -1,6 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Segmented, Switch } from '@anime-hub/ui';
-import { useId } from 'react';
+import { Segmented, SwitchField } from '@anime-hub/ui';
 import { MODES, type ViewMode } from './model';
 import styles from './ViewTools.module.css';
 
@@ -14,14 +13,10 @@ interface Props {
 /** Вид списка («Обложки»/«Список») и переключатель «По франшизам». Первый — выбор экрана на этом устройстве, второй — настройка дневника в API. */
 export function ViewTools({ mode, onMode, grouped, onGrouped }: Props) {
   const { t } = useTranslation('site');
-  const id = useId();
   return (
     <div className={styles.tools}>
       <Segmented aria-label={t('diary.view.label')} value={mode} onValueChange={onMode} options={MODES.map((m) => ({ value: m, label: t(`diary.view.${m}`) }))} />
-      <span className={styles.group}>
-        <Switch id={id} checked={grouped} onCheckedChange={onGrouped} />
-        <label htmlFor={id}>{t('diary.grouped')}</label>
-      </span>
+      <SwitchField label={t('diary.grouped')} checked={grouped} onCheckedChange={onGrouped} />
     </div>
   );
 }
