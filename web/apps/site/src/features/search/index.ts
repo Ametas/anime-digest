@@ -1,2 +1,2 @@
 export { SearchScreen } from './SearchScreen';
-export { useSources } from './hooks';
+export { useAddToDiary, useSources } from './hooks';

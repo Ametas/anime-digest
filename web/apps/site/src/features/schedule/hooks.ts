@@ -1,0 +1,25 @@
+import { createSiteClient } from '@anime-hub/api/site';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useProfile } from '../session';
+import { type IsoDay, todayIn } from './model';
+
+/** Расписание за окно дней (включительно); дни режет API по часовому поясу пользователя. */
+export function useSchedule(from: IsoDay, to: IsoDay) {
+  return useQuery({
+    queryKey: ['schedule', from, to],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to } } })).data!,
+    staleTime: 60_000,
+  });
+}
+
+/** Пояс пользователя и его «сегодня»; пока профиль не пришёл — `null` (без профиля день не определить: пояс браузера мог бы дать чужой день). */
+export function useToday(): { timeZone: string; today: IsoDay } | null {
+  const profile = useProfile();
+  return profile.data ? { timeZone: profile.data.timezone, today: todayIn(profile.data.timezone) } : null;
+}
+
+/** После действия с записью (отметка серии, добавление) расписание берётся заново: в строках статус и прогресс. */
+export function useRefreshSchedule(): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: ['schedule'] });
+}

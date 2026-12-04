@@ -1,8 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { Layout } from './Layout';
-import { stubRoute } from './stub';
 
-/** Маршруты сайта. Экраны грузятся лениво: у каждого свой чанк. Пока готова только главная, остальное — заглушки W3. */
+/** Маршруты сайта. Экраны грузятся лениво: у каждого свой чанк. */
 export const routes: RouteObject[] = [
   {
     // Всё внутри — только по сессии (SessionGate); страница входа — отдельный HTML, не маршрут.
@@ -10,7 +9,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', lazy: async () => ({ Component: (await import('../pages/home')).HomePage }) },
       { path: '/diary', lazy: async () => ({ Component: (await import('../pages/diary')).DiaryPage }) },
-      stubRoute('schedule'),
+      { path: '/schedule', lazy: async () => ({ Component: (await import('../pages/schedule')).SchedulePage }) },
       { path: '/search', lazy: async () => ({ Component: (await import('../pages/search')).SearchPage }) },
       { path: '/stats', lazy: async () => ({ Component: (await import('../pages/stats')).StatsPage }) },
       { path: '/settings', lazy: async () => ({ Component: (await import('../pages/settings')).SettingsPage }) },

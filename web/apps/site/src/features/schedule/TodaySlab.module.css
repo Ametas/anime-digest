@@ -1,0 +1,7 @@
+.list { margin: 0; padding: 0; list-style: none; }
+
+.list > :first-child { border-top: 0; }
+
+.empty { margin: 0; color: var(--muted); }
+
+.note { margin: 12px 0 0; color: var(--muted); font-size: 0.75rem; }

@@ -1,2 +1,3 @@
+export { ContinueSlab } from './ContinueSlab';
 export { DiaryScreen } from './DiaryScreen';
-export { useDiarySettings, useSaveDiarySettings, type SettingsPatch } from './hooks';
+export { useDiarySettings, usePatchEntry, useSaveDiarySettings, type SettingsPatch } from './hooks';

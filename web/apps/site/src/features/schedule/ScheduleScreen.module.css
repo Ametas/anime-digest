@@ -1,0 +1,13 @@
+.screen { display: flex; flex-direction: column; gap: 16px; }
+
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.range { min-width: 9rem; text-align: center; font-weight: 700; }
+
+.note { margin: 0; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--r-sm); color: var(--fg); }
+
+.list { margin: 0; padding: 0; list-style: none; }
+
+.empty { margin: 24px 0; color: var(--muted); }
+
+.empty b { color: var(--fg); }
