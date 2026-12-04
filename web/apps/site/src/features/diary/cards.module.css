@@ -1,0 +1,36 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 28px 18px; margin: 0 0 24px; padding: 0; list-style: none; }
+
+.card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.cover { position: relative; transition: transform var(--dur) ease-out; }
+
+.card:hover .cover, .card:focus-within .cover { transform: translateY(-6px); }
+
+/* кнопки серии над обложкой: по наведению или фокусу */
+.ctl {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: linear-gradient(to bottom, var(--scrim), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+
+.card:hover .ctl, .card:focus-within .ctl { opacity: 1; }
+
+.ctl > :last-child { flex: 1; }
+
+.foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+
+@media (hover: none) {
+  .ctl { inset: 6px 6px auto auto; padding: 0; background: none; opacity: 1; }
+  .ctl > :first-child { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover { transition: none; }
+}

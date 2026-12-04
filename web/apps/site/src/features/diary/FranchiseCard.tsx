@@ -1,0 +1,24 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Cover, Progress } from '@anime-hub/ui';
+import type { components } from '@anime-hub/api/site';
+import { glyphOf } from './model';
+import styles from './cards.module.css';
+
+type Franchise = components['schemas']['DiaryFranchise'];
+
+/** Карточка франшизы: несколько записей одной франшизы; полоса — сколько из них завершено. */
+export function FranchiseCard({ franchise }: { franchise: Franchise }) {
+  const { t } = useTranslation('site');
+  const share = franchise.entries_count === 0 ? 0 : (franchise.completed_count / franchise.entries_count) * 100;
+  return (
+    <li className={styles.card}>
+      <div className={styles.cover}>
+        <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} title={franchise.name} />
+      </div>
+      <Progress value={share} aria-label={t('diary.franchise.progress', { name: franchise.name })} />
+      <div className={styles.foot}>
+        <span>{t('diary.franchise.done', { completed: franchise.completed_count, total: franchise.entries_count })}</span>
+      </div>
+    </li>
+  );
+}

@@ -1,25 +1,27 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button } from '@anime-hub/ui';
-import { type Entry, episodesTotal, maxProgress } from './model';
-import { usePatchEntry } from './hooks';
+import { Badge, Progress } from '@anime-hub/ui';
+import { EntryStepper } from './EntryStepper';
+import { type Entry, episodesTotal, percent } from './model';
+import { TitleCover } from './TitleCover';
 import styles from './rows.module.css';
 
-/** Строка записи: название, серия «N из M» и кнопки ±1. Предел и значение считает `model`, сохраняет API. */
+/** Строка записи для режима «Список»: маленькая обложка, название, «N из M» с полосой и кнопки серии. */
 export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: boolean }) {
   const { t } = useTranslation('site');
-  const patch = usePatchEntry();
   const total = episodesTotal(entry);
-  const set = (progress: number) => patch.mutate({ titleId: entry.title.id, body: { progress } });
-  const name = entry.title.name;
   return (
     <li className={styles.row}>
-      <span className={styles.name}>{name}</span>
+      <TitleCover className={styles.thumb} title={entry.title} />
+      <div className={styles.main}>
+        <span className={styles.name}>{entry.title.name}</span>
+        <span className={styles.orig}>{entry.title.name_orig}</span>
+      </div>
       {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}
-      <span className={styles.progress}>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
-      <span className={styles.actions}>
-        <Button size="sm" aria-label={t('diary.episodes.minus', { name })} disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>−</Button>
-        <Button size="sm" aria-label={t('diary.episodes.plus', { name })} disabled={entry.progress >= maxProgress(entry) || patch.isPending} onClick={() => set(entry.progress + 1)}>+</Button>
-      </span>
+      <div className={styles.progress}>
+        <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
+        <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
+      </div>
+      <span className={styles.actions}>{entry.status === 'watching' && <EntryStepper entry={entry} variant="outline" />}</span>
     </li>
   );
 }

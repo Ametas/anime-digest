@@ -28,3 +28,18 @@ export function maxProgress(entry: Entry): number {
 export function rowKey(item: GroupedItem): string {
   return item.franchise ? `f${item.franchise.id}` : `e${item.entry?.title.id ?? 'x'}`;
 }
+
+export type ViewMode = 'covers' | 'list';
+export const MODES: readonly ViewMode[] = ['covers', 'list'];
+
+/** Доля просмотренного, 0..100: у завершённой записи всегда 100, у записи без известного числа серий — 0. */
+export function percent(entry: Entry): number {
+  if (entry.status === 'completed') return 100;
+  const total = episodesTotal(entry);
+  return total ? Math.min(100, Math.round((entry.progress / total) * 100)) : 0;
+}
+
+/** Первая буква названия для нарисованной обложки. */
+export function glyphOf(name: string): string {
+  return [...name.trim()][0]?.toUpperCase() ?? '·';
+}

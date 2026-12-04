@@ -1,0 +1,27 @@
+.slab {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  min-height: 260px;
+  margin-bottom: 40px;
+  padding: clamp(20px, 3vw, 40px);
+  border-radius: var(--r-sm);
+  background: var(--fill);
+  color: var(--on-fill);
+}
+
+.poster { flex: 0 0 150px; }
+
+.body { min-width: 0; }
+
+.tag { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
+
+.slab h2 { margin: 14px 0 10px; font-size: clamp(1.3rem, 0.7rem + 1.9vw, 2.2rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; overflow-wrap: break-word; }
+
+.slab p { margin: 0 0 20px; opacity: 0.9; }
+
+.acts { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 30rem) {
+  .poster { display: none; }
+}

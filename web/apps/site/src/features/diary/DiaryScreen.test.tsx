@@ -19,10 +19,12 @@ const zero = { planned: 0, watching: 0, completed: 0, on_hold: 0, dropped: 0 };
 interface Call { method: string; path: string; query: URLSearchParams; body: unknown }
 
 /** Мини-API: отвечает на запросы дневника и записывает вызовы. */
-function fakeApi(opts: { pages?: unknown[]; view?: object } = {}) {
+function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; watching?: unknown } = {}) {
   const calls: Call[] = [];
   const pages = opts.pages ?? [{ items: [{ entry: entry(1, 'Бездомный бог', 3, 12) }, { franchise: { id: 5, name: 'Монстр', entries_count: 4, completed_count: 1, updated_at: '2026-01-01T00:00:00Z' } }], next_cursor: null }];
   let view: object = opts.view ?? { status: null, sort: 'recent', genre_id: null };
+  let settings: object = { group_franchises: opts.grouped ?? true, hide_adult: true };
+  const watching = opts.watching === undefined ? entry(1, 'Бездомный бог', 3, 12) : opts.watching;
   const fetchImpl = async (input: RequestInfo | URL) => {
     const req = input as Request;
     const url = new URL(req.url);
@@ -35,6 +37,11 @@ function fakeApi(opts: { pages?: unknown[]; view?: object } = {}) {
       case 'GET /v1/me/diary/summary':
         return ok({ counts: zero, total: 9, grouped: { ...zero, watching: 4, completed: 2 }, grouped_total: 6, used: 9, limit: 50, remaining: 41 });
       case 'GET /v1/me/diary/facets': return ok({ total: 6, genres: [{ id: 3, name: 'Комедия', count: 2 }] });
+      case 'GET /v1/me/diary/settings': return ok(settings);
+      case 'PUT /v1/me/diary/settings': settings = call.body as object; return ok(settings);
+      case 'GET /v1/me/diary/entries':
+        if (call.query.get('limit') === '1') return ok({ items: watching ? [watching] : [], next_cursor: null });
+        return ok({ items: (pages[0] as { items: { entry?: unknown }[] }).items.flatMap((i) => (i.entry ? [i.entry] : [])), next_cursor: null });
       case 'GET /v1/me/diary/groups': return ok(pages[Math.min(call.query.has('cursor') ? 1 : 0, pages.length - 1)]);
       case 'PATCH /v1/me/diary/entries/1': return ok(entry(1, 'Бездомный бог', (call.body as { progress: number }).progress, 12));
       default: return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
@@ -55,14 +62,21 @@ async function renderScreen(api: ReturnType<typeof fakeApi>) {
   );
 }
 
+/** Кнопки шагов в списке (без блока «Продолжить», где тот же тайтл). */
+async function listButtons(name: string) {
+  const all = await screen.findAllByRole('button', { name });
+  const slab = screen.queryByRole('region', { name: 'Продолжить' });
+  return all.filter((b) => !slab?.contains(b));
+}
+
 beforeEach(() => window.history.replaceState(null, '', '/diary'));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('экран дневника', () => {
   it('показывает вкладки со счётчиками API, записи и франшизы', async () => {
     await renderScreen(fakeApi());
-    expect(await screen.findByText('Бездомный бог')).toBeInTheDocument();
-    expect(screen.getByText('Монстр')).toBeInTheDocument();
+    expect((await screen.findAllByText('Бездомный бог')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Монстр').length).toBeGreaterThan(0);
     expect(screen.getByText('завершено 1 из 4')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Смотрю/ })).toHaveTextContent('4');
     expect(screen.getByRole('tab', { name: /Все/ })).toHaveTextContent('6');
@@ -85,14 +99,17 @@ describe('экран дневника', () => {
   it('«+» отправляет абсолютное значение серии; на пределе кнопка недоступна', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await userEvent.click(await screen.findByRole('button', { name: 'Серией больше: Бездомный бог' }));
+    await screen.findByText('Бездомный бог', { selector: 'h3, h3 *, [class*="name"]' }).catch(() => null);
+    const [plus] = await listButtons('Серией больше: Бездомный бог');
+    await userEvent.click(plus!);
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ progress: 4 }));
   });
 
   it('предел серий — общее число, дальше «+» заблокирован', async () => {
     const api = fakeApi({ pages: [{ items: [{ entry: entry(1, 'Бездомный бог', 12, 12) }], next_cursor: null }] });
     await renderScreen(api);
-    expect(await screen.findByRole('button', { name: 'Серией больше: Бездомный бог' })).toBeDisabled();
+    const [plus] = await listButtons('Серией больше: Бездомный бог');
+    expect(plus).toBeDisabled();
   });
 
   it('«Показать ещё» ведёт по курсору', async () => {
@@ -111,7 +128,34 @@ describe('экран дневника', () => {
 
   it('пустой список — понятное сообщение', async () => {
     await renderScreen(fakeApi({ pages: [{ items: [], next_cursor: null }] }));
-    expect(await screen.findByText('Здесь пока пусто.')).toBeInTheDocument();
+    expect(await screen.findByText('Здесь пока пусто')).toBeInTheDocument();
+    expect(screen.getByText(/Добавьте тайтл через поиск/)).toBeInTheDocument();
+  });
+
+  it('«Продолжить»: последняя запись «Смотрю» со следующей серией', async () => {
+    await renderScreen(fakeApi());
+    const slab = await screen.findByRole('region', { name: 'Продолжить' });
+    expect(await within(slab).findByText('Серия 4 из 12')).toBeInTheDocument();
+  });
+
+  it('без записей «Смотрю» вместо блока — подсказка', async () => {
+    await renderScreen(fakeApi({ watching: null }));
+    expect(await screen.findByText('Сейчас ничего не смотрите')).toBeInTheDocument();
+  });
+
+  it('выключенная группировка уходит в API и ведёт список через плоские записи', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await userEvent.click(await screen.findByRole('switch', { name: 'По франшизам' }));
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/settings')?.body).toMatchObject({ group_franchises: false }));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/entries' && c.query.get('limit') === '20')).toBe(true));
+    expect(screen.queryByText('Монстр')).toBeNull();
+  });
+
+  it('вид «Список» запоминается на устройстве', async () => {
+    await renderScreen(fakeApi());
+    await userEvent.click(await screen.findByRole('radio', { name: 'Список' }));
+    expect(window.localStorage.getItem('diary-mode')).toBe('list');
   });
 
   it('жанр из фасетов; выбор сохраняется целиком', async () => {
