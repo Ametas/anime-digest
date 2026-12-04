@@ -13,6 +13,7 @@ pub mod titles;
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::Request,
     middleware,
     routing::{delete, get, post, put},
@@ -24,6 +25,7 @@ use crate::{
     auth::{Scope, authenticate, require_scope},
     error::ApiError,
     http::request_id::request_id,
+    services::diary::import_file,
     state::AppState,
 };
 
@@ -63,6 +65,13 @@ pub fn router(state: AppState) -> Router {
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
         .route("/me/diary/imports", post(diary::start_import))
+        .route(
+            "/me/diary/imports/file",
+            // тело — сам файл (до 20 МБ); общий предел axum в 2 МБ для него мал
+            post(diary::start_import_file).layer(DefaultBodyLimit::max(
+                import_file::MAX_UPLOAD_BYTES + 64 * 1024,
+            )),
+        )
         .route("/me/diary/imports/active", get(diary::active_import))
         .route("/me/diary/imports/{id}", get(diary::get_import))
         .route(

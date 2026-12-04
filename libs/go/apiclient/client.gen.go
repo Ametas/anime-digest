@@ -952,7 +952,7 @@ type ImportJob struct {
 	Added     int32     `json:"added"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`.
+	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
 	Error      *string            `json:"error"`
 	FinishedAt *time.Time         `json:"finished_at"`
 	Id         openapi_types.UUID `json:"id"`
@@ -2157,6 +2157,12 @@ type ListDiaryGroupsParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// StartDiaryImportFileParams defines parameters for StartDiaryImportFile.
+type StartDiaryImportFileParams struct {
+	// Name Имя файла для показа в отчёте (необязательно).
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
+}
+
 // DiaryStatsParams defines parameters for DiaryStats.
 type DiaryStatsParams struct {
 	// Period `all` (по умолчанию) или `year`.
@@ -2791,6 +2797,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/active (the `ActiveDiaryImport` operationId).
 	ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/imports/file (the `StartDiaryImportFile` operationId).
+	StartDiaryImportFileWithBody(ctx context.Context, params *StartDiaryImportFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDiaryImport Задача импорта и её счётчики.
 	//
@@ -4306,6 +4322,26 @@ func (c *Client) StartDiaryImport(ctx context.Context, body StartDiaryImportJSON
 // Corresponds with GET /v1/me/diary/imports/active (the `ActiveDiaryImport` operationId).
 func (c *Client) ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewActiveDiaryImportRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/imports/file (the `StartDiaryImportFile` operationId).
+func (c *Client) StartDiaryImportFileWithBody(ctx context.Context, params *StartDiaryImportFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDiaryImportFileRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7622,6 +7658,62 @@ func NewActiveDiaryImportRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewStartDiaryImportFileRequestWithBody constructs an http.Request for the StartDiaryImportFile method, with any body, and a specified content type
+func NewStartDiaryImportFileRequestWithBody(server string, params *StartDiaryImportFileParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/imports/file"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", *params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetDiaryImportRequest constructs an http.Request for the GetDiaryImport method
 func NewGetDiaryImportRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -10089,6 +10181,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/active (the `ActiveDiaryImport` operationId).
 	ActiveDiaryImportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ActiveDiaryImportResponse, error)
+
+	// StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/imports/file (the `StartDiaryImportFile` operationId).
+	StartDiaryImportFileWithBodyWithResponse(ctx context.Context, params *StartDiaryImportFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDiaryImportFileResponse, error)
 
 	// GetDiaryImportWithResponse Задача импорта и её счётчики.
 	//
@@ -13250,6 +13352,68 @@ func (r ActiveDiaryImportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ActiveDiaryImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartDiaryImportFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ImportJob
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r StartDiaryImportFileResponse) GetJSON202() *ImportJob {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartDiaryImportFileResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartDiaryImportFileResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartDiaryImportFileResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r StartDiaryImportFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartDiaryImportFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartDiaryImportFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartDiaryImportFileResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -16766,6 +16930,22 @@ func (c *ClientWithResponses) ActiveDiaryImportWithResponse(ctx context.Context,
 	return ParseActiveDiaryImportResponse(rsp)
 }
 
+// StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/imports/file (the `StartDiaryImportFile` operationId).
+func (c *ClientWithResponses) StartDiaryImportFileWithBodyWithResponse(ctx context.Context, params *StartDiaryImportFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDiaryImportFileResponse, error) {
+	rsp, err := c.StartDiaryImportFileWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDiaryImportFileResponse(rsp)
+}
+
 // GetDiaryImportWithResponse Задача импорта и её счётчики.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -19670,6 +19850,56 @@ func ParseActiveDiaryImportResponse(rsp *http.Response) (*ActiveDiaryImportRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartDiaryImportFileResponse parses an HTTP response from a StartDiaryImportFileWithResponse call
+func ParseStartDiaryImportFileResponse(rsp *http.Response) (*StartDiaryImportFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartDiaryImportFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ImportJob
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case rsp.StatusCode == 413:
+		break // No content-type
 
 	}
 

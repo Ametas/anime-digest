@@ -25,6 +25,47 @@ pub async fn start_import(
     Ok((StatusCode::ACCEPTED, Json(job)))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ImportFileParams {
+    /// Имя файла для показа в отчёте (необязательно).
+    pub name: Option<String>,
+}
+
+/// Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+/// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+/// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+/// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/imports/file",
+    operation_id = "start_diary_import_file",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(ImportFileParams),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses(
+        (status = 202, body = ImportJob),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "Импорт недоступен на тарифе (feature_disabled)", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Уже есть активная задача", body = Problem, content_type = "application/problem+json"),
+        (status = 413, description = "Файл больше предела тела запроса"),
+    )
+)]
+pub async fn start_import_file(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(params): ApiQuery<ImportFileParams>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<ImportJob>), ApiError> {
+    if body.len() > import_file::MAX_UPLOAD_BYTES {
+        return Err(ApiError::invalid("file is larger than 20 MB"));
+    }
+    let name = params.name.unwrap_or_default();
+    let job = imports::start_file(&state.db, ctx.user_id, &name, body.to_vec()).await?;
+    Ok((StatusCode::ACCEPTED, Json(job)))
+}
+
 /// Активная задача импорта пользователя (если есть): бот восстанавливает по ней экран прогресса.
 #[utoipa::path(
     get,

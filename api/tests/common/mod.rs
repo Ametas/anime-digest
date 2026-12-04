@@ -214,6 +214,26 @@ impl TestApp {
         }
     }
 
+    /// POST с сырым телом (загрузка файла).
+    pub async fn post_raw(&self, path: &str, token: &str, user: i64, body: Vec<u8>) -> Resp {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header("x-service-token", token)
+            .header("x-on-behalf-of", user.to_string())
+            .header("content-type", "application/octet-stream")
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        Resp {
+            status: parts.status,
+            headers: parts.headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
     pub async fn get(&self, path: &str, token: &str, user: i64) -> Resp {
         self.call(Method::GET, path, Some(token), Some(user), None)
             .await

@@ -7,7 +7,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::Status;
+use super::{Status, import_file, import_snapshot};
 use crate::{
     error::ApiError,
     services::{entitlements, providers::Registry},
@@ -15,6 +15,10 @@ use crate::{
 
 pub const IMPORT_FEATURE: &str = "diary.import";
 const MAX_USERNAME_CHARS: usize = 64;
+/// Код «источника» задач из файла (строка реестра `catalog.providers`, миграция 0027); записи в файле ключуются id MyAnimeList = Shikimori.
+pub const FILE_SOURCE: &str = "file";
+/// Пространство id записей файла.
+pub const FILE_ID_SPACE: &str = "shikimori";
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -46,7 +50,7 @@ pub struct ImportJob {
     pub not_found: i32,
     /// Не поместились в лимит записей тарифа: импорт остановился на лимите.
     pub over_limit: i32,
-    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`.
+    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
@@ -135,6 +139,87 @@ pub async fn start(
         ),
         Err(e) => Err(e.into()),
     }
+}
+
+/// Имя файла для показа: без управляющих символов и разделителей пути, не длиннее ника.
+fn display_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let clean: String = base
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_USERNAME_CHARS)
+        .collect();
+    let clean = clean.trim().to_string();
+    if clean.is_empty() {
+        "file".into()
+    } else {
+        clean
+    }
+}
+
+/// Задача импорта из файла (MyAnimeList XML и совместимые). Файл разбирается сразу: нечитаемый — задача `failed` с кодом (`file_not_mal_xml`,
+/// `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued` со снимком списка, дальше работает воркер. Флаг тарифа и «одна
+/// активная задача» те же, что у импорта по нику.
+pub async fn start_file(
+    db: &PgPool,
+    user_id: i64,
+    name: &str,
+    bytes: Vec<u8>,
+) -> Result<ImportJob, ApiError> {
+    let feature = entitlements::feature(db, user_id, IMPORT_FEATURE).await?;
+    if !feature.is_some_and(|f| f.enabled) {
+        return Err(ApiError::FeatureDisabled {
+            feature: IMPORT_FEATURE.to_string(),
+        });
+    }
+    let name = display_name(name);
+    // разбор файла — работа процессора: не на потоке запросов
+    let parsed = tokio::task::spawn_blocking(move || import_file::parse(&bytes))
+        .await
+        .map_err(ApiError::internal)?;
+    let mut tx = db.begin().await?;
+    let created = match &parsed {
+        Ok(_) => {
+            sqlx::query_as::<_, ImportJob>(concat!(
+                "insert into diary.import_jobs (user_id, source, external_username) values ($1, $2, $3) returning ",
+                job_cols!()
+            ))
+            .bind(user_id)
+            .bind(FILE_SOURCE)
+            .bind(&name)
+            .fetch_one(&mut *tx)
+            .await
+        }
+        Err(e) => {
+            sqlx::query_as::<_, ImportJob>(concat!(
+                "insert into diary.import_jobs (user_id, source, external_username, status, error, finished_at)
+                 values ($1, $2, $3, 'failed', $4, now()) returning ",
+                job_cols!()
+            ))
+            .bind(user_id)
+            .bind(FILE_SOURCE)
+            .bind(&name)
+            .bind(e.code())
+            .fetch_one(&mut *tx)
+            .await
+        }
+    };
+    let job = match created {
+        Ok(job) => job,
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("23505") => {
+            return Err(ApiError::Conflict(
+                "an import is already running for this user".into(),
+            ));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if let Ok(parsed) = &parsed {
+        import_snapshot::write(&mut tx, job.id, FILE_ID_SPACE, &parsed.entries).await?;
+        tracing::info!(job = %job.id, entries = parsed.entries.len(), skipped = parsed.skipped, "file import accepted");
+    }
+    tx.commit().await?;
+    // счётчики записал снимок: отдаём задачу в её настоящем виде
+    get(db, user_id, job.id).await
 }
 
 pub async fn get(db: &PgPool, user_id: i64, id: Uuid) -> Result<ImportJob, ApiError> {

@@ -1764,6 +1764,61 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/imports/file:
+    post:
+      tags:
+      - diary
+      summary: |-
+        Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+        из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+        (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+        (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+      operationId: start_diary_import_file
+      parameters:
+      - name: name
+        in: query
+        description: Имя файла для показа в отчёте (необязательно).
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Импорт недоступен на тарифе (feature_disabled)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Уже есть активная задача
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Файл больше предела тела запроса
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/imports/{id}:
     get:
       tags:
@@ -4568,7 +4623,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`.'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.'
         finished_at:
           type:
           - string

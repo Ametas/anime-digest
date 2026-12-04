@@ -42,7 +42,7 @@ use crate::{
         crate::routes::notify::get_settings, crate::routes::notify::put_settings, crate::routes::notify::ack,
         crate::routes::diary::subscribe_dub, crate::routes::diary::unsubscribe_dub, crate::routes::diary::patch, crate::routes::diary::delete, crate::routes::diary::stats,
         crate::routes::diary::get_settings, crate::routes::diary::put_settings,
-        crate::routes::diary::start_import, crate::routes::diary::active_import, crate::routes::diary::get_import,
+        crate::routes::diary::start_import, crate::routes::diary::start_import_file, crate::routes::diary::active_import, crate::routes::diary::get_import,
         crate::routes::titles::search, crate::routes::titles::title,
         crate::routes::titles::sources, crate::routes::titles::source_search, crate::routes::titles::source_franchise, crate::routes::titles::source_title,
         crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke,

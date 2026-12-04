@@ -15,12 +15,13 @@
 use crate::services::{
     catalog::{ingest, visibility::TitleFacts},
     diary::{
-        MAX_ENTRIES_FEATURE, Status,
+        MAX_ENTRIES_FEATURE, Status, import_snapshot,
+        imports::{FILE_ID_SPACE, FILE_SOURCE},
         rules::{self, EntryState, Patch},
     },
     entitlements, events,
     events::topic,
-    providers::{Call, ListEntry, ListStatus, Provider, ProviderError, Registry},
+    providers::{Call, Provider, ProviderError, Registry},
 };
 use anyhow::Result;
 use serde_json::json;
@@ -174,26 +175,38 @@ async fn process(
     cfg: &ImportConfig,
     job: &Claimed,
 ) -> Result<(Outcome, usize)> {
-    // Источник выключили после создания задачи или он не умеет читать списки: ждём (его могут включить обратно), потом задача провалится.
-    let Some(provider) = reg.get(&job.source).filter(|p| p.capabilities().user_lists) else {
-        return Ok((
-            Outcome::Transient(format!("source {} is not enabled", job.source)),
-            0,
-        ));
+    // Список из файла уже в снимке (его пишет API при создании задачи): источника списка нет, id ключуются в пространстве Shikimori.
+    // Иначе: источник выключили после создания задачи или он не умеет читать списки — ждём (его могут включить обратно), потом задача провалится.
+    let provider = if job.source == FILE_SOURCE {
+        None
+    } else {
+        let Some(p) = reg.get(&job.source).filter(|p| p.capabilities().user_lists) else {
+            return Ok((
+                Outcome::Transient(format!("source {} is not enabled", job.source)),
+                0,
+            ));
+        };
+        Some(p)
     };
-    // Записи списка ключуются в пространстве `space`: у большинства источников это они сами, у Kitsu — Shikimori (id MyAnimeList). Тайтлы ищутся
-    // и подгружаются через источник этого пространства; если он выключен, ждём, как и с выключенным источником списка.
-    let space = provider.list_id_space();
+    // Записи списка ключуются в пространстве `space`: у большинства источников это они сами, у Kitsu и файла — Shikimori (id MyAnimeList).
+    // Тайтлы ищутся и подгружаются через источник этого пространства; если он выключен, ждём, как и с выключенным источником списка.
+    let space = provider
+        .as_ref()
+        .map_or(FILE_ID_SPACE, |p| p.list_id_space());
     let Some(catalog) = reg.get(space) else {
         return Ok((
             Outcome::Transient(format!("source {space} is not enabled")),
             0,
         ));
     };
-    if !job.list_loaded
-        && let Some(stop) = load_list(db, provider.as_ref(), job).await?
-    {
-        return Ok((stop, 0));
+    if !job.list_loaded {
+        // снимок файла пишет API в одной транзакции с задачей: без него задача из файла не имеет смысла
+        let Some(provider) = &provider else {
+            return Ok((Outcome::Failed("source_unsupported"), 0));
+        };
+        if let Some(stop) = load_list(db, provider.as_ref(), job).await? {
+            return Ok((stop, 0));
+        }
     }
     let mut done = 0;
     loop {
@@ -227,16 +240,6 @@ fn stop_for(err: ProviderError) -> Outcome {
         ProviderError::Forbidden => Outcome::Failed("profile_private"),
         ProviderError::Unsupported(_) => Outcome::Failed("source_unsupported"),
         other => Outcome::Transient(other.to_string()),
-    }
-}
-
-fn status_of(s: ListStatus) -> Status {
-    match s {
-        ListStatus::Planned => Status::Planned,
-        ListStatus::Watching => Status::Watching,
-        ListStatus::Completed => Status::Completed,
-        ListStatus::OnHold => Status::OnHold,
-        ListStatus::Dropped => Status::Dropped,
     }
 }
 

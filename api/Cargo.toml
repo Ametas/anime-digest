@@ -46,6 +46,8 @@ tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 utoipa = { version = "6.0.0", features = ["chrono", "uuid", "yaml"] }
 url = "2"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
+roxmltree = "0.21.2"
+flate2 = "1.1.11"
 
 [dev-dependencies]
 http-body-util = "0.1.5"
