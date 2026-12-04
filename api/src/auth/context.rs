@@ -1,13 +1,14 @@
 use axum::{extract::FromRequestParts, http::request::Parts};
 
-use super::{ON_BEHALF_OF_HEADER, Principal, REFERRAL_CODE_HEADER, Scope};
+use super::{ON_BEHALF_OF_HEADER, Principal, REFERRAL_CODE_HEADER, Scope, WEB_PRINCIPAL, WebUser};
 use crate::{error::ApiError, services::users, state::AppState};
 
-/// Откуда пришёл запрос. Сейчас только бот; вход с сайта (JWT / Telegram Login) добавится вариантом `Web`
-/// и своим способом заполнить [`AuthContext`], остальной код от него не зависит.
+/// Откуда пришёл запрос: от бота (сервисный токен и `X-On-Behalf-Of`) или от самого пользователя по сессии сайта.
+/// Остальной код видит один и тот же [`AuthContext`] и от способа входа не зависит.
 #[derive(Debug, Clone)]
 pub enum Origin {
     Bot { code: String },
+    Web,
 }
 
 /// Контекст пользовательского запроса: кто пользователь и через какого бота он пришёл.
@@ -31,6 +32,36 @@ fn valid_referral_code(code: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// Пользователь сайта: личность уже установлена сессией (пользователь создан при входе), заголовков бота нет.
+async fn web_context(
+    parts: &mut Parts,
+    state: &AppState,
+    principal: Principal,
+) -> Result<AuthContext, ApiError> {
+    let user = parts
+        .extensions
+        .get::<WebUser>()
+        .copied()
+        .ok_or(ApiError::Unauthorized)?;
+    state
+        .limiter
+        .check(
+            "user",
+            &user.telegram_id.to_string(),
+            state.config.rate.user_per_min,
+        )
+        .await?;
+    tracing::Span::current().record("user_id", user.user_id);
+    Ok(AuthContext {
+        user_id: user.user_id,
+        telegram_id: user.telegram_id,
+        bot_code: WEB_PRINCIPAL.to_string(),
+        scopes: principal.scopes,
+        created: false,
+        origin: Origin::Web,
+    })
+}
+
 impl FromRequestParts<AppState> for AuthContext {
     type Rejection = ApiError;
 
@@ -43,6 +74,9 @@ impl FromRequestParts<AppState> for AuthContext {
             .get::<Principal>()
             .cloned()
             .ok_or(ApiError::Unauthorized)?;
+        if principal.has(Scope::Web) {
+            return web_context(parts, state, principal).await;
+        }
         if !principal.has(Scope::Bot) {
             return Err(ApiError::Forbidden("scope `bot` is required".into()));
         }

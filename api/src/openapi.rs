@@ -19,11 +19,13 @@ use crate::{
         title = "Anime Hub API",
         description = "Внутренний API хаба экосистемы Telegram-ботов: пользователь, тариф и лимиты, платежи Stars, события.\n\n\
             Авторизация: `X-Service-Token` (токен бота, у каждого свой). Пользовательские эндпоинты требуют `X-On-Behalf-Of` \
-            (Telegram id): пользователь создаётся при первом обращении. Необязательные заголовки: `X-Request-Id` (сквозной), \
+            (Telegram id): пользователь создаётся при первом обращении. Те же пользовательские эндпоинты доступны сайту по сессии \
+            (cookie `__Host-session`, вход — `/v1/auth/*`); изменяющие запросы по сессии несут `X-Requested-With: anime-hub`. Необязательные заголовки: `X-Request-Id` (сквозной), \
             `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`."
     ),
     paths(
         system::health, system::ready, system::ping, system::test_event,
+        crate::routes::auth::widget, crate::routes::auth::callback, crate::routes::auth::logout, crate::routes::auth::logout_all,
         crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
         crate::routes::me::bot_state, crate::routes::me::get_entitlements, crate::routes::me::get_feature,
         crate::routes::me::post_usage, crate::routes::me::get_referrals,
@@ -51,7 +53,7 @@ use crate::{
         crate::routes::admin::catalog_unlink, crate::routes::admin::franchise_detach, crate::routes::admin::franchise_allow, crate::routes::admin::franchise_dissolve, crate::routes::admin::catalog_purge,
     ),
     components(schemas(
-        Problem, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
+        Problem, crate::routes::auth::WidgetConfig, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
         users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
         bots::BotInfo, bots::RegisterSelf,
         entitlements::Entitlements, entitlements::PlanState, entitlements::FeatureState, entitlements::UsageRequest, entitlements::UsageResult,
@@ -89,6 +91,7 @@ use crate::{
     modifiers(&SecurityAddon),
     tags(
         (name = "system", description = "Служебные эндпоинты"),
+        (name = "auth", description = "Вход на сайт: виджет Telegram Login, выход. Без токена сервиса"),
         (name = "me", description = "Пользователь: профиль, настройки, связь с ботом, рефералы"),
         (name = "entitlements", description = "Тариф, фичи и лимиты"),
         (name = "bots", description = "Реестр ботов"),

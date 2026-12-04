@@ -2,9 +2,13 @@
 //!
 //! * сервис → API: заголовок `X-Service-Token`; у каждого токена своё имя и набор прав ([`Scope`]);
 //! * бот действует от имени пользователя: `X-On-Behalf-Of` = Telegram id, дальше везде [`AuthContext`];
-//! * вход пользователя с сайта (JWT / Telegram Login) — заглушка в [`web`]; [`Origin`] допускает второй способ.
+//! * вход пользователя с сайта: виджет Telegram Login ([`telegram_login`]) → серверная сессия в Redis ([`session`]) →
+//!   cookie `__Host-session`; запрос по cookie получает принципала [`Scope::Web`], остальной код видит тот же [`AuthContext`]
+//!   (`origin = Origin::Web`). Подробности про cookie и CSRF — в [`web`].
 
 mod context;
+pub mod session;
+pub mod telegram_login;
 pub mod web;
 
 use std::sync::Arc;
@@ -35,6 +39,9 @@ pub enum Scope {
     Admin,
     /// Вердикты по сайтам из ссылок «где смотрел» (только бот модерации).
     Moderation,
+    /// Пользователь сайта по серверной сессии. Сервисным токенам не выдаётся (в [`Scope::parse_list`] его нет):
+    /// доступны только пользовательские маршруты, платежей, админки и модерации у такого принципала нет.
+    Web,
 }
 
 impl Scope {
@@ -44,6 +51,7 @@ impl Scope {
             Scope::Payments => "payments",
             Scope::Admin => "admin",
             Scope::Moderation => "moderation",
+            Scope::Web => "web",
         }
     }
 
@@ -123,28 +131,67 @@ impl Principals {
     }
 }
 
-/// Middleware: пропускает запрос только с валидным `X-Service-Token`, считает лимит запросов на токен.
+/// Пользователь сайта, найденный по сессии. Кладётся в расширения запроса вместе с принципалом `web`.
+#[derive(Debug, Clone, Copy)]
+pub struct WebUser {
+    pub user_id: i64,
+    pub telegram_id: i64,
+}
+
+/// Имя принципала сессии сайта; ботом не является и в реестре ботов не значится.
+pub const WEB_PRINCIPAL: &str = "web";
+
+/// Принципал из cookie сессии: `None`, если cookie нет. Изменяющие запросы проходят проверку CSRF.
+async fn web_principal(state: &AppState, req: &mut Request) -> Result<Principal, ApiError> {
+    let token = web::cookie_value(req.headers(), web::SESSION_COOKIE)
+        .map(str::to_owned)
+        .ok_or(ApiError::Unauthorized)?;
+    web::check_csrf(req.method(), req.headers())?;
+    let session = state
+        .sessions()
+        .resolve(&token)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    req.extensions_mut().insert(WebUser {
+        user_id: session.user_id,
+        telegram_id: session.telegram_id,
+    });
+    Ok(Principal {
+        name: WEB_PRINCIPAL.to_string(),
+        scopes: vec![Scope::Web],
+    })
+}
+
+/// Middleware: пропускает запрос с валидным `X-Service-Token` (бот, платежи, админка) либо с действующей
+/// сессией сайта (cookie). Токен сервиса важнее cookie. Лимит «на токен» считается только для сервисов:
+/// у сайта лимит на пользователя, его считает [`AuthContext`].
 pub async fn authenticate(
     State(state): State<AppState>,
     mut req: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    let token = req
+    let service_token = req
         .headers()
         .get(SERVICE_TOKEN_HEADER)
         .and_then(|v| v.to_str().ok())
-        .ok_or(ApiError::Unauthorized)?;
-    let principal = state
-        .config
-        .principals
-        .authenticate(token)
-        .cloned()
-        .ok_or(ApiError::Unauthorized)?;
+        .map(str::to_owned);
+    let principal = match service_token {
+        Some(token) => {
+            let principal = state
+                .config
+                .principals
+                .authenticate(&token)
+                .cloned()
+                .ok_or(ApiError::Unauthorized)?;
+            state
+                .limiter
+                .check("token", &principal.name, state.config.rate.token_per_min)
+                .await?;
+            principal
+        }
+        None => web_principal(&state, &mut req).await?,
+    };
     tracing::Span::current().record("service", principal.name.as_str());
-    state
-        .limiter
-        .check("token", &principal.name, state.config.rate.token_per_min)
-        .await?;
     req.extensions_mut().insert(principal);
     Ok(next.run(req).await)
 }
@@ -164,6 +211,18 @@ pub async fn require_scope(
             "scope `{}` is required",
             scope.as_str()
         )));
+    }
+    Ok(next.run(req).await)
+}
+
+/// Guard для пользовательских маршрутов: их вызывает бот от имени пользователя или сам пользователь по сессии сайта.
+pub async fn require_user(req: Request, next: Next) -> Result<Response, ApiError> {
+    let principal = req
+        .extensions()
+        .get::<Principal>()
+        .ok_or(ApiError::Unauthorized)?;
+    if !(principal.has(Scope::Bot) || principal.has(Scope::Web)) {
+        return Err(ApiError::Forbidden("scope `bot` is required".into()));
     }
     Ok(next.run(req).await)
 }

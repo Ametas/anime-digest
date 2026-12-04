@@ -3,7 +3,10 @@ use std::sync::Arc;
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 
-use crate::{config::Config, http::rate_limit::RateLimiter, services::providers::Registry};
+use crate::{
+    auth::session::SessionStore, config::Config, http::rate_limit::RateLimiter,
+    services::providers::Registry,
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -13,4 +16,11 @@ pub struct AppState {
     pub limiter: RateLimiter,
     /// Включённые источники метаданных с общим лимитером и выключателями (запасной поиск, импорт, админка).
     pub providers: Registry,
+}
+
+impl AppState {
+    /// Хранилище сессий сайта на общем Redis и том же префиксе ключей, что и лимитер.
+    pub fn sessions(&self) -> SessionStore {
+        SessionStore::new(self.redis.clone(), self.config.rate.prefix.clone())
+    }
 }

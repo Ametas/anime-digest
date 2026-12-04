@@ -1,6 +1,7 @@
 //! HTTP-маршруты. Хендлеры тонкие: разбирают запрос и зовут сервисный слой.
 
 pub mod admin;
+pub mod auth;
 pub mod catalog;
 pub mod diary;
 pub mod friends;
@@ -22,7 +23,7 @@ use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
 use crate::{
-    auth::{Scope, authenticate, require_scope},
+    auth::{Scope, authenticate, require_scope, require_user},
     error::ApiError,
     http::request_id::request_id,
     services::diary::import_file,
@@ -48,19 +49,24 @@ async fn not_found() -> ApiError {
 }
 
 pub fn router(state: AppState) -> Router {
-    // Пользовательские эндпоинты бота (scope bot): `X-On-Behalf-Of` разбирает AuthContext.
-    let bot_routes = Router::new()
+    // Только боты (scope bot): служебные вызовы и привязка пользователя к боту. Сессии сайта сюда не пускаем.
+    let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
         .route("/events/test", post(system::test_event))
+        .route("/me/bot-state", post(me::bot_state))
+        .route("/bots", get(catalog::list_bots))
+        .route("/bots/self", put(catalog::register_self))
+        .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
+
+    // Пользовательские эндпоинты: бот действует от имени пользователя (`X-On-Behalf-Of`) либо сам пользователь
+    // по сессии сайта; личность в обоих случаях разбирает AuthContext.
+    let user_routes = Router::new()
         .route("/me", get(me::get_me).patch(me::patch_me))
         .route("/me/settings", put(me::put_settings))
-        .route("/me/bot-state", post(me::bot_state))
         .route("/me/entitlements", get(me::get_entitlements))
         .route("/me/features/{key}", get(me::get_feature))
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
-        .route("/bots", get(catalog::list_bots))
-        .route("/bots/self", put(catalog::register_self))
         .route("/plans", get(catalog::list_plans))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
@@ -186,7 +192,7 @@ pub fn router(state: AppState) -> Router {
             get(titles::source_title),
         )
         .route("/catalog/titles/{id}", get(titles::title))
-        .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
+        .route_layer(middleware::from_fn(require_user));
 
     // Платежи: только токен с scope payments (бот-хаб).
     let payment_routes = Router::new()
@@ -251,17 +257,26 @@ pub fn router(state: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope));
 
     let v1 = Router::new()
-        .merge(bot_routes)
+        .merge(bot_only_routes)
+        .merge(user_routes)
         .merge(payment_routes)
         .merge(moderation_routes)
         .merge(admin_routes)
         .layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
+    // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
+    let auth_routes = Router::new()
+        .route("/auth/telegram/widget", get(auth::widget))
+        .route("/auth/telegram/callback", get(auth::callback))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/logout-all", post(auth::logout_all))
+        .route("/auth/dev-login", post(auth::dev_login));
+
     Router::new()
         .route("/health", get(system::health))
         .route("/ready", get(system::ready))
         .route("/openapi.json", get(system::openapi_json))
-        .nest("/v1", v1)
+        .nest("/v1", v1.merge(auth_routes))
         .fallback(not_found)
         .layer(
             TraceLayer::new_for_http()

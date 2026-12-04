@@ -1,12 +1,214 @@
-//! Заглушка под вход пользователя с сайта (Telegram Login Widget или Mini App `initData`).
+//! Вход пользователя с сайта: cookie, защита от CSRF и мелкие помощники запроса.
 //!
-//! Сейчас не реализовано: сайт вне объёма. Когда дойдёт дело, здесь проверяется подпись
-//! (HMAC-SHA256 от токена бота) и из данных извлекается `telegram_id`, после чего дальше
-//! по коду пользователь выглядит так же, как при вызове из бота — см. [`super::TelegramUser`].
+//! Подпись виджета проверяет [`super::telegram_login`], сессии хранит [`super::session`], а как они
+//! превращаются в [`super::AuthContext`] — в [`super::authenticate`] и `context.rs`. Здесь только то, что
+//! касается браузера: имена cookie, их атрибуты и проверка, что изменяющий запрос пришёл со страницы сайта.
 
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Method, header};
 
-/// Вернёт `telegram_id` пользователя сайта. TODO: реализовать проверку подписи.
-pub fn authenticate_web_user(_headers: &HeaderMap) -> Option<i64> {
-    None
+use crate::error::ApiError;
+
+/// Сессия сайта. Префикс `__Host-` требует `Secure`, `Path=/` и запрещает `Domain`: cookie нельзя подсунуть с поддомена.
+pub const SESSION_COOKIE: &str = "__Host-session";
+/// Одноразовая метка начатого входа: привязывает возврат из Telegram к тому же браузеру (защита от login CSRF).
+pub const LOGIN_STATE_COOKIE: &str = "__Host-login";
+/// Заголовок, которого не может поставить чужая страница без CORS-предзапроса (а CORS у нас выключен).
+pub const CSRF_HEADER: &str = "x-requested-with";
+pub const CSRF_VALUE: &str = "anime-hub";
+
+/// Значение cookie по имени из заголовка `Cookie`.
+pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|line| line.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v)
+}
+
+/// Заголовок `Set-Cookie`: `HttpOnly; Secure; SameSite=Lax; Path=/`.
+///
+/// `Lax`, а не `Strict`: после возврата из Telegram переход на сайт — это межсайтовая навигация верхнего уровня,
+/// и с `Strict` первая же страница открылась бы без сессии. Изменяющие запросы защищает [`check_csrf`].
+pub fn set_cookie(name: &str, value: &str, max_age_secs: i64) -> String {
+    format!("{name}={value}; Max-Age={max_age_secs}; Path=/; Secure; HttpOnly; SameSite=Lax")
+}
+
+pub fn clear_cookie(name: &str) -> String {
+    set_cookie(name, "", 0)
+}
+
+/// Хост из `Origin` (`https://site.example` → `site.example`); `null` и чужие схемы не принимаем.
+fn origin_host(origin: &str) -> Option<&str> {
+    origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .filter(|h| !h.is_empty() && !h.contains('/'))
+}
+
+/// Изменяющий запрос по сессии должен нести `X-Requested-With: anime-hub`, а `Origin` (если есть) — совпадать с `Host`.
+/// Безопасные методы (GET, HEAD, OPTIONS) не меняют состояние и пропускаются.
+pub fn check_csrf(method: &Method, headers: &HeaderMap) -> Result<(), ApiError> {
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return Ok(());
+    }
+    let marked = headers
+        .get(CSRF_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v == CSRF_VALUE);
+    if !marked {
+        return Err(ApiError::Forbidden(format!(
+            "header {CSRF_HEADER}: {CSRF_VALUE} is required"
+        )));
+    }
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+        let same = origin_host(origin)
+            .zip(host)
+            .is_some_and(|(o, h)| o.eq_ignore_ascii_case(h));
+        if !same {
+            return Err(ApiError::Forbidden("cross-origin request".into()));
+        }
+    }
+    Ok(())
+}
+
+/// Адрес клиента для лимитов входа. API доступен только через прокси (порт наружу не публикуется),
+/// а Caddy кладёт настоящий адрес клиента первым в `X-Forwarded-For`.
+pub fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|ip| !ip.is_empty() && ip.len() <= 45)
+        .unwrap_or("unknown")
+        .to_string()
+}
+
+/// Запрос пришёл на loopback-адрес (`localhost`, `127.0.0.1`, `[::1]`): только так разрешён вход-заглушка для разработки.
+pub fn is_loopback_host(headers: &HeaderMap) -> bool {
+    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    let name = match host.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    matches!(name, "localhost" | "127.0.0.1" | "::1")
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::HeaderValue;
+
+    use super::*;
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.append(
+                header::HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
+        }
+        h
+    }
+
+    #[test]
+    fn reads_a_cookie_among_others_and_across_headers() {
+        let h = headers(&[
+            ("cookie", "a=1; __Host-session=tok; b=2"),
+            ("cookie", "c=3"),
+        ]);
+        assert_eq!(cookie_value(&h, SESSION_COOKIE), Some("tok"));
+        assert_eq!(cookie_value(&h, "c"), Some("3"));
+        assert_eq!(cookie_value(&h, "missing"), None);
+        // имя совпадает целиком, а не по суффиксу
+        let h = headers(&[("cookie", "x__Host-session=bad")]);
+        assert_eq!(cookie_value(&h, SESSION_COOKIE), None);
+    }
+
+    #[test]
+    fn session_cookie_has_every_protective_attribute() {
+        let c = set_cookie(SESSION_COOKIE, "tok", 100);
+        for part in [
+            "__Host-session=tok",
+            "Path=/",
+            "Secure",
+            "HttpOnly",
+            "SameSite=Lax",
+        ] {
+            assert!(c.contains(part), "{c} без {part}");
+        }
+        assert!(!c.contains("Domain"), "с Domain __Host- не работает");
+        assert!(clear_cookie(SESSION_COOKIE).contains("Max-Age=0"));
+    }
+
+    #[test]
+    fn unsafe_methods_need_the_marker_header_and_a_matching_origin() {
+        let good = headers(&[
+            ("x-requested-with", "anime-hub"),
+            ("origin", "https://site.example"),
+            ("host", "site.example"),
+        ]);
+        assert!(check_csrf(&Method::POST, &good).is_ok());
+        // GET не меняет состояние
+        assert!(check_csrf(&Method::GET, &headers(&[])).is_ok());
+        // нет метки
+        assert!(check_csrf(&Method::POST, &headers(&[("host", "site.example")])).is_err());
+        // метка есть, но чужой Origin
+        for origin in [
+            "https://evil.example",
+            "null",
+            "https://site.example.evil.example",
+        ] {
+            let h = headers(&[
+                ("x-requested-with", "anime-hub"),
+                ("origin", origin),
+                ("host", "site.example"),
+            ]);
+            assert!(check_csrf(&Method::DELETE, &h).is_err(), "{origin}");
+        }
+        // не-браузерный клиент без Origin, но с меткой
+        assert!(check_csrf(&Method::PUT, &headers(&[("x-requested-with", "anime-hub")])).is_ok());
+        // чужое значение метки
+        assert!(
+            check_csrf(
+                &Method::POST,
+                &headers(&[("x-requested-with", "XMLHttpRequest")])
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn client_ip_comes_first_from_forwarded_for() {
+        let h = headers(&[("x-forwarded-for", "203.0.113.7, 10.0.0.2")]);
+        assert_eq!(client_ip(&h), "203.0.113.7");
+        assert_eq!(client_ip(&headers(&[])), "unknown");
+    }
+
+    #[test]
+    fn loopback_hosts_are_recognised_and_lookalikes_are_not() {
+        for ok in [
+            "localhost:8080",
+            "127.0.0.1",
+            "127.0.0.1:5173",
+            "[::1]:8080",
+        ] {
+            assert!(is_loopback_host(&headers(&[("host", ok)])), "{ok}");
+        }
+        for bad in [
+            "localhost.evil.example",
+            "site.example",
+            "127.0.0.1.evil.example",
+            "evil.example:127",
+        ] {
+            assert!(!is_loopback_host(&headers(&[("host", bad)])), "{bad}");
+        }
+        assert!(!is_loopback_host(&headers(&[])));
+    }
 }

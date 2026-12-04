@@ -49,6 +49,18 @@ pub struct RateConfig {
     pub prefix: String,
 }
 
+/// Вход пользователя с сайта (виджет Telegram Login, `docs/web-design.md`, §6.4а).
+#[derive(Debug, Clone)]
+pub struct WebConfig {
+    /// Токен бота хаба (`BOT_HUB_TOKEN`): им проверяется подпись виджета сайта. Нет токена — вход с сайта выключен.
+    pub hub_bot_token: Option<String>,
+    /// Адрес Bot API (`TELEGRAM_API_URL`); по умолчанию настоящий Telegram, в тестах — мок.
+    pub telegram_api_url: String,
+    /// Вход-заглушка для разработки (`WEB_DEV_LOGIN_TELEGRAM_ID`): Telegram id, под которым входит `POST /v1/auth/dev-login`.
+    /// Работает только для запросов на loopback-адрес; пусто — выключен.
+    pub dev_login_telegram_id: Option<i64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
@@ -66,6 +78,7 @@ pub struct Config {
     pub billing: BillingConfig,
     pub referral: ReferralConfig,
     pub rate: RateConfig,
+    pub web: WebConfig,
     pub supported_languages: Vec<String>,
 }
 
@@ -174,6 +187,19 @@ impl Config {
                 user_per_min: parse("RATE_LIMIT_USER_PER_MIN", 120)? as u32,
                 prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
             },
+            web: WebConfig {
+                hub_bot_token: get("BOT_HUB_TOKEN").filter(|v| !v.is_empty()),
+                telegram_api_url: get("TELEGRAM_API_URL")
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "https://api.telegram.org".to_string())
+                    .trim_end_matches('/')
+                    .to_string(),
+                dev_login_telegram_id: get("WEB_DEV_LOGIN_TELEGRAM_ID")
+                    .filter(|v| !v.is_empty())
+                    .map(|v| v.parse::<i64>())
+                    .transpose()
+                    .context("WEB_DEV_LOGIN_TELEGRAM_ID must be a Telegram id")?,
+            },
             supported_languages: get("SUPPORTED_LANGUAGES")
                 .filter(|v| !v.is_empty())
                 .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
@@ -266,6 +292,32 @@ mod tests {
             Config::from_vars(vars(&[
                 ("SERVICE_TOKEN_A", "t"),
                 ("SERVICE_SCOPES_A", "root")
+            ]))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn web_login_is_off_without_the_hub_bot_token() {
+        let cfg = Config::from_vars(vars(&[("SERVICE_TOKEN_A", "t")])).unwrap();
+        assert!(cfg.web.hub_bot_token.is_none());
+        assert!(cfg.web.dev_login_telegram_id.is_none());
+        assert_eq!(cfg.web.telegram_api_url, "https://api.telegram.org");
+        let cfg = Config::from_vars(vars(&[
+            ("SERVICE_TOKEN_A", "t"),
+            ("BOT_HUB_TOKEN", "123:abc"),
+            ("TELEGRAM_API_URL", "http://127.0.0.1:9/"),
+            ("WEB_DEV_LOGIN_TELEGRAM_ID", "42"),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.web.hub_bot_token.as_deref(), Some("123:abc"));
+        assert_eq!(cfg.web.telegram_api_url, "http://127.0.0.1:9");
+        assert_eq!(cfg.web.dev_login_telegram_id, Some(42));
+        // мусор вместо id не принимаем молча
+        assert!(
+            Config::from_vars(vars(&[
+                ("SERVICE_TOKEN_A", "t"),
+                ("WEB_DEV_LOGIN_TELEGRAM_ID", "me")
             ]))
             .is_err()
         );

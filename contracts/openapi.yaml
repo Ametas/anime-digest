@@ -4,7 +4,7 @@ info:
   description: |-
     Внутренний API хаба экосистемы Telegram-ботов: пользователь, тариф и лимиты, платежи Stars, события.
 
-    Авторизация: `X-Service-Token` (токен бота, у каждого свой). Пользовательские эндпоинты требуют `X-On-Behalf-Of` (Telegram id): пользователь создаётся при первом обращении. Необязательные заголовки: `X-Request-Id` (сквозной), `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`.
+    Авторизация: `X-Service-Token` (токен бота, у каждого свой). Пользовательские эндпоинты требуют `X-On-Behalf-Of` (Telegram id): пользователь создаётся при первом обращении. Те же пользовательские эндпоинты доступны сайту по сессии (cookie `__Host-session`, вход — `/v1/auth/*`); изменяющие запросы по сессии несут `X-Requested-With: anime-hub`. Необязательные заголовки: `X-Request-Id` (сквозной), `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`.
   license:
     name: ''
   version: 0.1.0
@@ -443,6 +443,98 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: 'Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.'
+      operationId: logout
+      responses:
+        '204':
+          description: Сессия отозвана, cookie стёрта
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /v1/auth/logout-all:
+    post:
+      tags:
+      - auth
+      summary: 'Выйти на всех устройствах: отзывает все сессии пользователя.'
+      operationId: logout_all
+      responses:
+        '204':
+          description: Все сессии пользователя отозваны
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /v1/auth/telegram/callback:
+    get:
+      tags:
+      - auth
+      summary: |-
+        Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
+        При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
+      operationId: callback
+      parameters:
+      - name: state
+        in: query
+        description: Метка из /v1/auth/telegram/widget; должна совпасть с cookie `__Host-login`
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: query
+        description: Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '303':
+          description: 'Успех: `Location: /` и cookie `__Host-session`. Ошибка: `Location: /login.html?error=<код>`; коды: state, signature, expired, replay, malformed, rate, disabled, internal'
+      security: []
+  /v1/auth/telegram/widget:
+    get:
+      tags:
+      - auth
+      summary: Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+      operationId: widget
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WidgetConfig'
+        '404':
+          description: Вход с сайта не настроен (нет токена бота хаба)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Telegram не ответил на getMe
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
   /v1/bots:
     get:
       tags:
@@ -6780,6 +6872,19 @@ components:
           format: date-time
         url:
           type: string
+    WidgetConfig:
+      type: object
+      description: Всё, что нужно странице входа, чтобы показать виджет.
+      required:
+      - bot_username
+      - state
+      properties:
+        bot_username:
+          type: string
+          description: Имя бота (без `@`) для `data-telegram-login`; API берёт его у Telegram (`getMe`).
+        state:
+          type: string
+          description: 'Метка начатого входа: добавляется в `data-auth-url` как `?state=`. Такая же лежит в cookie `__Host-login`.'
   securitySchemes:
     on_behalf_of:
       type: apiKey
@@ -6794,6 +6899,8 @@ components:
 tags:
 - name: system
   description: Служебные эндпоинты
+- name: auth
+  description: 'Вход на сайт: виджет Telegram Login, выход. Без токена сервиса'
 - name: me
   description: 'Пользователь: профиль, настройки, связь с ботом, рефералы'
 - name: entitlements
