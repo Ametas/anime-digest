@@ -1,7 +1,7 @@
 //! Уведомления о выходе серий (воркер): сбор расписания, самовосстановление данных, постановка в очередь, отправка, жизненный цикл подписки, напоминание.
 //!
 //! Шаги (все идемпотентны и безопасны при нескольких воркерах):
-//! 1. [`sync_daily`] — раз в сутки обновляет у источников с расписанием (`schedule_jp` + пакетный запрос: Shikimori) тайтлы с активными подписками,
+//! 1. [`sync_daily`] — раз в сутки обновляет у источников с расписанием (`schedule_jp` + пакетный запрос: Shikimori) тайтлы с активными подписками и записями «Смотрю»,
 //!    пакетами по 50 (предел GraphQL Shikimori), и пишет события выхода в `catalog.schedule_events` (дедуп — уникальный ключ события).
 //! 2. [`refresh_stale`] — каждый прогон: тайтлы новых подписок без проверки и тайтлы, у которых серия выходит в ближайшие 75 минут, а данным больше 45 минут
 //!    (расписание сдвигают). Один пакет за прогон: на источник идёт запрос на тайтл, а не на подписчика.
@@ -26,8 +26,10 @@ use crate::services::{
     diary::dub,
     entitlements,
     events::{self, topic},
+    excluded,
     notify::{self, FEATURE_SUBSCRIPTIONS},
     providers::{self, Call, ProvidersConfig, Registry},
+    tracked_titles,
 };
 
 /// Предел пакета запроса по id (GraphQL Shikimori отдаёт не больше 50).
@@ -98,7 +100,7 @@ async fn mark_checked(db: &PgPool, ids: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// Суточный сбор: обновляет все тайтлы с активными подписками (онгоинги и анонсы). Запускается не чаще раза в `period`
+/// Суточный сбор: обновляет все отслеживаемые тайтлы — активные подписки и записи «Смотрю» (онгоинги и анонсы; 18+ и скрытые не запрашиваются). Запускается не чаще раза в `period`
 /// (время последнего прогона хранится в БД, перезапуск воркера лишних запросов не вызывает).
 pub async fn sync_daily(db: &PgPool, reg: &Registry, period: Duration) -> Result<usize> {
     let last: Option<DateTime<Utc>> = sqlx::query_scalar(
@@ -110,10 +112,15 @@ pub async fn sync_daily(db: &PgPool, reg: &Registry, period: Duration) -> Result
     if last.is_some_and(|t| (Utc::now() - t).to_std().is_ok_and(|age| age < period)) {
         return Ok(0);
     }
-    let ids: Vec<i64> = sqlx::query_scalar(
-        "select distinct s.title_id from notify.subscriptions s join catalog.titles t on t.id = s.title_id
-         where s.state = 'active' and s.kind = 'release' and t.release_status in ('anons', 'ongoing') order by s.title_id",
-    )
+    let ids: Vec<i64> = sqlx::query_scalar(concat!(
+        "with ",
+        tracked_titles!(),
+        "
+         select t.id from tracked k join catalog.titles t on t.id = k.title_id
+         where t.release_status in ('anons', 'ongoing') and not ",
+        excluded!("t"),
+        " order by t.id"
+    ))
     .fetch_all(db)
     .await?;
     let n = refresh_titles(db, reg, &ids).await?;
@@ -128,18 +135,22 @@ pub async fn sync_daily(db: &PgPool, reg: &Registry, period: Duration) -> Result
 
 /// Самовосстановление между суточными сборами: новые подписки (тайтл ещё не проверялся) и ближайшие выходы с устаревшими данными.
 pub async fn refresh_stale(db: &PgPool, reg: &Registry) -> Result<usize> {
-    let ids: Vec<i64> = sqlx::query_scalar(
-        "select distinct s.title_id from notify.subscriptions s
-         join catalog.titles t on t.id = s.title_id and t.release_status in ('anons', 'ongoing')
-         left join notify.title_checks c on c.title_id = s.title_id
-         where s.state = 'active' and s.kind = 'release' and (
-               c.title_id is null
+    let ids: Vec<i64> = sqlx::query_scalar(concat!(
+        "with ",
+        tracked_titles!(),
+        "
+         select t.id from tracked k
+         join catalog.titles t on t.id = k.title_id and t.release_status in ('anons', 'ongoing') and not ",
+        excluded!("t"),
+        "
+         left join notify.title_checks c on c.title_id = t.id
+         where c.title_id is null
             or (c.checked_at < now() - interval '45 minutes' and exists (
                    select 1 from catalog.schedule_events e
-                   where e.title_id = s.title_id and e.kind = 'air_jp'
-                     and e.at between now() - interval '10 minutes' and now() + interval '75 minutes')))
-         limit 50",
-    )
+                   where e.title_id = t.id and e.kind = 'air_jp'
+                     and e.at between now() - interval '10 minutes' and now() + interval '75 minutes'))
+         order by t.id limit 50"
+    ))
     .fetch_all(db)
     .await?;
     refresh_titles(db, reg, &ids).await

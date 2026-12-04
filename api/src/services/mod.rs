@@ -143,7 +143,36 @@ macro_rules! quiet_hours_end {
     };
 }
 
-pub(crate) use {in_quiet_hours, local_clock, quiet_hours_end};
+/// CTE `tracked(title_id)` — тайтлы, расписание выхода которых нужно знать: активные подписки на выход серий и записи дневника «Смотрю».
+/// Единственное место правила «чьё расписание собираем и показываем»: суточный сбор и самовосстановление воркера берут все тайтлы
+/// (`tracked_titles!()`), экран расписания — тайтлы одного пользователя (`tracked_titles!("$1")`, аргумент — SQL-параметр с id пользователя).
+/// Макрос, а не const, чтобы SQL оставался литералом (sqlx 0.9 не принимает динамические строки).
+macro_rules! tracked_titles {
+    () => {
+        tracked_titles!(@cte "true", "true")
+    };
+    ($user:literal) => {
+        tracked_titles!(
+            @cte
+            concat!("s.user_id = ", $user),
+            concat!("e.user_id = ", $user)
+        )
+    };
+    (@cte $subs:expr, $entries:expr) => {
+        concat!(
+            "tracked as (
+                select s.title_id from notify.subscriptions s where s.state = 'active' and s.kind = 'release' and ",
+            $subs,
+            "
+                union
+                select e.title_id from diary.entries e where e.status = 'watching' and ",
+            $entries,
+            ")"
+        )
+    };
+}
+
+pub(crate) use {excluded, in_quiet_hours, local_clock, quiet_hours_end, tracked_titles};
 
 pub mod admin;
 pub mod billing;
@@ -157,4 +186,5 @@ pub mod notify;
 pub mod payload;
 pub mod providers;
 pub mod referrals;
+pub mod schedule;
 pub mod users;
