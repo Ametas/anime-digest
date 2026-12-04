@@ -102,10 +102,38 @@ pub(super) async fn resolve_title(
     }
 }
 
+/// Пары (источник, id), по которым запись можно найти в каталоге: её перекрёстные id и собственный id источника-«двойника». Id Shikimori равен id MyAnimeList
+/// (так устроен Shikimori), поэтому «MAL X» находит и тайтл с «Shikimori X» и наоборот, даже если запись источника назвала только одно из двух.
+/// Пары самого источника записи не нужны: они разобраны отдельно (`existing`). Единственное место этого правила для сопоставления.
+fn lookup_pairs(rec: &SourceTitle) -> Vec<(String, String)> {
+    let twin = |provider: &str| match provider {
+        "mal" => Some("shikimori"),
+        "shikimori" => Some("mal"),
+        _ => None,
+    };
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    let mut add = |provider: &str, id: &str| {
+        if provider != rec.provider && !pairs.iter().any(|(p, i)| p == provider && i == id) {
+            pairs.push((provider.to_string(), id.to_string()));
+        }
+    };
+    for c in &rec.cross_ids {
+        add(&c.provider, &c.id);
+        if let Some(t) = twin(&c.provider) {
+            add(t, &c.id);
+        }
+    }
+    if let Some(t) = twin(&rec.provider) {
+        add(t, &rec.external_id);
+    }
+    pairs
+}
+
 /// Тайтлы, на которые указывают перекрёстные id записи (кроме запрещённых вручную).
 async fn cross_candidates(tx: &mut PgConnection, rec: &SourceTitle) -> Result<Vec<i64>> {
-    let providers: Vec<&str> = rec.cross_ids.iter().map(|c| c.provider.as_str()).collect();
-    let ids: Vec<&str> = rec.cross_ids.iter().map(|c| c.id.as_str()).collect();
+    let pairs = lookup_pairs(rec);
+    let providers: Vec<&str> = pairs.iter().map(|(p, _)| p.as_str()).collect();
+    let ids: Vec<&str> = pairs.iter().map(|(_, i)| i.as_str()).collect();
     Ok(sqlx::query_scalar(
         "select distinct e.title_id
          from catalog.title_external_ids e
@@ -200,4 +228,54 @@ fn title_refs(ids: &[i64]) -> Value {
             .map(|id| json!({ "title_id": id }))
             .collect::<Vec<_>>()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::providers::CrossId;
+
+    fn rec(provider: &str, id: &str, cross: &[(&str, &str)]) -> SourceTitle {
+        SourceTitle {
+            provider: provider.into(),
+            external_id: id.into(),
+            cross_ids: cross
+                .iter()
+                .map(|(p, i)| CrossId {
+                    provider: (*p).into(),
+                    id: (*i).into(),
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_mal_id_also_finds_the_shikimori_title_and_the_other_way_round() {
+        let sorted = |mut v: Vec<(String, String)>| {
+            v.sort();
+            v
+        };
+        let p = |a: &str, b: &str| (a.to_string(), b.to_string());
+        // Kitsu назвал только MAL: Shikimori с тем же номером тоже кандидат
+        assert_eq!(
+            sorted(lookup_pairs(&rec(
+                "kitsu",
+                "7",
+                &[("mal", "20"), ("anilist", "9")]
+            ))),
+            vec![p("anilist", "9"), p("mal", "20"), p("shikimori", "20")]
+        );
+        // YummyAnime назвал только Shikimori: кандидат и MAL
+        assert_eq!(
+            sorted(lookup_pairs(&rec("yummyanime", "3", &[("shikimori", "5")]))),
+            vec![p("mal", "5"), p("shikimori", "5")]
+        );
+        // собственный id Shikimori — это MAL того же номера; пара самого источника не нужна
+        assert_eq!(
+            lookup_pairs(&rec("shikimori", "11", &[("mal", "11")])),
+            vec![p("mal", "11")]
+        );
+        assert!(lookup_pairs(&rec("annict", "1", &[])).is_empty());
+    }
 }
