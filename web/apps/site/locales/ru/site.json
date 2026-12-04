@@ -182,5 +182,27 @@
     "days_few": "{{count}} дня",
     "days_many": "{{count}} дней",
     "days_other": "{{count}} дня"
+  },
+  "stats": {
+    "loading": "Считаем статистику…",
+    "error": "Не удалось загрузить статистику. Попробуйте позже.",
+    "period": {
+      "label": "Период",
+      "all": "За всё время",
+      "year": "За год"
+    },
+    "titles": "Тайтлов",
+    "episodes": "Серий",
+    "time": "Время просмотра",
+    "timeValue": "{{days}} д {{hours}} ч {{minutes}} мин",
+    "estimate": "приблизительно",
+    "avgRating": "Средняя оценка",
+    "byStatus": "По статусам",
+    "genres": "Любимые жанры",
+    "noGenres": "Жанры появятся, когда вы начнёте смотреть.",
+    "ratings": "Оценки",
+    "dynamics": "Динамика по месяцам",
+    "dynamicsHint": "серий (завершено)",
+    "monthValue": "{{episodes}} ({{completed}})"
   }
 }
