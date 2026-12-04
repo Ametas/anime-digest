@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'outline' | 'fill' | 'ghost' | 'danger';
+  variant?: 'outline' | 'fill' | 'ghost' | 'danger' | 'light' | 'onFill';
   size?: 'md' | 'sm';
   /** Идёт операция: кнопка не нажимается, скринридер слышит «занято». */
   loading?: boolean;

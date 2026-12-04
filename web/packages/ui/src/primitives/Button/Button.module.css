@@ -52,6 +52,10 @@
 
 .ghost { --fc: var(--paper); --hc: var(--ink); --tc: var(--fg); --bc: var(--bd2); }
 
+.light { --fc: var(--fill); --hc: var(--on-fill); --tc: var(--ink); --bc: var(--lav); background: var(--lav); font-weight: 700; }
+
+.onFill { --fc: var(--lav); --hc: var(--ink); --tc: var(--on-fill); --bc: color-mix(in srgb, var(--on-fill) 55%, transparent); }
+
 .danger { --fc: var(--bad-fill); --hc: var(--on-fill); --tc: var(--bad); --bc: color-mix(in srgb, var(--bad) 55%, transparent); }
 
 .sm { padding: 0 14px; font-size: 0.8125rem; }

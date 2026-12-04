@@ -1,8 +1,10 @@
-.placeholder { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 18px 22px; border: 1px dashed var(--bd); border-radius: var(--r-md); }
+.placeholder { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 18px; border: 1px dashed var(--bd); border-radius: var(--r-md); }
 
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-.title { font-size: 1.0625rem; letter-spacing: -0.03em; }
+.title { font-size: 1rem; letter-spacing: -0.03em; }
+
+.label { padding: 2px 8px; border: 1px solid var(--bd3); border-radius: var(--r-pill); color: var(--lav); font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; }
 
 .hint { margin: 0 0 6px; color: var(--muted); font-size: 0.8125rem; }
 

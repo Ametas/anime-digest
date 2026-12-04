@@ -15,16 +15,18 @@ export interface CoverProps {
   /** Подпись сверху (тип, год) и название снизу — только на нарисованной обложке. */
   meta?: ReactNode;
   title?: ReactNode;
+  /** Растянуть на весь родитель вместо пропорции 2:3 (фон блока «Продолжить»); размер знака и подписей — `--cv-glyph`, `--cv-label` родителя. */
+  fill?: boolean;
   className?: string;
 }
 
 /** Обложка тайтла 2:3. Постер приходит с адреса источника (хосты разрешает CSP), запасная — рисуется из токенов. Одна на весь проект. */
-export function Cover({ src, glyph, seed, meta, title, className }: CoverProps) {
+export function Cover({ src, glyph, seed, meta, title, fill, className }: CoverProps) {
   const [failed, setFailed] = useState(false);
   const n = Math.abs(seed);
   const showPoster = Boolean(src) && !failed;
   return (
-    <div className={clsx(styles.cover, styles[`tone${n % TONES}`], styles[`pat${Math.floor(n / TONES) % PATTERNS}`], className)}>
+    <div className={clsx(styles.cover, styles[`tone${n % TONES}`], styles[`pat${Math.floor(n / TONES) % PATTERNS}`], fill && styles.fill, className)}>
       {showPoster ? (
         <img className={styles.poster} src={src ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (

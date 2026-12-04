@@ -21,3 +21,5 @@
   font-size: 0.625rem;
   letter-spacing: 0.06em;
 }
+
+.lav { padding: 6px 12px; border-color: var(--bd3); color: var(--lav); font-size: 0.75rem; font-weight: 400; }

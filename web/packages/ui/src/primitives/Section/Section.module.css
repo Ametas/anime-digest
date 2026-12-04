@@ -1,0 +1,7 @@
+.section { min-width: 0; margin-bottom: 40px; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+.title { font-weight: 800; font-size: 1rem; letter-spacing: -0.03em; }
+
+.aside { margin-left: auto; color: var(--muted); font-size: 0.75rem; }

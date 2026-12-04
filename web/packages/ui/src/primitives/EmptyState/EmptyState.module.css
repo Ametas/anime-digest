@@ -1,0 +1,5 @@
+.empty { padding: 48px 24px; border: 1px dashed var(--bd); border-radius: var(--r-sm); color: var(--muted); text-align: center; }
+
+.empty b { display: block; margin-bottom: 8px; color: var(--fg); font-family: var(--display); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.04em; }
+
+.action { margin-top: 20px; }

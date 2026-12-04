@@ -6,4 +6,5 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const WithoutTitle: Story = { args: { title: undefined } };
 export const WithoutHint: Story = { args: { children: undefined } };

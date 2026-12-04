@@ -1,10 +1,10 @@
 import clsx from 'clsx';
 import type { HTMLAttributes, ReactNode } from 'react';
-import { Badge } from '../Badge';
 import styles from './Placeholder.module.css';
 
 export interface PlaceholderProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
-  title: ReactNode;
+  /** Без заголовка остаётся только метка: заглушка под заголовком раздела, который уже назван. */
+  title?: ReactNode;
   /** Метка состояния («Скоро»): текст приходит снаружи, `ui` текстов не содержит. */
   label: ReactNode;
   /** Пояснение, что здесь будет. */
@@ -16,8 +16,8 @@ export function Placeholder({ title, label, className, children, ...rest }: Plac
   return (
     <section className={clsx(styles.placeholder, className)} {...rest}>
       <header className={styles.head}>
-        <h3 className={styles.title}>{title}</h3>
-        <Badge tone="off">{label}</Badge>
+        {title && <h3 className={styles.title}>{title}</h3>}
+        <span className={styles.label}>{label}</span>
       </header>
       {children && <p className={styles.hint}>{children}</p>}
       <span className={styles.line} aria-hidden="true" />

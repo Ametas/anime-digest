@@ -25,9 +25,11 @@
 .pat3 { --cv-pattern: linear-gradient(var(--cv-ink) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(90deg, var(--cv-ink) 1px, transparent 1px) 0 0 / 18px 18px; }
 .pat4 { --cv-pattern: linear-gradient(100deg, transparent 0 58%, var(--cv-ink) 58% 100%); }
 
+.fill { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
+
 .poster { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
 
-.meta { position: relative; font-size: 0.6875rem; letter-spacing: 0.02em; }
+.meta { position: relative; font-size: 0.6875rem; letter-spacing: 0.02em; opacity: var(--cv-label, 1); transition: opacity var(--dur); }
 
 .glyph {
   position: absolute;
@@ -35,15 +37,18 @@
   bottom: -0.18em;
   z-index: -1;
   font-family: var(--jp);
-  font-size: 7.5rem;
+  font-size: var(--cv-glyph, 7.5rem);
   font-weight: 900;
   line-height: 1;
   opacity: 0.2;
+  transition: font-size var(--dur-slow) var(--out);
   pointer-events: none;
 }
 
 .title {
   position: relative;
+  opacity: var(--cv-label, 1);
+  transition: opacity var(--dur);
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;

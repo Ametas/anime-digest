@@ -17,6 +17,8 @@ export function useFormat() {
     dayMonth: (isoDay: string) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${isoDay}T00:00:00Z`)),
     /** «дек. 26» — месяц и год для подписей столбиков из `YYYY-MM[-DD]`. */
     monthYear: (month: string) => new Intl.DateTimeFormat(lng, { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(`${month.slice(0, 7)}-01T00:00:00Z`)),
+    /** «пятница, 4 декабря». */
+    weekdayDate: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d)),
     /** «4 декабря 2026 г.» */
     dateLong: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { dateStyle: 'long' }).format(new Date(d)),
     relative: (value: number, unit: Intl.RelativeTimeFormatUnit) => new Intl.RelativeTimeFormat(lng, { numeric: 'auto' }).format(value, unit),

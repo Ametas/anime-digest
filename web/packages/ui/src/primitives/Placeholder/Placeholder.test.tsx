@@ -10,6 +10,12 @@ describe('Placeholder', () => {
     expect(screen.getByText('Подборки появятся позже')).toBeInTheDocument();
   });
 
+  it('без заголовка — только метка', () => {
+    render(<Placeholder label="Скоро" />);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByText('Скоро')).toBeInTheDocument();
+  });
+
   it('серые полоски скрыты от скринридера', () => {
     const { container } = render(<Placeholder title="Лента" label="Скоро" />);
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
