@@ -591,7 +591,7 @@ async fn a_failed_remote_search_is_retried_soon_and_a_good_one_is_remembered_for
         }
     };
 
-    mock.fail_next(1, 500, None);
+    mock.fail_next(3, 500, None); // все три короткие попытки неудачны
     assert!(names(&search(&app, "тысячелетняя кровавая").await).is_empty());
     let short = ttl(&app, pattern.clone()).await;
     assert!(

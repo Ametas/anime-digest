@@ -17,6 +17,8 @@ pub(super) struct Common {
     breaker: BreakerConfig,
     retries: u32,
     api_timeout: Duration,
+    api_attempts: u32,
+    api_attempt_timeout: Duration,
     user_agent: String,
     allow_unconfirmed: bool,
 }
@@ -34,9 +36,15 @@ impl Common {
                 ),
             },
             retries: env.num("PROVIDER_RETRIES", 2)?.min(5),
-            // Запрос, который ждёт человек, не дольше 6 секунд (клиент бота ждёт 10): иначе пользователь видит общую ошибку вместо «источник недоступен».
+            // Запрос, который ждёт человек, не дольше 8 секунд вместе с повторами (клиент бота ждёт 10): иначе пользователь видит общую ошибку
+            // вместо «источник недоступен». Короткие попытки: зависший источник быстро сменяется повтором.
             api_timeout: Duration::from_secs(
-                env.num("PROVIDER_API_TIMEOUT_SECS", 6)?.clamp(1, 9) as u64
+                env.num("PROVIDER_API_TIMEOUT_SECS", 8)?.clamp(1, 9) as u64
+            ),
+            api_attempts: env.num("PROVIDER_API_ATTEMPTS", 3)?.clamp(1, 5),
+            api_attempt_timeout: Duration::from_millis(
+                env.num("PROVIDER_API_ATTEMPT_TIMEOUT_MS", 2500)?
+                    .clamp(300, 9000) as u64,
             ),
             user_agent: env
                 .var("CATALOG_USER_AGENT")
@@ -94,6 +102,8 @@ fn gate(env: &Env, common: &Common, d: &Def) -> Result<GateConfig> {
     gate.breaker = common.breaker;
     gate.retries = common.retries;
     gate.api_timeout = common.api_timeout;
+    gate.api_attempts = common.api_attempts;
+    gate.api_attempt_timeout = common.api_attempt_timeout;
     gate.timeout = Duration::from_secs(
         env.num(&format!("{}_TIMEOUT_SECS", d.prefix), d.timeout)?
             .max(1) as u64,

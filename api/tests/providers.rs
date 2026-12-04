@@ -349,7 +349,7 @@ async fn a_failed_probe_reopens_the_breaker_at_once() {
 }
 
 #[tokio::test]
-async fn background_requests_are_retried_with_backoff_but_interactive_ones_are_not() {
+async fn background_requests_are_retried_with_backoff() {
     let mock = Mock::start().await;
     mock.on(
         "GET /app/search/releases",
@@ -369,27 +369,215 @@ async fn background_requests_are_retried_with_backoff_but_interactive_ones_are_n
         &prefix(),
     )
     .await;
-    let p = reg.get("anilibria").unwrap();
-    // интерактивный запрос: одна попытка
-    let started = Instant::now();
-    let err = p
-        .search(
-            Call {
-                class: Class::Api,
-                wait: Duration::from_secs(1),
-            },
-            "x",
-            3,
-        )
+    let page = reg
+        .get("anilibria")
+        .unwrap()
+        .search(call(), "x", 3)
         .await
-        .unwrap_err();
-    assert!(matches!(err, ProviderError::Unavailable(_)));
-    assert_eq!(mock.count("GET /app/search/releases"), 1);
-    assert!(started.elapsed() < Duration::from_millis(400));
-    // фоновый: ещё одна неудача и успех на третьей попытке
-    let page = p.search(call(), "x", 3).await.unwrap();
+        .unwrap();
     assert_eq!(page.items.len(), 2);
     assert_eq!(mock.count("GET /app/search/releases"), 3);
+}
+
+fn interactive() -> Call {
+    Call {
+        class: Class::Api,
+        wait: Duration::from_secs(2),
+    }
+}
+
+#[tokio::test]
+async fn an_interactive_request_makes_a_few_short_attempts_before_reporting_unavailable() {
+    // случайный сбой источника (502, затем таймаут) человек не видит: третья попытка успешна
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /app/search/releases",
+        vec![
+            Reply::status(502),
+            Reply::json(LIBERTY_SEARCH).slow(Duration::from_secs(5)),
+            Reply::json(LIBERTY_SEARCH),
+        ],
+    );
+    let reg = registry(
+        &mock,
+        "anilibria",
+        &[
+            ("PROVIDER_BREAKER_FAILURES", "10"),
+            ("PROVIDER_API_ATTEMPT_TIMEOUT_MS", "700"),
+        ],
+        &prefix(),
+    )
+    .await;
+    let p = reg.get("anilibria").unwrap();
+    let started = Instant::now();
+    let page = p.search(interactive(), "x", 3).await.unwrap();
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(mock.count("GET /app/search/releases"), 3);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "таймаут попытки короткий, медленный ответ не ждём: {:?}",
+        started.elapsed()
+    );
+
+    // источник лежит: ровно три попытки, потом «недоступен», и всё это укладывается в бюджет человека
+    let down = Mock::start().await;
+    down.on("GET /app/search/releases", vec![Reply::status(502)]);
+    let reg = registry(
+        &down,
+        "anilibria",
+        &[("PROVIDER_BREAKER_FAILURES", "10")],
+        &prefix(),
+    )
+    .await;
+    let started = Instant::now();
+    let err = reg
+        .get("anilibria")
+        .unwrap()
+        .search(interactive(), "x", 3)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ProviderError::Unavailable(_)), "{err:?}");
+    assert_eq!(down.count("GET /app/search/releases"), 3);
+    assert!(started.elapsed() < Duration::from_secs(8));
+}
+
+#[tokio::test]
+async fn ten_simultaneous_searches_wait_for_their_slots_instead_of_failing() {
+    // очереди нет: каждый запрос сам ждёт слот; при 3 запросах в секунду десять одновременных проходят за ~3 секунды
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /app/search/releases",
+        vec![Reply::json(LIBERTY_SEARCH)],
+    );
+    let reg = registry(
+        &mock,
+        "anilibria",
+        &[("ANILIBRIA_RPS", "3"), ("ANILIBRIA_RPM_API", "60")],
+        &prefix(),
+    )
+    .await;
+    let p = reg.get("anilibria").unwrap();
+    let started = Instant::now();
+    let tasks: Vec<_> = (0..10)
+        .map(|_| {
+            let p = p.clone();
+            tokio::spawn(async move { p.search(Call::api(), "x", 3).await })
+        })
+        .collect();
+    let mut results = Vec::new();
+    for t in tasks {
+        results.push(t.await.unwrap());
+    }
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    assert_eq!(mock.count("GET /app/search/releases"), 10);
+    assert!(
+        started.elapsed() > Duration::from_millis(2500),
+        "лимит 3 в секунду соблюдён: {:?}",
+        started.elapsed()
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(6),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+/// Сервер, который в первый раз присылает заголовки и начало тела и зависает, а во второй отвечает целиком.
+async fn stalling_body_server(json: &'static str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut n = 0;
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            n += 1;
+            let stall = n == 1;
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    json.len()
+                );
+                let _ = sock.write_all(head.as_bytes()).await;
+                if stall {
+                    let _ = sock.write_all(&json.as_bytes()[..5]).await;
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                } else {
+                    let _ = sock.write_all(json.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                }
+            });
+        }
+    });
+    url
+}
+
+#[tokio::test]
+async fn a_body_that_stalls_after_the_headers_is_retried_like_a_timeout() {
+    let url = stalling_body_server(LIBERTY_SEARCH).await;
+    let mock = Mock::start().await;
+    let reg = registry(
+        &mock,
+        "anilibria",
+        &[
+            ("ANILIBRIA_BASE_URL", url.as_str()),
+            ("PROVIDER_API_ATTEMPT_TIMEOUT_MS", "700"),
+            ("PROVIDER_BREAKER_FAILURES", "10"),
+        ],
+        &prefix(),
+    )
+    .await;
+    let started = Instant::now();
+    let page = reg
+        .get("anilibria")
+        .unwrap()
+        .search(interactive(), "x", 3)
+        .await
+        .unwrap();
+    assert_eq!(page.items.len(), 2);
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn the_attempts_of_an_interactive_request_fit_into_its_budget() {
+    // бюджет 1 с: первая попытка зависает и обрывается по остатку бюджета, повтор уже не успевает
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /app/search/releases",
+        vec![Reply::json(LIBERTY_SEARCH).slow(Duration::from_secs(5))],
+    );
+    let reg = registry(
+        &mock,
+        "anilibria",
+        &[
+            ("PROVIDER_API_TIMEOUT_SECS", "1"),
+            ("PROVIDER_BREAKER_FAILURES", "10"),
+        ],
+        &prefix(),
+    )
+    .await;
+    let started = Instant::now();
+    let err = reg
+        .get("anilibria")
+        .unwrap()
+        .search(interactive(), "x", 3)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ProviderError::Unavailable(_)), "{err:?}");
+    assert_eq!(mock.count("GET /app/search/releases"), 1);
+    assert!(
+        started.elapsed() < Duration::from_millis(2500),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 // ---------- 5. таймауты, заглушка защиты, дрейф формата ----------

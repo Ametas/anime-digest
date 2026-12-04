@@ -390,7 +390,23 @@ mod tests {
         let d = cfg(&[]).unwrap();
         assert_eq!(
             d.settings("shikimori").unwrap().gate.api_timeout,
-            Duration::from_secs(6)
+            Duration::from_secs(8)
+        );
+        // три короткие попытки по 2,5 с; настраиваются, но не выходят за разумные пределы
+        let g = &d.settings("shikimori").unwrap().gate;
+        assert_eq!(
+            (g.api_attempts, g.api_attempt_timeout),
+            (3, Duration::from_millis(2500))
+        );
+        let tuned = cfg(&[
+            ("PROVIDER_API_ATTEMPTS", "99"),
+            ("PROVIDER_API_ATTEMPT_TIMEOUT_MS", "1"),
+        ])
+        .unwrap();
+        let g = &tuned.settings("shikimori").unwrap().gate;
+        assert_eq!(
+            (g.api_attempts, g.api_attempt_timeout),
+            (5, Duration::from_millis(300))
         );
         assert!(
             cfg(&[("PROVIDER_API_TIMEOUT_SECS", "60")])

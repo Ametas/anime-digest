@@ -363,7 +363,7 @@ docker compose up -d --build api bot-reminders
 | `SEARCH_DEFAULT_SOURCE`, `SOURCE_SEARCH_PER_USER_PER_MIN`, `CATALOG_REMOTE_FILL` | api | источник поиска по умолчанию, квота живых запросов на пользователя, прежний запасной поиск (выключен) |
 | `CATALOG_PRIORITY`, `CATALOG_PRIORITY_<ГРУППА>` | api, worker | приоритет источников при слиянии, общий и по группам полей |
 | `CATALOG_LINK_PRIORITY`, `CATALOG_LINK_EXCLUDE` | api | порядок и исключения нейтральных ссылок на тайтл |
-| `PROVIDER_RETRIES`, `PROVIDER_API_TIMEOUT_SECS`, `PROVIDER_BREAKER_FAILURES/WINDOW_SECS/OPEN_SECS` | api, worker | повторы воркера, потолок на запрос, который ждёт человек (6 с), выключатель источников |
+| `PROVIDER_RETRIES`, `PROVIDER_API_TIMEOUT_SECS`, `PROVIDER_API_ATTEMPTS`, `PROVIDER_API_ATTEMPT_TIMEOUT_MS`, `PROVIDER_BREAKER_FAILURES/WINDOW_SECS/OPEN_SECS` | api, worker | повторы воркера, бюджет запроса, который ждёт человек (8 с), его число коротких попыток (3 по 2,5 с), выключатель источников |
 | `CATALOG_*_INTERVAL_SECS`, `CATALOG_*_MAX_PAGES`, `CATALOG_*_PER_RUN` | worker | расписание и размеры пачек фоновых задач |
 | `CATALOG_HIDE_R_PLUS` | api, worker | скрывать и тайтлы с рейтингом `r_plus` |
 | `CATALOG_SYNC_ENABLED` | worker | `false` — воркер не ходит ни в один источник (оффлайн-стенд, CI) |

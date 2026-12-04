@@ -1379,11 +1379,17 @@ async fn without_stored_flags_and_with_a_dead_source_the_filter_still_applies_by
 
 #[sqlx::test]
 async fn a_failed_relations_lookup_is_not_cached_for_the_whole_ttl(pool: PgPool) {
-    // GraphQL связей падает, записи участников приходят: состав показываем, но в кеш он попадает ненадолго и признаки в каталог не пишутся
+    // GraphQL связей падает на всех трёх коротких попытках, записи участников приходят: состав показываем, но в кеш он попадает ненадолго
+    // и признаки в каталог не пишутся
     let m = Mock::start().await;
     m.on(
         "POST /api/graphql",
-        vec![Reply::status(500), Reply::json(SHIKI)],
+        vec![
+            Reply::status(500),
+            Reply::status(500),
+            Reply::status(500),
+            Reply::json(SHIKI),
+        ],
     )
     .on(
         "GET /api/animes/52299/franchise",

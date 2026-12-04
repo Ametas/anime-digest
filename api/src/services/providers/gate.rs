@@ -2,8 +2,10 @@
 //! всё состояние (скользящий журнал, карантин 429, выключатель, счётчики) лежит в Redis, поэтому процессы видят одно и то же.
 //!
 //! Порядок запроса: выключатель разрешает → лимитер выдаёт слот → запрос. Ответ 429 ставит общий карантин на `Retry-After`;
-//! 5xx и сетевые сбои считаются отказами выключателя и повторяются (только фоновыми запросами, интерактивный запрос ждёт пользователь);
-//! после `failures` отказов за окно выключатель размыкается на `open_for`, затем пропускает пробные запросы, и первый же отказ размыкает его снова.
+//! 5xx и сетевые сбои считаются отказами выключателя и повторяются. Фоновый запрос повторяется с нарастающей паузой; запрос, который ждёт человек,
+//! делает несколько коротких попыток (таймаут каждой мал, общий бюджет меньше таймаута клиента бота) и только потом сообщает «источник недоступен»:
+//! случайный сбой источника не должен доходить до пользователя. После `failures` отказов за окно выключатель размыкается на `open_for`,
+//! затем пропускает пробные запросы, и первый же отказ размыкает его снова.
 
 use std::time::Duration;
 
@@ -43,9 +45,13 @@ pub struct GateConfig {
     /// Повторы фоновых запросов при 5xx и сетевых сбоях (не считая первой попытки).
     pub retries: u32,
     pub timeout: Duration,
-    /// Потолок на запрос, который ждёт человек (интерактивный класс): меньше таймаута клиента бота, чтобы ответ «источник недоступен»
-    /// успевал дойти до пользователя, а не обрывался таймаутом на стороне бота. Не больше `timeout`.
+    /// Общий бюджет запроса, который ждёт человек (интерактивный класс), вместе с ожиданием слота и повторами: меньше таймаута клиента бота,
+    /// чтобы ответ «источник недоступен» успевал дойти до пользователя, а не обрывался таймаутом на стороне бота.
     pub api_timeout: Duration,
+    /// Сколько попыток делает такой запрос (первая и повторы) при таймауте, сетевом сбое или 5xx; укладывается в `api_timeout`.
+    pub api_attempts: u32,
+    /// Таймаут одной такой попытки: короткий, чтобы зависшее соединение быстро сменилось повтором.
+    pub api_attempt_timeout: Duration,
     /// Пауза после 429 без `Retry-After`.
     pub default_quarantine: Duration,
 }
@@ -57,11 +63,16 @@ impl GateConfig {
             breaker: BreakerConfig::default(),
             retries: 2,
             timeout: Duration::from_secs(10),
-            api_timeout: Duration::from_secs(6),
+            api_timeout: Duration::from_secs(8),
+            api_attempts: 3,
+            api_attempt_timeout: Duration::from_millis(2500),
             default_quarantine: Duration::from_secs(30),
         }
     }
 }
+
+/// Меньше этого на попытку не остаётся смысла: источник не успеет ответить.
+const MIN_ATTEMPT: Duration = Duration::from_millis(400);
 
 const FAILURE_SCRIPT: &str = r#"
 local probing = redis.call('EXISTS', KEYS[3]) == 1
@@ -210,22 +221,30 @@ impl Gate {
         wait: Duration,
         build: impl Fn() -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        let attempts = if class == Class::Worker {
-            1 + self.cfg.retries
+        let interactive = class == Class::Api;
+        let attempts = if interactive {
+            self.cfg.api_attempts.max(1)
         } else {
-            1
+            1 + self.cfg.retries
         };
+        let deadline = tokio::time::Instant::now() + self.cfg.api_timeout;
+        let left = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let mut last = String::new();
         for attempt in 0..attempts {
             if let Err(left) = self.breaker_allows().await {
                 return Err(ProviderError::BreakerOpen(left));
             }
+            // человек ждёт не дольше бюджета: и слот, и сама попытка укладываются в остаток
+            let slot_wait = if interactive { wait.min(left()) } else { wait };
             self.limiter
-                .acquire(class, wait)
+                .acquire(class, slot_wait)
                 .await
                 .map_err(ProviderError::Busy)?;
-            let timeout = if class == Class::Api {
-                self.cfg.timeout.min(self.cfg.api_timeout)
+            let timeout = if interactive {
+                self.cfg
+                    .api_attempt_timeout
+                    .min(self.cfg.timeout)
+                    .min(left().max(MIN_ATTEMPT))
             } else {
                 self.cfg.timeout
             };
@@ -263,13 +282,28 @@ impl Gate {
                         last = format!("status {status}");
                         self.report_failure(&last).await;
                     } else {
-                        self.report_success().await;
-                        return Ok(response);
+                        // Тело читается здесь же, в границах попытки: источник, который прислал заголовки и завис на теле, — такой же сбой,
+                        // как таймаут, и повторяется так же. Адаптеры получают готовый ответ и разбирают его как раньше.
+                        match buffered(response).await {
+                            Ok(response) => {
+                                self.report_success().await;
+                                return Ok(response);
+                            }
+                            Err(e) => {
+                                last = e;
+                                self.report_failure(&last).await;
+                            }
+                        }
                     }
                 }
             }
             if attempt + 1 < attempts {
-                tokio::time::sleep(retry_backoff(attempt)).await;
+                let pause = retry_backoff(attempt);
+                // пользователю повтор, который не уложится в бюджет, не нужен: честнее сразу ответить «недоступен»
+                if interactive && left() < pause + MIN_ATTEMPT {
+                    break;
+                }
+                tokio::time::sleep(pause).await;
             }
         }
         Err(ProviderError::Unavailable(last))
@@ -320,6 +354,24 @@ impl Gate {
             opened_count: num("opened_count"),
         }
     }
+}
+
+/// Ответ с уже прочитанным телом (то же состояние, тот же статус и заголовки): чтение тела укладывается в таймаут попытки.
+async fn buffered(response: reqwest::Response) -> Result<reqwest::Response, String> {
+    let (status, version, headers) = (
+        response.status(),
+        response.version(),
+        response.headers().clone(),
+    );
+    let body = response
+        .bytes()
+        .await
+        .map_err(|e| format!("read body: {}", e.without_url()))?;
+    let mut rebuilt = axum::http::Response::new(body);
+    *rebuilt.status_mut() = status;
+    *rebuilt.version_mut() = version;
+    *rebuilt.headers_mut() = headers;
+    Ok(reqwest::Response::from(rebuilt))
 }
 
 /// Пауза между повторами: 0,5 с, 1 с, 2 с … плюс до 25% случайной добавки (джиттер), чтобы воркеры не бились синхронно.

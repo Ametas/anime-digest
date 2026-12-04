@@ -478,9 +478,13 @@ async fn failures_are_reported_per_source_and_do_not_break_the_others(pool: PgPo
     assert_eq!(lib["retry_after_secs"], 7);
     // AniList при этом работает
     assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
-    // сбой не кешируется: повтор снова идёт в источник
+    // сбой не кешируется: повтор снова идёт в источник (первый поиск сделал три короткие попытки)
+    assert_eq!(source_requests(&m, "/api/graphql"), 3);
     ok(&app, "shikimori", "solo").await;
-    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+    assert!(
+        source_requests(&m, "/api/graphql") > 3,
+        "повтор не взят из кеша"
+    );
     // заглушка защиты вместо JSON — тоже «недоступен», а не падение
     let html = Mock::start().await;
     html.on("POST /api/graphql", vec![Reply::html()]);
@@ -942,7 +946,7 @@ async fn a_slow_source_is_cut_off_before_the_bots_own_timeout_and_reported_as_un
         took < Duration::from_secs(3),
         "ответ не ждёт медленный источник: {took:?}"
     );
-    // без настройки потолок для человека — 6 секунд, меньше таймаута клиента бота (10 с)
+    // без настройки бюджет запроса человека — 8 секунд вместе с повторами, меньше таймаута клиента бота (10 с)
     let default = TestApp::with_vars(app.pool.clone(), &[]).await;
     assert!(
         default
@@ -952,7 +956,7 @@ async fn a_slow_source_is_cut_off_before_the_bots_own_timeout_and_reported_as_un
             .unwrap()
             .gate
             .api_timeout
-            <= Duration::from_secs(6)
+            <= Duration::from_secs(8)
     );
 }
 
