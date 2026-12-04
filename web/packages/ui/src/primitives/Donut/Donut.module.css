@@ -1,0 +1,25 @@
+.donut { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; }
+
+.chart { position: relative; flex: 0 0 auto; width: 9.5rem; aspect-ratio: 1; }
+
+.chart svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+
+.chart circle { fill: none; stroke-width: 18; }
+
+.center { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: 2rem; font-weight: 800; letter-spacing: -0.06em; }
+
+.legend { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+
+.legend li { display: flex; align-items: center; gap: 8px; }
+
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: var(--r-sm); }
+
+.seg0 { stroke: var(--fill); background: var(--fill); }
+
+.seg1 { stroke: var(--lav); background: var(--lav); }
+
+.seg2 { stroke: var(--paper); background: var(--paper); }
+
+.seg3 { stroke: var(--bd3); background: var(--bd3); }
+
+.seg4 { stroke: var(--faint); background: var(--faint); }

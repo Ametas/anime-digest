@@ -5,3 +5,11 @@
 .value { font-family: var(--display); font-size: clamp(1.6rem, 1.1rem + 1.6vw, 2.4rem); font-weight: 800; letter-spacing: -0.05em; line-height: 1; }
 
 .hint { color: var(--muted); font-size: 0.75rem; }
+
+.deep { border-color: transparent; background: var(--card); }
+
+.fill { border-color: transparent; background: var(--fill); color: var(--on-fill); }
+
+.fill .label, .fill .hint { color: color-mix(in srgb, var(--on-fill) 85%, transparent); }
+
+.hero .value { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); letter-spacing: -0.07em; }

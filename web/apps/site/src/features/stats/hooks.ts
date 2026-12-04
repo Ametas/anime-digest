@@ -1,7 +1,7 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
-export const PERIODS = ['all', 'year'] as const;
+export const PERIODS = ['month', 'year', 'all'] as const;
 export type Period = (typeof PERIODS)[number];
 
 /** Статистика дневника за период; при смене периода прошлые числа остаются на экране, пока приходят новые. */

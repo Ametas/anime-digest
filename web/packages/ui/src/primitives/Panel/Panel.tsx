@@ -6,12 +6,14 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   title?: ReactNode;
   /** Пояснение справа от заголовка. */
   aside?: ReactNode;
+  /** Заливка: обычная, глубокая (`deep`) или акцентная (`fill`). */
+  tone?: 'plain' | 'deep' | 'fill';
 }
 
 /** Панель-секция: рамка, заголовок и подпись. Одна панель на весь проект (в демо это `.pn`, `.st`, `.hd2`). */
-export function Panel({ title, aside, className, children, ...rest }: PanelProps) {
+export function Panel({ title, aside, tone = 'plain', className, children, ...rest }: PanelProps) {
   return (
-    <section className={clsx(styles.panel, className)} {...rest}>
+    <section className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
       {(title || aside) && (
         <header className={styles.head}>
           {title && <h3 className={styles.title}>{title}</h3>}

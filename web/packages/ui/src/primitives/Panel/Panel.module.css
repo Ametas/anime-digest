@@ -5,3 +5,9 @@
 .title { font-size: 1.0625rem; letter-spacing: -0.03em; }
 
 .aside { color: var(--muted); font-size: 0.75rem; }
+
+.deep { border-color: transparent; background: var(--card); }
+
+.fill { border-color: transparent; background: var(--fill); color: var(--on-fill); }
+
+.fill .aside { color: color-mix(in srgb, var(--on-fill) 85%, transparent); }

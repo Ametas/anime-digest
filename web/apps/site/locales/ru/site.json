@@ -271,8 +271,9 @@
     "error": "Не удалось загрузить статистику. Попробуйте позже.",
     "period": {
       "label": "Период",
-      "all": "За всё время",
-      "year": "За год"
+      "month": "30 дней",
+      "year": "Год",
+      "all": "Всё время"
     },
     "titles": "Тайтлов",
     "episodes": "Серий",
@@ -286,7 +287,11 @@
     "ratings": "Оценки",
     "dynamics": "Динамика по месяцам",
     "dynamicsHint": "серий (завершено)",
-    "monthValue": "{{episodes}} ({{completed}})"
+    "monthValue": "{{episodes}} ({{completed}})",
+    "avgRatingValue": "{{value}} из 10",
+    "ratedOf": "по {{rated}} из {{total}} тайтлов",
+    "noRatings": "Оценок пока нет.",
+    "ratedCount": "оценено: {{count}}"
   },
   "schedule": {
     "loading": "Загружаем расписание…",

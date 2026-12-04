@@ -6,7 +6,14 @@ import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
-import { StatsScreen } from './StatsScreen';
+import { useState } from 'react';
+import { type Period } from './hooks';
+import { StatsPeriodPicker, StatsScreen } from './StatsScreen';
+
+function Harness() {
+  const [period, setPeriod] = useState<Period>('all');
+  return <><StatsPeriodPicker value={period} onChange={setPeriod} /><StatsScreen period={period} /></>;
+}
 
 const stats = (period: string, total: number) => ({
   period, total, episodes: 321, minutes: 1440 + 125, minutes_is_estimate: true, avg_rating: 8.26,
@@ -30,7 +37,7 @@ async function renderScreen() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><StatsScreen /></UiProvider>
+        <UiProvider><Harness /></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -39,33 +46,34 @@ async function renderScreen() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('экран статистики', () => {
-  it('плитки, статусы, жанры и динамика из API; время помечено как оценка', async () => {
+  it('главная плитка, кольцо оценки, статусы, жанры и динамика из API; время помечено как оценка', async () => {
     stub([]);
     await renderScreen();
-    expect(await screen.findByText('1 д 2 ч 5 мин')).toBeInTheDocument();
-    expect(screen.getByText('приблизительно')).toBeInTheDocument();
-    expect(screen.getByText('8,3')).toBeInTheDocument();
+    expect(await screen.findByText('321')).toBeInTheDocument();
+    expect(screen.getByText(/1 д 2 ч 5 мин · приблизительно/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '8,3 из 10' })).toHaveTextContent('8,3');
+    expect(screen.getByText('по 22 из 30 тайтлов')).toBeInTheDocument();
     const genres = screen.getByRole('list', { name: 'Любимые жанры' });
     expect(within(genres).getByText('Комедия')).toBeInTheDocument();
-    const status = screen.getByRole('list', { name: 'По статусам' });
-    expect(within(status).getByText('Смотрю').parentElement).toHaveTextContent('4');
+    expect(screen.getByRole('img', { name: 'По статусам' })).toHaveTextContent('30');
+    expect(screen.getByText('Смотрю · 4')).toBeInTheDocument();
     const months = screen.getByRole('list', { name: 'Динамика по месяцам' });
     expect(within(months).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(months).getByText('40 (2)')).toBeInTheDocument();
+    expect(within(months).getByText('40')).toBeInTheDocument();
   });
 
   it('смена периода запрашивает его у API', async () => {
     const calls: string[] = [];
     stub(calls);
     await renderScreen();
-    await userEvent.click(await screen.findByRole('radio', { name: 'За год' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Год' }));
     await vi.waitFor(() => expect(calls).toContain('year'));
   });
 
-  it('нет оценок и жанров — прочерк и подсказка, а не «0» и пустота', async () => {
+  it('нет оценок и жанров — подсказка, а не «0» и пустота', async () => {
     stub([], true);
     await renderScreen();
-    expect(await screen.findByText('—')).toBeInTheDocument();
+    expect(await screen.findByText('Оценок пока нет.')).toBeInTheDocument();
     expect(screen.getByText('Жанры появятся, когда вы начнёте смотреть.')).toBeInTheDocument();
   });
 });
