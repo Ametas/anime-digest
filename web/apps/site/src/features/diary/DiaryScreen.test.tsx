@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { DiaryScreen } from './DiaryScreen';
@@ -32,6 +33,9 @@ function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; wa
     calls.push(call);
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     switch (`${req.method} ${call.path}`) {
+      case 'GET /v1/me': return ok({ user_id: 1, timezone: 'UTC' });
+      case 'GET /v1/me/schedule': return ok({ approximate: false, days: [], from: call.query.get('from'), to: call.query.get('to'), timezone: 'UTC' });
+      case 'GET /v1/me/entitlements': return ok({ features: [], plan: { code: 'free', name: 'Free' } });
       case 'GET /v1/me/diary/list-view': return ok(view);
       case 'PUT /v1/me/diary/list-view': view = call.body as object; return ok(view);
       case 'GET /v1/me/diary/summary':
@@ -63,7 +67,7 @@ async function renderScreen(api: ReturnType<typeof fakeApi>) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><DiaryScreen /></UiProvider>
+        <UiProvider><MemoryRouter><DiaryScreen /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -87,7 +91,8 @@ describe('экран дневника', () => {
     expect(screen.getByText('завершено 1 из 4')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Смотрю/ })).toHaveTextContent('4');
     expect(screen.getByRole('tab', { name: /Все/ })).toHaveTextContent('6');
-    expect(screen.getByText('Записей на тарифе: 9 из 50')).toBeInTheDocument();
+    expect(await screen.findByText('9 из 50')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Снять лимиты — Pro' })).toHaveAttribute('href', '/pro');
   });
 
   it('смена вкладки сохраняется в API и перезапрашивает список с этим статусом', async () => {

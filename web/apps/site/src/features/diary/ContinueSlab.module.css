@@ -1,18 +1,41 @@
 .slab {
+  --pad: clamp(20px, 3vw, 40px);
+  --cv-glyph: clamp(14rem, 34vw, 26rem);
+  --cv-label: 0;
+
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: flex-end;
-  gap: 24px;
-  min-height: 260px;
-  margin-bottom: 40px;
-  padding: clamp(20px, 3vw, 40px);
+  min-width: 0;
+  min-height: 340px;
+  padding: var(--pad);
   border-radius: var(--r-sm);
   background: var(--fill);
   color: var(--on-fill);
 }
 
-.poster { flex: 0 0 150px; }
+/* обложка — фон блока; по наведению съезжает в карточку справа */
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  transition: inset var(--dur-slow) var(--out), border-radius var(--dur-slow) var(--out);
+}
 
-.body { min-width: 0; }
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 86%, transparent), color-mix(in srgb, var(--ink) 55%, transparent) 55%, color-mix(in srgb, var(--ink) 12%, transparent));
+  transition: opacity var(--dur);
+}
+
+.content { position: relative; z-index: 2; max-width: calc(100% - 214px); }
 
 .tag { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 
@@ -22,6 +45,17 @@
 
 .acts { display: flex; flex-wrap: wrap; gap: 10px; }
 
-@media (max-width: 30rem) {
-  .poster { display: none; }
+@media (hover: hover) {
+  .slab:hover,
+  .slab:has(:focus-visible) { --cv-glyph: 7.5rem; --cv-label: 1; }
+
+  .slab:hover .cover,
+  .slab:has(:focus-visible) .cover { inset: var(--pad) var(--pad) var(--pad) calc(100% - var(--pad) - 190px); border-radius: var(--r-sm); }
+
+  .slab:hover .cover::after,
+  .slab:has(:focus-visible) .cover::after { opacity: 0; }
+}
+
+@media (max-width: 40rem) {
+  .content { max-width: 100%; }
 }

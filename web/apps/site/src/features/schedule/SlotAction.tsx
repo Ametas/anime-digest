@@ -21,7 +21,7 @@ export function SlotAction({ item }: { item: ScheduleItem }) {
       </Button>
     );
   }
-  if (item.status) return <Badge tone="ok">{t('schedule.inDiary', { status: t(`diary.status.${item.status}`).toLowerCase() })}</Badge>;
+  if (item.status) return <Badge tone="lav">{t('schedule.inDiary', { status: t(`diary.status.${item.status}`).toLowerCase() })}</Badge>;
   return (
     <Button size="sm" loading={add.isPending} aria-label={t('schedule.addNamed', { name })} onClick={() => add.mutate({ kind: 'title', id: item.title.id }, { onSuccess: refresh })}>
       {t('schedule.add')}

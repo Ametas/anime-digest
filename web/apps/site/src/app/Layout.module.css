@@ -1,10 +1,10 @@
 .main {
   min-width: 0;
-  max-width: 1180px;
-  margin: 0 auto;
   padding-block: 28px 72px;
   padding-inline: calc(max(16px, env(safe-area-inset-left, 0px)) + 66px + 32px) max(24px, env(safe-area-inset-right, 0px));
 }
+
+.wrap { max-width: 1180px; margin: 0 auto; }
 
 @media (max-width: 45rem) {
   .main {

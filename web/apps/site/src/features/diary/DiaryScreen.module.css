@@ -1,3 +1,7 @@
+.hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; }
+
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin-bottom: 24px; }
 
-.quota { margin: 0 0 12px; color: var(--muted); font-size: 0.8125rem; }
+@media (max-width: 60rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+}

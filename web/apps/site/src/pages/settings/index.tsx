@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Panel } from '@anime-hub/ui';
+import { PageHeader, Panel } from '@anime-hub/ui';
 import { DiarySettingsPanel } from '../../features/settings';
 import { LogoutButton, useProfile } from '../../features/session';
 import styles from './SettingsPage.module.css';
@@ -10,7 +10,7 @@ export function SettingsPage() {
   const profile = useProfile();
   return (
     <main>
-      <h1>{t('nav.settings')}</h1>
+      <PageHeader title={t('nav.settings')} />
       <div className={styles.page}>
         <DiarySettingsPanel />
         <Panel title={t('settings.account')}>

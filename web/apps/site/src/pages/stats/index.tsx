@@ -1,11 +1,12 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { PageHeader } from '@anime-hub/ui';
 import { StatsScreen } from '../../features/stats';
 
 export function StatsPage() {
   const { t } = useTranslation('site');
   return (
     <main>
-      <h1>{t('nav.stats')}</h1>
+      <PageHeader title={t('nav.stats')} />
       <StatsScreen />
     </main>
   );

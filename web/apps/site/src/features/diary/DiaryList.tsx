@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button } from '@anime-hub/ui';
+import { Button, EmptyState } from '@anime-hub/ui';
+import { Link } from 'react-router';
 import { EntryCard } from './EntryCard';
 import { EntryRow } from './EntryRow';
 import { FranchiseCard } from './FranchiseCard';
@@ -24,10 +25,9 @@ export function DiaryList({ view, mode, grouped }: Props) {
   const items = list.data.pages.flatMap((p) => p.items);
   if (items.length === 0) {
     return (
-      <div className={rows.empty}>
-        <b>{t('diary.empty.title')}</b>
+      <EmptyState title={t('diary.empty.title')} action={<Button asChild variant="fill"><Link to="/search">{t('diary.empty.action')}</Link></Button>}>
         {t('diary.empty.hint')}
-      </div>
+      </EmptyState>
     );
   }
   const covers = mode === 'covers';

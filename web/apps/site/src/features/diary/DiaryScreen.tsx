@@ -1,8 +1,10 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { TodaySlab } from '../schedule';
 import { ContinueSlab } from './ContinueSlab';
 import { DiaryList } from './DiaryList';
 import { Filters } from './Filters';
-import { useDiarySettings, useListView, useSaveDiarySettings, useSaveListView, useSummary } from './hooks';
+import { useDiarySettings, useListView, useSaveDiarySettings, useSaveListView } from './hooks';
+import { QuotaStrip } from './QuotaStrip';
 import { StatusTabs } from './StatusTabs';
 import { useStoredMode } from './useStoredMode';
 import { ViewTools } from './ViewTools';
@@ -13,19 +15,20 @@ export function DiaryScreen() {
   const { t } = useTranslation('site');
   const listView = useListView();
   const save = useSaveListView();
-  const summary = useSummary();
   const settings = useDiarySettings();
   const saveSettings = useSaveDiarySettings();
   const [mode, setMode] = useStoredMode();
   if (listView.isPending) return <p role="status">{t('diary.loading')}</p>;
   if (listView.isError) return <p role="alert">{t('diary.error')}</p>;
   const view = listView.data;
-  const limit = summary.data?.limit;
   const grouped = settings.data?.group_franchises ?? true;
   return (
     <>
-      <ContinueSlab />
-      {limit != null && summary.data && <p className={styles.quota}>{t('diary.quota', { used: summary.data.used, limit })}</p>}
+      <QuotaStrip />
+      <div className={styles.hero}>
+        <ContinueSlab />
+        <TodaySlab />
+      </div>
       <StatusTabs view={view} onStatus={(status) => save.mutate({ ...view, status })}>
         <div className={styles.filters}>
           <Filters view={view} onChange={(next) => save.mutate(next)} />

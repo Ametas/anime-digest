@@ -110,7 +110,7 @@ describe('экран расписания', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Следующая неделя' }));
     const next = addDays(weekStart(today), 7);
     await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/schedule' && c.query.get('from') === next)).toBe(true));
-    expect(await screen.findByText('В этот день ничего не выходит.')).toBeInTheDocument();
+    expect(await screen.findByText('В этот день серий нет')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Сегодня' }));
     expect(await screen.findByText('Бездомный бог')).toBeInTheDocument();
   });
@@ -120,7 +120,7 @@ describe('экран расписания', () => {
     await screen.findByText('Бездомный бог');
     const other = screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'false')!;
     await userEvent.click(other);
-    expect(await screen.findByText('В этот день ничего не выходит.')).toBeInTheDocument();
+    expect(await screen.findByText('В этот день серий нет')).toBeInTheDocument();
   });
 });
 

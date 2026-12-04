@@ -1,16 +1,13 @@
-.slot { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.slot { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
 
-.time { color: var(--accent); font-size: 0.9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.slot time { font-size: 1rem; font-weight: 700; }
 
-.main { display: flex; flex-direction: column; min-width: 0; }
+.past { opacity: 0.55; }
 
-.name { font-weight: 700; overflow-wrap: anywhere; }
+.box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 
-.meta { color: var(--muted); font-size: 0.75rem; }
+.text { min-width: 0; }
 
-.out .time, .out .name { color: var(--muted); }
+.name { font-size: 1rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 
-@media (max-width: 30rem) {
-  .slot { grid-template-columns: 3.25rem minmax(0, 1fr); }
-  .slot > :last-child { grid-column: 2; justify-self: start; }
-}
+.meta { margin-top: 2px; color: var(--muted); font-size: 0.75rem; }

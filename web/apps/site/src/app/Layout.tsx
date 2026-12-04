@@ -9,7 +9,9 @@ export function Layout() {
     <SessionGate>
       <Rail />
       <div className={styles.main}>
-        <Outlet />
+        <div className={styles.wrap}>
+          <Outlet />
+        </div>
       </div>
     </SessionGate>
   );

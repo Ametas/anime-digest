@@ -6,6 +6,7 @@ import styles from './Slot.module.css';
 interface Props {
   item: ScheduleItem;
   timeZone: string;
+  /** Серия уже вышла: строка приглушена и подписана. */
   out: boolean;
 }
 
@@ -13,19 +14,20 @@ interface Props {
 export function Slot({ item, timeZone, out }: Props) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
-  const dub = item.kind === 'dub_ru';
   return (
-    <li className={out ? `${styles.slot} ${styles.out}` : styles.slot}>
-      <time className={styles.time} dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
-      <div className={styles.main}>
-        <span className={styles.name}>{item.title.name}</span>
-        <span className={styles.meta}>
-          {t('schedule.episode', { episode: episodeLabel(item.episode) })}
-          {dub && ` · ${t('schedule.dub')}`}
-          {out && ` · ${t('schedule.out')}`}
-        </span>
+    <li className={out ? `${styles.slot} ${styles.past}` : styles.slot}>
+      <time dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
+      <div className={styles.box}>
+        <div className={styles.text}>
+          <div className={styles.name}>{item.title.name}</div>
+          <div className={styles.meta}>
+            {t('schedule.episode', { episode: episodeLabel(item.episode) })}
+            {item.kind === 'dub_ru' && ` · ${t('schedule.dub')}`}
+            {out && ` · ${t('schedule.out')}`}
+          </div>
+        </div>
+        <SlotAction item={item} />
       </div>
-      <SlotAction item={item} />
     </li>
   );
 }
