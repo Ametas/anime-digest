@@ -9,3 +9,8 @@
 .last .bar { background: var(--paper); opacity: 1; }
 
 .label { overflow: hidden; color: inherit; font-size: 0.6875rem; opacity: 0.75; text-overflow: ellipsis; white-space: nowrap; }
+
+/* вход на экран: столбики вырастают снизу по очереди */
+@keyframes growY { from { transform: scaleY(0); } }
+
+:global(html[data-enter]) .bar { transform-origin: 50% 100%; animation: growY 0.8s var(--out) backwards; animation-delay: calc(var(--k, 0) * 55ms + 350ms); }

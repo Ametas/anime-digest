@@ -23,3 +23,8 @@
 .seg3 { stroke: var(--bd3); background: var(--bd3); }
 
 .seg4 { stroke: var(--faint); background: var(--faint); }
+
+/* вход на экран: пончик «довёртывается» из прокрученного положения */
+@keyframes spin { from { transform: rotate(-230deg); opacity: 0; } }
+
+:global(html[data-enter]) .chart svg { animation: spin 0.9s var(--out) 0.2s backwards; }

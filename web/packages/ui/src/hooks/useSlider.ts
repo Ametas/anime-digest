@@ -22,9 +22,9 @@ export function useSlider(ref: RefObject<HTMLElement | null>, activeSelector: st
     const raf = requestAnimationFrame(() => root.setAttribute('data-ready', ''));
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     observer?.observe(root);
-    // выбранный элемент меняет `data-state` сам (Radix): индикатор следует за ним без передачи значения в хук
+    // выбранный элемент меняет `data-state` (Radix) или `aria-current` (ссылки роутера) сам: индикатор следует за ним без передачи значения в хук
     const mutations = new MutationObserver(place);
-    mutations.observe(root, { attributes: true, attributeFilter: ['data-state'], subtree: true });
+    mutations.observe(root, { attributes: true, attributeFilter: ['data-state', 'aria-current'], subtree: true });
     window.addEventListener('resize', place);
     return () => {
       cancelAnimationFrame(raf);

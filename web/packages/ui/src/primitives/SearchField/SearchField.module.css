@@ -1,4 +1,4 @@
-.field { display: flex; align-items: center; gap: 14px; min-height: 68px; margin-bottom: 16px; padding: 0 20px; border: 2px solid var(--accent); border-radius: var(--r-md); }
+.field { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; margin-bottom: 16px; padding: 0 20px; border: 2px solid var(--accent); border-radius: var(--r-md); }
 
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -19,3 +19,18 @@
 .clear:hover { color: var(--fg); }
 
 .kbd { padding: 2px 8px; border: 1px solid var(--bd); border-radius: var(--r-sm); color: var(--muted); font: inherit; font-size: 0.75rem; }
+
+/* «печатающаяся» подсказка поверх пустого поля: исчезает в фокусе и при наборе */
+.typer { position: absolute; left: 58px; top: 50%; max-width: calc(100% - 150px); overflow: hidden; translate: 0 -50%; color: var(--faint); font-size: clamp(1rem, 0.9rem + 0.7vw, 1.4rem); white-space: nowrap; pointer-events: none; transition: opacity 0.2s; }
+
+.caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 3px; background: var(--accent); vertical-align: -0.2em; animation: blink 1s steps(1) infinite; }
+
+.field:focus-within .typer { opacity: 0; }
+
+.hasTyper::placeholder { color: transparent; }
+
+@keyframes blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .caret { animation: none; }
+}

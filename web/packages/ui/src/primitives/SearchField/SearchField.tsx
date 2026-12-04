@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
-import { type InputHTMLAttributes, useEffect, useId, useRef } from 'react';
+import { type InputHTMLAttributes, useEffect, useId, useRef, useState } from 'react';
+import { useTyper } from '../../hooks/useTyper';
 import { useRise } from '../../hooks/useRise';
 import styles from './SearchField.module.css';
 
@@ -10,15 +11,19 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
   label: string;
   /** Подпись кнопки «очистить»: тексты приходят снаружи (i18n). */
   clearLabel: string;
+  /** Примеры, которые «печатаются» в пустом поле вместо подсказки (пока поле не в фокусе); подсказка-плейсхолдер остаётся для скринридера. */
+  typer?: readonly string[];
   /** Клавиша-подсказка справа; нажатие её вне полей ввода переводит фокус сюда. */
   shortcut?: string;
 }
 
 /** Крупная строка поиска: значок, рамка акцентом, «×» при введённом тексте, подсказка клавиши (`/`) и она же — быстрый переход в поле. */
-export function SearchField({ value, onValueChange, label, clearLabel, shortcut, className, ...rest }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, label, clearLabel, shortcut, typer, className, ...rest }: SearchFieldProps) {
   const rise = useRise();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const typed = useTyper(typer ?? [], Boolean(typer) && !focused && value === '');
   useEffect(() => {
     if (!shortcut) return;
     const onKey = (e: KeyboardEvent) => {
@@ -33,7 +38,8 @@ export function SearchField({ value, onValueChange, label, clearLabel, shortcut,
     <div {...rise} className={className ? `${styles.field} ${className}` : styles.field}>
       <Search aria-hidden="true" size={24} className={styles.icon} />
       <label htmlFor={id} className={styles.label}>{label}</label>
-      <input ref={input} id={id} type="search" autoComplete="off" className={styles.input} value={value} onChange={(e) => onValueChange(e.target.value)} {...rest} />
+      {typer && value === '' && <span className={styles.typer} aria-hidden="true">{typed}<i className={styles.caret} /></span>}
+      <input ref={input} id={id} type="search" autoComplete="off" className={typer ? `${styles.input} ${styles.hasTyper}` : styles.input} value={value} onChange={(e) => onValueChange(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} {...rest} />
       {value ? (
         <button type="button" className={styles.clear} aria-label={clearLabel} onClick={() => { onValueChange(''); input.current?.focus(); }}><X aria-hidden="true" size={20} /></button>
       ) : shortcut && <kbd className={styles.kbd} aria-hidden="true">{shortcut}</kbd>}

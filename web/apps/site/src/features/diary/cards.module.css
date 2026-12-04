@@ -2,9 +2,12 @@
 
 .card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
-.cover { position: relative; transition: transform var(--dur) ease-out; }
+.cover { position: relative; border-radius: var(--r-sm); transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0)); transition: transform var(--dur) ease-out; }
 
-.card:hover .cover, .card:focus-within .cover { transform: translateY(-6px); }
+.card:hover .cover, .card:focus-within .cover { --ty: -6px; }
+
+/* значок на обложке «отъезжает» и наклоняется (общая переменная Cover) */
+.card:hover, .card:focus-within { --cv-glyph-tf: translate(-8px, -10px) rotate(-7deg) scale(1.1); }
 
 /* кнопки серии над обложкой: по наведению или фокусу */
 .ctl {

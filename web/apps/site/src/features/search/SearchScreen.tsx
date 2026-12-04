@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { HitRow } from './HitRow';
 import { useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Hit, MAX_QUERY, MIN_QUERY } from './model';
+import { SearchSkeleton } from './SearchSkeleton';
 import { Suggestions } from './Suggestions';
 import { useRecent } from './useRecent';
 import styles from './SearchScreen.module.css';
@@ -24,6 +25,7 @@ export function SearchScreen() {
   const add = useAddToDiary();
   const [pending, setPending] = useState<string | null>(null);
 
+  const examples = t('search.typer', { returnObjects: true }) as string[];
   const pages = search.data?.pages ?? [];
   const hits = pages.flatMap((p) => p.hits);
   const last = pages.at(-1);
@@ -44,14 +46,14 @@ export function SearchScreen() {
 
   return (
     <div>
-      <SearchField label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')} />
+      <SearchField label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')} />
       {list.length > 1 && (
         <div className={styles.chips} role="group" aria-label={t('search.sources')}>
           {list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
         </div>
       )}
       {!ready && <Suggestions recent={recent} onPick={setText} />}
-      {ready && search.isPending && <p role="status" className={styles.note}>{t('search.loading')}</p>}
+      {ready && search.isPending && <SearchSkeleton />}
       {ready && search.isError && <p role="alert" className={styles.note}>{t('search.error')}</p>}
       {ready && last?.status === 'empty' && <EmptyState title={t('search.emptyTitle')}>{t('search.emptyHint')}</EmptyState>}
       {ready && (last?.status === 'unavailable' || last?.status === 'rate_limited') && (

@@ -20,7 +20,7 @@ export function Ring({ value, children, ...rest }: RingProps) {
     <div className={styles.ring} role="img" aria-label={rest['aria-label']}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className={styles.track} cx="50" cy="50" r={R} />
-        <circle className={styles.arc} cx="50" cy="50" r={R} strokeDasharray={`${C * v} ${C}`} />
+        <circle className={styles.arc} cx="50" cy="50" r={R} strokeDasharray={`${C * v} ${C}`} style={{ '--c': C } as React.CSSProperties} />
       </svg>
       <b className={styles.center}>{children}</b>
     </div>

@@ -1,0 +1,9 @@
+.skeleton { display: block; width: var(--sk-w); height: var(--sk-h); border-radius: var(--r-sm); background: linear-gradient(90deg, var(--sk1) 25%, var(--sk2) 50%, var(--sk1) 75%) 0 0 / 300% 100%; animation: shim 1.2s linear infinite; }
+
+.cover { height: auto; aspect-ratio: 2 / 3; }
+
+@keyframes shim { to { background-position: -300% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}

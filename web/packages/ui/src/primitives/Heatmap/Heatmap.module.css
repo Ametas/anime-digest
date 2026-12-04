@@ -25,3 +25,8 @@
 .legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 12px; color: var(--muted); font-size: 0.6875rem; }
 
 .legend .cell { width: 0.75rem; min-height: 0.75rem; height: 0.75rem; }
+
+/* вход на экран: клетки проявляются по очереди (по неделям слева направо) */
+@keyframes cellIn { from { opacity: 0; transform: scale(0.3); } }
+
+:global(html[data-enter]) .grid .cell { animation: cellIn 0.45s var(--out) backwards; animation-delay: calc(var(--c, 0) * 22ms + 300ms); }

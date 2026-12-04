@@ -16,7 +16,7 @@ export function EntryCard({ entry }: { entry: Entry }) {
   const rise = useRise();
   return (
     <li {...rise} className={styles.card}>
-      <div className={styles.cover}>
+      <div data-tilt className={styles.cover}>
         <TitleCover title={entry.title} />
         <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />
         {watching && <div className={styles.ctl}><EntryStepper entry={entry} /></div>}

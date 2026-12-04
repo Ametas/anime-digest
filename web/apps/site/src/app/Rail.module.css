@@ -38,7 +38,12 @@
 /* праздник: под колпаком и мишурой логотипа нужно больше места */
 .fest { gap: 24px; }
 
-.nav { display: grid; gap: 6px; }
+.nav { position: relative; display: grid; gap: 6px; }
+
+/* круглый индикатор перетекает к текущему разделу с пружиной (позицию пишет `useSlider`) */
+.indicator { position: absolute; top: 0; left: 0; width: 44px; height: 44px; border-radius: var(--r-round); background: var(--fill); opacity: var(--sl-o, 0); transform: translate(var(--sl-x, 0), var(--sl-y, 0)); pointer-events: none; }
+
+.nav[data-ready] .indicator { transition: transform 0.55s cubic-bezier(0.3, 1.35, 0.5, 1), opacity 0.2s; }
 
 .group { display: grid; gap: 6px; }
 
@@ -46,6 +51,7 @@
 
 .link {
   position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 44px;
@@ -58,7 +64,7 @@
 
 .link:hover { color: var(--fg); transform: scale(1.12); }
 .link:active { transform: scale(0.9); }
-.link[aria-current='page'] { background: var(--fill); color: var(--on-fill); }
+.link[aria-current='page'] { color: var(--on-fill); }
 
 /* подпись-«облачко» справа от иконки */
 .link::after {
@@ -90,5 +96,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .logo, .link { transition: none; }
+  .logo, .link, .nav[data-ready] .indicator { transition: none; }
 }

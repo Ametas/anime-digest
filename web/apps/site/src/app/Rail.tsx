@@ -1,5 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { DiaryIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, StatsIcon } from '@anime-hub/ui';
+import { useSlider } from '@anime-hub/ui';
+import { useRef } from 'react';
 import { NavLink } from 'react-router';
 import { LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
@@ -21,14 +23,17 @@ const GROUPS = [
 export function Rail() {
   const { t } = useTranslation('site');
   const { fest } = useLookState();
+  const nav = useRef<HTMLElement>(null);
+  useSlider(nav, "[aria-current='page']:not([data-logo])", null);
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
-      <NavLink to="/pro" className={pro ? `${styles.logo} ${styles.pro}` : styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
+      <NavLink to="/pro" data-logo className={pro ? `${styles.logo} ${styles.pro}` : styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
         A
         <LogoDeco pro={pro} fest={fest} />
       </NavLink>
-      <nav className={styles.nav} aria-label={t('nav.label')}>
+      <nav ref={nav} className={styles.nav} aria-label={t('nav.label')}>
+        <span className={styles.indicator} aria-hidden="true" />
         {GROUPS.map((group, i) => (
           <div key={i} className={styles.group}>
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}

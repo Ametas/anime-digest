@@ -49,7 +49,7 @@ export function Heatmap({ cells, monthLabels = [], rowLabels, legend, ...rest }:
           </div>
         )}
         <div className={styles.grid} aria-hidden="true">
-          {cells.map((c) => <i key={c.key} className={`${styles.cell} ${styles[`l${levelOf(c.value, max)}`]}`} title={c.title} />)}
+          {cells.map((c, i) => <i key={c.key} style={{ '--c': Math.floor(i / 7) } as CSSProperties} className={`${styles.cell} ${styles[`l${levelOf(c.value, max)}`]}`} title={c.title} />)}
         </div>
         {legend && (
           <figcaption className={styles.legend} aria-hidden="true">

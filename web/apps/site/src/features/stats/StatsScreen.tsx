@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Bars, Columns, Donut, Heatmap, Panel, Ring, Segmented, Stat } from '@anime-hub/ui';
+import { Bars, Columns, CountUp, Donut, Heatmap, Panel, Ring, Segmented, Stat } from '@anime-hub/ui';
 import { type Period, PERIODS, useActivity, useStats } from './hooks';
 import { monthColumns, splitMinutes } from './model';
 import styles from './StatsScreen.module.css';
@@ -26,8 +26,8 @@ export function StatsScreen({ period }: { period: Period }) {
   const avg = s.avg_rating == null ? null : Math.round(s.avg_rating * 10) / 10;
   return (
     <div className={styles.grid}>
-      <Stat hero tone="fill" className={styles.episodes} label={t('stats.episodes')} value={number(s.episodes)} hint={`${t('stats.timeValue', time)} · ${t('stats.estimate')}`} />
-      <Stat tone="deep" className={styles.streak} label={t('stats.streak')} value={activity.data ? number(activity.data.streak.current) : '—'} hint={activity.data ? t('stats.streakBest', { count: activity.data.streak.best }) : undefined} />
+      <Stat hero tone="fill" className={styles.episodes} label={t('stats.episodes')} value={<CountUp value={s.episodes} format={number} />} hint={`${t('stats.timeValue', time)} · ${t('stats.estimate')}`} />
+      <Stat tone="deep" className={styles.streak} label={t('stats.streak')} value={activity.data ? <CountUp value={activity.data.streak.current} format={number} /> : '—'} hint={activity.data ? t('stats.streakBest', { count: activity.data.streak.best }) : undefined} />
       <Panel tone="deep" className={styles.rating}>
         <div className={styles.ratingBody}>
           {avg == null ? <p className={styles.empty}>{t('stats.noRatings')}</p> : (
@@ -56,7 +56,7 @@ export function StatsScreen({ period }: { period: Period }) {
         <Columns aria-label={t('stats.dynamics')} highlightLast items={s.by_month.map((m) => ({ key: m.month, label: monthYear(m.month), value: m.episodes }))} />
       </Panel>
       <Panel className={styles.statuses} title={t('stats.byStatus')}>
-        <Donut aria-label={t('stats.byStatus')} total={number(s.total)} parts={STATUS_ORDER.map((k) => ({ key: k, label: t(`diary.status.${k}`), value: s.by_status[k] }))} />
+        <Donut aria-label={t('stats.byStatus')} total={<CountUp value={s.total} format={number} />} parts={STATUS_ORDER.map((k) => ({ key: k, label: t(`diary.status.${k}`), value: s.by_status[k] }))} />
       </Panel>
       <Panel tone="deep" className={styles.genres} title={t('stats.genres')}>
         {s.top_genres.length === 0 ? <p className={styles.empty}>{t('stats.noGenres')}</p> : (

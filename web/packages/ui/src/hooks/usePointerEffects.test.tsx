@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setEntryPoint, tiltOf, usePointerEffects } from './usePointerEffects';
 
 function Probe() {
@@ -24,8 +24,11 @@ describe('наклон и точка входа', () => {
   });
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('usePointerEffects', () => {
   it('вход курсора в [data-rad] задаёт --x и --y, мышь над [data-tilt] — наклон', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
     render(<Probe />);
     fireEvent.pointerOver(screen.getByRole('button'), { clientX: 5, clientY: 7 });
     expect(screen.getByRole('button').style.getPropertyValue('--x')).toBe('5px');

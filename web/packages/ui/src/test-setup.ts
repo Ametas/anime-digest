@@ -15,8 +15,9 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.scrollIntoView ??= () => {};
 
 // jsdom не реализует matchMedia (его читает sonner).
+// В тестах система «просит уменьшить движение»: счёт чисел, рост полос и наклон обложек выключены, итог виден сразу (детерминированно).
 window.matchMedia ??= ((query: string) => ({
-  matches: false, media: query, onchange: null,
+  matches: query.includes('prefers-reduced-motion'), media: query, onchange: null,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
 })) as typeof window.matchMedia;
 
