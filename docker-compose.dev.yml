@@ -49,7 +49,7 @@ services:
       start_period: 600s
 
   worker:
-    build: { target: dev }
+    build: { context: ./api, target: dev }
     user: root
     read_only: false
     cap_drop: []

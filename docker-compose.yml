@@ -178,6 +178,8 @@ services:
       retries: 10
 
   api:
+    # api и worker — один образ (два бинарника): собирается один раз, вдвое меньше памяти и времени, чем две одинаковые сборки Rust.
+    image: anime-hub-api
     build: { context: ./api }
     restart: unless-stopped
     networks: [core, edge]
@@ -226,7 +228,7 @@ services:
       start_period: 15s
 
   worker:
-    build: { context: ./api }
+    image: anime-hub-api # собирает сервис api
     command: ["worker"]
     restart: unless-stopped
     networks: [core]
