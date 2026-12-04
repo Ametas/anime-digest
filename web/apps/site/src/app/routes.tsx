@@ -9,7 +9,7 @@ export const routes: RouteObject[] = [
     Component: Layout,
     children: [
       { path: '/', lazy: async () => ({ Component: (await import('../pages/home')).HomePage }) },
-      stubRoute('diary'),
+      { path: '/diary', lazy: async () => ({ Component: (await import('../pages/diary')).DiaryPage }) },
       stubRoute('schedule'),
       stubRoute('search'),
       stubRoute('stats'),

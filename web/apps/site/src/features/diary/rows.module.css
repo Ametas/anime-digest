@@ -1,0 +1,13 @@
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+
+.name { overflow-wrap: anywhere; }
+
+.progress { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+
+.actions { display: inline-flex; gap: 8px; }
+
+.bar { grid-column: 1 / -1; }
+
+@media (max-width: 30rem) {
+  .row { grid-template-columns: minmax(0, 1fr) auto; }
+}

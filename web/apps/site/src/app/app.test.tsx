@@ -35,8 +35,8 @@ describe('маршруты сайта', () => {
   });
 
   it('экраны-заглушки показывают своё название', async () => {
-    await renderAt('/diary');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Дневник' })).toBeInTheDocument();
+    await renderAt('/schedule');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Расписание' })).toBeInTheDocument();
   });
 
   it('неизвестный адрес ведёт на главную', async () => {
@@ -56,9 +56,9 @@ describe('вход и выход', () => {
   it('без сессии (401) ведёт на страницу входа и не показывает экран', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
-    await renderAt('/diary', () => json(401, { title: 'Unauthorized', status: 401 }));
+    await renderAt('/schedule', () => json(401, { title: 'Unauthorized', status: 401 }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login.html'));
-    expect(screen.queryByRole('heading', { level: 1, name: 'Дневник' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Расписание' })).toBeNull();
   });
 
   it('сбой API (не 401) — сообщение, а не редирект', async () => {

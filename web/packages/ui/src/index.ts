@@ -7,6 +7,7 @@ export * from './primitives/ExternalLink';
 export * from './primitives/Field';
 export * from './primitives/Panel';
 export * from './primitives/Progress';
+export * from './primitives/Select';
 export * from './primitives/Segmented';
 export * from './primitives/Sheet';
 export * from './primitives/Stat';

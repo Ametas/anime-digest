@@ -1,0 +1,36 @@
+import { useFormat, useTranslation } from '@anime-hub/i18n';
+import { Segmented, Select } from '@anime-hub/ui';
+import { useFacets } from './hooks';
+import { ALL, type ListView, SORTS } from './model';
+
+interface Props {
+  view: ListView;
+  onChange: (view: ListView) => void;
+}
+
+/** Сортировка и жанр. Жанры и их счётчики считает API с учётом выбранной вкладки; «Все жанры» — вся вкладка. */
+export function Filters({ view, onChange }: Props) {
+  const { t } = useTranslation('site');
+  const { number } = useFormat();
+  const facets = useFacets(view.status ?? null, view.genre_id ?? null);
+  const genres = [
+    { value: ALL, label: t('diary.allGenres', { count: number(facets.data?.total ?? 0) }) },
+    ...(facets.data?.genres ?? []).map((g) => ({ value: String(g.id), label: `${g.name} (${number(g.count)})` })),
+  ];
+  return (
+    <>
+      <Select
+        label={t('diary.genre')}
+        options={genres}
+        value={view.genre_id == null ? ALL : String(view.genre_id)}
+        onValueChange={(v) => onChange({ ...view, genre_id: v === ALL ? null : Number(v) })}
+      />
+      <Segmented
+        aria-label={t('diary.sort.label')}
+        value={view.sort}
+        onValueChange={(sort) => onChange({ ...view, sort })}
+        options={SORTS.map((s) => ({ value: s, label: t(`diary.sort.${s}`) }))}
+      />
+    </>
+  );
+}
