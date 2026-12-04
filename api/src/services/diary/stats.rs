@@ -63,6 +63,40 @@ pub struct MonthPoint {
     pub completed: i64,
 }
 
+/// Сколько серий отметило событие журнала `ev` (аргумент — псевдоним `diary.events`): при добавлении — стартовый прогресс, при изменении — разница.
+/// Единственное место этого правила: динамика по месяцам, серии за период и активность по дням считаются одним выражением.
+macro_rules! episode_delta {
+    ($ev:literal) => {
+        concat!(
+            "case ",
+            $ev,
+            ".kind
+                when 'added' then coalesce((",
+            $ev,
+            ".payload->>'progress')::int, 0)
+                when 'progress' then greatest(0, (",
+            $ev,
+            ".payload->>'to')::int - (",
+            $ev,
+            ".payload->>'from')::int)
+                else 0 end"
+        )
+    };
+}
+
+/// Условие «событие — действие пользователя»: добавление записи при импорте списка действием не считается.
+macro_rules! not_imported {
+    ($ev:literal) => {
+        concat!(
+            "not (",
+            $ev,
+            ".kind = 'added' and coalesce((",
+            $ev,
+            ".payload->>'imported')::boolean, false))"
+        )
+    };
+}
+
 /// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL). Видимость тайтла — общий предикат.
 macro_rules! base_cte {
     () => {
@@ -75,7 +109,7 @@ macro_rules! base_cte {
             " and ($2::timestamptz is null or exists (
                     select 1 from diary.events ev
                     where ev.user_id = e.user_id and ev.title_id = e.title_id and ev.created_at >= $2
-                      and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))))
+                      and ", not_imported!("ev"), "))
             )"
         )
     };
@@ -156,14 +190,14 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
             let row: (i64, i64) = sqlx::query_as(concat!(
                 "select coalesce(sum(d.delta), 0)::bigint, coalesce(sum(d.delta::bigint * t.duration_min), 0)::bigint
                  from (
-                    select ev.title_id,
-                           case ev.kind
-                               when 'added' then coalesce((ev.payload->>'progress')::int, 0)
-                               else greatest(0, (ev.payload->>'to')::int - (ev.payload->>'from')::int)
-                           end as delta
+                    select ev.title_id, ",
+                episode_delta!("ev"),
+                " as delta
                     from diary.events ev
                     where ev.user_id = $1 and ev.created_at >= $2 and ev.kind in ('added', 'progress')
-                      and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
+                      and ",
+                not_imported!("ev"),
+                "
                  ) d
                  join catalog.titles t on t.id = d.title_id and ",
                 visible!("t")
@@ -213,10 +247,7 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
     let count = months_old.clamp(0, 11) + 1;
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(concat!(
         "select to_char(date_trunc('month', ev.created_at at time zone 'utc'), 'YYYY-MM') as month,
-                coalesce(sum(case ev.kind
-                    when 'added' then coalesce((ev.payload->>'progress')::int, 0)
-                    when 'progress' then greatest(0, (ev.payload->>'to')::int - (ev.payload->>'from')::int)
-                    else 0 end), 0)::bigint as episodes,
+                coalesce(sum(", episode_delta!("ev"), "), 0)::bigint as episodes,
                 count(*) filter (where ev.kind = 'status' and ev.payload->>'to' = 'completed') as completed
          from diary.events ev
          join catalog.titles t on t.id = ev.title_id and ",
@@ -224,7 +255,9 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
         " where ev.user_id = $1
            and ev.created_at >= date_trunc('month', (now() at time zone 'utc') - make_interval(months => $2)) at time zone 'utc'
            and ev.kind in ('added', 'progress', 'status')
-           and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
+           and ",
+        not_imported!("ev"),
+        "
          group by 1"
     ))
     .bind(user_id)
