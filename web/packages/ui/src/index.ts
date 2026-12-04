@@ -17,3 +17,4 @@ export * from './primitives/Tabs';
 export * from './primitives/Toaster';
 export * from './primitives/Tooltip';
 export * from './icons';
+export { useDebounce } from './hooks/useDebounce';
