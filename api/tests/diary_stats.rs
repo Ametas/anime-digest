@@ -610,3 +610,179 @@ async fn completions_are_counted_per_month_and_genres_carry_ids_that_filter_the_
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
     }
 }
+
+// ---------- активность по дням и серия дней подряд ----------
+
+async fn activity(app: &TestApp, user: i64, query: &str) -> common::Resp {
+    app.get(&format!("/v1/me/diary/activity{query}"), TOK_DIARY, user)
+        .await
+}
+
+fn day_of(b: &Value, date: &str) -> i64 {
+    b["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["date"] == date)
+        .map(|d| d["episodes"].as_i64().unwrap())
+        .unwrap_or(-1)
+}
+
+async fn today_local(app: &TestApp, uid: i64) -> String {
+    sqlx::query_scalar::<_, chrono::NaiveDate>(
+        "select (now() at time zone timezone)::date from hub.users where id = $1",
+    )
+    .bind(uid)
+    .fetch_one(&app.pool)
+    .await
+    .unwrap()
+    .to_string()
+}
+
+#[sqlx::test]
+async fn activity_lists_every_day_of_the_window_and_counts_only_real_episodes(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let uid = app.user_id(U).await;
+    let ids = dataset(&app).await;
+    // 0, 1 и 2 дня назад по серии; импорт и «добавлено без серий» днём не считаются
+    event(&app, uid, ids.b, "progress", json!({"from": 5, "to": 8}), 2).await;
+    event(&app, uid, ids.b, "progress", json!({"from": 8, "to": 9}), 1).await;
+    event(
+        &app,
+        uid,
+        ids.b,
+        "progress",
+        json!({"from": 9, "to": 11}),
+        0,
+    )
+    .await;
+    let r = activity(&app, U, "?weeks=2").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = r.body;
+    let today = today_local(&app, uid).await;
+    let days = b["days"].as_array().unwrap();
+    assert_eq!(b["to"], today);
+    assert_eq!(
+        days.last().unwrap()["date"],
+        today,
+        "окно кончается сегодня: будущих дней нет"
+    );
+    assert_eq!(b["days"][0]["date"], b["from"]);
+    let from: chrono::NaiveDate = b["from"].as_str().unwrap().parse().unwrap();
+    assert_eq!(
+        chrono::Datelike::weekday(&from),
+        chrono::Weekday::Mon,
+        "окно начинается с понедельника"
+    );
+    assert!(
+        days.len() >= 8 && days.len() <= 14,
+        "две недели: {}",
+        days.len()
+    );
+    assert_eq!(day_of(&b, &today), 2);
+    // серия 3 дня (позавчера, вчера, сегодня): дни наборов dataset (5, 10, 30 дней назад) отделены пропусками
+    assert_eq!(b["streak"]["current"], 3);
+    assert!(b["streak"]["best"].as_i64().unwrap() >= 3);
+    assert_eq!(
+        b["active_days"].as_i64().unwrap(),
+        days.iter()
+            .filter(|d| d["episodes"].as_i64().unwrap() > 0)
+            .count() as i64
+    );
+    assert_eq!(
+        b["episodes"].as_i64().unwrap(),
+        days.iter()
+            .map(|d| d["episodes"].as_i64().unwrap())
+            .sum::<i64>()
+    );
+}
+
+#[sqlx::test]
+async fn activity_ignores_imports_status_changes_and_hidden_titles(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let uid = app.user_id(U).await;
+    let ids = dataset(&app).await;
+    let base = activity(&app, U, "").await.body;
+    // импортированное добавление, смена статуса и событие невидимого тайтла серий не добавляют
+    event(
+        &app,
+        uid,
+        ids.c,
+        "added",
+        json!({"status": "completed", "progress": 7, "imported": true}),
+        0,
+    )
+    .await;
+    event(
+        &app,
+        uid,
+        ids.b,
+        "status",
+        json!({"from": "watching", "to": "completed"}),
+        0,
+    )
+    .await;
+    let hidden = app.seed(&fx(7, "G", "Ж", 12, 24, &[ACTION])).await;
+    entry(&app, uid, hidden, "watching", 9, None).await;
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(hidden)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    event(
+        &app,
+        uid,
+        hidden,
+        "progress",
+        json!({"from": 0, "to": 9}),
+        0,
+    )
+    .await;
+    let after = activity(&app, U, "").await.body;
+    assert_eq!(base["episodes"], after["episodes"]);
+    assert_eq!(base["streak"], after["streak"]);
+}
+
+#[sqlx::test]
+async fn activity_cuts_days_by_the_users_timezone_and_isolates_users(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let uid = app.user_id(U).await;
+    let other = app.user_id(U + 1).await;
+    let ids = app.seed(&fx(1, "A", "А", 12, 24, &[ACTION])).await;
+    entry(&app, uid, ids, "watching", 1, None).await;
+    sqlx::query("update hub.users set timezone = 'Pacific/Kiritimati' where id = $1") // UTC+14: «сегодня» уходит вперёд
+        .bind(uid)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    event(&app, uid, ids, "progress", json!({"from": 0, "to": 1}), 0).await;
+    event(&app, other, ids, "progress", json!({"from": 0, "to": 5}), 0).await;
+    let b = activity(&app, U, "?weeks=1").await.body;
+    assert_eq!(b["timezone"], "Pacific/Kiritimati");
+    let today_kiritimati = today_local(&app, uid).await;
+    assert_eq!(b["to"], today_kiritimati);
+    assert_eq!(
+        day_of(&b, &today_kiritimati),
+        1,
+        "событие попало в местный день, чужие серии не считаются: {b}"
+    );
+    let o = activity(&app, U + 1, "?weeks=1").await.body;
+    assert_eq!(o["timezone"], "Europe/Moscow", "часовой пояс по умолчанию");
+}
+
+#[sqlx::test]
+async fn activity_validates_the_window_and_is_empty_without_events(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    app.user_id(U).await;
+    for bad in ["?weeks=0", "?weeks=54", "?weeks=x"] {
+        assert_eq!(
+            activity(&app, U, bad).await.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    let b = activity(&app, U, "?weeks=53").await.body;
+    assert!(b["days"].as_array().unwrap().len() >= 365);
+    assert_eq!(b["episodes"], 0);
+    assert_eq!(b["streak"], json!({"current": 0, "best": 0}));
+}

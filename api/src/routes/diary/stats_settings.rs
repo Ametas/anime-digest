@@ -63,3 +63,35 @@ pub async fn put_settings(
         settings::put(&state.db, state.providers.config(), ctx.user_id, body).await?,
     ))
 }
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ActivityParams {
+    /// Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
+    pub weeks: Option<i64>,
+}
+
+/// Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+/// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/activity",
+    operation_id = "diary_activity",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(ActivityParams),
+    responses(
+        (status = 200, body = Activity),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn activity(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<ActivityParams>,
+) -> Result<Json<Activity>, ApiError> {
+    Ok(Json(
+        activity::activity(&state.db, ctx.user_id, p.weeks).await?,
+    ))
+}

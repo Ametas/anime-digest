@@ -315,6 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/diary/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+         *     импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+         */
+        get: operations["diary_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/dub-subscriptions": {
         parameters: {
             query?: never;
@@ -1479,6 +1499,43 @@ export interface components {
         };
         ActiveImport: {
             job?: components["schemas"]["ImportJob"] | null;
+        };
+        Activity: {
+            /**
+             * Format: int64
+             * @description В скольких днях окна были действия.
+             */
+            active_days: number;
+            /** @description Все дни окна по порядку, в том числе пустые: сетка недель (по 7, с понедельника) строится без пропусков. */
+            days: components["schemas"]["ActivityDay"][];
+            /**
+             * Format: int64
+             * @description Сколько серий отмечено в окне.
+             */
+            episodes: number;
+            /**
+             * Format: date
+             * @description Понедельник первой недели окна.
+             */
+            from: string;
+            streak: components["schemas"]["Streak"];
+            /** @description Часовой пояс пользователя, по которому нарезаны дни. */
+            timezone: string;
+            /**
+             * Format: date
+             * @description Сегодня в часовом поясе пользователя.
+             */
+            to: string;
+        };
+        /** @description День карты: сколько серий отмечено (ноль — дня без действий; будущих дней нет). */
+        ActivityDay: {
+            /**
+             * Format: date
+             * @description День в часовом поясе пользователя.
+             */
+            date: string;
+            /** Format: int64 */
+            episodes: number;
         };
         AddAll: {
             /** @description Только основная история; по умолчанию — как в настройке пользователя `main_story_only`. */
@@ -2816,6 +2873,19 @@ export interface components {
             /** Format: int64 */
             watching: number;
         };
+        /** @description Дни подряд с отмеченными сериями. */
+        Streak: {
+            /**
+             * Format: int64
+             * @description Самая длинная серия за всё время.
+             */
+            best: number;
+            /**
+             * Format: int64
+             * @description Сколько дней подряд до сегодня включительно; если сегодня серий ещё нет, серия не прерывается и считается до вчера.
+             */
+            current: number;
+        };
         /** @description Подписка на тайтл (в списке). */
         Subscription: {
             /** @description `active`, `finishing` (тайтл завершён, ждём реакцию) — отменённые и закрытые в списке не показываются. */
@@ -3803,6 +3873,44 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    diary_activity: {
+        parameters: {
+            query?: {
+                /** @description Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника. */
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -97,6 +97,8 @@ macro_rules! not_imported {
     };
 }
 
+pub(super) use {episode_delta, not_imported};
+
 /// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL). Видимость тайтла — общий предикат.
 macro_rules! base_cte {
     () => {

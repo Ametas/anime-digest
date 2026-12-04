@@ -12,6 +12,7 @@ use crate::{
     },
     services::diary::{
         Status,
+        activity::{self, Activity},
         chips::{self, FranchiseChips},
         dub::{self, DubSubscribeResult, DubSubscriptions},
         entries::{

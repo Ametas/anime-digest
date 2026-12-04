@@ -314,6 +314,37 @@ type ActiveImport struct {
 	Job *ImportJob `json:"job"`
 }
 
+// Activity defines model for Activity.
+type Activity struct {
+	// ActiveDays В скольких днях окна были действия.
+	ActiveDays int64 `json:"active_days"`
+
+	// Days Все дни окна по порядку, в том числе пустые: сетка недель (по 7, с понедельника) строится без пропусков.
+	Days []ActivityDay `json:"days"`
+
+	// Episodes Сколько серий отмечено в окне.
+	Episodes int64 `json:"episodes"`
+
+	// From Понедельник первой недели окна.
+	From openapi_types.Date `json:"from"`
+
+	// Streak Дни подряд с отмеченными сериями.
+	Streak Streak `json:"streak"`
+
+	// Timezone Часовой пояс пользователя, по которому нарезаны дни.
+	Timezone string `json:"timezone"`
+
+	// To Сегодня в часовом поясе пользователя.
+	To openapi_types.Date `json:"to"`
+}
+
+// ActivityDay День карты: сколько серий отмечено (ноль — дня без действий; будущих дней нет).
+type ActivityDay struct {
+	// Date День в часовом поясе пользователя.
+	Date     openapi_types.Date `json:"date"`
+	Episodes int64              `json:"episodes"`
+}
+
 // AddAll defines model for AddAll.
 type AddAll struct {
 	// MainOnly Только основная история; по умолчанию — как в настройке пользователя `main_story_only`.
@@ -1853,6 +1884,15 @@ type StatusCounts struct {
 	Watching  int64 `json:"watching"`
 }
 
+// Streak Дни подряд с отмеченными сериями.
+type Streak struct {
+	// Best Самая длинная серия за всё время.
+	Best int64 `json:"best"`
+
+	// Current Сколько дней подряд до сегодня включительно; если сегодня серий ещё нет, серия не прерывается и считается до вчера.
+	Current int64 `json:"current"`
+}
+
 // Subscription Подписка на тайтл (в списке).
 type Subscription struct {
 	// State `active`, `finishing` (тайтл завершён, ждём реакцию) — отменённые и закрытые в списке не показываются.
@@ -2196,6 +2236,12 @@ type SearchSourceParams struct {
 	// Group Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
 	// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
 	Group *bool `form:"group,omitempty" json:"group,omitempty"`
+}
+
+// DiaryActivityParams defines parameters for DiaryActivity.
+type DiaryActivityParams struct {
+	// Weeks Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
+	Weeks *int64 `form:"weeks,omitempty" json:"weeks,omitempty"`
 }
 
 // ListDiaryEntriesParams defines parameters for ListDiaryEntries.
@@ -2732,6 +2778,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiaryActivity Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+	// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+	//
+	// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
+	DiaryActivity(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDubSubscriptions Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 	//
@@ -4041,6 +4093,22 @@ func (c *Client) BotStateWithBody(ctx context.Context, contentType string, body 
 // Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 func (c *Client) BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBotStateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiaryActivity Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+//
+// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
+func (c *Client) DiaryActivity(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiaryActivityRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7043,6 +7111,60 @@ func NewBotStateRequestWithBody(server string, contentType string, body io.Reade
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDiaryActivityRequest constructs an http.Request for the DiaryActivity method
+func NewDiaryActivityRequest(server string, params *DiaryActivityParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Weeks != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "weeks", *params.Weeks, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -10498,6 +10620,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotStateWithResponse(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*BotStateResponse, error)
 
+	// DiaryActivityWithResponse Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+	// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
+	DiaryActivityWithResponse(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*DiaryActivityResponse, error)
+
 	// ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -12930,6 +13060,61 @@ func (r BotStateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BotStateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiaryActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Activity
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DiaryActivityResponse) GetJSON200() *Activity {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DiaryActivityResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DiaryActivityResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r DiaryActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiaryActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiaryActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiaryActivityResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17430,6 +17615,20 @@ func (c *ClientWithResponses) BotStateWithResponse(ctx context.Context, body Bot
 	return ParseBotStateResponse(rsp)
 }
 
+// DiaryActivityWithResponse Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
+func (c *ClientWithResponses) DiaryActivityWithResponse(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*DiaryActivityResponse, error) {
+	rsp, err := c.DiaryActivity(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiaryActivityResponse(rsp)
+}
+
 // ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -20053,6 +20252,46 @@ func ParseBotStateResponse(rsp *http.Response) (*BotStateResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiaryActivityResponse parses an HTTP response from a DiaryActivityWithResponse call
+func ParseDiaryActivityResponse(rsp *http.Response) (*DiaryActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiaryActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Activity
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 

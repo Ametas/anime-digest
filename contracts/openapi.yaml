@@ -1026,6 +1026,41 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/activity:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
+        импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
+      operationId: diary_activity
+      parameters:
+      - name: weeks
+        in: query
+        description: Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/dub-subscriptions:
     get:
       tags:
@@ -3547,6 +3582,57 @@ components:
           - $ref: '#/components/schemas/ImportJob'
             description: Активная (`queued` или `running`) задача пользователя; `null`, если её нет.
           - type: 'null'
+    Activity:
+      type: object
+      required:
+      - timezone
+      - from
+      - to
+      - days
+      - episodes
+      - active_days
+      - streak
+      properties:
+        active_days:
+          type: integer
+          format: int64
+          description: В скольких днях окна были действия.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityDay'
+          description: 'Все дни окна по порядку, в том числе пустые: сетка недель (по 7, с понедельника) строится без пропусков.'
+        episodes:
+          type: integer
+          format: int64
+          description: Сколько серий отмечено в окне.
+        from:
+          type: string
+          format: date
+          description: Понедельник первой недели окна.
+        streak:
+          $ref: '#/components/schemas/Streak'
+        timezone:
+          type: string
+          description: Часовой пояс пользователя, по которому нарезаны дни.
+        to:
+          type: string
+          format: date
+          description: Сегодня в часовом поясе пользователя.
+    ActivityDay:
+      type: object
+      description: 'День карты: сколько серий отмечено (ноль — дня без действий; будущих дней нет).'
+      required:
+      - date
+      - episodes
+      properties:
+        date:
+          type: string
+          format: date
+          description: День в часовом поясе пользователя.
+        episodes:
+          type: integer
+          format: int64
     AddAll:
       type: object
       properties:
@@ -6521,6 +6607,21 @@ components:
         watching:
           type: integer
           format: int64
+    Streak:
+      type: object
+      description: Дни подряд с отмеченными сериями.
+      required:
+      - current
+      - best
+      properties:
+        best:
+          type: integer
+          format: int64
+          description: Самая длинная серия за всё время.
+        current:
+          type: integer
+          format: int64
+          description: Сколько дней подряд до сегодня включительно; если сегодня серий ещё нет, серия не прерывается и считается до вчера.
     Subscription:
       type: object
       description: Подписка на тайтл (в списке).
