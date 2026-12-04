@@ -46,7 +46,7 @@ proxy (Caddy, профиль edge) ──▶ api
 * Пользователь передаётся как Telegram id в заголовке `X-On-Behalf-Of`; из него собирается `AuthContext` (пользователь, бот, права). Первый такой
   вызов создаёт пользователя. Права токена: `bot`, `payments` (по умолчанию только у `hub`), `admin` (`ADMIN_TOKEN_<NAME>`);
   переопределяются `SERVICE_SCOPES_<NAME>`. Подробности — `docs/hub-design.md` и раздел «Хаб» в README.
-* Вход пользователя с сайта (Telegram Login / initData) — только заглушка `auth/web.rs`.
+* Вход пользователя с сайта (Telegram Login / initData) — только заглушка `auth/web.rs`. Веб-клиент на React, вход и доставка админки — `docs/web-design.md`.
 
 ### API → боты
 * Доменные события хаба: outbox → воркер → стримы `events.hub` и `events.billing` (минимум один раз, дедупликация по `event_id`);
