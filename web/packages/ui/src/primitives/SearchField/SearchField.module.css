@@ -1,0 +1,21 @@
+.field { display: flex; align-items: center; gap: 14px; min-height: 68px; margin-bottom: 16px; padding: 0 20px; border: 2px solid var(--accent); border-radius: var(--r-md); }
+
+.field:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.icon { flex: 0 0 auto; color: var(--fg); }
+
+.label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.input { flex: 1; min-width: 0; min-height: 60px; padding: 0; border: 0; background: none; color: var(--fg); caret-color: var(--accent); font: inherit; font-size: clamp(1rem, 0.9rem + 0.7vw, 1.4rem); }
+
+.input:focus-visible { outline: none; }
+
+.input::placeholder { color: var(--faint); }
+
+.input::-webkit-search-cancel-button { display: none; }
+
+.clear { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-round); background: none; color: var(--muted); cursor: pointer; }
+
+.clear:hover { color: var(--fg); }
+
+.kbd { padding: 2px 8px; border: 1px solid var(--bd); border-radius: var(--r-sm); color: var(--muted); font: inherit; font-size: 0.75rem; }

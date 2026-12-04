@@ -1,17 +1,19 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Cover } from '@anime-hub/ui';
+import { Badge, Button, Cover, Highlight } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
 import { type Hit, seedOf } from './model';
 import styles from './HitRow.module.css';
 
 interface Props {
   hit: Hit;
+  /** Строка запроса: совпадение в названии подсвечивается. */
+  query: string;
   adding: boolean;
   onAdd: (hit: Hit) => void;
 }
 
-/** Строка результата: обложка, название, тип и год; справа — статус в дневнике или «Добавить». Отказ источника объясняется текстом, а не молчанием. */
-export function HitRow({ hit, adding, onAdd }: Props) {
+/** Строка результата: обложка, название с подсветкой совпадения, оригинал · тип · год; справа — «в дневнике: …» или «В дневник». Отказ источника объясняется текстом, а не молчанием. */
+export function HitRow({ hit, query, adding, onAdd }: Props) {
   const { t } = useTranslation('site');
   const kind = hit.kind ? t(`diary.kind.${hit.kind}`, { defaultValue: hit.kind.toUpperCase() }) : null;
   const episodes = hit.episodes === null ? null : t('search.episodes', { count: hit.episodes });
@@ -20,14 +22,13 @@ export function HitRow({ hit, adding, onAdd }: Props) {
     <li className={styles.row}>
       <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
       <div className={styles.main}>
-        <span className={styles.name}>{hit.name}</span>
-        {hit.original && <span className={styles.orig}>{hit.original}</span>}
-        {meta && <span className={styles.meta}>{meta}</span>}
-        {!hit.canAdd && !hit.inDiary && <span className={styles.meta}>{t(`search.cannotAdd.${hit.reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</span>}
+        <span className={styles.name}><Highlight text={hit.name} query={query} /></span>
+        <span className={styles.orig}>{[hit.original && <Highlight key="o" text={hit.original} query={query} />, meta].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</span>
+        {!hit.canAdd && !hit.inDiary && <span className={styles.orig}>{t(`search.cannotAdd.${hit.reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</span>}
       </div>
       <div className={styles.side}>
         {hit.inDiary ? (
-          <Badge tone="ok">{t('search.inDiary', { status: t(`diary.status.${hit.inDiary}`) })}</Badge>
+          <Badge tone="lav">{t('search.inDiary', { status: t(`diary.status.${hit.inDiary}`).toLowerCase() })}</Badge>
         ) : (
           <Button variant="fill" size="sm" disabled={!hit.canAdd} loading={adding} aria-label={t('search.addNamed', { name: hit.name })} onClick={() => onAdd(hit)}>
             {t('search.add')}

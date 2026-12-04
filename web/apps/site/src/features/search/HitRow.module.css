@@ -6,6 +6,6 @@
 
 .name { font-weight: 700; overflow-wrap: anywhere; }
 
-.orig, .meta { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.orig { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
 .side { display: flex; justify-content: flex-end; }

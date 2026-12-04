@@ -58,12 +58,15 @@ const type = async (text: string) => userEvent.type(await screen.findByRole('sea
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Название в строке результата: совпадение подсвечено `<mark>`, поэтому ищем по тексту всего узла. */
+const titleOf = (name: string) => screen.findByText((_, el) => el?.tagName === 'SPAN' && el.textContent === name);
+
 describe('экран поиска', () => {
   it('до двух символов запрос не уходит, подсказка на месте', async () => {
     const api = fakeApi();
     await renderScreen(api);
     await type('б');
-    expect(screen.getByText(/не меньше 2 символов/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Попробуйте' })).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 400));
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
   });
@@ -72,7 +75,8 @@ describe('экран поиска', () => {
     const api = fakeApi();
     await renderScreen(api);
     await type('бог');
-    expect(await screen.findByText('Бездомный бог')).toBeInTheDocument();
+    expect(await titleOf('Бездомный бог')).toBeInTheDocument();
+    expect(screen.getByText('Найдено: 3')).toBeInTheDocument();
     expect(api.calls.find((c) => c.path === '/v1/catalog/source-search')?.query.get('source')).toBe('shikimori');
     expect(screen.getByText('Данные: Shikimori')).toBeInTheDocument();
   });
@@ -80,7 +84,7 @@ describe('экран поиска', () => {
   it('метка «В дневнике» вместо кнопки, отказ источника объяснён и кнопка заблокирована', async () => {
     await renderScreen(fakeApi());
     await type('бог');
-    expect(await screen.findByText('В дневнике: Смотрю')).toBeInTheDocument();
+    expect(await screen.findByText('в дневнике: смотрю')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Добавить в дневник: Монстр' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Добавить в дневник: Закрытый' })).toBeDisabled();
     expect(screen.getByText('Источник не разрешает сохранять этот тайтл.')).toBeInTheDocument();
@@ -101,6 +105,16 @@ describe('экран поиска', () => {
     expect(await screen.findByText('Достигнут лимит записей вашего тарифа.')).toBeInTheDocument();
   });
 
+  it('подсвечивает совпадение, запоминает запрос и подставляет его из «Недавно»', async () => {
+    window.localStorage.clear();
+    await renderScreen(fakeApi());
+    await type('бог');
+    await titleOf('Бездомный бог');
+    expect(document.querySelector('mark')).toHaveTextContent('бог');
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    expect(await screen.findByRole('button', { name: 'бог' })).toBeInTheDocument();
+  });
+
   it('источник не отвечает — понятное сообщение и повтор', async () => {
     await renderScreen(fakeApi({ status: 'unavailable' }));
     await type('бог');
@@ -112,8 +126,8 @@ describe('экран поиска', () => {
     const api = fakeApi();
     await renderScreen(api);
     await type('бог');
-    await screen.findByText('Бездомный бог');
-    await userEvent.click(screen.getByRole('radio', { name: 'Annict' }));
+    await titleOf('Бездомный бог');
+    await userEvent.click(screen.getByRole('button', { name: 'Annict' }));
     await vi.waitFor(() => expect(api.calls.some((c) => c.query.get('source') === 'annict')).toBe(true));
   });
 
