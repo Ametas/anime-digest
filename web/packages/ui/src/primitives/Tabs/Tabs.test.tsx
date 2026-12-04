@@ -22,4 +22,17 @@ describe('Tabs', () => {
     await userEvent.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: 'Смотрю', selected: true })).toBeInTheDocument();
   });
+
+  it('крупная цифра входит в имя вкладки, без неё вкладка прежняя', () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList aria-label="Статусы">
+          <TabsTrigger value="a" count="12">Смотрю</TabsTrigger>
+          <TabsTrigger value="b" count={null}>В планах</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    expect(screen.getByRole('tab', { name: '12 Смотрю' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'В планах' })).toBeInTheDocument();
+  });
 });

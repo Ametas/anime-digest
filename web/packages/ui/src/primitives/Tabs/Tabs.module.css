@@ -15,3 +15,8 @@
 .trigger:hover { color: var(--fg); }
 
 .trigger[data-state='active'] { border-bottom-color: var(--accent); color: var(--fg); }
+
+/* вкладка с крупной цифрой: цифра и подпись в одну строку по базовой линии */
+.withCount { display: flex; align-items: baseline; gap: 10px; }
+
+.count { font-family: var(--display); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }

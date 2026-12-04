@@ -16,3 +16,14 @@ export const Basic: StoryObj = {
     </Tabs>
   ),
 };
+
+export const WithCounts: StoryObj = {
+  render: () => (
+    <Tabs defaultValue="watching">
+      <TabsList aria-label="Статус">
+        <TabsTrigger value="watching" count="12">Смотрю</TabsTrigger>
+        <TabsTrigger value="planned" count="4">В планах</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ),
+};
