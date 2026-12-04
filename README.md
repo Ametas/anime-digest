@@ -83,8 +83,9 @@ flowchart LR
 * **Бот → API.** HTTP/JSON. Go-клиент генерируется из `contracts/openapi.yaml`. Каждый запрос
   несёт `X-Service-Token` (у каждого бота свой, проверяется middleware; сервис определяется по
   токену) и, если речь о пользователе, `X-On-Behalf-Of` (Telegram id): первый же такой вызов создаёт
-  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` (см. «Хаб»). Вход пользователя с сайта
-  (Telegram Login / initData) — заглушка в `api/src/auth/web.rs`.
+  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` (см. «Хаб»). Сайт ходит в тот же API без сервисного
+  токена: пользователь входит виджетом Telegram Login (бот хаба, `BOT_HUB_TOKEN`), получает серверную сессию
+  (cookie `__Host-session`), Caddy пропускает к API только публичные маршруты под `/api` (`docs/web-design.md`, §6.4а).
 * **API → бот.** Redis Streams. Доменные события хаба публикует воркер из outbox в стримы
   `events.hub` и `events.billing` (см. «Каталог событий»); у каждого бота своя consumer group
   `bot-<name>`. Тестовый стрим `events` адресует событие полем `target` (имя бота или `*`). Консьюмер —
@@ -384,6 +385,9 @@ docker compose up -d --build api bot-reminders
 | `BOT_<NAME>_TOKEN` | `bot-<name>` | токен Telegram-бота |
 | `SERVICE_TOKEN_<NAME>` | api и `bot-<name>` | токен бота для `X-Service-Token` |
 | `SITE_ADDRESS` | proxy | адрес сайта для Caddy |
+| `BOT_HUB_TOKEN` | `bot-hub` и api | токен бота хаба; API проверяет им подпись виджета входа на сайте и спрашивает у Telegram имя бота (`getMe`) |
+| `TELEGRAM_API_URL` | api | адрес Bot API для `getMe` (пусто — `https://api.telegram.org`); нужен тестам и стендам |
+| `WEB_DEV_LOGIN_TELEGRAM_ID` | api (только dev-compose) | включает `POST /v1/auth/dev-login` для локальной разработки интерфейса; в проде пусто |
 | `BACKUP_CRON`, `BACKUP_KEEP_DAYS` | backup | расписание и срок хранения дампов |
 
 ## Dev-режим

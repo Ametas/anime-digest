@@ -17,7 +17,7 @@
 
 ## Состав
 
-- `apps/site` — сайт, `apps/admin` — админка (отдельный бандл и хост), `apps/admin-login` — страница входа админа.
+- `apps/site` — сайт, `apps/admin` — админка (отдельный бандл и хост), `apps/admin-login` — страница входа админа. У сайта две точки входа: приложение (`index.html`) и страница входа (`login.html`) с собственным CSP ради виджета Telegram.
 - `packages/ui` (дизайн-система), `domain` (чистая логика), `api` (типы и клиенты), `i18n`, `shell` (корень приложения), `config` (ESLint, stylelint, tsconfig).
 
 Домены сайта и админки задаются только `SITE_ADDRESS` и `ADMIN_ADDRESS` в `.env`; запросы идут по относительному `/api`.
