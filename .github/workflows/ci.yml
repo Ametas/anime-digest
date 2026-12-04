@@ -106,8 +106,33 @@ jobs:
             echo "::group::test $m"; (cd "$m" && go test -race ./...); echo "::endgroup::"
           done
 
+  web:
+    name: Web (lint, test, build, bundle-guard)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: lint (ESLint, stylelint, jscpd, типы)
+        run: pnpm lint
+      - name: test
+        run: pnpm test
+      # Сборка заканчивается bundle-guard: в apps/site/dist не должно быть админского кода.
+      - name: build и bundle-guard
+        run: pnpm build
+
   contract:
-    name: Contract (openapi.yaml и Go-клиент актуальны)
+    name: Contract (openapi.yaml, Go-клиент и типы веба актуальны)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,9 +144,18 @@ jobs:
         with:
           go-version-file: libs/go/go.mod
           cache-dependency-path: deploy/codegen/go.sum
+      # Типы веба генерируются тем же make gen: нужен pnpm.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - run: make gen
       - name: Нет расхождений после make gen
-        run: git diff --exit-code -- contracts libs/go/apiclient
+        run: git diff --exit-code -- contracts libs/go/apiclient web/packages/api/src
 
   docker:
     name: Docker (build, up, e2e)
