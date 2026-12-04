@@ -6,9 +6,10 @@
 }
 
 # Строгая политика приложения: без inline-кода и без сторонних источников (docs/web-design.md, §6.5).
+# Единственное внешнее — постеры источников с `*_IMAGES=hotlink`: их хосты перечислены в `IMG_HOSTS` (через пробел, из .env).
 # Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs); других inline-стилей нет.
 (app_csp) {
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 
 # Страница входа — единственное место со сторонним скриптом (виджет Telegram), поэтому у неё своя политика.
