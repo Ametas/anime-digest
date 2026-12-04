@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -187,5 +188,33 @@ func TestImportCallsParseJobsAndTheActiveSlot(t *testing.T) {
 	none, err := h.ImportActive(WithUser(context.Background(), 2))
 	if err != nil || none != nil {
 		t.Errorf("нет активной: %+v %v", none, err)
+	}
+}
+
+func TestImportStartFileSendsTheRawBodyWithTheNameInTheQuery(t *testing.T) {
+	const job = `{"id":"6e068cea-75fe-45e6-839d-ad5a05c20925","source":"file","username":"my list.xml","status":"failed","total":0,"processed":0,"added":0,"skipped":0,"skipped_adult":0,"not_found":0,"over_limit":0,"error":"file_not_mal_xml","created_at":"2026-03-01T12:00:00Z","finished_at":"2026-03-01T12:00:00Z"}`
+	var method, path, rawQuery, ctype, body string
+	h := newTestHub(t, func(w http.ResponseWriter, r *http.Request) {
+		method, path, rawQuery, ctype = r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Content-Type")
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, job)
+	})
+	ctx := WithUser(context.Background(), 1)
+	j, err := h.ImportStartFile(ctx, "my list.xml", strings.NewReader("<myanimelist/>"))
+	if err != nil || method != "POST" || path != "/v1/me/diary/imports/file" || body != "<myanimelist/>" || ctype != "application/octet-stream" {
+		t.Fatalf("запрос: %v %s %s %q %q", err, method, path, ctype, body)
+	}
+	if rawQuery != "name=my+list.xml" && rawQuery != "name=my%20list.xml" {
+		t.Errorf("имя файла в запросе: %q", rawQuery)
+	}
+	if j.Source != "file" || j.Status != "failed" || j.Error == nil || *j.Error != "file_not_mal_xml" {
+		t.Errorf("разбор задачи: %+v", j)
+	}
+	// без имени параметра нет
+	if _, err := h.ImportStartFile(ctx, "", strings.NewReader("x")); err != nil || rawQuery != "" {
+		t.Errorf("без имени: %v %q", err, rawQuery)
 	}
 }

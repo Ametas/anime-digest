@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -334,6 +335,21 @@ func (h *Hub) DiarySetSettings(ctx context.Context, req PutDiarySettings) (*Diar
 // Нет флага тарифа: IsCode(err, "feature_disabled"); уже идёт другой импорт: IsCode(err, "conflict").
 func (h *Hub) ImportStart(ctx context.Context, source, username string) (*ImportJob, error) {
 	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: source, Username: username})
+	if err != nil {
+		return nil, err
+	}
+	return decode[ImportJob](r.Body, r.StatusCode())
+}
+
+// ImportStartFile запускает импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip). Нечитаемый файл — не
+// ошибка запроса: задача приходит со статусом `failed` и кодом в Error (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`).
+// Остальное как у ImportStart: IsCode(err, "feature_disabled"), IsCode(err, "conflict"); больше 20 МБ — ошибка со статусом 413.
+func (h *Hub) ImportStartFile(ctx context.Context, name string, body io.Reader) (*ImportJob, error) {
+	var params StartDiaryImportFileParams
+	if name != "" {
+		params.Name = &name
+	}
+	r, err := h.c.StartDiaryImportFileWithBodyWithResponse(ctx, &params, "application/octet-stream", body)
 	if err != nil {
 		return nil, err
 	}
