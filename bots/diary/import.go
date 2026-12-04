@@ -178,6 +178,8 @@ func (b *Bot) routeImport(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 		b.askNick(ctx, s, cur, "shikimori")
 	case actImportKitsu:
 		b.askNick(ctx, s, cur, "kitsu")
+	case actImportYummy:
+		b.askNick(ctx, s, cur, "yummyanime")
 	case actImportFile:
 		b.askFile(ctx, s, cur)
 	case actImportHelp:

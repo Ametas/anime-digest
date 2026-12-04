@@ -10,7 +10,7 @@ import (
 
 // importSources — источники «по нику», которые бот предлагает на экране выбора, в порядке кнопок (действие кнопки — importSourceAction).
 // Следом идёт кнопка «Из файла» (importFileSource).
-var importSources = []string{"shikimori", "kitsu"}
+var importSources = []string{"shikimori", "kitsu", "yummyanime"}
 
 // importFileSource — код источника задачи импорта из файла (так его называет API).
 const importFileSource = "file"
@@ -29,6 +29,8 @@ func importSourceName(source string) string {
 		return "Shikimori"
 	case "kitsu":
 		return "Kitsu"
+	case "yummyanime":
+		return "YummyAnime"
 	case "mal":
 		return "MyAnimeList"
 	case "anilist":
@@ -44,6 +46,8 @@ func importSourceAction(source string) string {
 	switch source {
 	case "kitsu":
 		return actImportKitsu
+	case "yummyanime":
+		return actImportYummy
 	case importFileSource:
 		return actImportFile
 	}

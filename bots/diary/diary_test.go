@@ -1191,3 +1191,22 @@ func buttonTexts(m *models.InlineKeyboardMarkup) []string {
 	}
 	return out
 }
+
+func TestYummyAnimeImportAsksTheNickAndStartsAJobForIt(t *testing.T) {
+	b := newTestBot()
+	b.pollEvery = time.Hour
+	job := importJob("queued", 0, 0)
+	job.Source = "yummyanime"
+	b.api.importStartRes = job
+	b.press("imy", 50, false)
+	if got := b.tg.shownText(); !strings.Contains(got, "ник на YummyAnime") {
+		t.Fatalf("просьба ввести ник: %q", got)
+	}
+	b.say("some_user")
+	if len(b.api.importSources) != 1 || b.api.importSources[0] != "yummyanime" || b.api.importStarts[0] != "some_user" {
+		t.Fatalf("задача YummyAnime: %v %v", b.api.importSources, b.api.importStarts)
+	}
+	if got := b.tg.shownText(); !strings.Contains(got, "Импорт из YummyAnime") {
+		t.Errorf("прогресс называет источник: %q", got)
+	}
+}

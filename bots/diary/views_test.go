@@ -500,7 +500,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 func TestImportSourceScreenOffersShikimoriKitsuAndTheInstructionForOtherSites(t *testing.T) {
 	v := importSourceView("ru")
 	checkScreen(t, "import-source", v, maxText)
-	if !hasData(v, "ims") || !hasData(v, "imk") || !hasData(v, "imf") || !hasData(v, "imh") || !strings.Contains(texts(v), "Kitsu") {
+	if !hasData(v, "ims") || !hasData(v, "imk") || !hasData(v, "imf") || !hasData(v, "imy") || !hasData(v, "imh") || !strings.Contains(texts(v), "Kitsu") {
 		t.Errorf("%v", allButtons(v))
 	}
 	for _, src := range importSources {
