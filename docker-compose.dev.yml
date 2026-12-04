@@ -37,6 +37,10 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     working_dir: /app
+    environment:
+      # Вход-заглушка для разработки сайта (виджет Telegram на localhost не работает). Только здесь, в основном compose его нет;
+      # и только для запросов на localhost/127.0.0.1. Пусто — выключен.
+      WEB_DEV_LOGIN_TELEGRAM_ID: ${WEB_DEV_LOGIN_TELEGRAM_ID:-}
     volumes:
       - ./api:/app
       - cargo_registry:/usr/local/cargo/registry

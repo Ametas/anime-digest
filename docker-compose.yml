@@ -206,6 +206,10 @@ services:
       SUPPORTED_LANGUAGES: ${SUPPORTED_LANGUAGES:-ru,en}
       # Админский токен (scope admin) для ручной выдачи и отзыва подписок. Пусто — админ-эндпоинты закрыты.
       ADMIN_TOKEN_OPS: ${ADMIN_TOKEN_OPS:-}
+      # Вход на сайт: подпись виджета Telegram Login проверяется токеном бота хаба (в браузер он не попадает, имя бота API берёт из getMe).
+      # Пусто — вход с сайта выключен. TELEGRAM_API_URL нужен только за прокси или в тестах; пусто — api.telegram.org.
+      BOT_HUB_TOKEN: ${BOT_HUB_TOKEN:-}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
       # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
       # >>> service-tokens
       SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
