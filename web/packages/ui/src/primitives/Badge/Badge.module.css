@@ -1,0 +1,23 @@
+.badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.off { color: var(--muted); }
+
+.pro {
+  padding: 2px 7px;
+  border: 0;
+  background: linear-gradient(var(--lav), var(--warn));
+  color: var(--ink);
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+}

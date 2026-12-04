@@ -1,0 +1,26 @@
+import { renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { describe, expect, it } from 'vitest';
+import { commonResources, createI18n, pickLanguage, useFormat } from './index';
+
+describe('i18n', () => {
+  it('склонение русских числительных идёт из ресурсов', async () => {
+    const i = await createI18n(commonResources);
+    expect([1, 2, 5, 21, 11].map((count) => i.t('episodes', { count }))).toEqual(['1 серия', '2 серии', '5 серий', '21 серия', '11 серий']);
+  });
+
+  it('язык: настройка пользователя, затем браузер, затем русский', () => {
+    expect(pickLanguage('ru-RU')).toBe('ru');
+    expect(pickLanguage(undefined, ['de', 'ru'])).toBe('ru');
+    expect(pickLanguage('xx', ['yy'])).toBe('ru');
+  });
+
+  it('числа и даты форматируются по языку через Intl', async () => {
+    const i = await createI18n(commonResources);
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nextProvider, { i18n: i }, children);
+    const { result } = renderHook(() => useFormat(), { wrapper });
+    expect(result.current.number(1204)).toMatch(/^1[\s\u00a0\u202f]204$/);
+    expect(result.current.date('2026-12-04')).toContain('2026');
+  });
+});

@@ -1,0 +1,10 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Field } from './Field';
+
+const meta = { title: 'Field', component: Field, args: { label: 'Ник на Shikimori', placeholder: 'nickname' } } satisfies Meta<typeof Field>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+export const HiddenLabel: Story = { args: { hideLabel: true } };
+export const WithError: Story = { args: { error: 'Такого пользователя нет' } };

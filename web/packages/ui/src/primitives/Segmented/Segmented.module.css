@@ -1,0 +1,22 @@
+.root {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-pill);
+}
+
+.item {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color var(--dur), color var(--dur);
+}
+
+.item:hover { color: var(--fg); }
+
+.item[data-state='on'] { background: var(--paper); color: var(--ink); font-weight: 700; }

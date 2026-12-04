@@ -1,0 +1,37 @@
+{
+  "name": "@anime-hub/admin",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anime-hub/api": "workspace:*",
+    "@anime-hub/i18n": "workspace:*",
+    "@anime-hub/shell": "workspace:*",
+    "@anime-hub/ui": "workspace:*",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/martian-mono": "5.3.0",
+    "@tanstack/react-query": "5.108.2",
+    "i18next": "27.2.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.3",
+    "react-router": "8.5.2"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

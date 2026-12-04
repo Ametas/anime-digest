@@ -1,0 +1,35 @@
+.root {
+  position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-pill);
+  background: none;
+  cursor: pointer;
+  transition: background-color var(--dur), border-color var(--dur);
+}
+
+/* увеличенная область нажатия до 44 px */
+.root::after { content: ''; position: absolute; inset: -8px -4px; }
+
+.root[data-state='checked'] { background: var(--fill); border-color: var(--fill); }
+
+.root:disabled { opacity: 0.35; cursor: default; }
+
+.thumb {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin-left: 3px;
+  border-radius: var(--r-round);
+  background: var(--muted);
+  transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
+}
+
+.thumb[data-state='checked'] { transform: translateX(24px); background: var(--on-fill); }
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb { transition: none; }
+}

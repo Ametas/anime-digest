@@ -1,0 +1,29 @@
+/* Темы: светлая и «ночная» с оттенком сезона. Переключаются атрибутами html[data-look][data-season]. */
+:root[data-look='light'] {
+  color-scheme: light;
+  --fg: #1b1530;
+  --muted: #645d7a;
+  --accent: #6d28d9;
+  --deep: #e6defb;
+  --lav: #5b21b6;
+  --paper: #2a1660;
+  --ink: #fff;
+  --ok: #1f7a4d;
+  --warn: #9a6a00;
+  --bad: #c2263f;
+  --track: rgb(60 40 120 / 14%);
+  --card: rgb(255 255 255 / 62%);
+  --card2: rgb(124 58 237 / 16%);
+  --faint: #8b86a0;
+  --scrim: rgb(27 21 48 / 45%);
+  --bd3: #a78bfa;
+}
+
+:root[data-look='night'][data-season='winter'] { --bg: #0b121b; --s1: #111b28; --s2: #182536; --line: #233346; --bd: #344961; --bd2: #2a3c52; --card: #14233a; --card2: #1f3452; --track: #26384f; }
+:root[data-look='night'][data-season='spring'] { --bg: #190e14; --s1: #24151f; --s2: #301b2a; --line: #3d2634; --bd: #55384a; --bd2: #472f3f; --card: #2c1a2c; --card2: #432742; --track: #4a3042; }
+:root[data-look='night'][data-season='summer'] { --bg: #0c130f; --s1: #121b16; --s2: #19261e; --line: #26352c; --bd: #374d3f; --bd2: #2e4036; --card: #14221a; --card2: #223a2c; --track: #2c4034; }
+:root[data-look='night'][data-season='autumn'] { --bg: #1a100a; --s1: #261910; --s2: #332214; --line: #45301f; --bd: #5e4530; --bd2: #503a28; --card: #2b1b12; --card2: #46301d; --track: #4c3624; }
+:root[data-look='light'][data-season='winter'] { --bg: #e8f1f9; --s1: #f4f8fc; --s2: #d9e7f3; --line: #c9d9e8; --bd: #aebfd3; --bd2: #c3d3e4; }
+:root[data-look='light'][data-season='spring'] { --bg: #fbeef3; --s1: #fff7f9; --s2: #f6dfe8; --line: #eccfda; --bd: #d9b3c2; --bd2: #e8cad5; }
+:root[data-look='light'][data-season='summer'] { --bg: #ebf1ed; --s1: #f6f9f7; --s2: #dde7e0; --line: #ccdacf; --bd: #b1c3b6; --bd2: #c5d4c9; }
+:root[data-look='light'][data-season='autumn'] { --bg: #fcefe2; --s1: #fff8f0; --s2: #f6e0c9; --line: #ecd1b4; --bd: #d8b793; --bd2: #e6cba9; }

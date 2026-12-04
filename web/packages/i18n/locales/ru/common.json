@@ -1,0 +1,10 @@
+{
+  "close": "Закрыть",
+  "loading": "Загрузка",
+  "retry": "Повторить",
+  "error": "Что-то пошло не так",
+  "episodes_one": "{{count}} серия",
+  "episodes_few": "{{count}} серии",
+  "episodes_many": "{{count}} серий",
+  "episodes_other": "{{count}} серии"
+}

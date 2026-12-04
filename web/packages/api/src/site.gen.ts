@@ -1,0 +1,6248 @@
+// Публичный API для сайта (админских путей здесь нет).
+// Файл создаёт `make gen` (web/packages/api/scripts/gen.mjs). Руками не правим.
+
+export interface paths {
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Живость: процесс отвечает. Зависимости не проверяются (для этого `/ready`). */
+        get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Готовность: база и Redis отвечают. */
+        get: operations["ready"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Активные боты экосистемы: название, описание, ссылка. */
+        get: operations["list_bots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bots/self": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Бот сообщает свой Telegram username (результат getMe), чтобы остальные могли строить ссылки на него.
+         *     Меняется только собственная строка бота (код берётся из токена).
+         */
+        put: operations["register_self"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+         *     Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
+         *     недоступность Shikimori на ответ не влияет.
+         */
+        get: operations["search_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/source-franchise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
+         *     Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
+         */
+        get: operations["get_source_franchise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/source-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+         *     Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
+         *     `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
+         */
+        get: operations["search_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/source-titles/{source}/{external_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Карточка результата живого поиска: данные берутся из кеша поиска или запросом к источнику по идентификатору; в БД ничего не пишется.
+         *     `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
+         */
+        get: operations["get_source_title"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
+         *     Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
+         */
+        get: operations["list_search_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/titles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Карточка тайтла и запись дневника пользователя по нему (одним запросом). */
+        get: operations["get_title"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот). */
+        post: operations["test_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Профиль и общие настройки. Пользователь создаётся при первом обращении. */
+        get: operations["get_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Изменить часовой пояс (IANA), язык и имя. Передавать нужно только меняемые поля. */
+        patch: operations["patch_me"];
+        trace?: never;
+    };
+    "/v1/me/bot-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Бот сообщает факт про пользователя: старт, активность, блокировка, разблокировка. Нужно для рассылок («кому можно писать»). */
+        post: operations["bot_state"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/dub-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки). */
+        get: operations["list_dub_subscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/dub-subscriptions/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Подписаться на выход русской озвучки тайтла (идемпотентно). Лимит числа подписок задаёт тариф. Нельзя подписаться на тайтл без озвучки (`409`). */
+        put: operations["subscribe_dub"];
+        post?: never;
+        /** Отписаться от выхода русской озвучки тайтла (идемпотентно). */
+        delete: operations["unsubscribe_dub"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются. */
+        get: operations["list_diary_entries"];
+        put?: never;
+        /**
+         * Добавить тайтл в дневник. Если запись уже есть, возвращается она (`created = false`). Лимит записей тарифа проверяется
+         *     здесь: при превышении `429 limit_exceeded` (бот предлагает Pro). 18+ и скрытые тайтлы добавить нельзя (`404`).
+         */
+        post: operations["create_diary_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/entries/from-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Добавить в дневник результат живого поиска: тайтл сопоставляется с каталогом по идентификаторам (дубля не создаётся, даже если он уже
+         *     добавлен из другого источника), иначе создаётся из данных источника. Тайтл 18+ не добавляется ни при каком сочетании источников.
+         *     Лимит тарифа проверяется до приёма тайтла. Происхождение пишется в журнал и в событие `diary.entry_added` (поле `provider`).
+         */
+        post: operations["create_diary_entry_from_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/entries/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Запись по тайтлу. */
+        get: operations["get_diary_entry"];
+        put?: never;
+        post?: never;
+        /** Убрать тайтл из дневника (место на тарифе освобождается). */
+        delete: operations["delete_diary_entry"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить запись абсолютными значениями (`progress` — целевая серия, а не «+1»). Повтор той же операции безопасен.
+         *     В ответе `completed_now = true`, если запись только что завершена.
+         */
+        patch: operations["patch_diary_entry"];
+        trace?: never;
+    };
+    "/v1/me/diary/entries/{title_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
+         *     Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.
+         */
+        get: operations["get_watch_link"];
+        /**
+         * Сохранить (заменить) ссылку записи. Сохраняется сразу; сайт, которого ещё не видели, уходит на проверку админам. `400` — адрес не годится
+         *     (не http/https, IP, `localhost`, логин в адресе, слишком длинный), `404` — тайтла нет в дневнике, `409` (`detail` = `site_rejected`) — сайт
+         *     отклонён модерацией, ссылку на него добавить нельзя (прежняя ссылка записи остаётся).
+         */
+        put: operations["put_watch_link"];
+        post?: never;
+        /** Убрать ссылку записи (идемпотентно). */
+        delete: operations["delete_watch_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/entries/{title_id}/neighbors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Соседи записи по франшизе для кнопок «Пред» / «След»: только записи пользователя, в порядке выхода. Тайтл без франшизы — `total = 0`. */
+        get: operations["get_entry_neighbors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Жанровые фасеты дневника для фильтров списка: самые частые жанры среди записей пользователя и сколько в каждом тайтлов (с учётом статуса). */
+        get: operations["get_diary_facets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/franchises/from-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Добавить в дневник состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге): `source` и `external_id` — любой тайтл франшизы
+         *     у источника с франшизами. Участники добавляются как результаты поиска (без дублей, 18+ не добавляется), лимит тарифа проверяется на каждом
+         *     (`limit_reached`). Учитывается «только основная история» (поле запроса или настройка пользователя). Повтор безопасен.
+         */
+        post: operations["add_diary_franchise_from_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/franchises/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Франшиза пользователя: все его записи в ней в порядке выхода. `404`, если франшизы нет или у пользователя в ней нет записей. */
+        get: operations["get_diary_franchise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/franchises/{id}/add-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Добавить в дневник весь состав франшизы: тайтлы, которых там ещё нет, добавляются так же, как результаты поиска (без дублей, 18+ не добавляется).
+         *     Состав берётся у допущенного источника, который знает франшизу. Лимит тарифа проверяется на каждом тайтле: при исчерпании остановка (`limit_reached = true`),
+         *     добавленное остаётся. Повтор безопасен. `404` — франшизы нет или её не знает ни один источник с франшизами; `409` — таких источников нет.
+         */
+        post: operations["add_diary_franchise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/franchises/{id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Применить источник ко всей франшизе: каждому видимому тайтлу, у которого есть записи этого источника. Вызывается после явного согласия человека
+         *     на предложение из `put_title_source`. `source = null` — сбросить выбор у всех тайтлов франшизы. `404` — франшизы нет, источник не допущен.
+         */
+        put: operations["put_franchise_source"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
+         *     обычные строки (`entry`). Группа попадает во вкладку статуса, если в ней есть запись этого статуса. Курсорная пагинация, 18+ и скрытые тайтлы не показываются.
+         */
+        get: operations["list_diary_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запустить импорт публичного списка из внешнего источника (`source`: включённый провайдер со списками пользователей). Ответ приходит сразу, работу делает воркер; прогресс — `GET /v1/me/diary/imports/{id}`.
+         *     Доступно по флагу тарифа `diary.import` (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+         */
+        post: operations["start_diary_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/imports/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Активная задача импорта пользователя (если есть): бот восстанавливает по ней экран прогресса. */
+        get: operations["active_diary_import"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/imports/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
+         *     из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+         *     (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
+         *     (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
+         */
+        post: operations["start_diary_import_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Задача импорта и её счётчики. */
+        get: operations["get_diary_import"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/list-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь. */
+        get: operations["get_diary_list_view"];
+        /** Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры). */
+        put: operations["put_diary_list_view"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Настройки модуля (флаги только хранятся). */
+        get: operations["get_diary_settings"];
+        /** Заменить настройки модуля (оба флага; повтор безопасен). */
+        put: operations["put_diary_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
+         *     Период `year` считается по журналу за последние 365 дней.
+         */
+        get: operations["diary_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота). */
+        get: operations["diary_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/titles/{title_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
+         *     общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
+         *     или он скрыт, источник не допущен.
+         */
+        put: operations["put_title_source"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мой тариф и все мои фичи с остатками лимитов. Кеша нет: данные всегда свежие. */
+        get: operations["get_entitlements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/features/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние одной фичи по ключу (например `diary.max_entries`). */
+        get: operations["get_feature"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои друзья (идентификатор друга — `link_id`; Telegram-данных нет) и остаток лимита. */
+        get: operations["list_friends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои блокировки. */
+        get: operations["list_friend_blocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/blocks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Снять блокировку (идемпотентно). Дружба не восстанавливается: нужно новое приглашение. */
+        delete: operations["unblock_friend"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои приглашения (без кодов). */
+        get: operations["list_friend_invites"];
+        put?: never;
+        /** Создать приглашение (код показывается один раз). Лимит приглашений в сутки — по тарифу (`429`). */
+        post: operations["create_friend_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Принять приглашение (осознанное действие). Идемпотентно для тех, кто уже друзья; лимит друзей — `429`. */
+        post: operations["accept_friend_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/invites/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Предпросмотр приглашения: кто приглашает. Любая причина, по которой код не подходит, — один и тот же `404`. Попытки ограничены (`429`). */
+        post: operations["preview_friend_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Отозвать приглашение (идемпотентно). */
+        delete: operations["revoke_friend_invite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается. */
+        post: operations["put_friend_names"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Как меня видят друзья и общий выключатель приёма рекомендаций. */
+        get: operations["get_friend_settings"];
+        put: operations["put_friend_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Присланные мне рекомендации, которые ждут ответа. */
+        get: operations["list_incoming_shares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/shares/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Принять рекомендацию: тайтл добавляется в дневник («в планах») по обычным правилам (лимит тарифа, дубли, видимость). */
+        post: operations["accept_friend_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/shares/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отклонить рекомендацию (идемпотентно); отправителя не уведомляют. */
+        post: operations["decline_friend_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/unnamed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Друзья без имени (нет ни alias, ни имени из Telegram): их Telegram-идентификаторы, чтобы бот спросил имена у Telegram и прислал в `POST /me/friends/names`.
+         *     Идентификаторы нужны только боту; на экраны они не попадают.
+         */
+        get: operations["list_unnamed_friends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Один друг. Чужой, удалённый, заблокированный и несуществующий `link_id` неразличимы: `404`. */
+        get: operations["get_friend"];
+        put?: never;
+        post?: never;
+        /** Убрать из друзей: доступ пропадает сразу, ожидающие отправки и уведомления между вами гасятся. Повторный вызов — `404`. */
+        delete: operations["remove_friend"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Заблокировать друга: связь и доступ исчезают сразу, заблокированного не уведомляют. Повторный вызов — `404`. */
+        post: operations["block_friend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}/diary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
+         *     Чужая, удалённая и заблокированная связь — единый `404`. Ответы нельзя кешировать на клиенте: отзыв действует сразу.
+         */
+        get: operations["get_friend_diary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Лента событий друга (уровень `history`): добавил, сменил статус, отметил серию, оценил. Ниже уровня — пустой ответ с текущим `access`. */
+        get: operations["get_friend_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Что показывать этому другу (`none/list/ratings/history`) и принимать ли от него рекомендации. По умолчанию всё закрыто; отзыв действует сразу. */
+        put: operations["put_friend_prefs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/{link_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
+         *     Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
+         */
+        post: operations["send_friend_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notify/deliveries/{id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`. */
+        post: operations["ack_notify_delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notify/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Время уведомления пользователя (с учётом тарифа). */
+        get: operations["get_notify_settings"];
+        /**
+         * Сменить время уведомления: текстом (`lead`: «3ч», «1ч34м», «час 25», «1 час 25 минут») или минутами (`lead_minutes`, 0..180; 0 — в момент выхода).
+         *     Только Pro (`403 feature_disabled`); непонятный текст — `400` с подсказкой формата.
+         */
+        put: operations["put_notify_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notify/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подписки пользователя на выход серий (активные и завершающиеся) и остаток лимита тарифа. */
+        get: operations["list_notify_subscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notify/titles/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления. */
+        get: operations["get_title_notify"];
+        /** Подписаться на выход серий тайтла (идемпотентно; повтор может изменить `with_dub`). Лимит подписок задаёт тариф. Завершённый тайтл — `409`. */
+        put: operations["subscribe_title_notify"];
+        post?: never;
+        /** Отписаться от выхода серий тайтла (идемпотентно). */
+        delete: operations["unsubscribe_title_notify"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мой код приглашения и статистика приглашённых. */
+        get: operations["get_referrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Заменить общие настройки: время дайджеста, тихие часы, общий выключатель уведомлений. */
+        put: operations["put_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/usage/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Атомарно потребить лимит: счётчик растёт не выше предела (одна SQL-операция). Исчерпан: 429 `limit_exceeded`;
+         *     фича выключена на тарифе: 403 `feature_disabled`.
+         */
+        post: operations["post_usage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/moderation/site-reviews/{id}/verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Вынести вердикт по сайту. Первый вердикт окончательный: если по сайту уже решено, в ответе `changed = false` и действующее решение. */
+        post: operations["put_site_verdict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/by-charge/{charge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Платёж по charge id (нужен боту-хабу, чтобы узнать пользователя для `refundStarPayment`). */
+        get: operations["by_charge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Счёт для тарифа: цена и срок определяются сервером; payload подписан HMAC и самодостаточен (пользователь, тариф,
+         *     цена, срок годности, до 128 байт). Бот передаёт поля в `createInvoiceLink`.
+         */
+        post: operations["create_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/pre-checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Решение по `pre_checkout_query`. Всегда 200 с решением; бот обязан ответить Telegram за 10 секунд. */
+        post: operations["pre_checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Регистрация возврата (сам `refundStarPayment` вызывает бот-хаб). Повтор безопасен. */
+        post: operations["refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущая платная подписка пользователя и её charge id (для `editUserStarSubscription`). */
+        get: operations["subscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/subscription/auto-renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Зафиксировать отмену или возобновление автопродления (после вызова Telegram или по апдейту `subscription`). Идемпотентно. */
+        put: operations["auto_renew"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/successful": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запись успешного платежа Stars: одна транзакция (платёж + подписка + события). Идемпотентно по charge id.
+         *     Платёж с неверной подписью сохраняется без выдачи доступа, ответ 422 `payment_invalid`.
+         */
+        post: operations["successful"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Проверка связи бота с API (без пользователя). */
+        get: operations["ping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Активные тарифы с ценами и значениями фич: для витрины в боте-хабе. */
+        get: operations["list_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        AcceptResult: {
+            /** @description `false` — вы уже были друзьями, ничего не изменилось. */
+            created: boolean;
+            /** Format: int64 */
+            link_id: number;
+        };
+        /** @enum {string} */
+        AckAction: "open" | "unsubscribe";
+        AckRequest: {
+            action: components["schemas"]["AckAction"];
+        };
+        AckResult: {
+            /** Format: int64 */
+            title_id: number;
+            /** @description Подписка снята этим вызовом (или уже была снята). */
+            unsubscribed: boolean;
+        };
+        ActiveImport: {
+            job?: components["schemas"]["ImportJob"] | null;
+        };
+        AddAll: {
+            /** @description Только основная история; по умолчанию — как в настройке пользователя `main_story_only`. */
+            main_only?: boolean | null;
+            status?: components["schemas"]["Status"] | null;
+        };
+        AddAllResult: {
+            /**
+             * Format: int64
+             * @description Добавлено новых записей.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Уже были в дневнике.
+             */
+            existing: number;
+            /** @description Остановились, потому что исчерпан лимит записей тарифа (остальные не добавлены). */
+            limit_reached: boolean;
+            /**
+             * Format: int64
+             * @description Добавить нельзя: источник не разрешает хранить тайтл, нет надёжного соответствия, 18+ или скрыт.
+             */
+            skipped: number;
+            /** @description Источник, у которого взят состав. */
+            source: string;
+        };
+        AddFromSource: {
+            /** @description Идентификатор тайтла у источника (из результата поиска). */
+            external_id: string;
+            note?: string | null;
+            /** Format: int32 */
+            progress?: number | null;
+            /** Format: int32 */
+            rating?: number | null;
+            /** @description Код источника из `GET /v1/catalog/sources`. */
+            source: string;
+            status?: components["schemas"]["Status"] | null;
+        };
+        /** @description Добавить состав франшизы, найденной в поиске по источнику (франшизы может не быть в каталоге). */
+        AddFromSourceFranchise: {
+            /** @description Идентификатор любого тайтла франшизы у источника. */
+            external_id: string;
+            /** @description Только основная история; по умолчанию — как в настройке пользователя `main_story_only`. */
+            main_only?: boolean | null;
+            /** @description Код источника из `GET /v1/catalog/sources`; у него должны быть франшизы. */
+            source: string;
+            status?: components["schemas"]["Status"] | null;
+        };
+        /** @description Атрибуция, обязательная по условиям источника: данные для слоя отображения. */
+        Attribution: {
+            text?: string | null;
+            url?: string | null;
+        };
+        AutoRenewRequest: {
+            auto_renew: boolean;
+            /** @description `user` (по умолчанию), `telegram` (апдейт `subscription` от Telegram), `renewal_failed`. */
+            reason?: string | null;
+        };
+        BlockItem: {
+            /**
+             * Format: int64
+             * @description Идентификатор блокировки (для снятия).
+             */
+            id: number;
+            /** @description Имя заблокированного (его alias, иначе имя из хаба). */
+            name: string;
+            /** Format: date-time */
+            since: string;
+        };
+        /** @enum {string} */
+        BotEvent: "start" | "seen" | "blocked" | "unblocked" | "left";
+        BotInfo: {
+            code: string;
+            description?: string | null;
+            name: string;
+            /** @description Ссылка `https://t.me/<username>` или пусто. */
+            url?: string | null;
+            /** @description Telegram username без @ (бот сообщает его сам при старте); пусто, если ещё не зарегистрировался. */
+            username?: string | null;
+        };
+        BotState: {
+            bot_code: string;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            /** @description `active`, `blocked` или `left`: можно ли писать пользователю от имени этого бота. */
+            status: string;
+        };
+        BotStateRequest: {
+            /** Format: int64 */
+            chat_id?: number | null;
+            /** @description Имя пользователя в Telegram (имя и фамилия): так его видят друзья, если он не задал своё. Обновляется при каждом обращении. */
+            display_name?: string | null;
+            event: components["schemas"]["BotEvent"];
+            /** @description Telegram username пользователя (без @), чтобы обновить его в identities. */
+            username?: string | null;
+        };
+        /** @description Что умеет провайдер. Система использует только заявленное. */
+        Capabilities: {
+            adult_flag: boolean;
+            batch_get: boolean;
+            /** @description Постраничный обход каталога (разрешён условиями использования не у всех источников). */
+            bulk_crawl: boolean;
+            cross_ids: boolean;
+            /**
+             * @description Результаты поиска уже несут ключ франшизы (`SourceTitle::franchise`), и по нему страницу можно сгруппировать. Если `false`, а `franchises`
+             *     включено, о принадлежности к франшизе известно только по запросу состава: каждый результат может открыть свою франшизу.
+             */
+            franchise_in_search: boolean;
+            /** @description Умеет отдавать состав франшизы тайтла (все сезоны, фильмы, спешлы). */
+            franchises: boolean;
+            images: boolean;
+            list_ongoing: boolean;
+            russian_titles: boolean;
+            schedule_jp: boolean;
+            schedule_ru_dub: boolean;
+            search: boolean;
+            /**
+             * @description Поиск по названию понимает только японское написание (и кану): английское, ромадзи и русское дают пустой ответ (Annict, проверено живыми запросами).
+             *     Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
+             */
+            search_japanese_only: boolean;
+            user_lists: boolean;
+        };
+        CodeBody: {
+            code: string;
+        };
+        CreateEntry: {
+            note?: string | null;
+            /** Format: int32 */
+            progress?: number | null;
+            /** Format: int32 */
+            rating?: number | null;
+            status?: components["schemas"]["Status"] | null;
+            /** Format: int64 */
+            title_id: number;
+        };
+        CreateInvite: {
+            /**
+             * Format: int32
+             * @description Срок действия, суток: 1..30 (по умолчанию 7).
+             */
+            days?: number | null;
+            /**
+             * Format: int32
+             * @description Сколько человек может воспользоваться: 1..10 (по умолчанию 1).
+             */
+            max_uses?: number | null;
+        };
+        CreateResult: {
+            /** @description `false`, если запись по этому тайтлу уже была (возвращена существующая без изменений). */
+            created: boolean;
+            entry: components["schemas"]["Entry"];
+        };
+        DiaryFacets: {
+            /** @description Самые частые жанры среди записей пользователя (18+ жанры и скрытые тайтлы не считаются); выбранный жанр присутствует всегда. */
+            genres: components["schemas"]["GenreFacet"][];
+            /**
+             * Format: int64
+             * @description Сколько всего видимых записей с учётом статуса (для «Все жанры»).
+             */
+            total: number;
+        };
+        /** @description Франшиза в списке: несколько записей пользователя одной франшизы каталога. */
+        DiaryFranchise: {
+            /**
+             * Format: int64
+             * @description Из них завершено.
+             */
+            completed_count: number;
+            /**
+             * Format: int64
+             * @description Сколько записей пользователя в этой франшизе (все статусы).
+             */
+            entries_count: number;
+            /**
+             * Format: int64
+             * @description Идентификатор франшизы каталога.
+             */
+            id: number;
+            /** @description Название — у первого по выходу сезона франшизы в каталоге. */
+            name: string;
+            poster_url?: string | null;
+            /**
+             * Format: date-time
+             * @description Когда менялась последняя из записей, подходящих под фильтр списка.
+             */
+            updated_at: string;
+        };
+        DiarySettings: {
+            /** @description Группировать сезоны одной франшизы в списке дневника (по умолчанию да). */
+            group_franchises: boolean;
+            /** @description Публичность списка (флаг хранится; публичных страниц пока нет). */
+            list_public: boolean;
+            /**
+             * @description Во франшизах только основная история: состав и «добавить весь состав» берут ТВ-сериалы и фильмы цепочки продолжений, без побочных историй,
+             *     спешлов, пересказов, клипов и саундтреков (по умолчанию нет).
+             */
+            main_story_only: boolean;
+            /** @description Уведомления о новых сериях (флаг хранится; уведомления пока не отправляются). */
+            notify_new_episodes: boolean;
+            /** @description Источник, чьи названия, постер и описание пользователь предпочитает; `null` — по общему приоритету каталога. */
+            preferred_source?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        DubSubscribeResult: {
+            /** @description `true` — подписка создана сейчас, `false` — уже была. */
+            created: boolean;
+            subscription: components["schemas"]["DubSubscription"];
+        };
+        DubSubscription: {
+            /** Format: date-time */
+            subscribed_at: string;
+            title: components["schemas"]["TitleBrief"];
+        };
+        DubSubscriptions: {
+            items: components["schemas"]["DubSubscription"][];
+            /**
+             * Format: int64
+             * @description Предел подписок по тарифу; пусто — без предела.
+             */
+            limit?: number | null;
+            /** Format: int64 */
+            remaining?: number | null;
+            /** Format: int64 */
+            used: number;
+        };
+        Entitlements: {
+            features: components["schemas"]["FeatureState"][];
+            plan: components["schemas"]["PlanState"];
+        };
+        Entry: {
+            /** @description Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку). */
+            completed_now: boolean;
+            /** Format: date-time */
+            finished_at?: string | null;
+            note?: string | null;
+            /** Format: int32 */
+            progress: number;
+            /** Format: int32 */
+            rating?: number | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: components["schemas"]["Status"];
+            title: components["schemas"]["TitleBrief"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Запись дневника пользователя (без тайтла: тайтл приходит рядом). */
+        EntryData: {
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description До 1000 символов. */
+            note?: string | null;
+            /**
+             * Format: int32
+             * @description На какой серии пользователь остановился.
+             */
+            progress: number;
+            /**
+             * Format: int32
+             * @description 1..10; `null`, если не оценено. У `planned` оценки не бывает.
+             */
+            rating?: number | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: components["schemas"]["Status"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Соседи записи по франшизе для кнопок «Пред» и «След»: только записи дневника этого пользователя в порядке выхода. */
+        EntryNeighbors: {
+            /**
+             * Format: int32
+             * @description Номер этой записи среди записей пользователя во франшизе (с 1); 0 — тайтл не во франшизе или записи нет.
+             */
+            index: number;
+            /**
+             * Format: int64
+             * @description Следующая по выходу запись пользователя в той же франшизе.
+             */
+            next_title_id?: number | null;
+            /**
+             * Format: int64
+             * @description Предыдущая по выходу запись пользователя в той же франшизе.
+             */
+            prev_title_id?: number | null;
+            /**
+             * @description Тайтлы всех записей пользователя во франшизе в порядке выхода (`title_ids[index - 1]` — эта запись): по ним открывается переход сразу
+             *     на нужный номер. Пусто, пока записей меньше двух.
+             */
+            title_ids: number[];
+            /**
+             * Format: int32
+             * @description Сколько записей пользователя во франшизе; 0 — тайтл не во франшизе. Соседей нет, пока записей меньше двух.
+             */
+            total: number;
+        };
+        EntryPage: {
+            items: components["schemas"]["Entry"][];
+            /** @description Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть. */
+            next_cursor?: string | null;
+        };
+        FeatureState: {
+            description?: string | null;
+            enabled: boolean;
+            key: string;
+            /** @description `flag` или `limit`. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description Предел лимитной фичи; пусто = безлимит (если `enabled`).
+             */
+            limit?: number | null;
+            /** @description `none`, `day`, `month`: как сбрасывается счётчик. */
+            period: string;
+            /**
+             * Format: date
+             * @description Начало текущего периода в часовом поясе пользователя (у `period = none` фиксированная дата 1970-01-01).
+             */
+            period_start?: string | null;
+            /**
+             * Format: int64
+             * @description Сколько осталось; пусто = безлимит или не лимитная фича.
+             */
+            remaining?: number | null;
+            /**
+             * Format: int64
+             * @description Израсходовано в текущем периоде (только у лимитных).
+             */
+            used?: number | null;
+        };
+        /**
+         * @description Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
+         *     тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
+         */
+        FranchiseGroup: {
+            external_id: string;
+            group_key?: string | null;
+            /**
+             * Format: int64
+             * @description Сколько из них уже в дневнике.
+             */
+            in_diary: number;
+            /**
+             * @description Принадлежность к франшизе неизвестна, пока не запросишь состав: источник не кладёт ключ франшизы в результаты поиска (AniLiberty),
+             *     но состав по этому тайтлу отдаёт. Для источников с ключом в поиске (Shikimori) `false`: нет `group_key` — франшизы нет.
+             */
+            lookup: boolean;
+            /** @description Название группы: название для показа первого (самого подходящего) тайтла группы. */
+            name: string;
+            /** @description Источник и идентификатор тайтла, по которому открывать франшизу (`GET /v1/catalog/source-franchise`). */
+            source: string;
+            /**
+             * Format: int64
+             * @description id тайтла в каталоге, если он там уже есть.
+             */
+            title_id?: number | null;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов страницы вошло в группу.
+             */
+            titles: number;
+        };
+        /** @description Предложение применить выбор ко всей франшизе тайтла. */
+        FranchiseOffer: {
+            /**
+             * Format: int64
+             * @description Франшиза каталога.
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Сколько ДРУГИХ видимых тайтлов франшизы можно переключить на этот источник (выбор у них ещё не такой). Данных источника у части из них
+             *     может не быть: при применении API попробует подтянуть их, а у кого не вышло — оставит общие.
+             */
+            titles: number;
+        };
+        FranchisePage: {
+            attribution?: components["schemas"]["Attribution"] | null;
+            has_more: boolean;
+            /**
+             * Format: int64
+             * @description Сколько участников состава (с учётом фильтра) уже в дневнике пользователя.
+             */
+            in_diary: number;
+            /** @description Участники страницы в порядке выхода, в том же формате, что и результаты поиска. */
+            items: components["schemas"]["SourceHit"][];
+            /** @description Участники состава (с учётом фильтра) по видам, по убыванию числа. */
+            kinds: components["schemas"]["KindCount"][];
+            /** @description Применён фильтр «только основная история» (запрос `main_only` или настройка пользователя `main_story_only`). */
+            main_only: boolean;
+            /** @description Название франшизы: своё у источника (AniLiberty, Annict), иначе основной тайтл (первый ТВ-сериал). */
+            name?: string | null;
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            retry_after_secs?: number | null;
+            retryable: boolean;
+            /**
+             * Format: int64
+             * @description Сколько в составе побочных историй (спешлы, пересказы, клипы, спин-оффы…) независимо от фильтра: при `main_only` они скрыты.
+             */
+            side_total: number;
+            source: string;
+            /** @description Итог: `ok`, `empty` (франшизы нет или все участники скрыты), `unavailable`, `rate_limited`. */
+            status: components["schemas"]["SearchStatus"];
+            /**
+             * Format: int64
+             * @description Сколько участников в составе (без скрытых 18+; при `main_only` — только основная история).
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description Годы первого и последнего выхода среди участников состава (с учётом фильтра), если известны.
+             */
+            year_from?: number | null;
+            /** Format: int32 */
+            year_to?: number | null;
+        };
+        FranchiseSourceResult: {
+            /**
+             * Format: int64
+             * @description Сколько тайтлов остались без данных этого источника (он их не знает или недоступен): у них показаны общие данные.
+             */
+            missing: number;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов франшизы теперь используют этот источник (включая те, где он уже был выбран).
+             */
+            updated: number;
+        };
+        /** @description Тайтл франшизы каталога с отметкой дневника пользователя. */
+        FranchiseTitle: {
+            /** Format: int32 */
+            episodes_total?: number | null;
+            /** Format: int64 */
+            id: number;
+            kind?: string | null;
+            name: string;
+            /** Format: int32 */
+            progress?: number | null;
+            status?: components["schemas"]["Status"] | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. */
+        FranchiseView: {
+            /** @description Для части тайтлов признака от источника нет (источник со связями ещё не отвечал), они отнесены по виду: ТВ-сериал и фильм — основные. */
+            approximate: boolean;
+            /** @description Записи пользователя в этой франшизе (те же тайтлы, что в `titles` со статусом) в порядке выхода. */
+            entries: components["schemas"]["Entry"][];
+            /**
+             * Format: int64
+             * @description Сколько побочных тайтлов каталога скрыто фильтром.
+             */
+            hidden: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Применён фильтр «только основная история»: из `titles` убраны побочные тайтлы, которых нет в дневнике.
+             *     Фильтр не зависит от того, отвечает ли источник: признак хранится в каталоге.
+             */
+            main_only: boolean;
+            /** @description Название первого по выходу сезона. */
+            name: string;
+            /** @description Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике. */
+            titles: components["schemas"]["FranchiseTitle"][];
+            /**
+             * Format: int64
+             * @description Сколько тайтлов показано (при `main_only` — основной истории и записей пользователя).
+             */
+            titles_total: number;
+        };
+        FriendDiary: {
+            /** @description Что друг разрешил вам смотреть: `none`, `list`, `ratings`, `history`. При `none` записей и счётчиков нет. */
+            access: components["schemas"]["Level"];
+            /** @description Сколько у друга записей в каждом статусе (для вкладок; не зависит от фильтра `status`). При `none` — нули. */
+            counts: components["schemas"]["StatusCounts"];
+            items: components["schemas"]["FriendEntry"][];
+            /** @description Курсор следующей страницы; пусто на последней. */
+            next_cursor?: string | null;
+        };
+        FriendEntry: {
+            /** Format: int32 */
+            progress: number;
+            /**
+             * Format: int32
+             * @description Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
+             */
+            rating?: number | null;
+            status: components["schemas"]["Status"];
+            title: components["schemas"]["TitleBrief"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        FriendEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @description Только разрешённые поля события (`status`, `progress`, `from`, `to`); заметки и служебные флаги не отдаются. */
+            data: unknown;
+            /** @description `added`, `status`, `progress`, `rating`. */
+            kind: string;
+            title: components["schemas"]["TitleBrief"];
+        };
+        FriendHistory: {
+            access: components["schemas"]["Level"];
+            items: components["schemas"]["FriendEvent"][];
+            next_cursor?: string | null;
+        };
+        /** @description Друг в списке. Идентификатор — только `link_id`; Telegram-данных и сведений о ботах нет. */
+        FriendItem: {
+            /** @description Принимаю ли я от него рекомендации. */
+            accept_shares: boolean;
+            /** @description Что я показываю этому другу сейчас: личная настройка, иначе мой общий уровень. */
+            i_show: components["schemas"]["Level"];
+            /** @description `true` — уровень для этого друга задан лично (выше общего); `false` — действует мой общий уровень. */
+            i_show_custom: boolean;
+            /** Format: int64 */
+            link_id: number;
+            /** @description Как человек называется у друзей: его alias, иначе имя из хаба. */
+            name: string;
+            /** Format: date-time */
+            since: string;
+            /** @description Что он показывает мне (`none` — мне закрыто): его личная настройка для меня, иначе его общий уровень. */
+            they_show: components["schemas"]["Level"];
+        };
+        FriendList: {
+            items: components["schemas"]["FriendItem"][];
+            /**
+             * Format: int64
+             * @description Предел числа друзей по тарифу; пусто — без предела.
+             */
+            limit?: number | null;
+            /** Format: int64 */
+            used: number;
+        };
+        FriendSettings: {
+            /** @description Принимать рекомендации тайтлов от друзей (общий выключатель; по каждому другу — в `PUT /me/friends/{link}/prefs`). */
+            accept_shares: boolean;
+            /** @description Как вас видят друзья; `null` — показывается имя из хаба. */
+            alias?: string | null;
+            /** @description Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`. */
+            default_level: components["schemas"]["Level"];
+        };
+        GenreCount: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Идентификатор жанра каталога: по нему открывается список дневника с фильтром `genre_id`.
+             */
+            id: number;
+            name: string;
+        };
+        GenreFacet: {
+            /**
+             * Format: int64
+             * @description Сколько тайтлов пользователя (с учётом выбранного статуса) в этом жанре.
+             */
+            count: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description Строка сгруппированного списка: либо запись, либо франшиза (ровно одно из полей). */
+        GroupedItem: {
+            entry?: components["schemas"]["Entry"] | null;
+            franchise?: components["schemas"]["DiaryFranchise"] | null;
+        };
+        GroupedPage: {
+            items: components["schemas"]["GroupedItem"][];
+            /** @description Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть. */
+            next_cursor?: string | null;
+        };
+        Health: {
+            /** @description Всегда `ok`: процесс жив. */
+            status: string;
+        };
+        HitName: {
+            /** @description `main` — основное на языке источника, `orig` — оригинальное (ромадзи), `synonym`. */
+            kind: string;
+            /** @description Код языка (`ru`, `en`, `ja`), если источник его указал. */
+            lang?: string | null;
+            name: string;
+        };
+        ImportJob: {
+            /** Format: int32 */
+            added: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`. */
+            error?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Нет в каталоге и на Shikimori.
+             */
+            not_found: number;
+            /**
+             * Format: int32
+             * @description Не поместились в лимит записей тарифа: импорт остановился на лимите.
+             */
+            over_limit: number;
+            /**
+             * Format: int32
+             * @description Обработано тайтлов (добавлено, пропущено, 18+, не найдено, не поместилось).
+             */
+            processed: number;
+            /**
+             * Format: int32
+             * @description Уже были в дневнике: не перезаписываются.
+             */
+            skipped: number;
+            /**
+             * Format: int32
+             * @description 18+ пропущены.
+             */
+            skipped_adult: number;
+            source: string;
+            /** @description `queued`, `running`, `done`, `failed`. */
+            status: string;
+            /**
+             * Format: int32
+             * @description Тайтлов в списке пользователя (известно, когда список загружен).
+             */
+            total: number;
+            username: string;
+        };
+        IncomingShare: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Кто прислал (его alias, иначе имя из хаба). */
+            from_name: string;
+            /** Format: int64 */
+            id: number;
+            title: components["schemas"]["TitleBrief"];
+        };
+        InviteCreated: {
+            /** @description Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`. */
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            max_uses: number;
+        };
+        InviteItem: {
+            /** @description Приглашение ещё можно принять (не отозвано, не истекло, есть свободные использования). */
+            active: boolean;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            max_uses: number;
+            /** Format: int32 */
+            uses: number;
+        };
+        InvitePreview: {
+            /** @description Кто приглашает (его alias, иначе имя из хаба). */
+            inviter_name: string;
+        };
+        Invoice: {
+            /**
+             * Format: int64
+             * @description Цена в Stars: единственная позиция счёта.
+             */
+            amount: number;
+            currency: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description `subscription` (автопродление Stars) или `one_time`. */
+            mode: string;
+            /** @description Подписанный payload (до 128 байт): передать в `createInvoiceLink` как есть. */
+            payload: string;
+            /** Format: int32 */
+            period_days?: number | null;
+            plan_code: string;
+            plan_name: string;
+            /**
+             * Format: int64
+             * @description Для `createInvoiceLink`: 2592000 (30 дней), пусто у разовой покупки.
+             */
+            subscription_period?: number | null;
+        };
+        InvoiceRequest: {
+            plan_code: string;
+        };
+        /** @description Сколько участников состава данного вида. */
+        KindCount: {
+            /** Format: int64 */
+            count: number;
+            kind?: string | null;
+        };
+        /**
+         * @description Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
+         * @enum {string}
+         */
+        Level: "none" | "list" | "ratings" | "history";
+        ListView: {
+            /**
+             * Format: int64
+             * @description Жанр каталога; `null` — все жанры.
+             */
+            genre_id?: number | null;
+            /**
+             * Format: int32
+             * @description Своя оценка записей, 1..10; `null` или отсутствует — любые.
+             */
+            rating?: number | null;
+            /** @description Сортировка (по умолчанию `recent`). */
+            sort: components["schemas"]["Sort"];
+            status?: components["schemas"]["Status"] | null;
+        };
+        /** @description Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника. */
+        MonthPoint: {
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            episodes: number;
+            /** @description `YYYY-MM`. */
+            month: string;
+        };
+        NamesSaved: {
+            /**
+             * Format: int64
+             * @description Сколько имён записано (чужие, известные и пустые пропускаются).
+             */
+            saved: number;
+        };
+        /** @description Настройки времени уведомления пользователя. */
+        NotifySettings: {
+            /** @description Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`. */
+            custom_lead_allowed: boolean;
+            /** Format: int32 */
+            default_lead_minutes: number;
+            /**
+             * Format: int32
+             * @description За сколько минут до выхода серии придёт уведомление сейчас (0 — в момент выхода).
+             */
+            lead_minutes: number;
+            /**
+             * Format: int32
+             * @description Наибольшее допустимое значение (минуты).
+             */
+            max_lead_minutes: number;
+        };
+        /** @description Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает. */
+        PatchEntry: {
+            note?: string | null;
+            /**
+             * Format: int32
+             * @description На какой серии пользователь остановился (целевое значение, а не «+1»).
+             */
+            progress?: number | null;
+            /** Format: int32 */
+            rating?: number | null;
+            status?: components["schemas"]["Status"] | null;
+        };
+        PatchProfile: {
+            display_name?: string | null;
+            language?: string | null;
+            /** @description Название IANA; проверяется по базе часовых поясов Postgres, сохраняется в каноническом написании. */
+            timezone?: string | null;
+        };
+        PaymentLookup: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: int64 */
+            payment_id: number;
+            status: string;
+            /** Format: int64 */
+            subscription_id?: number | null;
+            /**
+             * Format: int64
+             * @description Telegram id пользователя (нужен для `refundStarPayment`); пусто, если пользователь удалён.
+             */
+            telegram_id?: number | null;
+        };
+        PaymentSubscription: {
+            /**
+             * @description Charge id платежей подписки, от нового к старому: для `editUserStarSubscription`. Какой именно принимает Telegram
+             *     (первый или любой), документация не уточняет, поэтому бот пробует по порядку.
+             */
+            charge_ids: string[];
+            subscription: components["schemas"]["SubscriptionInfo"];
+        };
+        /** @enum {string} */
+        Period: "all" | "year" | "month";
+        PlanFeature: {
+            description?: string | null;
+            enabled: boolean;
+            key: string;
+            kind: string;
+            /**
+             * Format: int64
+             * @description Предел; пусто = безлимит (если `enabled`).
+             */
+            limit?: number | null;
+            period: string;
+        };
+        PlanInfo: {
+            code: string;
+            features: components["schemas"]["PlanFeature"][];
+            name: string;
+            /**
+             * Format: int32
+             * @description Пусто = бессрочный.
+             */
+            period_days?: number | null;
+            /** Format: int32 */
+            price_stars: number;
+            /** Format: int32 */
+            rank: number;
+        };
+        PlanState: {
+            auto_renew?: boolean | null;
+            code: string;
+            /**
+             * Format: date-time
+             * @description Конец подписки; пусто у бессрочной и у `free`.
+             */
+            ends_at?: string | null;
+            name: string;
+            /** @description `payment`, `grant`, `promo`, `referral`; пусто у `free`. */
+            source?: string | null;
+            /** Format: int64 */
+            subscription_id?: number | null;
+        };
+        /**
+         * @description Статус допуска источника из политики (`docs/sources-policy.md`). Доступ дают только `Confirmed` и `OwnerAccepted`.
+         * @enum {string}
+         */
+        PolicyStatus: "confirmed" | "owner_accepted" | "needs_permission" | "forbidden" | "unknown";
+        Pong: {
+            pong: boolean;
+            /** @description Права токена: `bot`, `payments`, `admin`. */
+            scopes: string[];
+            /** @description Имя сервиса по `X-Service-Token`. */
+            service: string;
+        };
+        PreCheckoutDecision: {
+            ok: boolean;
+            /**
+             * @description Причина отказа: `payload_invalid`, `user_mismatch`, `plan_unavailable`, `currency_mismatch`, `amount_mismatch`,
+             *     `payload_expired`, `price_changed`, `already_subscribed`.
+             */
+            reason?: string | null;
+            /** @description Платёж распознан как автопродление существующей подписки. */
+            renewal: boolean;
+        };
+        PreCheckoutRequest: {
+            currency: string;
+            payload: string;
+            /** Format: int64 */
+            total_amount: number;
+        };
+        /**
+         * @description Что выбрано для конкретного друга: уровень или «как у всех».
+         * @enum {string}
+         */
+        PrefLevel: "none" | "list" | "ratings" | "history" | "inherit";
+        /** @description Тело ошибки. */
+        Problem: {
+            /**
+             * @description Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
+             *     `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+             */
+            code: string;
+            detail: string;
+            /** @description Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`. */
+            extra?: unknown;
+            request_id?: string | null;
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description Ссылка-идентификатор типа ошибки. */
+            type: string;
+        };
+        Profile: {
+            /** Format: date-time */
+            created_at: string;
+            display_name?: string | null;
+            language: string;
+            /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
+            referral_code: string;
+            settings: components["schemas"]["Settings"];
+            status: string;
+            /** @description Название IANA, например `Europe/Moscow`. */
+            timezone: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        PutDiarySettings: {
+            /** @description Отсутствует — не меняется. */
+            group_franchises?: boolean | null;
+            list_public: boolean;
+            /** @description Отсутствует — не меняется. */
+            main_story_only?: boolean | null;
+            notify_new_episodes: boolean;
+            /** @description Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется. */
+            preferred_source?: string | null;
+        };
+        PutFriendSettings: {
+            accept_shares: boolean;
+            /** @description Имя для друзей, 1..32 символа; пустая строка или отсутствие сбрасывает на имя из хаба. */
+            alias?: string | null;
+            default_level?: components["schemas"]["Level"] | null;
+        };
+        PutNames: {
+            items: components["schemas"]["TelegramName"][];
+        };
+        PutNotifySettings: {
+            /** @description Время текстом: «3ч», «1ч34м», «час 25», «1 час 25 минут», «45 минут», «0» — в момент выхода. Разбор делает API. */
+            lead?: string | null;
+            /**
+             * Format: int32
+             * @description То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
+             */
+            lead_minutes?: number | null;
+        };
+        PutPrefs: {
+            /** @description Принимать ли от него рекомендации; отсутствует — не менять. */
+            accept_shares?: boolean | null;
+            level?: components["schemas"]["PrefLevel"] | null;
+        };
+        PutSettings: {
+            digest_time: string;
+            notifications_enabled: boolean;
+            quiet_from?: string | null;
+            quiet_to?: string | null;
+        };
+        PutSubscription: {
+            /** @description Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять. */
+            with_dub?: boolean | null;
+        };
+        PutTitleSource: {
+            /** @description Код допущенного источника; `null` или пусто — сбросить выбор для этого тайтла (снова действует общий). */
+            source?: string | null;
+        };
+        PutVerdict: {
+            /**
+             * Format: int64
+             * @description Telegram id админа, нажавшего кнопку (для журнала аудита). Права админа бот модерации проверяет сам.
+             */
+            moderator_telegram_id: number;
+            verdict: components["schemas"]["Verdict"];
+        };
+        PutWatchLink: {
+            /** @description Адрес сайта или страницы; схему можно опустить. */
+            url: string;
+        };
+        Ready: {
+            database: boolean;
+            redis: boolean;
+            /** @description `ok` или `degraded`. */
+            status: string;
+        };
+        RecordedPayment: {
+            /** @description Платёж сохранён без выдачи доступа: `bad_signature`, `malformed_payload`, `user_mismatch`, `currency_mismatch`, `unknown_plan`. */
+            anomaly?: string | null;
+            /** @description Тот же платёж уже был записан: ничего не изменилось, результат прежний. */
+            duplicate: boolean;
+            /** Format: int64 */
+            payment_id: number;
+            /** @description Это автопродление существующей подписки. */
+            renewal: boolean;
+            subscription?: components["schemas"]["SubscriptionInfo"] | null;
+        };
+        ReferralInfo: {
+            code: string;
+            /**
+             * Format: int64
+             * @description Сколько из приглашённых хотя бы раз оплатили.
+             */
+            invited_paid: number;
+            /** Format: int64 */
+            invited_total: number;
+            reward: components["schemas"]["RewardInfo"];
+            /** @description Параметр `/start` для ссылки на бота-хаба: `https://t.me/<хаб>?start=<start_param>`. */
+            start_param: string;
+        };
+        RefundRequest: {
+            reason?: string | null;
+            telegram_payment_charge_id: string;
+        };
+        RefundResult: {
+            /** @description Возврат этого платежа уже был зарегистрирован: ничего не изменилось. */
+            already_refunded: boolean;
+            /** Format: int64 */
+            payment_id: number;
+            /**
+             * Format: int64
+             * @description Подписка, отозванная возвратом.
+             */
+            subscription_id?: number | null;
+        };
+        RegisterSelf: {
+            /** @description Telegram username бота без @ (результат getMe). */
+            username: string;
+        };
+        RewardInfo: {
+            /** Format: int64 */
+            days: number;
+            enabled: boolean;
+            plan: string;
+        };
+        SearchItem: {
+            /** Format: int32 */
+            episodes_aired: number;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            /** Format: int64 */
+            id: number;
+            in_diary?: components["schemas"]["Status"] | null;
+            kind?: string | null;
+            /** @description Русское название, а если его нет — оригинальное. */
+            name: string;
+            name_orig: string;
+            /** @description Ссылка на постер; бот обязан уметь показать карточку без картинки. */
+            poster_url?: string | null;
+            /** @description `anons`, `ongoing`, `released`. */
+            release_status: string;
+            /** Format: double */
+            score?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        SearchPage: {
+            /** @description Результаты пополнены запросом к внешним источникам. */
+            from_remote: boolean;
+            /** @description Устарело: то же значение, что `from_remote` (поле осталось для совместимости со старыми клиентами). */
+            from_shikimori: boolean;
+            has_more: boolean;
+            items: components["schemas"]["SearchItem"][];
+            /**
+             * Format: int64
+             * @description Смещение следующей страницы.
+             */
+            next_offset?: number | null;
+        };
+        /** @enum {string} */
+        SearchStatus: "ok" | "empty" | "unavailable" | "rate_limited";
+        SendResult: {
+            /** @description `false` — такая рекомендация уже ждёт ответа (повтор безопасен, лимит не тратится). */
+            created: boolean;
+            /** Format: int64 */
+            share_id: number;
+        };
+        SendShare: {
+            /**
+             * Format: int64
+             * @description Тайтл каталога. Хентай и скрытые тайтлы не отправляются (`409 share_unavailable`, без причины).
+             */
+            title_id: number;
+        };
+        Settings: {
+            /** @description Время ежедневного дайджеста `HH:MM` в часовом поясе пользователя. */
+            digest_time: string;
+            notifications_enabled: boolean;
+            /** @description Тихие часы `HH:MM`; обе границы заданы или обе пусты. */
+            quiet_from?: string | null;
+            quiet_to?: string | null;
+        };
+        ShareAcceptResult: {
+            /** @description `false` — тайтл уже был в дневнике (запись не изменена). */
+            added: boolean;
+            /** Format: int64 */
+            title_id: number;
+        };
+        /** @description Итог проверки сайта. */
+        SiteReview: {
+            /** @description `true` — вердикт принят сейчас; `false` — по сайту уже решено (первый вердикт не перезаписывается), в `status` действующее решение. */
+            changed: boolean;
+            host: string;
+            /** Format: int64 */
+            id: number;
+            sample_url: string;
+            /** @description `pending`, `approved` или `rejected`. */
+            status: string;
+        };
+        /** @enum {string} */
+        Sort: "recent" | "name";
+        SourceCard: {
+            age_rating?: string | null;
+            attribution?: components["schemas"]["Attribution"] | null;
+            can_add: boolean;
+            /** @description `store_on_add_disabled` или `no_creatable_id`. */
+            can_add_reason?: string | null;
+            description?: string | null;
+            /** @description Название для показа: язык профиля → ромадзи → оригинал → любое. */
+            display_name: string;
+            dub_subscription_available: boolean;
+            /** Format: int32 */
+            duration_min?: number | null;
+            /** Format: int32 */
+            episodes_aired?: number | null;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            external_id: string;
+            /** @description Жанры на языке пользователя, если источник их даёт. */
+            genres: string[];
+            group_key?: string | null;
+            /** @description Адрес изображения источника, только если политика разрешает показ. */
+            image_url?: string | null;
+            in_diary?: components["schemas"]["Status"] | null;
+            kind?: string | null;
+            names: components["schemas"]["HitName"][];
+            /** @description `anons`, `ongoing`, `released` (если источник сообщил). */
+            release_status?: string | null;
+            /** Format: double */
+            score?: number | null;
+            source: string;
+            /** @description Официальное название источника (данные, а не оформление). */
+            source_name: string;
+            /** Format: int64 */
+            title_id?: number | null;
+            /** @description Страница тайтла у источника (нейтральная ссылка, не на просмотр). */
+            url?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        SourceHit: {
+            /** @description Возрастной признак источника как есть (`pg_13`, `R16_PLUS`, ...); 18+ в результатах не бывает. */
+            age_rating?: string | null;
+            /** @description Можно ли добавить результат в дневник. Известно заранее, чтобы слой отображения не предлагал невозможное. */
+            can_add: boolean;
+            /** @description Причина отказа при `can_add = false`: `store_on_add_disabled` или `no_creatable_id`. */
+            can_add_reason?: string | null;
+            /** @description Название для показа: язык профиля → ромадзи → оригинал → любое (выбор сделан на сервере). */
+            display_name: string;
+            /** @description Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания озвучки допущен и у тайтла он есть. */
+            dub_subscription_available: boolean;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            /** @description Идентификатор тайтла у источника. */
+            external_id: string;
+            /**
+             * @description Франшиза, к которой источник относит тайтл (`<источник>:<ключ>`); `null`, если источник франшизы не сообщил.
+             *     Тайтлы с одинаковым ключом — одна франшиза.
+             */
+            group_key?: string | null;
+            /** @description Адрес изображения источника, только если политика разрешает показ (`images`). */
+            image_url?: string | null;
+            in_diary?: components["schemas"]["Status"] | null;
+            kind?: string | null;
+            names: components["schemas"]["HitName"][];
+            /**
+             * @description Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
+             *     франшизы (`source-franchise`); в результатах поиска всегда `false`.
+             */
+            side_story: boolean;
+            source: string;
+            /**
+             * Format: int64
+             * @description Тайтл уже есть в каталоге (определено по идентификаторам: своему и перекрёстным), иначе `null`.
+             */
+            title_id?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        SourceInfo: {
+            attribution?: components["schemas"]["Attribution"] | null;
+            capabilities: components["schemas"]["Capabilities"];
+            /** @description Код источника для `source` в запросах: `shikimori`, `anilist`, `mal`, `anilibria`. */
+            code: string;
+            /** @description Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает). */
+            images: boolean;
+            /** @description Официальное название источника (данные, а не оформление). */
+            name: string;
+            /**
+             * Format: int64
+             * @description Размер страницы по умолчанию.
+             */
+            page_size: number;
+            /** @description Статус допуска из политики: `confirmed` или `owner_accepted` (остальные не попадают в список). */
+            policy: components["schemas"]["PolicyStatus"];
+            /** @description Можно ли сохранять тайтл из этого источника при добавлении в дневник. */
+            store_on_add: boolean;
+        };
+        SourceList: {
+            /** @description Источник по умолчанию (`null`, если список пуст). */
+            default_source?: string | null;
+            /** @description Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу). */
+            sources: components["schemas"]["SourceInfo"][];
+        };
+        SourceSearchPage: {
+            attribution?: components["schemas"]["Attribution"] | null;
+            /** @description Ответ взят из кеша (источник не запрашивался). */
+            cached: boolean;
+            /** @description Те же результаты, сгруппированные по франшизам (для режима «по франшизам»). */
+            franchises: components["schemas"]["FranchiseGroup"][];
+            has_more: boolean;
+            items: components["schemas"]["SourceHit"][];
+            /** Format: int64 */
+            page: number;
+            /**
+             * Format: int64
+             * @description Через сколько секунд повторять (`null`, если неизвестно).
+             */
+            retry_after_secs?: number | null;
+            /** @description Стоит ли повторить запрос позже. */
+            retryable: boolean;
+            source: string;
+            status: components["schemas"]["SearchStatus"];
+        };
+        StartImport: {
+            /** @description Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`). */
+            source: string;
+            /** @description Ник пользователя на внешнем сервисе (публичный список). */
+            username: string;
+        };
+        Stats: {
+            /**
+             * Format: double
+             * @description Средняя оценка; пусто, если оценок нет.
+             */
+            avg_rating?: number | null;
+            /** @description Динамика по месяцам (от старого к новому, месяцы без событий — нули): с месяца создания аккаунта, не больше последних 12; не зависит от выбранного периода. */
+            by_month: components["schemas"]["MonthPoint"][];
+            by_status: components["schemas"]["StatusCounts"];
+            /**
+             * Format: int64
+             * @description Просмотрено серий.
+             */
+            episodes: number;
+            /**
+             * Format: int64
+             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+             */
+            minutes: number;
+            /** @description Всегда `true`: время считается приблизительно. */
+            minutes_is_estimate: boolean;
+            period: components["schemas"]["Period"];
+            /** @description Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1. */
+            rating_distribution: number[];
+            /** @description Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти. */
+            top_genres: components["schemas"]["GenreCount"][];
+            /**
+             * Format: int64
+             * @description Тайтлов в выборке периода.
+             */
+            total: number;
+        };
+        /**
+         * @description Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+         * @enum {string}
+         */
+        Status: "planned" | "watching" | "completed" | "on_hold" | "dropped";
+        StatusCounts: {
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            dropped: number;
+            /** Format: int64 */
+            on_hold: number;
+            /** Format: int64 */
+            planned: number;
+            /** Format: int64 */
+            watching: number;
+        };
+        /** @description Подписка на тайтл (в списке). */
+        Subscription: {
+            /** @description `active`, `finishing` (тайтл завершён, ждём реакцию) — отменённые и закрытые в списке не показываются. */
+            state: string;
+            /** Format: date-time */
+            subscribed_at: string;
+            title: components["schemas"]["TitleBrief"];
+            /** @description В уведомление добавляется абзац о русской озвучке, если её время известно. */
+            with_dub: boolean;
+        };
+        SubscriptionInfo: {
+            auto_renew: boolean;
+            /** Format: date-time */
+            ends_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            plan_code: string;
+            /** @description `payment`, `grant`, `promo`, `referral`. */
+            source: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description `active`, `expired`, `canceled`, `refunded`. */
+            status: string;
+        };
+        Subscriptions: {
+            items: components["schemas"]["Subscription"][];
+            /**
+             * Format: int64
+             * @description Предел активных подписок по тарифу; пусто — без предела.
+             */
+            limit?: number | null;
+            /** Format: int64 */
+            remaining?: number | null;
+            /** Format: int64 */
+            used: number;
+        };
+        SuccessfulPaymentRequest: {
+            currency: string;
+            invoice_payload: string;
+            is_first_recurring?: boolean | null;
+            is_recurring?: boolean | null;
+            provider_payment_charge_id?: string | null;
+            /**
+             * Format: int64
+             * @description unix-время конца оплаченного периода (только у рекуррентных платежей).
+             */
+            subscription_expiration_date?: number | null;
+            telegram_payment_charge_id: string;
+            /** Format: int64 */
+            total_amount: number;
+        };
+        Summary: {
+            counts: components["schemas"]["StatusCounts"];
+            /**
+             * @description Те же счётчики в строках списка, сгруппированного по франшизам (`GET /me/diary/groups`): франшиза с несколькими записями — одна строка,
+             *     она считается в каждом статусе, в котором у неё есть запись.
+             */
+            grouped: components["schemas"]["StatusCounts"];
+            /**
+             * Format: int64
+             * @description Строк в списке по франшизам на вкладке «Все».
+             */
+            grouped_total: number;
+            /**
+             * Format: int64
+             * @description Лимит записей на тарифе; пусто = безлимит.
+             */
+            limit?: number | null;
+            /** Format: int64 */
+            remaining?: number | null;
+            /**
+             * Format: int64
+             * @description Видимых записей всего.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Сколько записей занято по счётчику лимита.
+             */
+            used: number;
+        };
+        TelegramName: {
+            /** @description Имя и фамилия из Telegram. */
+            name: string;
+            /** Format: int64 */
+            telegram_id: number;
+        };
+        TestEventAccepted: {
+            /** @description id записи в Redis Stream. */
+            id: string;
+        };
+        TestEventRequest: {
+            /** @description Имя бота-получателя (`announcer`, `subs`, ...) или `*` для всех. */
+            target: string;
+        };
+        /** @description Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку. */
+        TitleBrief: {
+            /** Format: int32 */
+            episodes_aired: number;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            /**
+             * Format: int64
+             * @description Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
+             */
+            franchise_id?: number | null;
+            /** Format: int64 */
+            id: number;
+            kind?: string | null;
+            name: string;
+            name_orig: string;
+            poster_url?: string | null;
+            /** @description `anons`, `ongoing`, `released`. */
+            release_status: string;
+            /** Format: double */
+            score?: number | null;
+            /** @description Допущенные источники, давшие данные тайтла (заполняется при выдаче). */
+            sources: components["schemas"]["TitleSource"][];
+            /** Format: int32 */
+            year?: number | null;
+        };
+        TitleCard: {
+            /** @description Пользователь уже подписан на озвучку этого тайтла. */
+            dub_subscribed: boolean;
+            /** @description Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл. */
+            dub_subscription_available: boolean;
+            entry?: components["schemas"]["EntryData"] | null;
+            title: components["schemas"]["TitleDetails"];
+        };
+        TitleDetails: {
+            /** @description Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает). */
+            age_rating?: string | null;
+            /** Format: date */
+            aired_on?: string | null;
+            /**
+             * @description Источник данных, выбранный для этого тайтла: его собственный выбор, иначе общий из настроек; `null` — общий приоритет каталога
+             *     (заполняется при выдаче карточки пользователю).
+             */
+            chosen_source?: string | null;
+            description?: string | null;
+            /**
+             * Format: int32
+             * @description Длительность серии, минут.
+             */
+            duration_min?: number | null;
+            /** Format: int32 */
+            episodes_aired: number;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            /**
+             * Format: int64
+             * @description Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
+             */
+            franchise_id?: number | null;
+            genres: string[];
+            /** Format: int64 */
+            id: number;
+            kind?: string | null;
+            /** @description Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`). */
+            links: components["schemas"]["TitleLink"][];
+            name: string;
+            name_orig: string;
+            /**
+             * Format: date-time
+             * @description Когда выйдет следующая серия (только у идущих).
+             */
+            next_episode_at?: string | null;
+            poster_url?: string | null;
+            release_status: string;
+            /** Format: double */
+            score?: number | null;
+            /** @description Допущенные источники, давшие данные тайтла (в порядке приоритета). */
+            sources: components["schemas"]["TitleSource"][];
+            /** @description Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены. */
+            url?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description Ссылка на тайтл у источника. */
+        TitleLink: {
+            provider: string;
+            url: string;
+        };
+        /** @description Состояние уведомлений по тайтлу: что показать в подменю тайтла. */
+        TitleNotify: {
+            /** @description Подписаться можно: тайтл виден и не завершён. */
+            available: boolean;
+            /** @description Абзац об озвучке можно включить: функция включена и AniLiberty знает тайтл. */
+            dub_available: boolean;
+            /** @description Подписка на сам выход русской озвучки (отдельная, по факту выхода серии). */
+            dub_subscribed: boolean;
+            settings: components["schemas"]["NotifySettings"];
+            subscribed: boolean;
+            /** Format: int64 */
+            title_id: number;
+            /** @description Почему нельзя: `finished` (тайтл завершён) или `not_found`. */
+            unavailable_reason?: string | null;
+            with_dub: boolean;
+        };
+        /** @description Источник, давший данные тайтла. */
+        TitleSource: {
+            code: string;
+            /** @description Официальное название источника. */
+            name: string;
+        };
+        TitleSourceResult: {
+            franchise?: components["schemas"]["FranchiseOffer"] | null;
+            /**
+             * @description У тайтла есть данные выбранного источника: они были или подтянуты сейчас (поиск тайтла у источника по названию и перекрёстным id).
+             *     `false` — выбор сохранён, но данных пока нет (источник не знает тайтл или недоступен): показаны общие.
+             */
+            has_data: boolean;
+            /** @description Выбранный для тайтла источник; `null` — выбор сброшен. */
+            source?: string | null;
+            /** Format: int64 */
+            title_id: number;
+        };
+        UnnamedFriend: {
+            /**
+             * Format: int64
+             * @description Telegram-идентификатор друга, чтобы бот спросил его имя у Telegram. Пользователю не показывается.
+             */
+            telegram_id: number;
+        };
+        UnnamedFriends: {
+            items: components["schemas"]["UnnamedFriend"][];
+        };
+        UsageRequest: {
+            /**
+             * Format: int64
+             * @description Сколько единиц потребить (по умолчанию 1, от 1 до 1000).
+             */
+            amount?: number | null;
+        };
+        UsageResult: {
+            key: string;
+            /** Format: int64 */
+            limit?: number | null;
+            period: string;
+            /** Format: date */
+            period_start: string;
+            /** Format: int64 */
+            remaining?: number | null;
+            /** Format: int64 */
+            used: number;
+        };
+        /** @enum {string} */
+        Verdict: "approve" | "reject";
+        /** @description Ссылка записи дневника и вердикт по её сайту. */
+        WatchLink: {
+            host: string;
+            /** @description `pending` — сайт ещё не проверен, `approved` — одобрен. Ссылки отклонённых сайтов не хранятся (см. [`decide`]). */
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ready"];
+                };
+            };
+            /** @description Зависимость недоступна */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    list_bots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotInfo"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    register_self: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterSelf"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Бота нет в реестре */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_catalog: {
+        parameters: {
+            query: {
+                /** @description Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы. */
+                q: string;
+                /** @description Размер страницы, 1..20 (по умолчанию 8). */
+                limit?: number;
+                /** @description Смещение, 0..1000. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_source_franchise: {
+        parameters: {
+            query: {
+                /** @description Код источника из `GET /v1/catalog/sources`; франшизы отдают не все (сейчас Shikimori). */
+                source: string;
+                /** @description Идентификатор любого тайтла франшизы у источника. */
+                external_id: string;
+                /** @description Страница с 1 (по умолчанию 1, не больше 10). */
+                page?: number;
+                /** @description Размер страницы, 1..20 (по умолчанию 8). */
+                limit?: number;
+                /**
+                 * @description Только основная история (ТВ-сериалы и фильмы цепочки продолжений, без побочных историй, спешлов, пересказов, клипов); по умолчанию — как в
+                 *     настройке пользователя `main_story_only`.
+                 */
+                main_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FranchisePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_source: {
+        parameters: {
+            query: {
+                /** @description Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400. */
+                source: string;
+                /** @description Строка поиска, 2..100 символов; русский, английский, ромадзи, японский. */
+                q: string;
+                /** @description Страница с 1 (по умолчанию 1, не больше 10). */
+                page?: number;
+                /** @description Размер страницы, 1..20 (по умолчанию 8). */
+                limit?: number;
+                /**
+                 * @description Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
+                 *     (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
+                 */
+                group?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSearchPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_source_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description код источника из `GET /v1/catalog/sources` */
+                source: string;
+                /** @description идентификатор тайтла у источника */
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCard"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_search_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleCard"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет такого тайтла (или он скрыт, или 18+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestEventRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestEventAccepted"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchProfile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Неизвестный часовой пояс, язык и т.п. (код invalid_payload) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    bot_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotStateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_dub_subscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DubSubscriptions"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    subscribe_dub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Подписка уже была */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DubSubscribeResult"];
+                };
+            };
+            /** @description Подписка создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DubSubscribeResult"];
+                };
+            };
+            /** @description Функция выключена, тайтла нет, он скрыт или 18+ */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description У тайтла нет русской озвучки (dub_unavailable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Лимит подписок тарифа (limit_exceeded) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unsubscribe_dub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Подписки больше нет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_diary_entries: {
+        parameters: {
+            query?: {
+                /** @description Фильтр по статусу. */
+                status?: components["schemas"]["Status"];
+                /** @description `recent` (по умолчанию) или `name`. */
+                sort?: components["schemas"]["Sort"];
+                /** @description Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры. */
+                genre_id?: number;
+                /** @description Фильтр по своей оценке записи, 1..10; отсутствует — любые. */
+                rating?: number;
+                /** @description Курсор из `next_cursor` предыдущей страницы. */
+                cursor?: string;
+                /** @description Размер страницы, 1..50 (по умолчанию 8). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_diary_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEntry"];
+            };
+        };
+        responses: {
+            /** @description Запись уже была */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateResult"];
+                };
+            };
+            /** @description Запись создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тайтла нет, он скрыт или 18+ */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Лимит записей тарифа (limit_exceeded) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_diary_entry_from_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFromSource"];
+            };
+        };
+        responses: {
+            /** @description Запись уже была */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateResult"];
+                };
+            };
+            /** @description Запись создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник не допущен, тайтла нет у источника, он скрыт или 18+ */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Добавить нельзя: источник не разрешает хранить тайтл или не создаёт тайтлы без перекрёстного идентификатора */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Лимит записей тарифа (limit_exceeded) или квота запросов к источникам (rate_limited) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник недоступен, запрос можно повторить позже */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_diary_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_diary_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Удалено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_diary_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchEntry"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"];
+                };
+            };
+            /** @description Нарушено правило записи (потолок прогресса, оценка, заметка) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_watch_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_watch_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWatchLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_watch_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ссылки больше нет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_entry_neighbors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryNeighbors"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_diary_facets: {
+        parameters: {
+            query?: {
+                /** @description Считать только записи этого статуса; отсутствует — все. */
+                status?: components["schemas"]["Status"];
+                /** @description Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей. */
+                genre_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiaryFacets"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_diary_franchise_from_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFromSourceFranchise"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddAllResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник не допущен или не отдаёт франшизы */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Квота запросов к источникам */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник недоступен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_diary_franchise: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Только основная история: побочные тайтлы каталога, которых нет в дневнике, скрываются; по умолчанию — как в настройке пользователя `main_story_only`.
+                 *     Основная история определяется по составу у источника; не удалось — показывается весь состав (`main_only = false` в ответе).
+                 */
+                main_only?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description идентификатор франшизы каталога */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FranchiseView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_diary_franchise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор франшизы каталога */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddAll"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddAllResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Квота запросов к источникам */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник недоступен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_franchise_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор франшизы каталога */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTitleSource"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FranchiseSourceResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_diary_groups: {
+        parameters: {
+            query?: {
+                /** @description Фильтр по статусу. */
+                status?: components["schemas"]["Status"];
+                /** @description `recent` (по умолчанию) или `name`. */
+                sort?: components["schemas"]["Sort"];
+                /** @description Фильтр по жанру каталога (`id` из `GET /v1/me/diary/facets`); отсутствует — все жанры. */
+                genre_id?: number;
+                /** @description Фильтр по своей оценке записи, 1..10; отсутствует — любые. */
+                rating?: number;
+                /** @description Курсор из `next_cursor` предыдущей страницы. */
+                cursor?: string;
+                /** @description Размер страницы, 1..50 (по умолчанию 8). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupedPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_diary_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartImport"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Импорт недоступен на тарифе (feature_disabled) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Уже есть активная задача */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    active_diary_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveImport"];
+                };
+            };
+        };
+    };
+    start_diary_import_file: {
+        parameters: {
+            query?: {
+                /** @description Имя файла для показа в отчёте (необязательно). */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Импорт недоступен на тарифе (feature_disabled) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Уже есть активная задача */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Файл больше предела тела запроса */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_diary_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id задачи */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_diary_list_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_diary_list_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListView"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListView"];
+                };
+            };
+            /** @description Неизвестный жанр */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_diary_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiarySettings"];
+                };
+            };
+        };
+    };
+    put_diary_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDiarySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiarySettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    diary_stats: {
+        parameters: {
+            query?: {
+                /** @description `all` (по умолчанию) или `year`. */
+                period?: components["schemas"]["Period"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    diary_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_title_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор тайтла каталога */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTitleSource"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleSourceResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_entitlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entitlements"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_feature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ключ фичи `<бот>.<фича>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureState"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_friends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_friend_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockItem"][];
+                };
+            };
+        };
+    };
+    unblock_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор блокировки */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Снята */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_friend_invites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteItem"][];
+                };
+            };
+        };
+    };
+    create_friend_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreated"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_friend_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_friend_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreview"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke_friend_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор приглашения */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отозвано */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_friend_names: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutNames"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamesSaved"];
+                };
+            };
+        };
+    };
+    get_friend_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendSettings"];
+                };
+            };
+        };
+    };
+    put_friend_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutFriendSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_incoming_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingShare"][];
+                };
+            };
+        };
+    };
+    accept_friend_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор рекомендации */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareAcceptResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decline_friend_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор рекомендации */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отклонена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_unnamed_friends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnnamedFriends"];
+                };
+            };
+        };
+    };
+    get_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendItem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Убран */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    block_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Заблокирован */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_friend_diary: {
+        parameters: {
+            query?: {
+                /** @description Фильтр по статусу записей. */
+                status?: components["schemas"]["Status"];
+                /** @description Курсор из `next_cursor` предыдущей страницы. */
+                cursor?: string;
+                /** @description Размер страницы, 1..30 (по умолчанию 10). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendDiary"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_friend_history: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendHistory"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_friend_prefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutPrefs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendItem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_friend_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendShare"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тайтл недоступен для отправки (share_unavailable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ack_notify_delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор уведомления из события */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AckRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AckResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_notify_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_notify_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutNotifySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettings"];
+                };
+            };
+            /** @description Время не разобрано или вне 0..180 минут */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тариф не позволяет менять время (feature_disabled) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_notify_subscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscriptions"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_title_notify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleNotify"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    subscribe_title_notify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSubscription"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleNotify"];
+                };
+            };
+            /** @description Тайтла нет, он скрыт или 18+ */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тайтл завершён (notify_unavailable) или абзац об озвучке недоступен (dub_unavailable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Лимит подписок тарифа (limit_exceeded) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unsubscribe_title_notify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Подписки нет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_referrals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralInfo"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ключ лимитной фичи */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** @description Тело можно не передавать: по умолчанию 1 единица */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description feature_disabled или нет прав */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description limit_exceeded или rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_site_verdict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id проверки (`site_id` из события `moderation.site_review`) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutVerdict"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteReview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    by_charge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description telegram_payment_charge_id */
+                charge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentLookup"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нужен scope payments */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description already_subscribed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pre_checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreCheckoutRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreCheckoutDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentSubscription"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auto_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoRenewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    successful: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuccessfulPaymentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordedPayment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payment_invalid: платёж сохранён для ручного разбора */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pong"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanInfo"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+}

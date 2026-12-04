@@ -1,0 +1,18 @@
+.item { border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+
+.header { margin: 0; font-family: var(--body); }
+
+.trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 0.875rem; font-weight: 700; text-align: left; cursor: pointer; }
+
+.chev { flex: 0 0 auto; transition: transform var(--dur) var(--out); }
+.trigger[data-state='open'] .chev { transform: rotate(180deg); }
+
+.content { overflow: hidden; color: var(--muted); font-size: 0.8125rem; }
+.content[data-state='open'] { animation: open var(--dur) var(--out); }
+
+@keyframes open { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chev, .content { transition: none; animation: none; }
+}

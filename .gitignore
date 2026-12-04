@@ -9,3 +9,10 @@ tmp/
 
 # Собранные бинарники ботов (go build ./... кладёт их рядом с кодом)
 /bots/diary/diary
+
+# Веб-клиент
+web/node_modules/
+web/**/node_modules/
+web/**/dist/
+web/**/storybook-static/
+web/**/*.tsbuildinfo

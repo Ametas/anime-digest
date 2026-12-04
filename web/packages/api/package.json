@@ -1,0 +1,24 @@
+{
+  "name": "@anime-hub/api",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": {
+    "./site": "./src/site.ts",
+    "./admin": "./src/admin.ts"
+  },
+  "scripts": {
+    "gen": "node scripts/gen.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "openapi-typescript": "7.13.0",
+    "vitest": "5.1.1",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,26 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html { background: var(--bg); scrollbar-gutter: stable; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4 { font-family: var(--display); margin: 0; text-wrap: balance; }
+
+::selection { background: var(--fill); color: var(--on-fill); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,33 @@
+.overlay { position: fixed; inset: 0; z-index: 40; background: var(--scrim); animation: fade var(--dur) var(--out); }
+
+.content {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) 20px;
+  border-left: 1px solid var(--line);
+  background: var(--s1);
+  color: var(--fg);
+  animation: slide var(--dur-slow) var(--out);
+}
+
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.title { font-size: 1.25rem; letter-spacing: -0.04em; }
+
+.close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--bd); border-radius: var(--r-round); background: none; color: var(--fg); cursor: pointer; }
+
+.desc { margin: 6px 0 0; color: var(--muted); font-size: 0.8125rem; }
+
+.body { flex: 1; min-height: 0; margin-top: 16px; overflow-y: auto; }
+
+@keyframes fade { from { opacity: 0; } }
+
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .content { animation: none; }
+}

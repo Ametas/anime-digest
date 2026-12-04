@@ -1,0 +1,10 @@
+.root { position: relative; overflow: hidden; height: 8px; border-radius: var(--r-sm); background: var(--card2); }
+
+.bar { width: 100%; height: 100%; background: var(--lav); border-radius: var(--r-sm); transition: transform var(--dur-slow) var(--out); }
+
+.warn { background: var(--warn); }
+.bad { background: var(--bad); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { transition: none; }
+}

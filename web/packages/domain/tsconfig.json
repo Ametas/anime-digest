@@ -1,0 +1,5 @@
+{
+  "extends": "@anime-hub/config/tsconfig.react.json",
+  "compilerOptions": { "types": ["vitest/globals"], "lib": ["ES2023"] },
+  "include": ["src"]
+}

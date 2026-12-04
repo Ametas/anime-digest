@@ -1,0 +1,17 @@
+.list { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+
+.trigger {
+  min-height: 44px;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur), border-color var(--dur);
+}
+
+.trigger:hover { color: var(--fg); }
+
+.trigger[data-state='active'] { border-bottom-color: var(--accent); color: var(--fg); }

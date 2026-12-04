@@ -1,0 +1,36 @@
+import * as ToggleGroup from '@radix-ui/react-toggle-group';
+import clsx from 'clsx';
+import styles from './Segmented.module.css';
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export interface SegmentedProps<T extends string> {
+  value: T;
+  onValueChange: (value: T) => void;
+  options: readonly SegmentedOption<T>[];
+  /** Подпись группы для скринридера. */
+  'aria-label': string;
+  className?: string;
+}
+
+/** Сегментированный выбор «ровно один из». Radix сбрасывает значение повторным кликом, здесь это запрещено. */
+export function Segmented<T extends string>({ value, onValueChange, options, className, ...rest }: SegmentedProps<T>) {
+  return (
+    <ToggleGroup.Root
+      type="single"
+      value={value}
+      onValueChange={(next) => { if (next) onValueChange(next as T); }}
+      className={clsx(styles.root, className)}
+      aria-label={rest['aria-label']}
+    >
+      {options.map((o) => (
+        <ToggleGroup.Item key={o.value} value={o.value} className={styles.item}>
+          {o.label}
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  );
+}

@@ -1,0 +1,21 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
+import { Button } from '../Button';
+import { Sheet } from './Sheet';
+
+const meta = { title: 'Sheet', component: Sheet } satisfies Meta<typeof Sheet>;
+export default meta;
+
+function SheetDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Открыть шторку</Button>
+      <Sheet open={open} onOpenChange={setOpen} title="Фильтры" description="Выберите, что показывать" closeLabel="Закрыть">
+        Содержимое шторки
+      </Sheet>
+    </>
+  );
+}
+
+export const Basic: StoryObj = { render: () => <SheetDemo /> };

@@ -1,0 +1,61 @@
+.btn {
+  --fc: var(--fill);
+  --hc: var(--on-fill);
+  --tc: var(--fg);
+  --bc: var(--bd);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--bc);
+  background: transparent;
+  color: var(--tc);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  text-decoration: none;
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.875rem;
+  transition: color var(--dur), border-color var(--dur), transform var(--dur-fast) ease;
+}
+
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fc);
+  clip-path: inset(100% 0 0);
+  transition: clip-path 0.45s var(--out);
+}
+
+.btn:hover,
+.btn:focus-visible { color: var(--hc); border-color: var(--fc); }
+
+.btn:hover::before,
+.btn:focus-visible::before { clip-path: inset(0); }
+
+.btn:active { transform: scale(0.97); }
+
+.btn:disabled,
+.btn[aria-disabled='true'] { opacity: 0.35; cursor: default; pointer-events: none; }
+
+.btn[aria-busy='true'] { cursor: progress; }
+
+.fill { --fc: var(--paper); --hc: var(--ink); --tc: var(--on-fill); --bc: var(--fill); background: var(--fill); font-weight: 700; }
+
+.ghost { --fc: var(--paper); --hc: var(--ink); --tc: var(--fg); --bc: var(--bd2); }
+
+.danger { --fc: var(--bad-fill); --hc: var(--on-fill); --tc: var(--bad); --bc: color-mix(in srgb, var(--bad) 55%, transparent); }
+
+.sm { padding: 0 14px; font-size: 0.8125rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn::before { transition: none; }
+}

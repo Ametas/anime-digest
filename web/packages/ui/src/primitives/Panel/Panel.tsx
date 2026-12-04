@@ -1,0 +1,24 @@
+import clsx from 'clsx';
+import type { HTMLAttributes, ReactNode } from 'react';
+import styles from './Panel.module.css';
+
+export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
+  title?: ReactNode;
+  /** Пояснение справа от заголовка. */
+  aside?: ReactNode;
+}
+
+/** Панель-секция: рамка, заголовок и подпись. Одна панель на весь проект (в демо это `.pn`, `.st`, `.hd2`). */
+export function Panel({ title, aside, className, children, ...rest }: PanelProps) {
+  return (
+    <section className={clsx(styles.panel, className)} {...rest}>
+      {(title || aside) && (
+        <header className={styles.head}>
+          {title && <h3 className={styles.title}>{title}</h3>}
+          {aside && <span className={styles.aside}>{aside}</span>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}

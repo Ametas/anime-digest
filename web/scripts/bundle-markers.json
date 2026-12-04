@@ -1,0 +1,4 @@
+{
+  "comment": "Признаки админского кода. Если любой найден в apps/site/dist, сборка сайта падает (docs/web-design.md, §6).",
+  "markers": ["anime-hub-admin-bundle", "/v1/admin", "auth/admin", "createAdminClient", "__Host-admin"]
+}

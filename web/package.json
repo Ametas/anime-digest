@@ -1,0 +1,21 @@
+{
+  "name": "anime-hub-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint . && stylelint \"**/*.css\" && jscpd && pnpm -r --if-present typecheck",
+    "test": "node --test scripts/bundle-guard.test.mjs && pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build && node scripts/bundle-guard.mjs"
+  },
+  "devDependencies": {
+    "@anime-hub/config": "workspace:*",
+    "eslint": "10.15.0",
+    "jscpd": "5.4.3",
+    "stylelint": "18.1.0",
+    "typescript": "6.0.3"
+  }
+}

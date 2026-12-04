@@ -1,0 +1,52 @@
+/* Токены дизайн-системы (база — AMOLED). Значения перенесены из демо; цвета, радиусы и движение берём только отсюда. */
+:root {
+  --bg: #000;
+  --s1: #0b0910;
+  --s2: #14111c;
+  --line: #26222f;
+  --fg: #f4f2f8;
+  --muted: #a29db0;
+  --accent: #a78bfa;
+  --fill: #7c3aed;
+  --deep: #2a1660;
+  --lav: #ddd6fe;
+  --paper: #d9d3ee;
+  --ink: #0a0612;
+  --on-fill: #fff;
+  --ok: #58c98a;
+  --warn: #f2b84b;
+  --bad: #fca5a5;
+  --bad-fill: #c2263f;
+  --bd: #3a3350;
+  --bd2: #2c2736;
+  --bd3: #5b3fa8;
+  --track: #2a2535;
+  --card: #1d1338;
+  --card2: #2c2150;
+  --faint: #7d7791;
+  --scrim: rgb(0 0 0 / 72%);
+  --sk1: #1a1626;
+  --sk2: #2c2442;
+
+  /* шрифты подключает приложение (@fontsource), здесь только стек */
+  --display: 'Martian Mono', 'JetBrains Mono', ui-monospace, monospace;
+  --body: 'JetBrains Mono', ui-monospace, menlo, monospace;
+  --jp: 'Noto Sans JP', 'Hiragino Sans', sans-serif;
+
+  /* радиусы */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+  --r-round: 50%;
+
+  /* движение: тайминги и кривые живут только здесь */
+  --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 0.15s;
+  --dur: 0.3s;
+  --dur-slow: 0.55s;
+
+  color-scheme: dark;
+  accent-color: var(--accent);
+}
