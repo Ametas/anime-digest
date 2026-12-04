@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/go-telegram/bot"
 
@@ -29,6 +30,7 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		Options: b.options,
 		Attached: func(tg *bot.Bot) {
 			b.tg = tg
+			b.files = telegramFiles(tg, &http.Client{Timeout: fileDownloadTimeout})
 			if cfg.PremiumEmoji {
 				b.emoji = emoji.New(cfg.EmojiSet, stickerSetFetcher(tg), redisEmojiCache{c: rt.Redis})
 				if cfg.EmojiSet == emoji.DefaultSet {

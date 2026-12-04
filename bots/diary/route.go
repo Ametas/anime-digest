@@ -23,6 +23,10 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 		b.onCommand(ctx, s, cmd, strings.TrimSpace(args))
 		return
 	}
+	if m.Document != nil {
+		b.onDocument(ctx, s, m)
+		return
+	}
 	if text == "" {
 		return
 	}

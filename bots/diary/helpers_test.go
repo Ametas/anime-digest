@@ -123,6 +123,9 @@ type fakeAPI struct {
 	importStartRes *apiclient.ImportJob
 	importStartErr error
 	importStarts   []string
+	// файловый импорт: имя файла и принятое тело; результат — importStartRes или importStartErr
+	fileNames      []string
+	fileBodies     [][]byte
 	importSources  []string
 	importGets     []*apiclient.ImportJob // ответы по очереди; последний повторяется
 	importGetErr   error
@@ -399,6 +402,15 @@ func (f *fakeAPI) ImportStart(_ context.Context, source, username string) (*apic
 	f.mu.Lock()
 	f.importStarts = append(f.importStarts, username)
 	f.importSources = append(f.importSources, source)
+	f.mu.Unlock()
+	return f.importStartRes, f.importStartErr
+}
+func (f *fakeAPI) ImportStartFile(_ context.Context, name string, body io.Reader) (*apiclient.ImportJob, error) {
+	f.rec("ImportStartFile")
+	data, _ := io.ReadAll(body)
+	f.mu.Lock()
+	f.fileNames = append(f.fileNames, name)
+	f.fileBodies = append(f.fileBodies, data)
 	f.mu.Unlock()
 	return f.importStartRes, f.importStartErr
 }

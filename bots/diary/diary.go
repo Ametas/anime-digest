@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -61,6 +62,7 @@ type HubAPI interface {
 	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)
 	DiarySetSettings(ctx context.Context, req apiclient.PutDiarySettings) (*apiclient.DiarySettings, error)
 	ImportStart(ctx context.Context, source, username string) (*apiclient.ImportJob, error)
+	ImportStartFile(ctx context.Context, name string, body io.Reader) (*apiclient.ImportJob, error)
 	ImportGet(ctx context.Context, id string) (*apiclient.ImportJob, error)
 	ImportActive(ctx context.Context) (*apiclient.ImportJob, error)
 	Friends(ctx context.Context) (*apiclient.FriendList, error)
@@ -114,6 +116,9 @@ type Bot struct {
 
 	// nameTries — кого недавно спрашивали о имени у Telegram (friend_names.go).
 	nameTries nameTries
+
+	// files скачивает документы, присланные боту (файл списка для импорта); nil — приём файлов выключен.
+	files FileFetcher
 
 	// bg — контекст жизни бота для фоновых обновлений прогресса импорта; pollEvery — как часто их обновлять.
 	bg        context.Context

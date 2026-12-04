@@ -56,29 +56,45 @@ func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Messa
 	source := importSourceOrDefault(fsm.Arg)
 	job, err := b.api.ImportStart(ctx, source, nick)
 	if err != nil {
-		if ae, ok := apiclient.AsAPIError(err); ok {
-			switch ae.Code {
-			case "invalid_payload":
-				b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(source)),
-					Rows: [][]Button{row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actImport))}})
-				return // ожидание ника сохраняется
-			case "feature_disabled":
-				_ = b.store.ClearFSM(ctx, s.TelegramID)
-				b.render(ctx, s, cur, b.limitView(ctx, s, ae, "m"))
-				return
-			case "conflict":
-				_ = b.store.ClearFSM(ctx, s.TelegramID)
-				b.showImport(ctx, s, cur)
-				return
-			}
+		if apiclient.IsCode(err, "invalid_payload") {
+			b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(source)),
+				Rows: [][]Button{row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actImport))}})
+			return // ожидание ника сохраняется
 		}
-		_ = b.store.ClearFSM(ctx, s.TelegramID)
-		b.render(ctx, s, cur, b.failView(s, err, ""))
+		b.importStartFailed(ctx, s, cur, err)
+		return
+	}
+	b.importStarted(ctx, s, cur, job)
+}
+
+// importStartFailed — общая реакция на отказ запустить импорт (по нику и файлом): нет флага тарифа — экран лимита, уже идёт другой импорт —
+// его прогресс, слишком большой файл — подсказка, иначе общая ошибка. Ожидание ввода сбрасывается, кроме случая с большим файлом.
+func (b *Bot) importStartFailed(ctx context.Context, s *botmw.Session, cur msgRef, err error) {
+	if ae, ok := apiclient.AsAPIError(err); ok && ae.Status == 413 {
+		b.render(ctx, s, cur, b.importFileProblem(s.Lang, "diary.import_err_file_too_big")) // можно прислать файл поменьше
 		return
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	if ae, ok := apiclient.AsAPIError(err); ok {
+		switch ae.Code {
+		case "feature_disabled":
+			b.render(ctx, s, cur, b.limitView(ctx, s, ae, "m"))
+			return
+		case "conflict":
+			b.showImport(ctx, s, cur)
+			return
+		}
+	}
+	b.render(ctx, s, cur, b.failView(s, err, ""))
+}
+
+// importStarted — задача создана: показываем её; следим за прогрессом, только пока она не закончилась (нечитаемый файл — сразу `failed`).
+func (b *Bot) importStarted(ctx context.Context, s *botmw.Session, cur msgRef, job *apiclient.ImportJob) {
+	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	ref := b.render(ctx, s, cur, importView(s.Lang, job, b.buyProRows(ctx, s)))
-	b.watchImport(ctx, s, ref, job.Id.String())
+	if !importFinished(job) {
+		b.watchImport(ctx, s, ref, job.Id.String())
+	}
 }
 
 const (
@@ -162,6 +178,8 @@ func (b *Bot) routeImport(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 		b.askNick(ctx, s, cur, "shikimori")
 	case actImportKitsu:
 		b.askNick(ctx, s, cur, "kitsu")
+	case actImportFile:
+		b.askFile(ctx, s, cur)
 	case actImportHelp:
 		b.render(ctx, s, cur, importHelpView(s.Lang))
 	case actImportRef:

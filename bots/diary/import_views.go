@@ -8,8 +8,12 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
-// importSources — источники, которые бот предлагает на экране выбора, в порядке кнопок (действие кнопки — importSourceAction).
+// importSources — источники «по нику», которые бот предлагает на экране выбора, в порядке кнопок (действие кнопки — importSourceAction).
+// Следом идёт кнопка «Из файла» (importFileSource).
 var importSources = []string{"shikimori", "kitsu"}
+
+// importFileSource — код источника задачи импорта из файла (так его называет API).
+const importFileSource = "file"
 
 func importSourceOrDefault(source string) string {
 	if source == "" {
@@ -18,7 +22,7 @@ func importSourceOrDefault(source string) string {
 	return source
 }
 
-// importSourceName — название источника для текстов (неизвестный код показывается как есть).
+// importSourceName — название источника для текстов (неизвестный код показывается как есть). У файла — родительный падеж: он стоит в «Импорт из …».
 func importSourceName(source string) string {
 	switch source {
 	case "shikimori":
@@ -29,14 +33,19 @@ func importSourceName(source string) string {
 		return "MyAnimeList"
 	case "anilist":
 		return "AniList"
+	case importFileSource:
+		return "файла"
 	}
 	return source
 }
 
 // importSourceAction — действие кнопки выбора источника.
 func importSourceAction(source string) string {
-	if source == "kitsu" {
+	switch source {
+	case "kitsu":
 		return actImportKitsu
+	case importFileSource:
+		return actImportFile
 	}
 	return actImportSrc
 }
@@ -46,6 +55,7 @@ func importSourceView(lang string) View {
 	for _, src := range importSources {
 		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_"+src), importSourceAction(src))))
 	}
+	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_file"), actImportFile)))
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_other"), actImportHelp)))
 	return View{
 		Text: i18n.T(lang, "diary.import_title") + "\n\n" + i18n.T(lang, "diary.import_source"),
@@ -71,11 +81,13 @@ func importAskView(lang, source string) View {
 func importFinished(j *apiclient.ImportJob) bool { return j.Status == "done" || j.Status == "failed" }
 
 // importErrorText — понятный текст кода ошибки задачи; у «<источник>_unavailable» один текст на всех, неизвестный код — общий.
-func importErrorText(lang, code, nick, source string) string {
-	args := []any{"nick", nick, "source", source}
-	key := "diary.import_err_" + code
-	if text := i18n.T(lang, key, args...); text != key {
-		return text
+// Текст для конкретного источника (`import_err_<код>_<источник>`) важнее общего: у файла «пустой список» значит другое, чем у профиля.
+func importErrorText(lang, code, nick, sourceCode string) string {
+	args := []any{"nick", nick, "source", importSourceName(sourceCode)}
+	for _, key := range []string{"diary.import_err_" + code + "_" + sourceCode, "diary.import_err_" + code} {
+		if text := i18n.T(lang, key, args...); text != key {
+			return text
+		}
 	}
 	if strings.HasSuffix(code, "_unavailable") {
 		return i18n.T(lang, "diary.import_err_source_unavailable", args...)
@@ -89,7 +101,7 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	nick := spa.Truncate(j.Username, 40)
 	source := importSourceName(j.Source)
 	if j.Status == "failed" {
-		return View{Text: spa.FitText(importErrorText(lang, derefStr(j.Error), nick, source), maxText),
+		return View{Text: spa.FitText(importErrorText(lang, derefStr(j.Error), nick, j.Source), maxText),
 			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), importSourceAction(j.Source)))}}
 	}
 	var lines []string
