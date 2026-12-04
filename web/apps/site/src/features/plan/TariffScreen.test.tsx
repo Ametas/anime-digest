@@ -2,6 +2,7 @@ import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
@@ -43,24 +44,40 @@ async function renderScreen() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('страница тарифа', () => {
-  it('мой тариф: лимиты с остатком, выключенные фичи и фича без перевода по описанию из API', async () => {
+  it('шапка: название тарифа огромным, срок из API; оплата — в боте', async () => {
     stub();
     await renderScreen();
-    const mine = (await screen.findByRole('heading', { name: 'Мой тариф' })).closest('section')!;
-    expect(within(mine).getByText('Записей в дневнике').nextElementSibling).toHaveTextContent('9 из 50');
-    expect(within(mine).getByText('Импорт списков').nextElementSibling).toHaveTextContent('Нет');
-    expect(within(mine).getByText('Новая штука').nextElementSibling).toHaveTextContent('Включено');
-    expect(within(mine).getByText('Отправок тайтла другу').nextElementSibling).toHaveTextContent('Без лимита');
+    const hero = (await screen.findByText('ВАШ ТАРИФ')).closest('section')!;
+    expect(within(hero).getByText('Free')).toBeInTheDocument();
+    expect(within(hero).getByText('Бессрочный тариф: срока окончания нет.')).toBeInTheDocument();
+    expect(within(hero).getByText('Оплата и продление — в боте Telegram.')).toBeInTheDocument();
   });
 
-  it('сравнение: цена и срок из API, свой тариф отмечен, платёжных кнопок нет', async () => {
+  it('мои лимиты: счётчики с остатком, выключенные фичи — «только в Pro», фича без перевода по описанию из API', async () => {
     stub();
     await renderScreen();
-    expect(await screen.findByText('150 звёзд', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('30 дней', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('Ваш тариф')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByText('Оплата и продление — в боте Telegram.')).toBeInTheDocument();
+    const mine = (await screen.findByRole('heading', { name: 'Мои лимиты' })).closest('section')!;
+    expect(within(mine).getByText('Записей в дневнике').parentElement).toHaveTextContent('9 из 50');
+    expect(within(mine).getByText('Отправок тайтла другу').parentElement).toHaveTextContent('Без лимита');
+    expect(within(mine).getByText('Импорт списков').parentElement).toHaveTextContent('только в Pro');
+    expect(within(mine).getByText('Новая штука').parentElement).toHaveTextContent('Включено');
+  });
+
+  it('сравнение таблицей: цена и срок из API, свой тариф выделен, платёжных кнопок нет', async () => {
+    stub();
+    await renderScreen();
+    const table = await screen.findByRole('table', { name: 'Сравнение тарифов' });
+    expect(within(table).getByRole('columnheader', { name: 'Free' })).toBeInTheDocument();
+    expect(within(table).getByText('150 звёзд · 30 дней')).toBeInTheDocument();
+    expect(within(table).getAllByText('Без лимита').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Оплатить/ })).toBeNull();
+  });
+
+  it('вопросы раскрываются', async () => {
+    stub();
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Как оплатить?' }));
+    expect(await screen.findByText(/Telegram Stars прямо в боте/)).toBeInTheDocument();
   });
 
   it('ошибка API — сообщение, а не пустая страница', async () => {

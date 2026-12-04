@@ -6,6 +6,7 @@ export * from './primitives/Bars';
 export * from './primitives/Button';
 export * from './primitives/Chip';
 export * from './primitives/Columns';
+export * from './primitives/CompareTable';
 export * from './primitives/Cover';
 export * from './primitives/DayTabs';
 export * from './primitives/EmptyState';

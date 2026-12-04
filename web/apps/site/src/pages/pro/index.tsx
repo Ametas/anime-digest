@@ -6,7 +6,7 @@ export function ProPage() {
   const { t } = useTranslation('site');
   return (
     <main>
-      <PageHeader title={t('nav.pro')} />
+      <PageHeader title={t('nav.pro')} caption={t('plan.caption')} />
       <TariffScreen />
     </main>
   );

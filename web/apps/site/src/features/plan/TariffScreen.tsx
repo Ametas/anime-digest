@@ -1,17 +1,19 @@
-import { useTranslation } from '@anime-hub/i18n';
-import { MyPlan } from './MyPlan';
-import { Plans } from './Plans';
+import { Compare } from './Compare';
+import { Faq } from './Faq';
+import { LimitsPanel } from './LimitsPanel';
+import { PlanHero } from './PlanHero';
 import styles from './Plan.module.css';
 
-/** Страница тарифа: мой тариф и сравнение. Платёжных кнопок нет: счета отложены, Stars остаются в боте. */
+/** Страница тарифа как в демо: «Ваш тариф», «Мои лимиты» и «Вопросы», сравнение таблицей. Платёжных кнопок нет: счета отложены, Stars остаются в боте. */
 export function TariffScreen() {
-  const { t } = useTranslation('site');
   return (
     <div className={styles.screen}>
-      <MyPlan />
-      <h2>{t('plan.compare')}</h2>
-      <Plans />
-      <p className={styles.until}>{t('plan.payInBot')}</p>
+      <PlanHero />
+      <div className={styles.two}>
+        <LimitsPanel />
+        <Faq />
+      </div>
+      <Compare />
     </div>
   );
 }
