@@ -57,6 +57,7 @@ web/
 │   ├── domain/                   # чистая доменная логика без React и без сети: статусы, форматы серий, склонения
 │   ├── api/                      # сгенерированный клиент: site.gen.ts и admin.gen.ts (раздельно!), обёртка fetch
 │   ├── i18n/                     # настройка i18next, общее пространство `common`, хуки форматов, линт «нет строк в JSX»
+│   ├── shell/                    # корень приложения: `mountApp` (язык, кеш запросов, подсказки, уведомления, роутер); один на site и admin
 │   └── config/                   # eslint, tsconfig, vite-пресеты, правила границ
 └── e2e/                          # Playwright против compose
 ```
@@ -71,7 +72,7 @@ web/
 * `pages/*` только собирают features и не содержат запросов и бизнес-логики.
 * Компоненты, нужные только админке (таблица пользователей, плитки метрик, форма смены тарифа), живут в `apps/admin`, а не в `packages/ui`: иначе они попадут в бандл сайта.
 
-Контроль: `eslint-plugin-boundaries` (или `dependency-cruiser`) в `packages/config`, запускается в `make lint`.
+Контроль: `eslint-plugin-boundaries` (слои `app`/`page`/`feature`) и `no-restricted-imports` (вход в фичу только через `index`) в `packages/config`, запускается в `make lint` (цель `web-lint`).
 
 ## 3. Правила компонентов: переиспользуем своё, не пишем второй раз
 
