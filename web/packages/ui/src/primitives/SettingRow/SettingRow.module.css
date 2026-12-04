@@ -1,0 +1,9 @@
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 22px 0; border-top: 1px solid var(--line); }
+
+.text { flex: 1 1 18rem; min-width: 0; }
+
+.title { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 1rem; font-weight: 800; letter-spacing: -0.03em; }
+
+.hint { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
+
+.control { flex: 0 0 auto; }

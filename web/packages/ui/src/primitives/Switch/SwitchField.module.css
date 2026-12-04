@@ -1,5 +1,0 @@
-.field { display: flex; align-items: flex-start; gap: 10px; font-size: 0.8125rem; }
-
-.text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
-.hint { color: var(--muted); font-size: 0.75rem; }

@@ -23,6 +23,7 @@ export * from './primitives/Section';
 export * from './primitives/SearchField';
 export * from './primitives/Ring';
 export * from './primitives/Segmented';
+export * from './primitives/SettingRow';
 export * from './primitives/Sheet';
 export * from './primitives/Stat';
 export * from './primitives/Switch';
