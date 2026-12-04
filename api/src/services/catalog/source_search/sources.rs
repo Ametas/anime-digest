@@ -7,6 +7,8 @@ pub(in super::super) fn official_name(code: &str) -> &'static str {
         "mal" => "MyAnimeList",
         "anilibria" => "AniLiberty",
         "annict" => "Annict",
+        "kitsu" => "Kitsu",
+        "yummyanime" => "YummyAnime",
         _ => "",
     }
 }
