@@ -8,6 +8,7 @@ export * from './primitives/Cover';
 export * from './primitives/ExternalLink';
 export * from './primitives/Field';
 export * from './primitives/Panel';
+export * from './primitives/Placeholder';
 export * from './primitives/Progress';
 export * from './primitives/Select';
 export * from './primitives/Segmented';

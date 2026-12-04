@@ -1,0 +1,11 @@
+.placeholder { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 18px 22px; border: 1px dashed var(--bd); border-radius: var(--r-md); }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.title { font-size: 1.0625rem; letter-spacing: -0.03em; }
+
+.hint { margin: 0 0 6px; color: var(--muted); font-size: 0.8125rem; }
+
+.line { display: block; width: 70%; height: 10px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--sk1), var(--sk2), var(--sk1)); }
+
+.short { width: 45%; }
