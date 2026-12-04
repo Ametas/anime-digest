@@ -323,7 +323,21 @@
     "avgRatingValue": "{{value}} из 10",
     "ratedOf": "по {{rated}} из {{total}} тайтлов",
     "noRatings": "Оценок пока нет.",
-    "ratedCount": "оценено: {{count}}"
+    "ratedCount": "оценено: {{count}}",
+    "streak": "Дней подряд",
+    "streakBest_one": "рекорд: {{count}} день",
+    "streakBest_few": "рекорд: {{count}} дня",
+    "streakBest_many": "рекорд: {{count}} дней",
+    "streakBest_other": "рекорд: {{count}} дня",
+    "activity": "Активность",
+    "activityAside": "{{episodes}} серий за {{weeks}} недель",
+    "activityLabel": "Активность: {{episodes}} серий, активных дней {{days}}",
+    "episodesCount_one": "{{count}} серия",
+    "episodesCount_few": "{{count}} серии",
+    "episodesCount_many": "{{count}} серий",
+    "episodesCount_other": "{{count}} серии",
+    "less": "меньше",
+    "more": "больше"
   },
   "schedule": {
     "loading": "Загружаем расписание…",

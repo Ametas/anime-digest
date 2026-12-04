@@ -2,7 +2,9 @@
 
 .episodes { grid-column: span 5; }
 
-.titles { grid-column: span 3; }
+.streak { grid-column: span 3; }
+
+.activity { grid-column: 1 / -1; }
 
 .rating { grid-column: span 4; }
 

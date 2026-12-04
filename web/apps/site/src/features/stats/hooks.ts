@@ -12,3 +12,12 @@ export function useStats(period: Period) {
     placeholderData: keepPreviousData,
   });
 }
+
+/** Активность по дням для карты и серия дней подряд; от периода не зависит. */
+export function useActivity() {
+  return useQuery({
+    queryKey: ['stats', 'activity'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/activity')).data!,
+    staleTime: 60_000,
+  });
+}

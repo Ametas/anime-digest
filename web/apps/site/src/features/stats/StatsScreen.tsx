@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Bars, Columns, Donut, Panel, Ring, Segmented, Stat } from '@anime-hub/ui';
-import { type Period, PERIODS, useStats } from './hooks';
-import { splitMinutes } from './model';
+import { Bars, Columns, Donut, Heatmap, Panel, Ring, Segmented, Stat } from '@anime-hub/ui';
+import { type Period, PERIODS, useActivity, useStats } from './hooks';
+import { monthColumns, splitMinutes } from './model';
 import styles from './StatsScreen.module.css';
 
 const STATUS_ORDER = ['watching', 'planned', 'completed', 'on_hold', 'dropped'] as const;
@@ -16,7 +16,8 @@ export function StatsPeriodPicker({ value, onChange }: { value: Period; onChange
 export function StatsScreen({ period }: { period: Period }) {
   const { t } = useTranslation('site');
   const stats = useStats(period);
-  const { number, monthYear } = useFormat();
+  const activity = useActivity();
+  const { number, monthYear, dayMonth, weekday: weekdayShort } = useFormat();
   if (stats.isPending) return <p role="status">{t('stats.loading')}</p>;
   if (stats.isError) return <p role="alert">{t('stats.error')}</p>;
   const s = stats.data;
@@ -26,7 +27,7 @@ export function StatsScreen({ period }: { period: Period }) {
   return (
     <div className={styles.grid}>
       <Stat hero tone="fill" className={styles.episodes} label={t('stats.episodes')} value={number(s.episodes)} hint={`${t('stats.timeValue', time)} · ${t('stats.estimate')}`} />
-      <Stat tone="deep" className={styles.titles} label={t('stats.titles')} value={number(s.total)} />
+      <Stat tone="deep" className={styles.streak} label={t('stats.streak')} value={activity.data ? number(activity.data.streak.current) : '—'} hint={activity.data ? t('stats.streakBest', { count: activity.data.streak.best }) : undefined} />
       <Panel tone="deep" className={styles.rating}>
         <div className={styles.ratingBody}>
           {avg == null ? <p className={styles.empty}>{t('stats.noRatings')}</p> : (
@@ -40,6 +41,17 @@ export function StatsScreen({ period }: { period: Period }) {
           )}
         </div>
       </Panel>
+      {activity.data && (
+        <Panel className={styles.activity} title={t('stats.activity')} aside={t('stats.activityAside', { episodes: activity.data.episodes, weeks: Math.ceil(activity.data.days.length / 7) })}>
+          <Heatmap
+            aria-label={t('stats.activityLabel', { episodes: activity.data.episodes, days: activity.data.active_days })}
+            cells={activity.data.days.map((d) => ({ key: d.date, value: d.episodes, title: `${dayMonth(d.date)}: ${t('stats.episodesCount', { count: d.episodes })}` }))}
+            monthLabels={monthColumns(activity.data.days).map((m) => ({ column: m.column, label: monthYear(m.month).split(' ')[0]! }))}
+            rowLabels={[0, 1, 2, 3, 4, 5, 6].map((i) => (i === 0 || i === 2 || i === 4 ? weekdayShort(activity.data!.days[i]!.date) : ''))}
+            legend={{ less: t('stats.less'), more: t('stats.more') }}
+          />
+        </Panel>
+      )}
       <Panel tone="fill" className={styles.dynamics} title={t('stats.dynamics')} aside={t('stats.dynamicsHint')}>
         <Columns aria-label={t('stats.dynamics')} highlightLast items={s.by_month.map((m) => ({ key: m.month, label: monthYear(m.month), value: m.episodes }))} />
       </Panel>

@@ -13,6 +13,7 @@ export * from './primitives/EmptyState';
 export * from './primitives/ExternalLink';
 export * from './primitives/Donut';
 export * from './primitives/Field';
+export * from './primitives/Heatmap';
 export * from './primitives/Highlight';
 export * from './primitives/PageHeader';
 export * from './primitives/OverlayButton';

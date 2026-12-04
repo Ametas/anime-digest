@@ -23,12 +23,19 @@ const stats = (period: string, total: number) => ({
   by_month: [{ month: '2026-10', episodes: 40, completed: 2 }, { month: '2026-11', episodes: 12, completed: 1 }],
 });
 
+const activity = {
+  timezone: 'UTC', from: '2026-11-30', to: '2026-12-04', episodes: 7, active_days: 2, streak: { current: 2, best: 5 },
+  days: ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'].map((date, i) => ({ date, episodes: i === 3 ? 3 : i === 4 ? 4 : 0 })),
+};
+
 function stub(calls: string[], empty = false) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = new URL((input as Request).url);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.pathname.endsWith('/activity')) return json(activity);
     calls.push(url.searchParams.get('period') ?? '');
     const body = stats(url.searchParams.get('period') ?? 'all', url.searchParams.get('period') === 'year' ? 7 : 30);
-    return new Response(JSON.stringify(empty ? { ...body, avg_rating: null, top_genres: [] } : body), { status: 200, headers: { 'content-type': 'application/json' } });
+    return json(empty ? { ...body, avg_rating: null, top_genres: [] } : body);
   });
 }
 
@@ -60,6 +67,17 @@ describe('экран статистики', () => {
     const months = screen.getByRole('list', { name: 'Динамика по месяцам' });
     expect(within(months).getAllByRole('listitem')).toHaveLength(2);
     expect(within(months).getByText('40')).toBeInTheDocument();
+  });
+
+  it('серия дней подряд и тепловая карта из API активности', async () => {
+    stub([]);
+    await renderScreen();
+    const streak = (await screen.findByText('Дней подряд')).parentElement!;
+    expect(streak).toHaveTextContent('2');
+    expect(streak).toHaveTextContent('рекорд: 5 дней');
+    expect(await screen.findByRole('img', { name: 'Активность: 7 серий, активных дней 2' })).toBeInTheDocument();
+    expect(document.querySelectorAll('i[title]')).toHaveLength(7);
+    expect(document.querySelector('i[title="4 дек.: 4 серии"]')).not.toBeNull();
   });
 
   it('смена периода запрашивает его у API', async () => {
