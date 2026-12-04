@@ -275,8 +275,16 @@ pub async fn add(
                     "this source does not allow storing titles: store_on_add_disabled".into(),
                 ));
             }
-            if !settings.can_create_titles {
-                create_through_creatable(state, user_id, &record).await?;
+            // запись без собственного статуса выхода (Annict, часть AniLiberty) бедна: сначала тайтл создаёт другой источник по перекрёстному id
+            // (статус, русские названия), и только без такого id тайтл создаётся из самой записи, если по ней можно вывести статус
+            let own = settings.can_create_titles && record.release_status.is_some();
+            if !own
+                && !create_through_creatable(state, user_id, &record).await?
+                && !(settings.can_create_titles && record.creation_status().is_some())
+            {
+                return Err(ApiError::Conflict(
+                    "the title cannot be created from this source: no_creatable_id".into(),
+                ));
             }
             ingest_one(state, &record).await?
         }
@@ -305,13 +313,13 @@ pub async fn add(
     Ok(res)
 }
 
-/// Источник сам тайтлы не создаёт (AniLiberty): тайтл создаётся записью источника, который может, по перекрёстному идентификатору;
-/// затем запись исходного источника привяжется к нему. Нет подходящего идентификатора — добавить нельзя.
+/// Тайтл создаётся записью другого источника, который может создавать, по перекрёстному идентификатору; затем запись исходного источника
+/// привяжется к нему. `Ok(false)` — подходящего идентификатора нет (решает вызывающий).
 async fn create_through_creatable(
     state: &AppState,
     user_id: i64,
     record: &SourceTitle,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     let cfg = state.providers.config();
     for (provider, id) in source_search::creation_candidates(record) {
         let Some(s) = cfg
@@ -324,14 +332,12 @@ async fn create_through_creatable(
             Ok(other) if !merge::hidden_in_live_search(&other, cfg) => {
                 cache_record(state, s, &other).await;
                 ingest_one(state, &other).await?;
-                return Ok(());
+                return Ok(true);
             }
             Ok(_) => return Err(ApiError::NotFound("title not found".into())),
             Err(ApiError::NotFound(_)) => continue,
             Err(e) => return Err(e),
         }
     }
-    Err(ApiError::Conflict(
-        "the title cannot be created from this source: no_creatable_id".into(),
-    ))
+    Ok(false)
 }

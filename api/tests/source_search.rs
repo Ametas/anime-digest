@@ -666,6 +666,7 @@ async fn can_add_and_the_reason_are_known_in_advance(pool: PgPool) {
         &[
             ("CATALOG_PROVIDERS", "anilibria"),
             ("ANILIBRIA_STATUS", "confirmed"),
+            ("ANILIBRIA_CAN_CREATE", "false"),
         ],
     )
     .await;

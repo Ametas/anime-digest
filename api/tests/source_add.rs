@@ -227,13 +227,14 @@ async fn a_source_that_cannot_create_titles_adds_through_a_cross_id_and_never_ma
 #[sqlx::test]
 async fn adding_is_refused_when_the_source_gives_no_way_to_store_the_title(pool: PgPool) {
     let m = mock().await;
-    // только AniLiberty: создающего источника нет
+    // только AniLiberty, которому создание запрещено: создающего источника нет
     let only = app(
         pool.clone(),
         &m,
         &[
             ("CATALOG_PROVIDERS", "anilibria"),
             ("ANILIBRIA_STATUS", "confirmed"),
+            ("ANILIBRIA_CAN_CREATE", "false"),
         ],
     )
     .await;
@@ -626,4 +627,22 @@ async fn source_failures_and_the_quota_are_reported_as_problems_for_a_single_tit
         limited.body
     );
     assert!(limited.headers.get("retry-after").is_some());
+}
+
+#[sqlx::test]
+async fn anilibria_alone_creates_the_title_from_its_own_record(pool: PgPool) {
+    let m = mock().await;
+    let only = app(
+        pool.clone(),
+        &m,
+        &[
+            ("CATALOG_PROVIDERS", "anilibria"),
+            ("ANILIBRIA_STATUS", "confirmed"),
+        ],
+    )
+    .await;
+    only.user_id(USER).await;
+    let r = add(&only, "anilibria", "9600", json!({})).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(count(&only, "select count(*) from catalog.titles").await, 1);
 }

@@ -15,6 +15,8 @@ use sqlx::PgPool;
 const PROVIDERS: &[(&str, &str)] = &[
     ("CATALOG_PROVIDERS", "shikimori,anilibria"),
     ("CATALOG_ALLOW_UNCONFIRMED", "true"),
+    // карантин «неизвестный тайтл» возникает у источника, который не создаёт тайтлов (по умолчанию AniLiberty их создаёт)
+    ("ANILIBRIA_CAN_CREATE", "false"),
 ];
 
 async fn admin(app: &TestApp, method: Method, path: &str, body: Option<Value>) -> common::Resp {

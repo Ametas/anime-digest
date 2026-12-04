@@ -79,13 +79,15 @@ pub(super) fn defs() -> [Def; 7] {
             ceil_rps: 5,
             ceil_rpm: 120,
             bulk: false,
-            create: false,
+            create: true,
             timeout: 15,
             status: PolicyStatus::Unknown,
             images: ImagePolicy::Hotlink,
         },
         // Annict: условия API прочитаны и разрешают наш сценарий (confirmed); нужен токен. Изображения по умолчанию не отдаём: Annict
-        // не вправе разрешать их использование и запрещает их перераспределять и менять. Тайтлы сам не создаёт: статуса выхода у него нет.
+        // не вправе разрешать их использование и запрещает их перераспределять и менять.
+        // Тайтлы создаёт (с 04.12.2026): статус выхода у него не называется, он выводится из даты или года выхода (`SourceTitle::creation_status`),
+        // нет и их — тайтл не создаётся.
         Def {
             code: "annict",
             prefix: "ANNICT",
@@ -96,7 +98,7 @@ pub(super) fn defs() -> [Def; 7] {
             ceil_rps: 5,
             ceil_rpm: 600,
             bulk: false,
-            create: false,
+            create: true,
             timeout: 10,
             status: PolicyStatus::Confirmed,
             images: ImagePolicy::None,

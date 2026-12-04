@@ -146,7 +146,7 @@ mod tests {
             !c.settings("anilist").unwrap().bulk_crawl,
             "массовый обход AniList запрещён условиями"
         );
-        assert!(!c.settings("anilibria").unwrap().can_create_titles);
+        assert!(c.settings("anilibria").unwrap().can_create_titles);
         // Kitsu: допуск по решению владельца; тайтлы создаёт (как Shikimori: у записи есть название и статус), массовый обход не ведёт;
         // включается перечислением в CATALOG_PROVIDERS
         let k = c.settings("kitsu").unwrap();
@@ -257,7 +257,7 @@ mod tests {
             ImagePolicy::None,
             "изображения Annict по умолчанию не отдаются"
         );
-        assert!(!a.can_create_titles && !a.bulk_crawl);
+        assert!(a.can_create_titles && !a.bulk_crawl);
         // перечислен без токена: включить нельзя (как MAL без Client ID)
         assert!(cfg(&[("CATALOG_PROVIDERS", "shikimori,annict")]).is_err());
         // с токеном включается конфигом, без правки кода и без флага разработки

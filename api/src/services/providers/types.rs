@@ -127,6 +127,25 @@ impl SourceTitle {
             .map(|c| c.id.as_str())
     }
 
+    /// Статус выхода для нового тайтла каталога (обязательное поле). Источник его назвал — берётся он; не назвал (Annict, часть записей AniLiberty) —
+    /// выводится из даты или года выхода: в будущем — анонс, в прошлом — вышел. Ни статуса, ни даты нет, или год текущий (не отличить анонс
+    /// от онгоинга) — `None`: такая запись тайтл не создаёт. Выведенный статус нужен только при создании: дальше его ведут источники со статусом.
+    pub fn creation_status(&self) -> Option<&'static str> {
+        use chrono::Datelike;
+        if let Some(s) = self.release_status {
+            return Some(s.as_str());
+        }
+        let today = chrono::Utc::now().date_naive();
+        if let Some(d) = self.aired_on {
+            return Some(if d > today { "anons" } else { "released" });
+        }
+        match self.year? {
+            y if y > today.year() => Some("anons"),
+            y if y < today.year() => Some("released"),
+            _ => None,
+        }
+    }
+
     /// Есть ли у записи данные, достаточные, чтобы показывать тайтл (вид и статус выхода известны, название есть).
     pub fn is_displayable(&self) -> bool {
         self.release_status.is_some() && self.names.iter().any(|n| !n.name.trim().is_empty())
@@ -318,6 +337,44 @@ pub fn canonical_kind(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creation_status_is_the_named_one_or_derived_from_the_date_or_the_year() {
+        use chrono::Datelike;
+        let year = chrono::Utc::now().year();
+        let rec = |status: Option<ReleaseStatus>, on: Option<(i32, u32, u32)>, y: Option<i32>| {
+            SourceTitle {
+                release_status: status,
+                aired_on: on.and_then(|(y, m, d)| NaiveDate::from_ymd_opt(y, m, d)),
+                year: y,
+                ..SourceTitle::default()
+            }
+        };
+        // названный источником статус главнее любой даты
+        assert_eq!(
+            rec(Some(ReleaseStatus::Ongoing), Some((2001, 1, 1)), None).creation_status(),
+            Some("ongoing")
+        );
+        assert_eq!(
+            rec(None, Some((2001, 1, 1)), None).creation_status(),
+            Some("released")
+        );
+        assert_eq!(
+            rec(None, Some((year + 2, 1, 1)), None).creation_status(),
+            Some("anons")
+        );
+        // только год: прошлый и будущий определяются, текущий нет (анонс от онгоинга не отличить)
+        assert_eq!(
+            rec(None, None, Some(year - 1)).creation_status(),
+            Some("released")
+        );
+        assert_eq!(
+            rec(None, None, Some(year + 1)).creation_status(),
+            Some("anons")
+        );
+        assert_eq!(rec(None, None, Some(year)).creation_status(), None);
+        assert_eq!(rec(None, None, None).creation_status(), None);
+    }
 
     #[test]
     fn source_title_survives_json_roundtrip_and_tolerates_unknown_fields() {

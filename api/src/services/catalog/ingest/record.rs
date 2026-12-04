@@ -326,9 +326,8 @@ pub(super) async fn create_title(tx: &mut PgConnection, rec: &SourceTitle) -> Re
         .map(|n| n.name.clone())
         .context("record without names")?;
     let status = rec
-        .release_status
-        .map(|s| s.as_str())
-        .context("record without status")?;
+        .creation_status()
+        .context("record without status or date")?;
     Ok(sqlx::query_scalar(
         "insert into catalog.titles (media_type, name_orig, release_status) values ($1, $2, $3) returning id",
     )

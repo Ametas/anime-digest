@@ -182,7 +182,7 @@ async fn create_or_park(
         )
         .await;
     }
-    if !settings.can_create_titles {
+    if !settings.can_create_titles || rec.creation_status().is_none() {
         return parked(
             tx,
             rec,

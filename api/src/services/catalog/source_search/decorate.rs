@@ -198,7 +198,7 @@ pub(in super::super) fn can_add(
     if !settings.store_on_add {
         return (false, Some("store_on_add_disabled"));
     }
-    if settings.can_create_titles {
+    if settings.can_create_titles && t.creation_status().is_some() {
         return (true, None);
     }
     // источник сам тайтлы не создаёт: нужен перекрёстный идентификатор у источника, которому можно и который доступен

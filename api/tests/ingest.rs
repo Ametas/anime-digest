@@ -22,6 +22,8 @@ fn cfg(extra: &[(&str, &str)]) -> ProvidersConfig {
         ),
         ("MAL_CLIENT_ID".into(), "x".into()),
         ("CATALOG_ALLOW_UNCONFIRMED".into(), "true".into()),
+        // тесты проверяют источник, который тайтлов не создаёт (по умолчанию AniLiberty их создаёт)
+        ("ANILIBRIA_CAN_CREATE".into(), "false".into()),
     ];
     for (k, v) in extra {
         vars.retain(|(key, _)| key != k);
