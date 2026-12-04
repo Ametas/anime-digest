@@ -1,0 +1,15 @@
+.bars { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.row { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 3rem; align-items: center; gap: 12px; font-size: 0.8125rem; }
+
+.label { min-width: 0; overflow-wrap: anywhere; }
+
+.track { display: block; block-size: 8px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+
+.fill { display: block; block-size: 100%; border-radius: var(--r-pill); background: var(--fill); transition: inline-size var(--dur) ease-out; }
+
+.value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill { transition: none; }
+}
