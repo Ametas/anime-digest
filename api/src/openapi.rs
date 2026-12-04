@@ -9,7 +9,7 @@ use crate::{
     routes::system,
     services::{
         admin as admin_svc, billing, bots, catalog, diary, entitlements, friends, notify,
-        referrals, users,
+        referrals, schedule, users,
     },
 };
 
@@ -40,6 +40,7 @@ use crate::{
         crate::routes::friends::list_blocks, crate::routes::friends::unblock, crate::routes::friends::create_invite, crate::routes::friends::list_invites,
         crate::routes::friends::revoke_invite, crate::routes::friends::preview_invite, crate::routes::friends::accept_invite,
         crate::routes::friends::get_settings, crate::routes::friends::friend_diary, crate::routes::friends::friend_history, crate::routes::friends::send_share, crate::routes::friends::incoming_shares, crate::routes::friends::accept_share, crate::routes::friends::decline_share, crate::routes::friends::put_settings, crate::routes::friends::unnamed, crate::routes::friends::put_names,
+        crate::routes::schedule::get,
         crate::routes::notify::list, crate::routes::notify::get_title, crate::routes::notify::subscribe, crate::routes::notify::unsubscribe,
         crate::routes::notify::get_settings, crate::routes::notify::put_settings, crate::routes::notify::ack,
         crate::routes::diary::subscribe_dub, crate::routes::diary::unsubscribe_dub, crate::routes::diary::patch, crate::routes::diary::delete, crate::routes::diary::stats,
@@ -76,6 +77,7 @@ use crate::{
         friends::invites::InvitePreview, friends::invites::AcceptResult, friends::settings::FriendSettings, friends::settings::PutFriendSettings,
         notify::Subscription, notify::Subscriptions, notify::NotifySettings, notify::TitleNotify, notify::PutSubscription, notify::PutNotifySettings,
         notify::AckAction, notify::AckRequest, notify::AckResult,
+        schedule::Schedule, schedule::ScheduleDay, schedule::ScheduleItem, schedule::ScheduleKind,
         diary::entries::EntryNeighbors, diary::stats::MonthPoint, diary::list_view::ListView, diary::list_view::DiaryFacets, diary::list_view::GenreFacet,
         diary::dub::DubSubscription, diary::dub::DubSubscriptions, diary::dub::DubSubscribeResult,
         diary::settings::DiarySettings, diary::settings::PutDiarySettings,
@@ -99,6 +101,7 @@ use crate::{
         (name = "payments", description = "Платежи Telegram Stars (scope payments, только бот-хаб)"),
         (name = "diary", description = "Дневник просмотра: записи, статистика, настройки, импорт"),
         (name = "friends", description = "Друзья: связи по приглашению, блокировка, видимость, отправка тайтла"),
+        (name = "schedule", description = "Расписание выхода серий по дневнику и подпискам"),
         (name = "notify", description = "Уведомления о выходе серий: подписка, время уведомления, реакция"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
         (name = "moderation", description = "Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)"),

@@ -1202,6 +1202,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+         *     Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+         *     18+ и скрытые тайтлы не возвращаются.
+         */
+        get: operations["get_schedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/settings": {
         parameters: {
             query?: never;
@@ -2454,6 +2475,50 @@ export interface components {
             enabled: boolean;
             plan: string;
         };
+        Schedule: {
+            /** @description Расписание может быть неполным или устаревшим: есть идущий тайтл, который не проверялся или проверен давно. Экран обязан это сказать. */
+            approximate: boolean;
+            /** @description Все дни окна по порядку, в том числе пустые. */
+            days: components["schemas"]["ScheduleDay"][];
+            /** Format: date */
+            from: string;
+            /** @description Часовой пояс пользователя, по которому нарезаны дни. */
+            timezone: string;
+            /** Format: date */
+            to: string;
+        };
+        /** @description День окна (в часовом поясе пользователя) с событиями по времени. */
+        ScheduleDay: {
+            /** Format: date */
+            date: string;
+            items: components["schemas"]["ScheduleItem"][];
+        };
+        /** @description Событие расписания: серия тайтла и когда она выходит. */
+        ScheduleItem: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: double
+             * @description Номер серии (бывает дробным: 12.5).
+             */
+            episode: number;
+            /** @description `air_jp` или `dub_ru`. */
+            kind: string;
+            /** @description `exact` — точное время; `day` — известен только день, часы показывать нельзя. */
+            precision: string;
+            /**
+             * Format: int32
+             * @description Просмотрено серий по записи дневника; пусто без записи.
+             */
+            progress?: number | null;
+            status?: components["schemas"]["Status"] | null;
+            title: components["schemas"]["TitleBrief"];
+        };
+        /**
+         * @description Вид события расписания, который можно запросить.
+         * @enum {string}
+         */
+        ScheduleKind: "air_jp" | "dub_ru";
         SearchItem: {
             /** Format: int32 */
             episodes_aired: number;
@@ -5896,6 +5961,40 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_schedule: {
+        parameters: {
+            query?: {
+                /** @description Первый день окна (`YYYY-MM-DD`, в часовом поясе пользователя); по умолчанию сегодня. */
+                from?: string;
+                /** @description Последний день окна включительно; по умолчанию `from` + 6 дней. Окно не длиннее 31 дня. */
+                to?: string;
+                /** @description Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка). */
+                kind?: components["schemas"]["ScheduleKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

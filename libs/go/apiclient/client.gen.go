@@ -181,6 +181,24 @@ func (e PrefLevel) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleKind.
+const (
+	AirJp ScheduleKind = "air_jp"
+	DubRu ScheduleKind = "dub_ru"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleKind enum.
+func (e ScheduleKind) Valid() bool {
+	switch e {
+	case AirJp:
+		return true
+	case DubRu:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SearchStatus.
 const (
 	Empty       SearchStatus = "empty"
@@ -1498,6 +1516,50 @@ type RewardInfo struct {
 	Plan    string `json:"plan"`
 }
 
+// Schedule defines model for Schedule.
+type Schedule struct {
+	// Approximate Расписание может быть неполным или устаревшим: есть идущий тайтл, который не проверялся или проверен давно. Экран обязан это сказать.
+	Approximate bool `json:"approximate"`
+
+	// Days Все дни окна по порядку, в том числе пустые.
+	Days []ScheduleDay      `json:"days"`
+	From openapi_types.Date `json:"from"`
+
+	// Timezone Часовой пояс пользователя, по которому нарезаны дни.
+	Timezone string             `json:"timezone"`
+	To       openapi_types.Date `json:"to"`
+}
+
+// ScheduleDay День окна (в часовом поясе пользователя) с событиями по времени.
+type ScheduleDay struct {
+	Date  openapi_types.Date `json:"date"`
+	Items []ScheduleItem     `json:"items"`
+}
+
+// ScheduleItem Событие расписания: серия тайтла и когда она выходит.
+type ScheduleItem struct {
+	At time.Time `json:"at"`
+
+	// Episode Номер серии (бывает дробным: 12.5).
+	Episode float64 `json:"episode"`
+
+	// Kind `air_jp` или `dub_ru`.
+	Kind string `json:"kind"`
+
+	// Precision `exact` — точное время; `day` — известен только день, часы показывать нельзя.
+	Precision string `json:"precision"`
+
+	// Progress Просмотрено серий по записи дневника; пусто без записи.
+	Progress *int32  `json:"progress"`
+	Status   *Status `json:"status"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// ScheduleKind Вид события расписания, который можно запросить.
+type ScheduleKind string
+
 // SearchItem defines model for SearchItem.
 type SearchItem struct {
 	EpisodesAired int32   `json:"episodes_aired"`
@@ -2203,6 +2265,18 @@ type GetFriendDiaryParams struct {
 type GetFriendHistoryParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetScheduleParams defines parameters for GetSchedule.
+type GetScheduleParams struct {
+	// From Первый день окна (`YYYY-MM-DD`, в часовом поясе пользователя); по умолчанию сегодня.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Последний день окна включительно; по умолчанию `from` + 6 дней. Окно не длиннее 31 дня.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Kind Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка).
+	Kind *ScheduleKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
@@ -3168,6 +3242,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/referrals (the `GetReferrals` operationId).
 	GetReferrals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSchedule Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+	// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+	// 18+ и скрытые тайтлы не возвращаются.
+	//
+	// Corresponds with GET /v1/me/schedule (the `GetSchedule` operationId).
+	GetSchedule(ctx context.Context, params *GetScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutSettingsWithBody Заменить общие настройки: время дайджеста, тихие часы, общий выключатель уведомлений.
 	//
@@ -5294,6 +5375,23 @@ func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body S
 // Corresponds with GET /v1/me/referrals (the `GetReferrals` operationId).
 func (c *Client) GetReferrals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetReferralsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSchedule Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+// 18+ и скрытые тайтлы не возвращаются.
+//
+// Corresponds with GET /v1/me/schedule (the `GetSchedule` operationId).
+func (c *Client) GetSchedule(ctx context.Context, params *GetScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScheduleRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9445,6 +9543,84 @@ func NewGetReferralsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetScheduleRequest constructs an http.Request for the GetSchedule method
+func NewGetScheduleRequest(server string, params *GetScheduleParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/schedule"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPutSettingsRequest calls the generic PutSettings builder with application/json body
 func NewPutSettingsRequest(server string, body PutSettingsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -10837,6 +11013,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/referrals (the `GetReferrals` operationId).
 	GetReferralsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReferralsResponse, error)
+
+	// GetScheduleWithResponse Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+	// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+	// 18+ и скрытые тайтлы не возвращаются.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/schedule (the `GetSchedule` operationId).
+	GetScheduleWithResponse(ctx context.Context, params *GetScheduleParams, reqEditors ...RequestEditorFn) (*GetScheduleResponse, error)
 
 	// PutSettingsWithBodyWithResponse Заменить общие настройки: время дайджеста, тихие часы, общий выключатель уведомлений.
 	//
@@ -15786,6 +15971,54 @@ func (r GetReferralsResponse) ContentType() string {
 	return ""
 }
 
+type GetScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Schedule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetScheduleResponse) GetJSON200() *Schedule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetScheduleResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScheduleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PutSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -18146,6 +18379,21 @@ func (c *ClientWithResponses) GetReferralsWithResponse(ctx context.Context, reqE
 		return nil, err
 	}
 	return ParseGetReferralsResponse(rsp)
+}
+
+// GetScheduleWithResponse Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+// 18+ и скрытые тайтлы не возвращаются.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/schedule (the `GetSchedule` operationId).
+func (c *ClientWithResponses) GetScheduleWithResponse(ctx context.Context, params *GetScheduleParams, reqEditors ...RequestEditorFn) (*GetScheduleResponse, error) {
+	rsp, err := c.GetSchedule(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScheduleResponse(rsp)
 }
 
 // PutSettingsWithBodyWithResponse Заменить общие настройки: время дайджеста, тихие часы, общий выключатель уведомлений.
@@ -21853,6 +22101,39 @@ func ParseGetReferralsResponse(rsp *http.Response) (*GetReferralsResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetScheduleResponse parses an HTTP response from a GetScheduleWithResponse call
+func ParseGetScheduleResponse(rsp *http.Response) (*GetScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Schedule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

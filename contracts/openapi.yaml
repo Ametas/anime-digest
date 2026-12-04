@@ -2993,6 +2993,50 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/schedule:
+    get:
+      tags:
+      - schedule
+      summary: |-
+        Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+        Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
+        18+ и скрытые тайтлы не возвращаются.
+      operationId: get_schedule
+      parameters:
+      - name: from
+        in: query
+        description: Первый день окна (`YYYY-MM-DD`, в часовом поясе пользователя); по умолчанию сегодня.
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Последний день окна включительно; по умолчанию `from` + 6 дней. Окно не длиннее 31 дня.
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: kind
+        in: query
+        description: 'Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка).'
+        required: false
+        schema:
+          $ref: '#/components/schemas/ScheduleKind'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/settings:
     put:
       tags:
@@ -5772,6 +5816,88 @@ components:
           type: boolean
         plan:
           type: string
+    Schedule:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - approximate
+      - days
+      properties:
+        approximate:
+          type: boolean
+          description: 'Расписание может быть неполным или устаревшим: есть идущий тайтл, который не проверялся или проверен давно. Экран обязан это сказать.'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleDay'
+          description: Все дни окна по порядку, в том числе пустые.
+        from:
+          type: string
+          format: date
+        timezone:
+          type: string
+          description: Часовой пояс пользователя, по которому нарезаны дни.
+        to:
+          type: string
+          format: date
+    ScheduleDay:
+      type: object
+      description: День окна (в часовом поясе пользователя) с событиями по времени.
+      required:
+      - date
+      - items
+      properties:
+        date:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleItem'
+    ScheduleItem:
+      type: object
+      description: 'Событие расписания: серия тайтла и когда она выходит.'
+      required:
+      - title
+      - kind
+      - episode
+      - at
+      - precision
+      properties:
+        at:
+          type: string
+          format: date-time
+        episode:
+          type: number
+          format: double
+          description: 'Номер серии (бывает дробным: 12.5).'
+        kind:
+          type: string
+          description: '`air_jp` или `dub_ru`.'
+        precision:
+          type: string
+          description: '`exact` — точное время; `day` — известен только день, часы показывать нельзя.'
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Просмотрено серий по записи дневника; пусто без записи.
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи дневника; пусто, если тайтл в расписании только по подписке.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    ScheduleKind:
+      type: string
+      description: Вид события расписания, который можно запросить.
+      enum:
+      - air_jp
+      - dub_ru
     SearchItem:
       type: object
       required:
@@ -6915,6 +7041,8 @@ tags:
   description: 'Дневник просмотра: записи, статистика, настройки, импорт'
 - name: friends
   description: 'Друзья: связи по приглашению, блокировка, видимость, отправка тайтла'
+- name: schedule
+  description: Расписание выхода серий по дневнику и подпискам
 - name: notify
   description: 'Уведомления о выходе серий: подписка, время уведомления, реакция'
 - name: catalog

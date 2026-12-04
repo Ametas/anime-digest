@@ -9,6 +9,7 @@ pub mod me;
 pub mod moderation;
 pub mod notify;
 pub mod payments;
+pub mod schedule;
 pub mod system;
 pub mod titles;
 
@@ -171,6 +172,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
         .route("/me/friends/{link_id}/block", post(friends::block))
+        .route("/me/schedule", get(schedule::get))
         .route("/me/notify/subscriptions", get(notify::list))
         .route(
             "/me/notify/titles/{title_id}",
