@@ -3,6 +3,10 @@ SHELL := /bin/bash
 
 DC      := docker compose
 DC_DEV  := docker compose -f docker-compose.yml -f docker-compose.dev.yml
+# Веб (web/, pnpm). Без pnpm цели gen/lint/test пропускают веб с предупреждением; CI проверяет его всегда.
+WEB_IF_PNPM := if command -v pnpm >/dev/null 2>&1; then
+WEB_ELSE := ; else echo "pnpm не найден: веб пропущен (CI проверит)"; fi
+
 GO_MODS := libs/go $(patsubst %/go.mod,%,$(wildcard bots/*/go.mod))
 
 .PHONY: help
@@ -49,6 +53,7 @@ gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 	cd deploy/codegen && GOWORK=off go tool oapi-codegen \
 		-config ../../libs/go/apiclient/oapi-codegen.yaml \
 		-o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml
+	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-gen $(WEB_ELSE)
 
 .PHONY: new-bot
 new-bot: ## Новый бот из шаблона: make new-bot name=xxx
@@ -101,6 +106,33 @@ db-reset: db-up ## Пересоздать БД с нуля и применить
 db-psql: ## psql в контейнере postgres
 	$(DC) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
+web/node_modules: web/pnpm-lock.yaml web/package.json
+	cd web && pnpm install --frozen-lockfile
+	@touch web/node_modules
+
+.PHONY: web-install
+web-install: web/node_modules ## Поставить зависимости веба (pnpm, lockfile не меняется)
+
+.PHONY: web-gen
+web-gen: web/node_modules ## Типы API для веба из contracts/openapi.yaml (site.gen.ts и admin.gen.ts)
+	cd web && pnpm --filter @anime-hub/api gen
+
+.PHONY: web-lint
+web-lint: web/node_modules ## ESLint, stylelint, jscpd, типы веба
+	cd web && pnpm lint
+
+.PHONY: web-test
+web-test: web/node_modules ## Тесты веба (vitest, bundle-guard)
+	cd web && pnpm test
+
+.PHONY: web-build
+web-build: web/node_modules ## Сборка apps/site, apps/admin, apps/admin-login и проверка bundle-guard
+	cd web && pnpm build
+
+.PHONY: web-dev
+web-dev: web/node_modules ## Dev-сервер сайта на 127.0.0.1:5173 (/api проксируется на api:8080)
+	cd web && pnpm --filter @anime-hub/site dev
+
 .PHONY: fmt
 fmt: ## Форматирование Rust и Go
 	cd api && cargo fmt
@@ -112,12 +144,15 @@ lint: ## fmt --check, clippy, go vet, версия Postgres
 	cd api && cargo fmt --check && cargo clippy --all-targets --features db-tests -- -D warnings
 	@test -z "$$(gofmt -l libs bots)" || { gofmt -l libs bots; echo "gofmt: есть неотформатированные файлы"; exit 1; }
 	@for m in $(GO_MODS); do (cd $$m && echo "go vet $$m" && go vet ./...) || exit 1; done
+	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-lint $(WEB_ELSE)
 
 .PHONY: test
 test: ## Все тесты: Rust (в т.ч. API и worker на настоящих Postgres/Redis) и Go. Нужен Docker или DATABASE_URL + TEST_REDIS_URL
 	@TEST_MODE=all deploy/scripts/test-db.sh
+	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-test $(WEB_ELSE)
 
 .PHONY: test-unit
 test-unit: ## Быстрые тесты без Docker: unit-тесты Rust и Go (интеграционный тест redisconsumer пропускается без TEST_REDIS_URL)
 	cd api && cargo test
 	@for m in $(GO_MODS); do (cd $$m && echo "go test $$m" && go test -race ./...) || exit 1; done
+	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-test $(WEB_ELSE)
