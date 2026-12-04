@@ -1,8 +1,9 @@
 use super::*;
 
-/// Источник, у которого берётся японское название для источников, ищущих только по нему. Shikimori понимает русский, английский и ромадзи
-/// и отдаёт японское написание в записи.
-pub(super) const RESOLVER: &str = "shikimori";
+/// Источники, у которых берётся японское название для источников, ищущих только по нему, в порядке предпочтения. Shikimori понимает русский,
+/// английский и ромадзи; Kitsu и AniList — английский и ромадзи; все отдают японское написание в записи. Берётся первый из допущенных к поиску,
+/// так что без Shikimori запрос по-английски всё равно получает японское название.
+pub(super) const RESOLVERS: [&str; 3] = ["shikimori", "kitsu", "anilist"];
 
 /// Сколько первых результатов резолвера просматривается в поисках японского названия.
 pub(super) const RESOLVE_TOP: usize = 3;
@@ -30,19 +31,23 @@ pub(in super::super) async fn japanese_query(
     source: &str,
     query: &str,
 ) -> String {
-    if source == RESOLVER || looks_japanese(query) {
+    // сами резолверы понимают запрос как есть: им японское название не нужно
+    if RESOLVERS.contains(&source) || looks_japanese(query) {
         return query.to_string();
     }
     let cfg = state.providers.config();
-    if !cfg.searchable().iter().any(|s| s.code == RESOLVER) {
+    let Some(resolver) = RESOLVERS
+        .into_iter()
+        .find(|r| cfg.searchable().iter().any(|s| s.code == *r))
+    else {
         return query.to_string();
-    }
+    };
     // рекурсия через search: Box::pin разрывает бесконечный тип будущего
     let found = Box::pin(search(
         state,
         user_id,
         Request {
-            source: RESOLVER,
+            source: resolver,
             query,
             page: Some(1),
             limit: Some(RESOLVE_TOP as i64),
@@ -69,7 +74,7 @@ pub(in super::super) async fn japanese_query(
             tracing::debug!(
                 source,
                 resolved = ja,
-                "cross search: japanese title from {RESOLVER}"
+                "cross search: japanese title from {resolver}"
             );
             ja.to_string()
         }
