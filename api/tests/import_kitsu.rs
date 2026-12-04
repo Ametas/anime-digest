@@ -1,5 +1,5 @@
-//! Импорт публичного списка Kitsu на моке: ник → id, постраничное чтение, id MyAnimeList из `mappings`, сопоставление с каталогом через
-//! пространство Shikimori, оценка из `ratingTwenty`, запись без сопоставления, закрытый и несуществующий профиль.
+//! Импорт публичного списка Kitsu на моке: ник → id, постраничное чтение, записи в собственном пространстве Kitsu, недостающие тайтлы подгружаются пакетом
+//! у Kitsu, сопоставление с каталогом по id MyAnimeList, оценка из `ratingTwenty`, тайтл без id MAL создаётся самим Kitsu, закрытый и несуществующий профиль.
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 
 mod common;
@@ -10,7 +10,7 @@ use anime_api::{
     jobs::import::{self, ImportConfig},
     services::{
         catalog::ingest,
-        providers::{NameEntry, NameKind, ReleaseStatus, SourceTitle},
+        providers::{CrossId, NameEntry, NameKind, ReleaseStatus, SourceTitle},
     },
 };
 use axum::{
@@ -26,7 +26,7 @@ use std::collections::HashMap;
 
 const U: i64 = 9801;
 
-/// Запись списка: статус Kitsu, серии, `ratingTwenty`, id MyAnimeList (`None` — у тайтла нет такого сопоставления).
+/// Запись списка: статус Kitsu, серии, `ratingTwenty`, id MyAnimeList тайтла (`None` — у него нет такого сопоставления).
 type Entry = (&'static str, i64, Option<i64>, Option<i64>);
 
 #[derive(Default)]
@@ -69,31 +69,58 @@ async fn library(State(w): State<Shared>, Query(q): Query<HashMap<String, String
     let offset: usize = q["page[offset]"].parse().unwrap();
     let limit: usize = q["page[limit]"].parse().unwrap();
     let mut data = vec![];
-    let mut included = vec![];
-    for (i, (status, progress, rating, mal)) in list.iter().enumerate().skip(offset).take(limit) {
+    for (i, (status, progress, rating, _)) in list.iter().enumerate().skip(offset).take(limit) {
         data.push(json!({
             "id": format!("e{i}"), "type": "libraryEntries",
             "attributes": {"status": status, "progress": progress, "ratingTwenty": rating, "notes": null},
-            "relationships": {"anime": {"data": {"type": "anime", "id": format!("a{i}")}}}
+            "relationships": {"anime": {"data": {"type": "anime", "id": (KITSU_BASE + i).to_string()}}}
         }));
-        let mappings: Vec<Value> = mal
+    }
+    axum::Json(json!({"data": data})).into_response()
+}
+
+/// Id тайтла Kitsu = `KITSU_BASE` + номер записи читателя. Пакет по `filter[id]` отдаёт эти тайтлы с `mappings`.
+const KITSU_BASE: usize = 500;
+
+async fn anime(State(w): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let w = w.lock().unwrap();
+    let Some(Some(list)) = w.users.get("reader") else {
+        return axum::Json(json!({"data": []})).into_response();
+    };
+    let (mut data, mut included) = (vec![], vec![]);
+    for id in q["filter[id]"].split(',') {
+        let Some(i) = id
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| n.checked_sub(KITSU_BASE))
+        else {
+            continue;
+        };
+        let Some((_, _, _, mal)) = list.get(i) else {
+            continue;
+        };
+        let links: Vec<Value> = mal
             .iter()
             .map(|_| json!({"type": "mappings", "id": format!("m{i}")}))
             .collect();
-        included.push(json!({"id": format!("a{i}"), "type": "anime",
-            "relationships": {"mappings": {"data": mappings}}}));
+        data.push(json!({"id": id, "type": "anime",
+            "attributes": {"canonicalTitle": format!("Kitsu title {i}"), "titles": {"en_jp": format!("Kitsu title {i}")},
+                           "subtype": "TV", "status": "finished", "startDate": "2020-01-01", "episodeCount": 12,
+                           "ageRating": "PG", "nsfw": false},
+            "relationships": {"mappings": {"data": links}}}));
         if let Some(m) = mal {
             included.push(json!({"id": format!("m{i}"), "type": "mappings",
                 "attributes": {"externalSite": "myanimelist/anime", "externalId": m.to_string()}}));
         }
     }
-    axum::Json(json!({"data": data, "included": included})).into_response()
+    axum::Json(json!({"data": data, "included": included, "links": {}})).into_response()
 }
 
 async fn start_mock(world: Shared) -> String {
     let app = Router::new()
         .route("/api/edge/users", axum::routing::get(users))
         .route("/api/edge/library-entries", axum::routing::get(library))
+        .route("/api/edge/anime", axum::routing::get(anime))
         .with_state(world);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -138,6 +165,11 @@ async fn seed_title(app: &TestApp, mal_id: i64) {
         release_status: Some(ReleaseStatus::Released),
         episodes_total: Some(12),
         adult: Some(false),
+        // как у настоящей записи Shikimori: id MyAnimeList совпадает с его id
+        cross_ids: vec![CrossId {
+            provider: "mal".into(),
+            id: mal_id.to_string(),
+        }],
         ..Default::default()
     };
     let enabled = |p: &str| app.providers.is_enabled(p);
@@ -176,8 +208,10 @@ async fn run(app: &TestApp, nick: &str) -> Value {
 }
 
 #[sqlx::test]
-async fn a_kitsu_list_is_imported_through_the_mal_ids_of_the_shikimori_catalog(pool: PgPool) {
-    // 99 записей без сопоставления с MAL заполняют первую страницу (100): вторая страница читается обязательно
+async fn a_kitsu_list_is_imported_in_its_own_id_space_and_matches_the_catalog_by_mal_id(
+    pool: PgPool,
+) {
+    // 99 записей без id MAL заполняют первую страницу (100): вторая страница читается обязательно; такие тайтлы создаёт сам Kitsu
     let mut list: Vec<Entry> = (0..99).map(|_| ("completed", 1, Some(10), None)).collect();
     list.push(("current", 5, Some(15), Some(1)));
     list.push(("planned", 0, None, Some(2)));
@@ -195,13 +229,18 @@ async fn a_kitsu_list_is_imported_through_the_mal_ids_of_the_shikimori_catalog(p
 
     let j = run(&app, "reader").await;
     assert_eq!(j["status"], "done", "{j}");
-    assert_eq!(j["total"], 5, "записи без id MAL в импорт не попадают: {j}");
-    assert_eq!(j["added"], 5, "{j}");
+    assert_eq!(
+        j["total"], 104,
+        "в импорт попадают и записи без id MAL: {j}"
+    );
+    assert_eq!(j["added"], 104, "{j}");
     assert_eq!(
         world.lock().unwrap().list_requests,
         2,
         "две страницы списка"
     );
+    // тайтлы с id MAL слились с уже известными (пять Shikimori), остальные 99 созданы Kitsu: дублей нет
+    assert_eq!(app.count("select count(*) from catalog.titles").await, 104);
 
     type Row = (String, String, i32, Option<i16>);
     let rows: Vec<Row> = sqlx::query_as(
@@ -226,14 +265,14 @@ async fn a_kitsu_list_is_imported_through_the_mal_ids_of_the_shikimori_catalog(p
             ("5", "dropped", 2, Some(1)),
         ]
     );
-    // записей Kitsu в каталоге нет: источник только читает списки
+    // тайтлы привязаны и к Kitsu: следующий импорт или поиск найдёт их по собственному id
     let own: i64 = sqlx::query_scalar(
         "select count(*) from catalog.title_external_ids where provider = 'kitsu'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(own, 0);
+    assert_eq!(own, 104);
 }
 
 #[sqlx::test]

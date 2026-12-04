@@ -101,8 +101,9 @@ pub(super) fn defs() -> [Def; 7] {
             status: PolicyStatus::Confirmed,
             images: ImagePolicy::None,
         },
-        // Kitsu: только публичные списки пользователей для импорта (по нику, без токена). Условий API найти не удалось, допуск — решение
-        // владельца (03.12.2026, `docs/sources-policy.md`, раздел 9). Официальных лимитов нет: осторожные значения. Каталог сам не создаёт.
+        // Kitsu: поиск, пакет по id и публичные списки пользователей (без токена). Условий API найти не удалось, допуск — решение
+        // владельца (03.12.2026 и 04.12.2026, `docs/sources-policy.md`, раздел 9). Официальных лимитов нет: осторожные значения. Тайтлы создаёт:
+        // у записи есть название, статус и id MyAnimeList/AniList (каталог не строится вокруг одного Shikimori), массовый обход не ведёт.
         Def {
             code: "kitsu",
             prefix: "KITSU",
@@ -113,7 +114,7 @@ pub(super) fn defs() -> [Def; 7] {
             ceil_rps: 5,
             ceil_rpm: 120,
             bulk: false,
-            create: false,
+            create: true,
             timeout: 15,
             status: PolicyStatus::OwnerAccepted,
             images: ImagePolicy::None,

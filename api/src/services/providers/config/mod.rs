@@ -147,10 +147,11 @@ mod tests {
             "массовый обход AniList запрещён условиями"
         );
         assert!(!c.settings("anilibria").unwrap().can_create_titles);
-        // Kitsu: допуск по решению владельца, каталог не создаёт; включается перечислением в CATALOG_PROVIDERS
+        // Kitsu: допуск по решению владельца; тайтлы создаёт (как Shikimori: у записи есть название и статус), массовый обход не ведёт;
+        // включается перечислением в CATALOG_PROVIDERS
         let k = c.settings("kitsu").unwrap();
         assert_eq!(k.status, PolicyStatus::OwnerAccepted);
-        assert!(!k.enabled && !k.can_create_titles && !k.bulk_crawl);
+        assert!(!k.enabled && k.can_create_titles && !k.bulk_crawl);
         let on = cfg(&[("CATALOG_PROVIDERS", "shikimori,kitsu")]).unwrap();
         assert_eq!(on.enabled_codes(), vec!["shikimori", "kitsu"]);
         // YummyAnime: то же — допуск владельца, каталог не создаёт

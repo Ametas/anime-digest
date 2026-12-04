@@ -1,5 +1,6 @@
-//! Импорт публичного списка YummyAnime на моке: ник → id профиля, списки одним массивом, сопоставление с каталогом через id Shikimori,
-//! статусы по номеру списка, оценка, запись без id, закрытый и несуществующий профиль, профиль по числовому id.
+//! Импорт публичного списка YummyAnime на моке: ник → id профиля, списки одним массивом, записи в собственном пространстве сайта, недостающие тайтлы
+//! подгружаются пакетом, сопоставление с каталогом через id Shikimori и MyAnimeList, статусы по номеру списка, оценка, тайтл без этих id (не найден),
+//! закрытый и несуществующий профиль, профиль по числовому id.
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 
 mod common;
@@ -15,13 +16,14 @@ use anime_api::{
 };
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
 use common::{TOK_DIARY, TestApp};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::collections::HashMap;
 
 const U: i64 = 9811;
 
@@ -63,8 +65,29 @@ async fn lists(State(w): State<Shared>, Path(id): Path<i64>) -> Response {
         .iter()
         .enumerate()
         .map(|(i, (list, rating, ids))| {
-            json!({"anime_id": i, "title": format!("T{i}"), "remote_ids": ids.clone().unwrap_or(json!({"kp_id": 1})),
+            json!({"anime_id": SITE_BASE + i, "title": format!("T{i}"), "remote_ids": ids.clone().unwrap_or(json!({"kp_id": 1})),
                    "user": {"list": {"is_fav": false, "list": {"id": list}}, "rating": rating}})
+        })
+        .collect();
+    axum::Json(json!({"response": rows})).into_response()
+}
+
+/// Id тайтла на сайте = `SITE_BASE` + номер записи в списке читателя; пакет `anime?ids=` отдаёт эти тайтлы с `remote_ids`.
+const SITE_BASE: usize = 100;
+
+async fn batch(State(w): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let w = w.lock().unwrap();
+    let Some(reader) = w.users.iter().find(|u| u.0 == "reader") else {
+        return axum::Json(json!({"response": []})).into_response();
+    };
+    let rows: Vec<Value> = q["ids"]
+        .split(',')
+        .filter_map(|id| id.parse::<usize>().ok()?.checked_sub(SITE_BASE))
+        .filter_map(|i| reader.3.get(i).map(|e| (i, e)))
+        .map(|(i, (_, _, ids))| {
+            json!({"anime_id": SITE_BASE + i, "title": format!("Yummy title {i}"), "year": 2020,
+                   "type": {"alias": "tv"}, "anime_status": {"alias": "released"}, "min_age": {"title": "PG-13"},
+                   "remote_ids": ids.clone().unwrap_or(json!({"kp_id": 1})), "genres": []})
         })
         .collect();
     axum::Json(json!({"response": rows})).into_response()
@@ -74,6 +97,7 @@ async fn start_mock(world: Shared) -> String {
     let app = Router::new()
         .route("/users/{who}", axum::routing::get(profile))
         .route("/users/{id}/lists", axum::routing::get(lists))
+        .route("/anime", axum::routing::get(batch))
         .with_state(world);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -171,7 +195,7 @@ fn world() -> Shared {
         ),
         (5, 4, Some(json!({"shikimori_id": "4"}))),
         (3, 2, Some(json!({"shikimori_id": "5"}))),
-        (2, 7, None), // без id Shikimori и MAL: в импорт не попадает
+        (2, 7, None), // без id Shikimori и MAL: каталог такой тайтл не принимает, импорт считает его ненайденным
     ];
     let mut w = World::default();
     w.users.push(("reader", 77, true, list));
@@ -181,7 +205,9 @@ fn world() -> Shared {
 }
 
 #[sqlx::test]
-async fn a_yummyanime_list_is_imported_through_the_shikimori_ids(pool: PgPool) {
+async fn a_yummyanime_list_is_imported_in_its_own_id_space_and_matches_by_shikimori_ids(
+    pool: PgPool,
+) {
     let url = start_mock(world()).await;
     let app = app_for(pool.clone(), &url).await;
     for id in 1..=5 {
@@ -190,8 +216,12 @@ async fn a_yummyanime_list_is_imported_through_the_shikimori_ids(pool: PgPool) {
 
     let j = run(&app, "reader").await;
     assert_eq!(j["status"], "done", "{j}");
-    assert_eq!(j["total"], 5, "запись без id в импорт не попадает: {j}");
+    assert_eq!(j["total"], 6, "{j}");
     assert_eq!(j["added"], 5, "{j}");
+    assert_eq!(
+        j["not_found"], 1,
+        "тайтл без id Shikimori и MAL не найден: {j}"
+    );
 
     type Row = (String, String, Option<i16>);
     let rows: Vec<Row> = sqlx::query_as(
@@ -222,10 +252,7 @@ async fn a_yummyanime_list_is_imported_through_the_shikimori_ids(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        own, 0,
-        "записей YummyAnime в каталоге нет: источник только читает списки"
-    );
+    assert_eq!(own, 5, "тайтлы привязаны и к YummyAnime");
 }
 
 #[sqlx::test]
@@ -235,7 +262,7 @@ async fn a_profile_can_be_given_by_its_numeric_id(pool: PgPool) {
     seed_title(&app, 1).await;
     let j = run(&app, "77").await;
     assert_eq!(j["status"], "done", "{j}");
-    assert_eq!(j["total"], 5, "{j}");
+    assert_eq!(j["total"], 6, "{j}");
 }
 
 #[sqlx::test]

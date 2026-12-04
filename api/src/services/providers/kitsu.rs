@@ -1,19 +1,32 @@
-//! Kitsu (JSON:API, `https://kitsu.io/api/edge`): только публичный список пользователя для импорта. Каталог, поиск и расписание Kitsu не используются.
+//! Kitsu (JSON:API, `https://kitsu.io/api/edge`): поиск по названию, пакет по id и публичный список пользователя для импорта. Обход каталога, онгоинги
+//! и расписание не используются.
 //!
-//! Решение владельца (03.12.2026): допуск `owner_accepted`, опубликованных условий API найти не удалось (`docs/sources-policy.md`, раздел 9).
+//! Решение владельца (03.12.2026 и 04.12.2026): допуск `owner_accepted`, опубликованных условий API найти не удалось (`docs/sources-policy.md`, раздел 9).
 //!
-//! Список читается по нику без токена: `users?filter[slug]` даёт id, затем `library-entries?filter[userId]&include=anime.mappings`. Тайтл ищется по id MyAnimeList
-//! из `mappings` (он совпадает с id Shikimori), поэтому записи списка ключуются в пространстве Shikimori (`Provider::list_id_space`). Записи без такого
-//! сопоставления уходят в `Page::bad`. Флаг `nsfw` шире понятия «хентай», поэтому голосом о 18+ не считается: решает итоговый тайтл каталога.
+//! **Поиск и пакет:** `anime?filter[text]` / `filter[id]` с `include=mappings`, не больше 20 записей на страницу (сервер отвергает больше). В записи есть
+//! названия (английское, ромадзи, японское), вид, статус, дата и число серий, описание и `mappings` с id MyAnimeList и AniList: по ним тайтл сливается
+//! с каталогом. Русских названий нет. Флаг `nsfw` шире понятия «хентай», поэтому голосом о 18+ не считается: голос даёт только рейтинг `R18`, а `nsfw`
+//! при другом рейтинге оставляет вердикт «не подтверждён» (запись скрыта, пока MAL-id не позволит проверить её по другому источнику).
+//!
+//! **Список:** по нику без токена: `users?filter[slug]` даёт id, затем `library-entries?filter[userId]` с id тайтла Kitsu в связи `anime`. Записи ключуются
+//! в собственном пространстве Kitsu: недостающие тайтлы импорт подгружает этим же провайдером пакетом (`get_many`), а сопоставление с каталогом идёт по
+//! перекрёстным id (MAL, AniList), поэтому тайтл без id MyAnimeList тоже импортируется.
 
 use async_trait::async_trait;
 use serde_json::Value;
 use std::collections::HashMap;
 
 use super::{
-    BadRecord, Call, Capabilities, Gate, ListEntry, ListStatus, Page, Provider, ProviderError,
-    config::ProviderSettings, read_json,
+    BadRecord, Call, Capabilities, CrossId, Gate, ListEntry, ListStatus, NameEntry, NameKind, Page,
+    Provider, ProviderError, ReleaseStatus, SourceTitle,
+    config::ProviderSettings,
+    read_json,
+    text::{clean_description, numeric_ids},
+    types::canonical_kind,
 };
+
+/// Записей на страницу поиска и пакета: больше сервер не отдаёт (400).
+const SEARCH_PAGE: usize = 20;
 
 /// Записей на страницу (сервер принимает и больше, но 100 — документированный размер).
 const PAGE: usize = 100;
@@ -99,7 +112,11 @@ impl Provider for KitsuProvider {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
+            search: true,
+            batch_get: true,
             user_lists: true,
+            adult_flag: true,
+            cross_ids: true,
             ..Capabilities::default()
         }
     }
@@ -108,8 +125,63 @@ impl Provider for KitsuProvider {
         &self.gate
     }
 
-    fn list_id_space(&self) -> &'static str {
-        "shikimori"
+    async fn search_page(
+        &self,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Page::default());
+        }
+        let limit = (limit as usize).clamp(1, SEARCH_PAGE);
+        let offset = (page.saturating_sub(1) as usize).saturating_mul(limit);
+        let json = self
+            .get(
+                call,
+                "anime",
+                &[
+                    ("filter[text]", query.to_string()),
+                    ("page[limit]", limit.to_string()),
+                    ("page[offset]", offset.to_string()),
+                    ("include", "mappings".into()),
+                    ("fields[anime]", ANIME_FIELDS.into()),
+                    ("fields[mappings]", "externalSite,externalId".into()),
+                ],
+            )
+            .await?;
+        let mut out = parse_titles(&json)?;
+        out.has_more = json.pointer("/links/next").is_some_and(|n| n.is_string());
+        Ok(out)
+    }
+
+    async fn get_many(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let mut out = Page::default();
+        for chunk in numeric_ids(ids, ids.len().max(1)).chunks(SEARCH_PAGE) {
+            let json = self
+                .get(
+                    call,
+                    "anime",
+                    &[
+                        ("filter[id]", chunk.join(",")),
+                        ("page[limit]", SEARCH_PAGE.to_string()),
+                        ("include", "mappings".into()),
+                        ("fields[anime]", ANIME_FIELDS.into()),
+                        ("fields[mappings]", "externalSite,externalId".into()),
+                    ],
+                )
+                .await?;
+            let page = parse_titles(&json)?;
+            out.items.extend(page.items);
+            out.bad.extend(page.bad);
+        }
+        Ok(out)
     }
 
     async fn user_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
@@ -123,13 +195,12 @@ impl Provider for KitsuProvider {
                     &[
                         ("filter[userId]", user_id.clone()),
                         ("filter[kind]", "anime".into()),
-                        ("include", "anime.mappings".into()),
+                        ("include", "anime".into()),
                         (
                             "fields[libraryEntries]",
                             "status,progress,ratingTwenty,notes,anime".into(),
                         ),
-                        ("fields[anime]", "mappings".into()),
-                        ("fields[mappings]", "externalSite,externalId".into()),
+                        ("fields[anime]", "canonicalTitle".into()),
                         ("page[limit]", PAGE.to_string()),
                         ("page[offset]", (page * PAGE).to_string()),
                     ],
@@ -139,9 +210,8 @@ impl Provider for KitsuProvider {
                 .get("data")
                 .and_then(Value::as_array)
                 .ok_or_else(|| ProviderError::BadResponse("library-entries without data".into()))?;
-            let included = Included::new(&json);
             for row in rows {
-                match parse_entry(row, &included) {
+                match parse_entry(row) {
                     Ok(e) => out.items.push(e),
                     Err(error) => out.bad.push(BadRecord {
                         external_id: row.get("id").and_then(Value::as_str).map(str::to_string),
@@ -186,10 +256,8 @@ fn link(v: &Value) -> Option<(&str, &str)> {
     Some((v.get("type")?.as_str()?, v.get("id")?.as_str()?))
 }
 
-/// Id MyAnimeList тайтла из его `mappings` (`externalSite = myanimelist/anime`).
-fn mal_id(row: &Value, included: &Included) -> Option<String> {
-    let (kind, id) = link(row.pointer("/relationships/anime/data")?)?;
-    let anime = included.get(kind, id)?;
+/// Id тайтла в другом каталоге из его `mappings` (`site` — `myanimelist/anime`, `anilist/anime`): только цифры.
+fn mapping_id(anime: &Value, included: &Included, site: &str) -> Option<String> {
     anime
         .pointer("/relationships/mappings/data")?
         .as_array()?
@@ -199,7 +267,7 @@ fn mal_id(row: &Value, included: &Included) -> Option<String> {
         .find(|m| {
             m.pointer("/attributes/externalSite")
                 .and_then(Value::as_str)
-                == Some("myanimelist/anime")
+                == Some(site)
         })
         .and_then(|m| m.pointer("/attributes/externalId"))
         .and_then(|v| match v {
@@ -230,14 +298,155 @@ fn rating_of(twenty: Option<i64>) -> Option<i16> {
         .map(|r| r.clamp(1, 10) as i16)
 }
 
-fn parse_entry(row: &Value, included: &Included) -> Result<ListEntry, String> {
+/// Поля записи тайтла, которые мы читаем (ответ без лишнего: описание и так самое тяжёлое).
+const ANIME_FIELDS: &str = "titles,canonicalTitle,abbreviatedTitles,subtype,status,startDate,episodeCount,episodeLength,synopsis,ageRating,nsfw,posterImage,averageRating,userCount,slug,mappings";
+
+/// Ответ поиска и пакета: `data` — тайтлы, `included` — их `mappings`. Запись, которая не разобралась, уходит в `Page::bad`.
+fn parse_titles(json: &Value) -> Result<Page<SourceTitle>, ProviderError> {
+    let rows = json
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProviderError::BadResponse("anime list without data".into()))?;
+    let included = Included::new(json);
+    let mut page = Page::default();
+    for row in rows {
+        match parse_title(row, &included) {
+            Ok(t) => page.items.push(t),
+            Err(error) => page.bad.push(BadRecord {
+                external_id: row.get("id").and_then(Value::as_str).map(str::to_string),
+                error,
+                payload: row.clone(),
+            }),
+        }
+    }
+    Ok(page)
+}
+
+fn parse_title(row: &Value, included: &Included) -> Result<SourceTitle, String> {
+    let id = row
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or("title without id")?;
+    let attrs = row.get("attributes").ok_or("title without attributes")?;
+    let text = |p: &str| {
+        attrs
+            .pointer(p)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+    };
+    // ромадзи — «оригинальное» латиницей (как у AniList), английское и японское — синонимы с языком
+    let romaji = text("/titles/en_jp").or_else(|| text("/canonicalTitle"));
+    let english = text("/titles/en");
+    let japanese = text("/titles/ja_jp");
+    let orig = romaji
+        .or(english)
+        .or(japanese)
+        .ok_or_else(|| format!("title {id} without a name"))?;
+    let mut names = vec![NameEntry {
+        name: orig.into(),
+        kind: NameKind::Orig,
+        lang: None,
+    }];
+    for (name, lang) in [(english, "en"), (japanese, "ja")] {
+        if let Some(name) = name.filter(|n| *n != orig) {
+            names.push(NameEntry {
+                name: name.into(),
+                kind: NameKind::Synonym,
+                lang: Some(lang.into()),
+            });
+        }
+    }
+    let abbreviations: Vec<&str> = attrs
+        .get("abbreviatedTitles")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .collect();
+    for abbr in abbreviations {
+        if names.iter().all(|n| !n.name.eq_ignore_ascii_case(abbr)) {
+            names.push(NameEntry {
+                name: abbr.into(),
+                kind: NameKind::Synonym,
+                lang: None,
+            });
+        }
+    }
+    let release_status = match text("/status") {
+        Some("current") => Some(ReleaseStatus::Ongoing),
+        Some("finished") => Some(ReleaseStatus::Released),
+        Some("tba" | "unreleased" | "upcoming") => Some(ReleaseStatus::Anons),
+        _ => None,
+    };
+    let aired_on =
+        text("/startDate").and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+    let mut cross_ids = Vec::new();
+    for (site, provider) in [("myanimelist/anime", "mal"), ("anilist/anime", "anilist")] {
+        if let Some(id) = mapping_id(row, included, site) {
+            cross_ids.push(CrossId {
+                provider: provider.into(),
+                id,
+            });
+        }
+    }
+    let rating = text("/ageRating");
+    let nsfw = attrs.get("nsfw").and_then(Value::as_bool).unwrap_or(false);
+    let adult = match (rating, nsfw) {
+        (Some("R18"), _) => Some(true),
+        (Some(_), false) => Some(false),
+        _ => None,
+    };
+    let int = |p: &str| {
+        attrs
+            .pointer(p)
+            .and_then(Value::as_i64)
+            .filter(|n| *n > 0)
+            .and_then(|n| i32::try_from(n).ok())
+    };
+    Ok(SourceTitle {
+        provider: "kitsu".into(),
+        external_id: id.into(),
+        names,
+        kind: text("/subtype").and_then(canonical_kind),
+        release_status,
+        episodes_total: int("/episodeCount"),
+        duration_min: int("/episodeLength"),
+        aired_on,
+        year: aired_on.map(|d| chrono::Datelike::year(&d)),
+        description: text("/synopsis")
+            .map(clean_description)
+            .filter(|d| !d.is_empty()),
+        poster_url: text("/posterImage/large").map(str::to_string),
+        age_rating: rating.map(|r| r.to_lowercase()),
+        adult,
+        score: text("/averageRating")
+            .and_then(|r| r.parse::<f64>().ok())
+            .filter(|r| *r > 0.0)
+            .map(|r| (r / 10.0 * 100.0).round() / 100.0),
+        popularity: int("/userCount"),
+        cross_ids,
+        url: text("/slug").map(|s| format!("https://kitsu.app/anime/{s}")),
+        ..SourceTitle::default()
+    })
+}
+
+fn parse_entry(row: &Value) -> Result<ListEntry, String> {
     let attrs = row.get("attributes").ok_or("entry without attributes")?;
     let raw = attrs
         .get("status")
         .and_then(Value::as_str)
         .ok_or("entry without status")?;
     let status = status_of(raw).ok_or_else(|| format!("unknown status {raw:?}"))?;
-    let external_id = mal_id(row, included).ok_or("title has no MyAnimeList mapping")?;
+    let external_id = row
+        .pointer("/relationships/anime/data/id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or("entry without a title id")?
+        .to_string();
     Ok(ListEntry {
         external_id,
         status,
@@ -271,50 +480,38 @@ mod tests {
                  "relationships": {"anime": {"data": {"type": "anime", "id": "200"}}}},
                 {"id": "3", "type": "libraryEntries",
                  "attributes": {"status": "completed", "progress": 12, "ratingTwenty": 20},
-                 "relationships": {"anime": {"data": {"type": "anime", "id": "300"}}}},
+                 "relationships": {"anime": {"links": {"self": "x"}}}},
                 {"id": "4", "type": "libraryEntries",
                  "attributes": {"status": "weird", "progress": 1},
                  "relationships": {"anime": {"data": {"type": "anime", "id": "100"}}}}
-            ],
-            "included": [
-                {"id": "100", "type": "anime", "relationships": {"mappings": {"data": [
-                    {"type": "mappings", "id": "a"}, {"type": "mappings", "id": "b"}]}}},
-                {"id": "200", "type": "anime", "relationships": {"mappings": {"data": [
-                    {"type": "mappings", "id": "c"}]}}},
-                {"id": "300", "type": "anime", "relationships": {"mappings": {"data": []}}},
-                {"id": "a", "type": "mappings", "attributes": {"externalSite": "anidb", "externalId": "9"}},
-                {"id": "b", "type": "mappings", "attributes": {"externalSite": "myanimelist/anime", "externalId": "52299"}},
-                {"id": "c", "type": "mappings", "attributes": {"externalSite": "myanimelist/anime", "externalId": 1535}}
             ]
         })
     }
 
     #[test]
-    fn entries_are_read_with_the_mal_id_from_mappings() {
+    fn entries_are_keyed_by_the_kitsu_title_id() {
         let json = page();
-        let inc = Included::new(&json);
         let rows = json["data"].as_array().unwrap();
-        let first = parse_entry(&rows[0], &inc).unwrap();
-        assert_eq!(first.external_id, "52299");
+        let first = parse_entry(&rows[0]).unwrap();
+        assert_eq!(first.external_id, "100");
         assert_eq!(first.status, ListStatus::Watching);
         assert_eq!((first.progress, first.rating), (5, Some(8)));
         assert_eq!(first.note.as_deref(), Some("n"));
         assert_eq!(first.adult, None, "флаг nsfw Kitsu не голос о 18+");
-        let second = parse_entry(&rows[1], &inc).unwrap();
+        let second = parse_entry(&rows[1]).unwrap();
         assert_eq!(
-            second.external_id, "1535",
-            "id в виде числа тоже принимается"
+            second.external_id, "200",
+            "id MyAnimeList для записи не нужен"
         );
         assert_eq!((second.status, second.rating), (ListStatus::Planned, None));
     }
 
     #[test]
-    fn a_title_without_a_mal_mapping_or_with_an_unknown_status_is_a_bad_record() {
+    fn an_entry_without_a_title_id_or_with_an_unknown_status_is_a_bad_record() {
         let json = page();
-        let inc = Included::new(&json);
         let rows = json["data"].as_array().unwrap();
-        assert!(parse_entry(&rows[2], &inc).unwrap_err().contains("mapping"));
-        assert!(parse_entry(&rows[3], &inc).unwrap_err().contains("status"));
+        assert!(parse_entry(&rows[2]).unwrap_err().contains("title id"));
+        assert!(parse_entry(&rows[3]).unwrap_err().contains("status"));
     }
 
     #[test]
@@ -326,5 +523,85 @@ mod tests {
         assert_eq!(rating_of(Some(15)), Some(8));
         assert_eq!(rating_of(Some(20)), Some(10));
         assert_eq!(rating_of(Some(99)), Some(10));
+    }
+
+    fn catalog_page() -> Value {
+        json!({
+            "data": [
+                {"id": "46474", "type": "anime", "attributes": {
+                    "canonicalTitle": "Sousou no Frieren",
+                    "titles": {"en": "Frieren: Beyond Journey's End", "en_jp": "Sousou no Frieren", "ja_jp": "葬送のフリーレン"},
+                    "abbreviatedTitles": ["Frieren", "SOUSOU NO FRIEREN"],
+                    "subtype": "TV", "status": "finished", "startDate": "2023-09-29", "episodeCount": 28, "episodeLength": 24,
+                    "synopsis": "The mage Frieren.<br>Journey.", "ageRating": "PG", "nsfw": false, "averageRating": "88.51",
+                    "userCount": 1000, "slug": "sousou-no-frieren", "posterImage": {"large": "https://media.kitsu.app/p/large.jpg"}},
+                 "relationships": {"mappings": {"data": [
+                    {"type": "mappings", "id": "m1"}, {"type": "mappings", "id": "m2"}, {"type": "mappings", "id": "m3"}]}}},
+                {"id": "7", "type": "anime", "attributes": {
+                    "canonicalTitle": "Edgy", "titles": {"en_jp": "Edgy"}, "subtype": "OVA", "status": "upcoming",
+                    "ageRating": "R", "nsfw": true},
+                 "relationships": {"mappings": {"data": []}}},
+                {"id": "8", "type": "anime", "attributes": {
+                    "canonicalTitle": "Explicit", "titles": {"en_jp": "Explicit"}, "subtype": "OVA", "status": "finished",
+                    "ageRating": "R18", "nsfw": true},
+                 "relationships": {"mappings": {"data": []}}},
+                {"id": "9", "type": "anime", "attributes": {"canonicalTitle": "Nameless status", "status": "weird"}},
+                {"type": "anime", "attributes": {"canonicalTitle": "No id"}}
+            ],
+            "included": [
+                {"id": "m1", "type": "mappings", "attributes": {"externalSite": "myanimelist/anime", "externalId": "52991"}},
+                {"id": "m2", "type": "mappings", "attributes": {"externalSite": "anilist/anime", "externalId": "154587"}},
+                {"id": "m3", "type": "mappings", "attributes": {"externalSite": "thetvdb", "externalId": "424536"}}
+            ],
+            "links": {"next": "https://kitsu.io/api/edge/anime?page%5Boffset%5D=20"}
+        })
+    }
+
+    #[test]
+    fn search_results_become_titles_with_names_cross_ids_status_and_the_adult_vote() {
+        let page = parse_titles(&catalog_page()).unwrap();
+        assert_eq!(page.items.len(), 4, "запись без id в items не попадает");
+        assert_eq!(page.bad.len(), 1);
+        let t = &page.items[0];
+        assert_eq!(
+            (t.provider.as_str(), t.external_id.as_str()),
+            ("kitsu", "46474")
+        );
+        assert_eq!(t.names[0].name, "Sousou no Frieren");
+        assert_eq!(t.names[0].kind, NameKind::Orig);
+        let names: Vec<&str> = t.names.iter().map(|n| n.name.as_str()).collect();
+        assert!(
+            names.contains(&"葬送のフリーレン") && names.contains(&"Frieren: Beyond Journey's End")
+        );
+        assert_eq!(
+            names
+                .iter()
+                .filter(|n| n.eq_ignore_ascii_case("sousou no frieren"))
+                .count(),
+            1,
+            "повтор аббревиатуры не добавляется"
+        );
+        assert_eq!(t.kind.as_deref(), Some("tv"));
+        assert_eq!(t.release_status, Some(ReleaseStatus::Released));
+        assert_eq!(
+            (t.episodes_total, t.duration_min, t.year),
+            (Some(28), Some(24), Some(2023))
+        );
+        assert_eq!(t.cross_id("mal"), Some("52991"));
+        assert_eq!(t.cross_id("anilist"), Some("154587"));
+        assert_eq!(t.score, Some(8.85));
+        assert_eq!(t.adult, Some(false));
+        assert!(!t.description.as_deref().unwrap().contains('<'));
+        assert_eq!(
+            t.url.as_deref(),
+            Some("https://kitsu.app/anime/sousou-no-frieren")
+        );
+        // upcoming → анонс; nsfw при рейтинге R — не голос и не «не 18+»: вердикт не подтверждён
+        assert_eq!(page.items[1].release_status, Some(ReleaseStatus::Anons));
+        assert_eq!(page.items[1].adult, None);
+        assert_eq!(page.items[2].adult, Some(true), "рейтинг R18 голосует 18+");
+        // неизвестный статус не мешает разобрать запись, но показывать её нельзя (нет статуса выхода)
+        assert!(!page.items[3].is_displayable());
+        assert!(parse_titles(&json!({"errors": []})).is_err());
     }
 }

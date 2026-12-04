@@ -5,7 +5,8 @@
 //! Решение владельца (03.12.2026 и 04.12.2026): допуск `owner_accepted`, условие API «only for personal use» принято (`docs/sources-policy.md`, раздел 10).
 //!
 //! Токен не нужен. **Список:** ник превращается в числовой id запросом `users/{ник}`, затем `users/{id}/lists` отдаёт все списки профиля одним
-//! массивом; закрытый профиль отвечает 401; записи ключуются в пространстве Shikimori (`Provider::list_id_space`), серий, заметок и дат в списке нет.
+//! массивом; закрытый профиль отвечает 401; записи ключуются в собственном пространстве YummyAnime (импорт подгружает недостающие тайтлы пакетом `get_many`, сопоставление с каталогом идёт по id
+//! Shikimori и MyAnimeList из `remote_ids`; тайтл без них каталог не принимает, и импорт считает его ненайденным), серий, заметок и дат в списке нет.
 //! **Поиск:** `search?q=` (запрос от 3 символов, не больше 30 записей на страницу) и пакет `anime?ids=`. В записи есть русское название, год, вид, статус
 //! выхода и `remote_ids` (id Shikimori и MyAnimeList): по ним тайтл сливается с каталогом. Оригинального названия и числа серий в этих ответах нет,
 //! картинки не берём. Хентая на сайте не замечено; запись с жанром «хентай» всё равно голосует «18+».
@@ -116,10 +117,6 @@ impl Provider for YummyAnimeProvider {
         &self.gate
     }
 
-    fn list_id_space(&self) -> &'static str {
-        "shikimori"
-    }
-
     async fn search_page(
         &self,
         call: Call,
@@ -155,18 +152,20 @@ impl Provider for YummyAnimeProvider {
         call: Call,
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError> {
-        let ids = numeric_ids(ids, PAGE as usize);
-        if ids.is_empty() {
-            return Ok(Page::default());
+        let mut out = Page::default();
+        for chunk in numeric_ids(ids, ids.len().max(1)).chunks(PAGE as usize) {
+            let json = self
+                .get(
+                    call,
+                    &["anime"],
+                    &[("ids", chunk.join(",")), ("limit", PAGE.to_string())],
+                )
+                .await?;
+            let page = parse_titles(&json)?;
+            out.items.extend(page.items);
+            out.bad.extend(page.bad);
         }
-        let json = self
-            .get(
-                call,
-                &["anime"],
-                &[("ids", ids.join(",")), ("limit", PAGE.to_string())],
-            )
-            .await?;
-        parse_titles(&json)
+        Ok(out)
     }
 
     async fn user_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
@@ -323,11 +322,12 @@ fn parse_entry(row: &Value) -> Result<ListEntry, String> {
         .and_then(Value::as_i64)
         .ok_or("entry without list id")?;
     let status = status_of(raw).ok_or_else(|| format!("unknown list id {raw}"))?;
-    let ids = row.get("remote_ids").ok_or("entry without remote_ids")?;
-    // id Shikimori и MyAnimeList совпадают; берём любой из них
-    let external_id = remote_id(ids, "shikimori_id")
-        .or_else(|| remote_id(ids, "myanimelist_id"))
-        .ok_or("title has no Shikimori or MyAnimeList id")?;
+    let external_id = row
+        .get("anime_id")
+        .and_then(Value::as_i64)
+        .filter(|i| *i > 0)
+        .ok_or("entry without anime_id")?
+        .to_string();
     let rating = row
         .pointer("/user/rating")
         .and_then(Value::as_i64)
@@ -354,27 +354,23 @@ mod tests {
     }
 
     #[test]
-    fn a_row_is_read_with_the_shikimori_id_the_status_and_the_rating() {
+    fn a_row_is_read_with_the_site_id_the_status_and_the_rating() {
         let e = parse_entry(&row(
             2,
             9,
             json!({"shikimori_id": "52299", "myanimelist_id": 52299}),
         ))
         .unwrap();
-        assert_eq!(e.external_id, "52299");
+        assert_eq!(
+            e.external_id, "7",
+            "ключ — id тайтла на сайте, а не чужой id"
+        );
         assert_eq!(
             (e.status, e.rating, e.progress),
             (ListStatus::Completed, Some(9), 0)
         );
         assert_eq!(e.adult, None);
-        // id MyAnimeList подходит, когда Shikimori не указан; число и строка равнозначны
-        let e = parse_entry(&row(
-            5,
-            0,
-            json!({"shikimori_id": null, "myanimelist_id": 1535}),
-        ))
-        .unwrap();
-        assert_eq!(e.external_id, "1535");
+        let e = parse_entry(&row(5, 0, json!({}))).unwrap();
         assert_eq!((e.status, e.rating), (ListStatus::OnHold, None));
     }
 
@@ -395,11 +391,10 @@ mod tests {
     }
 
     #[test]
-    fn rows_without_ids_or_with_an_unknown_list_are_bad_records() {
-        let no_ids = parse_entry(&row(0, 5, json!({"kp_id": 3}))).unwrap_err();
-        assert!(no_ids.contains("no Shikimori"), "{no_ids}");
-        let bad_id = parse_entry(&row(0, 5, json!({"shikimori_id": "z12"}))).unwrap_err();
-        assert!(bad_id.contains("no Shikimori"), "{bad_id}");
+    fn rows_without_a_title_id_or_with_an_unknown_list_are_bad_records() {
+        let mut no_id = row(0, 5, json!({}));
+        no_id.as_object_mut().unwrap().remove("anime_id");
+        assert!(parse_entry(&no_id).unwrap_err().contains("anime_id"));
         assert!(
             parse_entry(&row(4, 5, json!({"shikimori_id": 1})))
                 .unwrap_err()
