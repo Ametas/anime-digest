@@ -1,0 +1,127 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { SearchScreen } from './SearchScreen';
+
+const hit = (id: string, name: string, extra: object = {}) => ({
+  source: 'shikimori', external_id: id, display_name: name, names: [{ name: `${name} (orig)`, kind: 'orig' }], kind: 'tv', year: 2011, episodes_total: 12,
+  can_add: true, dub_subscription_available: false, side_story: false, ...extra,
+});
+
+interface Call { method: string; path: string; query: URLSearchParams; body: unknown }
+
+function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; addStatus?: number; addCode?: string } = {}) {
+  const calls: Call[] = [];
+  const sources = opts.sources ?? [{ code: 'shikimori', name: 'Shikimori' }, { code: 'annict', name: 'Annict' }];
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json' } });
+  const fetchImpl = async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    const url = new URL(req.url);
+    const call: Call = { method: req.method, path: url.pathname.replace('/api', ''), query: url.searchParams, body: req.method === 'GET' ? null : await req.clone().json().catch(() => null) };
+    calls.push(call);
+    switch (`${req.method} ${call.path}`) {
+      case 'GET /v1/catalog/sources': return json({ default_source: sources.length ? (sources[0] as { code: string }).code : null, sources });
+      case 'GET /v1/catalog/source-search': {
+        const items = opts.hits ?? [hit('1', 'Бездомный бог'), hit('2', 'Монстр', { in_diary: 'watching' }), hit('3', 'Закрытый', { can_add: false, can_add_reason: 'store_on_add_disabled' })];
+        return json({ source: call.query.get('source'), status: opts.status ?? 'ok', retryable: opts.status === 'unavailable', page: 1, has_more: false, cached: false, items: opts.status === 'unavailable' ? [] : items, franchises: [], attribution: { text: 'Shikimori' } });
+      }
+      case 'GET /v1/catalog/search':
+        return json({ items: [{ id: 7, name: 'Из каталога', name_orig: 'Catalog', release_status: 'released', episodes_aired: 12, episodes_total: 12 }], has_more: false, from_remote: false, from_shikimori: false });
+      case 'POST /v1/me/diary/entries/from-source':
+        if (opts.addStatus) return json({ type: 'x', title: 'x', status: opts.addStatus, code: opts.addCode ?? 'internal', detail: 'x' }, opts.addStatus);
+        return json({ created: true, entry: {} }, 201);
+      case 'POST /v1/me/diary/entries': return json({ created: true, entry: {} }, 201);
+      default: return json({ type: 'x', title: 'nf', status: 404, code: 'not_found', detail: 'x' }, 404);
+    }
+  };
+  return { calls, fetchImpl };
+}
+
+async function renderScreen(api: ReturnType<typeof fakeApi>) {
+  vi.stubGlobal('fetch', api.fetchImpl);
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UiProvider><SearchScreen /></UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+const type = async (text: string) => userEvent.type(await screen.findByRole('searchbox', { name: 'Поиск тайтлов' }), text);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('экран поиска', () => {
+  it('до двух символов запрос не уходит, подсказка на месте', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await type('б');
+    expect(screen.getByText(/не меньше 2 символов/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
+  });
+
+  it('ищет в источнике по умолчанию и показывает результаты с атрибуцией', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await type('бог');
+    expect(await screen.findByText('Бездомный бог')).toBeInTheDocument();
+    expect(api.calls.find((c) => c.path === '/v1/catalog/source-search')?.query.get('source')).toBe('shikimori');
+    expect(screen.getByText('Данные: Shikimori')).toBeInTheDocument();
+  });
+
+  it('метка «В дневнике» вместо кнопки, отказ источника объяснён и кнопка заблокирована', async () => {
+    await renderScreen(fakeApi());
+    await type('бог');
+    expect(await screen.findByText('В дневнике: Смотрю')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Добавить в дневник: Монстр' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Добавить в дневник: Закрытый' })).toBeDisabled();
+    expect(screen.getByText('Источник не разрешает сохранять этот тайтл.')).toBeInTheDocument();
+  });
+
+  it('«Добавить» шлёт источник и внешний идентификатор', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await type('бог');
+    await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Бездомный бог' }));
+    await vi.waitFor(() => expect(api.calls.find((c) => c.path === '/v1/me/diary/entries/from-source')?.body).toEqual({ status: 'planned', source: 'shikimori', external_id: '1' }));
+  });
+
+  it('лимит тарифа из API показан сообщением', async () => {
+    await renderScreen(fakeApi({ addStatus: 429, addCode: 'limit_exceeded' }));
+    await type('бог');
+    await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Бездомный бог' }));
+    expect(await screen.findByText('Достигнут лимит записей вашего тарифа.')).toBeInTheDocument();
+  });
+
+  it('источник не отвечает — понятное сообщение и повтор', async () => {
+    await renderScreen(fakeApi({ status: 'unavailable' }));
+    await type('бог');
+    expect(await screen.findByText(/Источник сейчас не отвечает/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  it('смена источника ведёт запрос в него', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await type('бог');
+    await screen.findByText('Бездомный бог');
+    await userEvent.click(screen.getByRole('radio', { name: 'Annict' }));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.query.get('source') === 'annict')).toBe(true));
+  });
+
+  it('без живых источников ищет по каталогу и добавляет по title_id', async () => {
+    const api = fakeApi({ sources: [] });
+    await renderScreen(api);
+    await type('кат');
+    await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Из каталога' }));
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'POST' && c.path === '/v1/me/diary/entries')?.body).toEqual({ status: 'planned', title_id: 7 }));
+  });
+});

@@ -11,7 +11,7 @@ export const routes: RouteObject[] = [
       { path: '/', lazy: async () => ({ Component: (await import('../pages/home')).HomePage }) },
       { path: '/diary', lazy: async () => ({ Component: (await import('../pages/diary')).DiaryPage }) },
       stubRoute('schedule'),
-      stubRoute('search'),
+      { path: '/search', lazy: async () => ({ Component: (await import('../pages/search')).SearchPage }) },
       stubRoute('stats'),
       { path: '/settings', lazy: async () => ({ Component: (await import('../pages/settings')).SettingsPage }) },
       stubRoute('pro'),

@@ -1,0 +1,9 @@
+.screen { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+
+.screen > :first-child { align-self: stretch; }
+
+.list { align-self: stretch; margin: 0; padding: 0; list-style: none; }
+
+.note { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); }
+
+.attribution { margin: 0; color: var(--muted); font-size: 0.75rem; }

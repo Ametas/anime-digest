@@ -1,0 +1,11 @@
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+
+.thumb { width: 56px; padding: 0; }
+
+.main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.name { font-weight: 700; overflow-wrap: anywhere; }
+
+.orig, .meta { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+
+.side { display: flex; justify-content: flex-end; }
