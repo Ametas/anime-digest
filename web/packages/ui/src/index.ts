@@ -10,6 +10,7 @@ export * from './primitives/EmptyState';
 export * from './primitives/ExternalLink';
 export * from './primitives/Field';
 export * from './primitives/PageHeader';
+export * from './primitives/OverlayButton';
 export * from './primitives/Panel';
 export * from './primitives/Placeholder';
 export * from './primitives/Progress';

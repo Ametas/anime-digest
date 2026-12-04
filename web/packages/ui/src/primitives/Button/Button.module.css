@@ -56,6 +56,12 @@
 
 .onFill { --fc: var(--lav); --hc: var(--ink); --tc: var(--on-fill); --bc: color-mix(in srgb, var(--on-fill) 55%, transparent); }
 
+.link { --fc: transparent; --hc: var(--accent); --tc: inherit; --bc: transparent; min-height: 0; padding: 0; border: 0; border-radius: 0; font-weight: 700; text-align: left; overflow: visible; }
+
+.link::before { display: none; }
+
+.link:hover, .link:focus-visible { text-decoration: underline; }
+
 .danger { --fc: var(--bad-fill); --hc: var(--on-fill); --tc: var(--bad); --bc: color-mix(in srgb, var(--bad) 55%, transparent); }
 
 .sm { padding: 0 14px; font-size: 0.8125rem; }

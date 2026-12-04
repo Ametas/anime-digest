@@ -1,19 +1,21 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Progress } from '@anime-hub/ui';
+import { Badge, Button, Progress } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
+import { useOpenTitle } from './useOpenTitle';
 import styles from './rows.module.css';
 
 /** Строка записи для режима «Список»: маленькая обложка, название, «N из M» с полосой и кнопки серии. */
 export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: boolean }) {
   const { t } = useTranslation('site');
   const total = episodesTotal(entry);
+  const { openTitle } = useOpenTitle();
   return (
     <li className={styles.row}>
       <TitleCover className={styles.thumb} title={entry.title} />
       <div className={styles.main}>
-        <span className={styles.name}>{entry.title.name}</span>
+        <Button variant="link" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
         <span className={styles.orig}>{entry.title.name_orig}</span>
       </div>
       {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}

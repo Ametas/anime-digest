@@ -1,8 +1,9 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Progress } from '@anime-hub/ui';
+import { OverlayButton, Progress } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
+import { useOpenTitle } from './useOpenTitle';
 import styles from './cards.module.css';
 
 /** Карточка-обложка: под ней полоса и «N / M»; кнопки серии появляются по наведению (на сенсорном экране видны всегда). */
@@ -11,10 +12,12 @@ export function EntryCard({ entry }: { entry: Entry }) {
   const total = episodesTotal(entry);
   const share = percent(entry);
   const watching = entry.status === 'watching';
+  const { openTitle } = useOpenTitle();
   return (
     <li className={styles.card}>
       <div className={styles.cover}>
         <TitleCover title={entry.title} />
+        <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />
         {watching && <div className={styles.ctl}><EntryStepper entry={entry} /></div>}
       </div>
       <Progress value={share} aria-label={t('diary.progressOf', { name: entry.title.name })} />

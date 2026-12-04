@@ -9,6 +9,7 @@ export const Outline: Story = {};
 export const Fill: Story = { args: { variant: 'fill' } };
 export const Ghost: Story = { args: { variant: 'ghost' } };
 export const Danger: Story = { args: { variant: 'danger', children: 'Удалить' } };
+export const Link: Story = { args: { variant: 'link', children: 'Магическая битва' } };
 export const Small: Story = { args: { size: 'sm' } };
 export const Loading: Story = { args: { loading: true } };
 export const Disabled: Story = { args: { disabled: true } };

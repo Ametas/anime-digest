@@ -102,8 +102,43 @@ export function useSaveDiarySettings() {
 export function usePatchEntry() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ titleId, body }: { titleId: number; body: { progress?: number; status?: Status } }) =>
+    mutationFn: async ({ titleId, body }: { titleId: number; body: { progress?: number; rating?: number; status?: Status } }) =>
       (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** Запись дневника по тайтлу для шторки; `404` — тайтла в дневнике нет (шторка тогда не открывается). */
+export function useEntry(titleId: number | null) {
+  return useQuery({
+    queryKey: [...KEY, 'entry', titleId],
+    enabled: titleId != null,
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId! } } })).data!,
+  });
+}
+
+/** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. */
+export function useFranchise(id: number | null | undefined) {
+  return useQuery({
+    queryKey: [...KEY, 'franchise', id],
+    enabled: id != null,
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises/{id}', { params: { path: { id: id! } } })).data!,
+  });
+}
+
+export function useRemoveEntry() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (titleId: number) => { await createSiteClient().DELETE('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } } }); },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** Добавить в дневник весь состав франшизы; лимит тарифа API проверяет сам и сообщает `limit_reached`. */
+export function useAddFranchise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => (await createSiteClient().POST('/v1/me/diary/franchises/{id}/add-all', { params: { path: { id } }, body: {} })).data!,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
