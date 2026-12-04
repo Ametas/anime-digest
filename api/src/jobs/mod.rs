@@ -281,6 +281,12 @@ pub async fn run(
             || j.with_sources(catalog::sync_pending_details(db, registry, &cfg.catalog))
         ),
         j.every(
+            "catalog_refresh",
+            cfg.catalog_details_interval,
+            &stats.catalog,
+            || j.with_sources(catalog::sync_unbulked_titles(db, registry, &cfg.catalog))
+        ),
+        j.every(
             "catalog_schedule",
             cfg.catalog_schedule_interval,
             &stats.catalog,

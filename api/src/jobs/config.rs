@@ -85,6 +85,7 @@ impl WorkerConfig {
                 popular_max_pages: num("CATALOG_POPULAR_MAX_PAGES", 200)? as u32,
                 details_per_run: num("CATALOG_DETAILS_PER_RUN", 50)? as usize,
                 quarantine_per_run: num("CATALOG_QUARANTINE_PER_RUN", 100)? as i64,
+                refresh_after_secs: num("CATALOG_REFRESH_AFTER_SECS", 6 * 3600)? as f64,
             },
             catalog_sync_enabled: !matches!(
                 get("CATALOG_SYNC_ENABLED").as_deref(),

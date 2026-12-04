@@ -3,6 +3,7 @@
 //! * [`sync_ongoing`] — онгоинги и анонсы у каждого включённого провайдера (у тех, кому массовый обход запрещён условиями, — одна страница);
 //! * [`sync_popular_page`] — постепенное наполнение: одна страница за прогон у провайдеров с разрешённым обходом, курсор в `catalog.sync_state`;
 //! * [`sync_pending_details`] — тайтлы без деталей и тайтлы, которых у Shikimori ещё нет, пачкой по id (id Shikimori равен id MyAnimeList);
+//! * [`sync_unbulked_titles`] — онгоинги и анонсы, которых не обновляет массовый обход ни один источник (тайтл создан Kitsu, AniList и т. п.): по их собственным id;
 //! * [`sync_schedule`] — события выхода серий (Япония и русская озвучка);
 //! * [`resolve_quarantine`] — повторное сопоставление записей, ждавших свой тайтл.
 //!
@@ -27,6 +28,8 @@ pub struct CatalogConfig {
     pub details_per_run: usize,
     /// Сколько записей карантина разбираем за прогон.
     pub quarantine_per_run: i64,
+    /// Через сколько секунд запись онгоинга или анонса без массового обхода считается устаревшей и запрашивается у своего источника заново.
+    pub refresh_after_secs: f64,
 }
 
 impl Default for CatalogConfig {
@@ -36,6 +39,7 @@ impl Default for CatalogConfig {
             popular_max_pages: 200,
             details_per_run: 50,
             quarantine_per_run: 100,
+            refresh_after_secs: 6.0 * 3600.0,
         }
     }
 }
@@ -234,6 +238,61 @@ pub async fn sync_pending_details(
     .bind(next_after)
     .execute(db)
     .await?;
+    Ok(saved)
+}
+
+/// Онгоинги и анонсы, которых не обновляет массовый обход (у тайтла нет id ни у одного источника с `bulk_crawl`): запись каждого источника с пакетной
+/// выдачей запрашивается по его собственному id, самые давние первыми. Так тайтл, созданный не Shikimori, не застывает: его серии и статус обновляет тот,
+/// кто его создал. Источник не вернул запись — она отмечается свежей, чтобы пропавший у источника тайтл не занимал пачку каждый прогон.
+pub async fn sync_unbulked_titles(
+    db: &PgPool,
+    reg: &Registry,
+    cfg: &CatalogConfig,
+) -> Result<usize> {
+    let cfg_all = reg.config();
+    let bulk: Vec<String> = cfg_all
+        .enabled_codes()
+        .into_iter()
+        .filter(|c| cfg_all.settings(c).is_some_and(|s| s.bulk_crawl))
+        .map(str::to_string)
+        .collect();
+    let limit = cfg.details_per_run.clamp(1, 50) as i64;
+    let mut saved = 0;
+    for p in reg.with(|c| c.batch_get) {
+        if bulk.iter().any(|b| b == p.code()) {
+            continue;
+        }
+        let ids: Vec<String> = sqlx::query_scalar(
+            "select r.external_id from catalog.source_records r join catalog.titles t on t.id = r.title_id
+             where r.provider = $1 and r.media_type = 'anime' and t.release_status in ('anons', 'ongoing')
+               and r.fetched_at < now() - make_interval(secs => $2)
+               and not exists (select 1 from catalog.title_external_ids e where e.title_id = t.id and e.provider = any($3))
+             order by r.fetched_at limit $4",
+        )
+        .bind(p.code())
+        .bind(cfg.refresh_after_secs)
+        .bind(&bulk)
+        .bind(limit)
+        .fetch_all(db)
+        .await?;
+        if ids.is_empty() {
+            continue;
+        }
+        match p.get_many(Call::worker(), &ids).await {
+            Ok(page) => {
+                saved += ingest_page(db, reg, p.code(), &page).await?;
+                sqlx::query(
+                    "update catalog.source_records set fetched_at = now()
+                     where provider = $1 and media_type = 'anime' and external_id = any($2)",
+                )
+                .bind(p.code())
+                .bind(&ids)
+                .execute(db)
+                .await?;
+            }
+            Err(err) => stop(p.code(), "catalog_refresh", &err),
+        }
+    }
     Ok(saved)
 }
 
