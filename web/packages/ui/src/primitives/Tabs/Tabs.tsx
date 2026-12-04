@@ -5,8 +5,13 @@ import styles from './Tabs.module.css';
 
 export const Tabs = RadixTabs.Root;
 
-export function TabsList({ className, ...rest }: ComponentProps<typeof RadixTabs.List>) {
-  return <RadixTabs.List className={clsx(styles.list, className)} {...rest} />;
+export interface TabsListProps extends ComponentProps<typeof RadixTabs.List> {
+  /** Без нижней линии и отступа: ряд вкладок стоит в строке с другими элементами (у строки своя линия). */
+  bare?: boolean;
+}
+
+export function TabsList({ bare, className, ...rest }: TabsListProps) {
+  return <RadixTabs.List className={clsx(styles.list, bare && styles.bare, className)} {...rest} />;
 }
 
 export interface TabsTriggerProps extends ComponentProps<typeof RadixTabs.Trigger> {

@@ -4,6 +4,7 @@ export * from './primitives/Accordion';
 export * from './primitives/Badge';
 export * from './primitives/Bars';
 export * from './primitives/Button';
+export * from './primitives/Chip';
 export * from './primitives/Cover';
 export * from './primitives/DayTabs';
 export * from './primitives/EmptyState';

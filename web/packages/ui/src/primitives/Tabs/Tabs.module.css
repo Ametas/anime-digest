@@ -20,3 +20,5 @@
 .withCount { display: flex; align-items: baseline; gap: 10px; }
 
 .count { font-family: var(--display); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
+
+.bare { margin-bottom: 0; border-bottom: 0; }

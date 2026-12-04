@@ -40,6 +40,8 @@ function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; wa
       case 'PUT /v1/me/diary/list-view': view = call.body as object; return ok(view);
       case 'GET /v1/me/diary/summary':
         return ok({ counts: zero, total: 9, grouped: { ...zero, watching: 4, completed: 2 }, grouped_total: 6, used: 9, limit: 50, remaining: 41 });
+      case 'GET /v1/me/diary/franchises': return ok({ items: [{ id: 5, name: 'Монстр', entries_count: 4, matching_count: 1 }, { id: 6, name: 'Фрирен', entries_count: 2, matching_count: 0 }] });
+      case 'GET /v1/me/diary/franchises/5': return ok({ id: 5, name: 'Монстр', titles: [], entries: [entry(11, 'Монстр: сезон 1', 5, 12), entry(12, 'Монстр: сезон 2', 0, 12, 'planned')], titles_total: 2, main_only: false, approximate: false, hidden: 0 });
       case 'GET /v1/me/diary/facets': return ok({ total: 6, genres: [{ id: 3, name: 'Комедия', count: 2 }] });
       case 'GET /v1/me/diary/settings': return ok(settings);
       case 'PUT /v1/me/diary/settings': {
@@ -158,10 +160,10 @@ describe('экран дневника', () => {
   it('выключенная группировка уходит в API и ведёт список через плоские записи', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await userEvent.click(await screen.findByRole('switch', { name: 'По франшизам' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/settings')?.body).toMatchObject({ group_franchises: false, list_public: false, notify_new_episodes: true }));
     await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/entries' && c.query.get('limit') === '20')).toBe(true));
-    expect(screen.queryByText('Монстр')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Монстр' })).toBeNull();
   });
 
   it('вид «Список» запоминается на устройстве', async () => {
@@ -177,5 +179,17 @@ describe('экран дневника', () => {
     await within(genre).findByRole('option', { name: 'Комедия (2)' });
     await userEvent.selectOptions(genre, 'Комедия (2)');
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ genre_id: 3, sort: 'recent', status: null }));
+  });
+
+  it('ряд «Франшиза»: счётчики из API, выбор показывает записи франшизы под вкладкой', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    expect(await screen.findByRole('button', { name: 'Фрирен 0' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Монстр 1' }));
+    expect((await screen.findAllByText('Монстр: сезон 1')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Монстр: сезон 2').length).toBeGreaterThan(0);
+    expect(api.calls.some((c) => c.path === '/v1/me/diary/franchises/5')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Все' }));
+    expect(await screen.findByText('завершено 1 из 4')).toBeInTheDocument();
   });
 });

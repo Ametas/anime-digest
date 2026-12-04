@@ -142,3 +142,12 @@ export function useAddFranchise() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+/** Франшизы пользователя для фильтра над списком; у каждой — сколько записей выбранного статуса (0 — вкладка пуста). */
+export function useFranchiseChips(status: Status | null) {
+  return useQuery({
+    queryKey: [...KEY, 'franchise-chips', status],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises', { params: { query: { status: status ?? undefined } } })).data!,
+    placeholderData: keepPreviousData,
+  });
+}

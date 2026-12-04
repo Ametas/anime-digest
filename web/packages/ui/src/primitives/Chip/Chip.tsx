@@ -1,0 +1,23 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import styles from './Chip.module.css';
+
+export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> {
+  /** Включён ли переключатель (`aria-pressed`). */
+  pressed: boolean;
+  onPressedChange: (pressed: boolean) => void;
+  /** Число справа от подписи (сколько записей под этим чипом). */
+  count?: ReactNode;
+  /** Приглушить: под чипом ничего нет, но выбрать его можно. */
+  dim?: boolean;
+}
+
+/** Чип-переключатель: пунктирная пилюля, включённая заливается. Для фильтров («Франшиза», источники) и «По франшизам». Нативная кнопка с `aria-pressed`. */
+export function Chip({ pressed, onPressedChange, count, dim, className, children, ...rest }: ChipProps) {
+  const cls = [styles.chip, dim && styles.dim, className].filter(Boolean).join(' ');
+  return (
+    <button type="button" className={cls} aria-pressed={pressed} onClick={() => onPressedChange(!pressed)} {...rest}>
+      {children}
+      {count != null && <>{' '}<span className={styles.count}>{count}</span></>}
+    </button>
+  );
+}

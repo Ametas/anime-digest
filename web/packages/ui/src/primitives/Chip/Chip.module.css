@@ -1,0 +1,27 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px dashed var(--bd);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color var(--dur), border-color var(--dur), color var(--dur), transform var(--dur-fast) ease;
+}
+
+.chip:hover { border-color: var(--accent); }
+
+.chip:active { transform: scale(0.97); }
+
+.chip[aria-pressed='true'] { border: 1px solid var(--accent); background: var(--deep); color: var(--on-fill); }
+
+.dim { opacity: 0.5; }
+
+.count { min-width: 1.2ch; margin-left: 2px; color: var(--muted); font-size: 0.6875rem; text-align: right; }
+
+.chip[aria-pressed='true'] .count { color: inherit; }
