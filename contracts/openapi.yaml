@@ -1541,6 +1541,40 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/franchises:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Франшизы пользователя для фильтра над списком: те же, что группируются в `/v1/me/diary/groups` (две и больше записи), по названию.
+        С `status` у каждой есть `matching_count` — сколько записей этого статуса (0 — вкладка франшизы пуста). Название по предпочитаемому источнику.
+      operationId: list_diary_franchises
+      parameters:
+      - name: status
+        in: query
+        description: Считать записи этого статуса (вкладка списка); отсутствует — все.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Status'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FranchiseChips'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/franchises/from-source:
     post:
       tags:
@@ -4250,6 +4284,39 @@ components:
           - 'null'
           format: int64
           description: Израсходовано в текущем периоде (только у лимитных).
+    FranchiseChip:
+      type: object
+      description: Франшиза в строке фильтра.
+      required:
+      - id
+      - name
+      - entries_count
+      - matching_count
+      properties:
+        entries_count:
+          type: integer
+          format: int64
+          description: Сколько записей пользователя в этой франшизе (все статусы).
+        id:
+          type: integer
+          format: int64
+          description: Идентификатор франшизы каталога (по нему открывается экран франшизы).
+        matching_count:
+          type: integer
+          format: int64
+          description: Сколько из них нужного статуса (`status` запроса); без статуса равно `entries_count`. Ноль — вкладка этой франшизы пуста.
+        name:
+          type: string
+    FranchiseChips:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FranchiseChip'
+          description: По названию, без учёта регистра.
     FranchiseGroup:
       type: object
       description: |-

@@ -100,6 +100,8 @@ struct GroupRow {
     fid: Option<i64>,
     total: i64,
     completed: i64,
+    #[allow(dead_code)]
+    matched: i64,
     last_at: DateTime<Utc>,
     rep_title: i64,
     rep_poster: Option<String>,
@@ -129,6 +131,7 @@ macro_rules! groups_cte {
     ), grp as (
         select gid, max(franchise_id) as fid, count(*) as total,
                count(*) filter (where status = 'completed') as completed,
+               count(*) filter (where matches) as matched,
                max(updated_at) filter (where matches) as last_at,
                (array_agg(title_id order by updated_at desc, title_id desc) filter (where matches))[1] as rep_title,
                (array_agg(poster_url order by updated_at desc, title_id desc) filter (where matches))[1] as rep_poster,
@@ -153,8 +156,10 @@ macro_rules! groups_cte {
     };
 }
 
+pub(super) use groups_cte;
+
 /// Название и постер строки-франшизы по предпочитаемому источнику пользователя: через ту же подмену, что у записей (по первому сезону).
-async fn personalize_groups(
+pub(super) async fn personalize_groups(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
@@ -211,7 +216,7 @@ pub async fn list(
             sqlx::query_as(concat!(
                 groups_cte!(),
                 "
-                 select gid, fid, total, completed, last_at, rep_title, rep_poster, first_title, name,
+                 select gid, fid, total, completed, matched, last_at, rep_title, rep_poster, first_title, name,
                         to_char(last_at at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as sort_key
                  from named
                  where ($3::timestamptz is null or (last_at, gid) < ($3, $4))
@@ -231,7 +236,7 @@ pub async fn list(
             sqlx::query_as(concat!(
                 groups_cte!(),
                 "
-                 select gid, fid, total, completed, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
+                 select gid, fid, total, completed, matched, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
                  from named
                  where ($3::text is null or (lower(name), gid) > ($3, $4))
                  order by lower(name), gid limit $5"

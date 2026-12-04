@@ -474,6 +474,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/diary/franchises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Франшизы пользователя для фильтра над списком: те же, что группируются в `/v1/me/diary/groups` (две и больше записи), по названию.
+         *     С `status` у каждой есть `matching_count` — сколько записей этого статуса (0 — вкладка франшизы пуста). Название по предпочитаемому источнику.
+         */
+        get: operations["list_diary_franchises"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/franchises/from-source": {
         parameters: {
             query?: never;
@@ -1791,6 +1811,29 @@ export interface components {
              * @description Израсходовано в текущем периоде (только у лимитных).
              */
             used?: number | null;
+        };
+        /** @description Франшиза в строке фильтра. */
+        FranchiseChip: {
+            /**
+             * Format: int64
+             * @description Сколько записей пользователя в этой франшизе (все статусы).
+             */
+            entries_count: number;
+            /**
+             * Format: int64
+             * @description Идентификатор франшизы каталога (по нему открывается экран франшизы).
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Сколько из них нужного статуса (`status` запроса); без статуса равно `entries_count`. Ноль — вкладка этой франшизы пуста.
+             */
+            matching_count: number;
+            name: string;
+        };
+        FranchiseChips: {
+            /** @description По названию, без учёта регистра. */
+            items: components["schemas"]["FranchiseChip"][];
         };
         /**
          * @description Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
@@ -4323,6 +4366,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiaryFacets"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_diary_franchises: {
+        parameters: {
+            query?: {
+                /** @description Считать записи этого статуса (вкладка списка); отсутствует — все. */
+                status?: components["schemas"]["Status"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FranchiseChips"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             401: {

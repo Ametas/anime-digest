@@ -216,3 +216,35 @@ pub async fn add_franchise_from_source(
         franchise_add::add_from_source(&state, ctx.user_id, body).await?,
     ))
 }
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FranchiseChipsParams {
+    /// Считать записи этого статуса (вкладка списка); отсутствует — все.
+    pub status: Option<Status>,
+}
+
+/// Франшизы пользователя для фильтра над списком: те же, что группируются в `/v1/me/diary/groups` (две и больше записи), по названию.
+/// С `status` у каждой есть `matching_count` — сколько записей этого статуса (0 — вкладка франшизы пуста). Название по предпочитаемому источнику.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/franchises",
+    operation_id = "list_diary_franchises",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(FranchiseChipsParams),
+    responses(
+        (status = 200, body = FranchiseChips),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_franchises(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<FranchiseChipsParams>,
+) -> Result<Json<FranchiseChips>, ApiError> {
+    Ok(Json(
+        chips::list(&state.db, state.providers.config(), ctx.user_id, p.status).await?,
+    ))
+}

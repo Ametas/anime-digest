@@ -12,6 +12,7 @@ use crate::{
     },
     services::diary::{
         Status,
+        chips::{self, FranchiseChips},
         dub::{self, DubSubscribeResult, DubSubscriptions},
         entries::{
             self, CreateEntry, CreateResult, Entry, EntryNeighbors, EntryPage, ListFilter,

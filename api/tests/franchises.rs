@@ -1484,3 +1484,114 @@ async fn neighbors_are_the_users_entries_of_the_same_franchise_in_release_order(
         assert!(r["title_ids"].as_array().unwrap().is_empty(), "{r}");
     }
 }
+
+// ---------- франшизы для фильтра над списком ----------
+
+async fn chips(app: &TestApp, query: &str) -> Value {
+    let r = app
+        .get(&format!("/v1/me/diary/franchises?{query}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r.body
+}
+
+fn chip_rows(b: &Value) -> Vec<String> {
+    b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            format!(
+                "{}:{}/{}",
+                i["name"].as_str().unwrap(),
+                i["matching_count"],
+                i["entries_count"]
+            )
+        })
+        .collect()
+}
+
+#[sqlx::test]
+async fn the_franchise_filter_lists_groups_of_two_or_more_entries_with_counts_per_status(
+    pool: PgPool,
+) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 6).await;
+    link(&app, "shikimori", "a", &[t[0], t[1], t[2]]).await;
+    link(&app, "shikimori", "b", &[t[3], t[4]]).await;
+    diary_add(&app, t[0], "completed").await;
+    diary_add(&app, t[1], "watching").await;
+    diary_add(&app, t[3], "planned").await;
+    diary_add(&app, t[4], "planned").await;
+    diary_add(&app, t[5], "planned").await; // вне франшиз
+    assert_eq!(
+        chip_rows(&chips(&app, "").await),
+        ["Тайтл 0:2/2", "Тайтл 3:2/2"],
+        "без статуса считаются все записи; одиночная запись и вне франшиз в список не попадают"
+    );
+    assert_eq!(
+        chip_rows(&chips(&app, "status=watching").await),
+        ["Тайтл 0:1/2", "Тайтл 3:0/2"],
+        "франшиза без записей нужного статуса остаётся, со счётчиком 0 (вкладка пуста)"
+    );
+    // тот же состав, что у сгруппированного списка: id франшиз совпадают
+    let from_groups: Vec<i64> = groups(&app, "sort=name").await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["franchise"]["id"].as_i64())
+        .collect();
+    let from_chips: Vec<i64> = chips(&app, "").await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(from_groups, from_chips);
+}
+
+#[sqlx::test]
+async fn the_franchise_filter_ignores_other_users_hidden_titles_and_bad_status(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    app.user_id(USER + 1).await;
+    let t = titles(&app, 3).await;
+    link(&app, "shikimori", "a", &[t[0], t[1], t[2]]).await;
+    diary_add(&app, t[0], "watching").await;
+    let other = app
+        .post(
+            "/v1/me/diary/entries",
+            TOK_DIARY,
+            USER + 1,
+            json!({"title_id": t[1], "status": "planned"}),
+        )
+        .await;
+    assert!(other.status.is_success());
+    assert!(
+        chips(&app, "").await["items"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "одна запись пользователя в франшизе — не группа; чужие записи не считаются"
+    );
+    diary_add(&app, t[2], "planned").await;
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(t[2])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert!(
+        chips(&app, "").await["items"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "18+ не считается в группе"
+    );
+    let bad = app
+        .get("/v1/me/diary/franchises?status=nope", TOK_DIARY, USER)
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+}
