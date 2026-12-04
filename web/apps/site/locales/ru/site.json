@@ -7,7 +7,8 @@
     "search": "Поиск",
     "stats": "Статистика",
     "settings": "Настройки",
-    "pro": "Тариф"
+    "pro": "Тариф",
+    "label": "Разделы"
   },
   "stub": "Экран появится в задаче W3 (docs/web-design.md, §8).",
   "home": {
@@ -73,5 +74,9 @@
       "done": "завершено {{completed}} из {{total}}",
       "progress": "Завершено во франшизе {{name}}"
     }
+  },
+  "settings": {
+    "account": "Аккаунт",
+    "signedIn": "Вы вошли как {{name}}"
   }
 }

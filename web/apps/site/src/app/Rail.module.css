@@ -1,0 +1,88 @@
+.rail {
+  position: fixed;
+  top: 50%;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  translate: 0 -50%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--s1);
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-round);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
+}
+
+.logo:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
+.logo[aria-current='page'] { transform: scale(1.08); }
+
+.nav { display: grid; gap: 6px; }
+
+.group { display: grid; gap: 6px; }
+
+.sep { justify-self: center; width: 22px; height: 1px; margin: 4px 0; background: var(--line); }
+
+.link {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-round);
+  color: var(--muted);
+  text-decoration: none;
+  transition: color var(--dur-fast), background-color var(--dur), transform var(--dur-fast) var(--spring);
+}
+
+.link:hover { color: var(--fg); transform: scale(1.12); }
+.link:active { transform: scale(0.9); }
+.link[aria-current='page'] { background: var(--fill); color: var(--on-fill); }
+
+/* подпись-«облачко» справа от иконки */
+.link::after {
+  content: attr(data-label);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 16px);
+  padding: 6px 12px;
+  translate: -8px -50%;
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast), translate var(--dur) var(--out);
+}
+
+.link:hover::after, .link:focus-visible::after { opacity: 1; translate: 0 -50%; }
+
+@media (max-width: 45rem) {
+  .rail { top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 50%; flex-direction: row; gap: 10px; padding: 8px 12px; translate: -50% 0; }
+  .logo { display: none; }
+  .nav, .group { grid-auto-flow: column; align-items: center; }
+  .sep { width: 1px; height: 22px; margin: 0 4px; }
+  .link::after { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo, .link { transition: none; }
+}

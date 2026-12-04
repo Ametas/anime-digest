@@ -1,0 +1,39 @@
+import clsx from 'clsx';
+import { type ReactNode, useState } from 'react';
+import styles from './Cover.module.css';
+
+const TONES = 6;
+const PATTERNS = 5;
+
+export interface CoverProps {
+  /** Постер источника. Не загрузился или не разрешён политикой — остаётся нарисованная обложка. */
+  src?: string | null;
+  /** Крупный знак на нарисованной обложке (первая буква названия). */
+  glyph: string;
+  /** Число, от которого зависят палитра и узор: у одного тайтла обложка всегда одна и та же. */
+  seed: number;
+  /** Подпись сверху (тип, год) и название снизу — только на нарисованной обложке. */
+  meta?: ReactNode;
+  title?: ReactNode;
+  className?: string;
+}
+
+/** Обложка тайтла 2:3. Постер приходит с адреса источника (хосты разрешает CSP), запасная — рисуется из токенов. Одна на весь проект. */
+export function Cover({ src, glyph, seed, meta, title, className }: CoverProps) {
+  const [failed, setFailed] = useState(false);
+  const n = Math.abs(seed);
+  const showPoster = Boolean(src) && !failed;
+  return (
+    <div className={clsx(styles.cover, styles[`tone${n % TONES}`], styles[`pat${Math.floor(n / TONES) % PATTERNS}`], className)}>
+      {showPoster ? (
+        <img className={styles.poster} src={src ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : (
+        <>
+          <span className={styles.meta}>{meta}</span>
+          <span className={styles.glyph} aria-hidden="true">{glyph}</span>
+          <span className={styles.title}>{title}</span>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,56 @@
+.cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  padding: 14px;
+  border-radius: var(--r-sm);
+  background: var(--cv-pattern), var(--cv-bg);
+  color: var(--cv-fg);
+}
+
+.tone0 { --cv-bg: var(--fill); --cv-ink: color-mix(in srgb, var(--on-fill) 24%, transparent); --cv-fg: var(--on-fill); }
+.tone1 { --cv-bg: var(--paper); --cv-ink: color-mix(in srgb, var(--ink) 16%, transparent); --cv-fg: var(--ink); }
+.tone2 { --cv-bg: var(--s2); --cv-ink: var(--bd2); --cv-fg: var(--fg); }
+.tone3 { --cv-bg: var(--deep); --cv-ink: var(--bd3); --cv-fg: var(--on-fill); }
+.tone4 { --cv-bg: var(--lav); --cv-ink: color-mix(in srgb, var(--ink) 22%, transparent); --cv-fg: var(--ink); }
+.tone5 { --cv-bg: var(--bg); --cv-ink: var(--bd2); --cv-fg: var(--fg); outline: 1px solid var(--bd2); outline-offset: -1px; }
+
+.pat0 { --cv-pattern: radial-gradient(circle, var(--cv-ink) 1.6px, transparent 1.9px) 0 0 / 11px 11px; }
+.pat1 { --cv-pattern: repeating-linear-gradient(135deg, var(--cv-ink) 0 2px, transparent 2px 13px); }
+.pat2 { --cv-pattern: repeating-radial-gradient(circle at 86% 92%, var(--cv-ink) 0 2px, transparent 2px 15px); }
+.pat3 { --cv-pattern: linear-gradient(var(--cv-ink) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(90deg, var(--cv-ink) 1px, transparent 1px) 0 0 / 18px 18px; }
+.pat4 { --cv-pattern: linear-gradient(100deg, transparent 0 58%, var(--cv-ink) 58% 100%); }
+
+.poster { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
+
+.meta { position: relative; font-size: 0.6875rem; letter-spacing: 0.02em; }
+
+.glyph {
+  position: absolute;
+  right: -0.12em;
+  bottom: -0.18em;
+  z-index: -1;
+  font-family: var(--jp);
+  font-size: 7.5rem;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.title {
+  position: relative;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+}

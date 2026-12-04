@@ -47,10 +47,19 @@ describe('маршруты сайта', () => {
 });
 
 describe('вход и выход', () => {
-  it('в шапке имя из профиля и кнопка выхода', async () => {
-    await renderAt('/');
-    expect(await screen.findByText('Тест')).toBeInTheDocument();
+  it('в настройках имя из профиля и кнопка выхода', async () => {
+    await renderAt('/settings');
+    expect(await screen.findByText('Вы вошли как Тест')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
+  });
+
+  it('капсула навигации: разделы по подписям, текущий отмечен', async () => {
+    await renderAt('/schedule');
+    const nav = await screen.findByRole('navigation', { name: 'Разделы' });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Расписание' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Дневник' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Тариф' })).toHaveAttribute('href', '/pro');
   });
 
   it('без сессии (401) ведёт на страницу входа и не показывает экран', async () => {
@@ -73,7 +82,7 @@ describe('вход и выход', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
     const calls: Request[] = [];
-    await renderAt('/', (input) => {
+    await renderAt('/settings', (input) => {
       const req = input as Request;
       calls.push(req);
       return req.url.endsWith('/v1/auth/logout') ? Promise.resolve(new Response(null, { status: 204 })) : json(200, profile);
