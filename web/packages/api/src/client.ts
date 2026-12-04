@@ -27,10 +27,13 @@ export async function throwOnError(response: Response): Promise<Response> {
   throw new ApiError(response.status, problem.title ?? response.statusText, problem.detail, response.headers.get('x-request-id') ?? undefined);
 }
 
+/** Адрес API на текущем origin: `fetch` и `Request` принимают относительный путь, но не везде (jsdom, Node) — там нужен полный. */
+const apiBase = () => (typeof location === 'undefined' ? '/api' : `${location.origin}/api`);
+
 /** Создаёт типизированный клиент: путь `/api`, cookie того же origin, защитный заголовок от CSRF. */
 export function createApiClient<Paths extends object>(options: ClientOptions = {}): Client<Paths> {
   const client = createClient<Paths>({
-    baseUrl: '/api',
+    baseUrl: apiBase(),
     credentials: 'same-origin',
     ...options,
     headers: { 'X-Requested-With': 'anime-hub', ...options.headers },
