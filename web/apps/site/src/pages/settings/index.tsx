@@ -1,18 +1,23 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Panel } from '@anime-hub/ui';
+import { DiarySettingsPanel } from '../../features/settings';
 import { LogoutButton, useProfile } from '../../features/session';
+import styles from './SettingsPage.module.css';
 
-/** Настройки: пока только аккаунт и выход; остальные разделы — в задаче W3 (Настройки). */
+/** Настройки: дневник (из API) и аккаунт с выходом. */
 export function SettingsPage() {
   const { t } = useTranslation('site');
   const profile = useProfile();
   return (
-    <>
+    <main>
       <h1>{t('nav.settings')}</h1>
-      <Panel title={t('settings.account')}>
-        <p>{t('settings.signedIn', { name: profile.data?.display_name ?? '' })}</p>
-        <LogoutButton />
-      </Panel>
-    </>
+      <div className={styles.page}>
+        <DiarySettingsPanel />
+        <Panel title={t('settings.account')}>
+          <p>{t('settings.signedIn', { name: profile.data?.display_name ?? '' })}</p>
+          <LogoutButton />
+        </Panel>
+      </div>
+    </main>
   );
 }
