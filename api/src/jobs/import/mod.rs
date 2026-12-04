@@ -140,6 +140,7 @@ fn unavailable_code(source: &str) -> &'static str {
         "anilist" => "anilist_unavailable",
         "mal" => "mal_unavailable",
         "kitsu" => "kitsu_unavailable",
+        "yummyanime" => "yummyanime_unavailable",
         _ => "source_unavailable",
     }
 }

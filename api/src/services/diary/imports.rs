@@ -23,7 +23,7 @@ pub const FILE_ID_SPACE: &str = "shikimori";
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartImport {
-    /// Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`).
+    /// Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`).
     pub source: String,
     /// Ник пользователя на внешнем сервисе (публичный список).
     pub username: String,
@@ -50,7 +50,7 @@ pub struct ImportJob {
     pub not_found: i32,
     /// Не поместились в лимит записей тарифа: импорт остановился на лимите.
     pub over_limit: i32,
-    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
+    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,

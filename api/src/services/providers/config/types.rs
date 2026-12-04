@@ -2,13 +2,14 @@ use crate::services::providers::gate::GateConfig;
 use std::{collections::HashMap, fmt, time::Duration};
 
 /// Известные источники (порядок — приоритет по умолчанию).
-pub const KNOWN: [&str; 6] = [
+pub const KNOWN: [&str; 7] = [
     "shikimori",
     "anilist",
     "mal",
     "anilibria",
     "annict",
     "kitsu",
+    "yummyanime",
 ];
 
 /// Группы полей, для которых задаётся свой список приоритета.

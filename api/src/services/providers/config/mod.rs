@@ -140,7 +140,7 @@ mod tests {
     fn by_default_only_shikimori_is_enabled() {
         let c = cfg(&[]).unwrap();
         assert_eq!(c.enabled_codes(), vec!["shikimori"]);
-        assert_eq!(c.providers.len(), 6);
+        assert_eq!(c.providers.len(), 7);
         assert!(c.settings("shikimori").unwrap().bulk_crawl);
         assert!(
             !c.settings("anilist").unwrap().bulk_crawl,
@@ -153,6 +153,10 @@ mod tests {
         assert!(!k.enabled && !k.can_create_titles && !k.bulk_crawl);
         let on = cfg(&[("CATALOG_PROVIDERS", "shikimori,kitsu")]).unwrap();
         assert_eq!(on.enabled_codes(), vec!["shikimori", "kitsu"]);
+        // YummyAnime: то же — допуск владельца, каталог не создаёт
+        let y = c.settings("yummyanime").unwrap();
+        assert_eq!(y.status, PolicyStatus::OwnerAccepted);
+        assert!(!y.enabled && !y.can_create_titles && !y.bulk_crawl);
     }
 
     #[test]

@@ -9,7 +9,7 @@
 //! * [`anilist`] — GraphQL;
 //! * [`mal`] — официальный REST API v2 (нужен `MAL_CLIENT_ID`);
 //! * [`anilibria`] — AniLiberty REST v1 (метаданные и расписание; потоковые ссылки и торренты не читаются и не хранятся);
-//! * [`kitsu`] — только публичные списки пользователей для импорта (записи ключуются в пространстве Shikimori, `Provider::list_id_space`).
+//! * [`kitsu`] и [`yummyanime`] — только публичные списки пользователей для импорта (записи ключуются в пространстве Shikimori, `Provider::list_id_space`).
 
 pub mod anilibria;
 pub mod anilist;
@@ -24,6 +24,7 @@ pub mod shikimori;
 pub mod story;
 pub mod text;
 pub mod types;
+pub mod yummyanime;
 
 use std::{sync::Arc, time::Duration};
 
@@ -225,6 +226,9 @@ impl Registry {
                 }
                 "annict" => Arc::new(annict::AnnictProvider::new(settings.clone(), gate)?),
                 "kitsu" => Arc::new(kitsu::KitsuProvider::new(settings.clone(), gate)?),
+                "yummyanime" => {
+                    Arc::new(yummyanime::YummyAnimeProvider::new(settings.clone(), gate)?)
+                }
                 other => anyhow::bail!("unknown provider {other}"),
             };
             providers.push(provider);

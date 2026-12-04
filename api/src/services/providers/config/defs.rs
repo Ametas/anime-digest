@@ -22,7 +22,7 @@ pub(super) struct Def {
 
 // Значения лимитов ниже реальных порогов: Shikimori 5 rps/90 rpm (документация), AniList сейчас 30 rpm (заголовок X-RateLimit-Limit;
 // в документации 90), у MAL и AniLiberty числа не опубликованы — осторожные.
-pub(super) fn defs() -> [Def; 6] {
+pub(super) fn defs() -> [Def; 7] {
     [
         Def {
             code: "shikimori",
@@ -107,6 +107,23 @@ pub(super) fn defs() -> [Def; 6] {
             code: "kitsu",
             prefix: "KITSU",
             base: "https://kitsu.io",
+            rps: 2,
+            rpm_worker: 30,
+            rpm_api: 60,
+            ceil_rps: 5,
+            ceil_rpm: 120,
+            bulk: false,
+            create: false,
+            timeout: 15,
+            status: PolicyStatus::OwnerAccepted,
+            images: ImagePolicy::None,
+        },
+        // YummyAnime: только публичные списки пользователей для импорта (по нику, без токена). Допуск — решение владельца (03.12.2026,
+        // `docs/sources-policy.md`, раздел 10): условие API «only for personal use» принято. Лимиты не опубликованы: осторожные значения.
+        Def {
+            code: "yummyanime",
+            prefix: "YUMMYANIME",
+            base: "https://api.yani.tv",
             rps: 2,
             rpm_worker: 30,
             rpm_api: 60,
