@@ -155,6 +155,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/site/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущий выбор администратора (то же, что видит сайт). */
+        get: operations["admin_get"];
+        /** Задать внешний вид сайта для всех (все три значения целиком; повтор безопасен). Изменение пишется в аудит. */
+        put: operations["admin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/subscriptions/{id}": {
         parameters: {
             query?: never;
@@ -225,6 +243,16 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username?: string | null;
+        };
+        Appearance: {
+            /** @description Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю. */
+            fx: boolean;
+            /** @description `auto` (по календарю), `off` (без праздничного оформления) или праздник из списка: `newyear`, `defender`, `women`, `victory`, `halloween`. */
+            holiday: string;
+            /** @description `auto` (по дате) или принудительный сезон для всех: `winter`, `spring`, `summer`, `autumn`. Личный выбор пользователя сильнее. */
+            season: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @enum {string} */
         BreakerState: "closed" | "open" | "half_open";
@@ -409,6 +437,11 @@ export interface components {
         PurgeResult: {
             /** @description Сколько тайтлов пересобрано без данных провайдера. */
             rebuilt_titles: number;
+        };
+        PutAppearance: {
+            fx: boolean;
+            holiday: string;
+            season: string;
         };
         QuarantineItem: {
             /** @description Кандидаты на сопоставление (id тайтлов и причина), если они были. */
@@ -821,6 +854,73 @@ export interface operations {
                     "application/json": components["schemas"]["UnlinkResult"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appearance"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAppearance"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appearance"];
+                };
+            };
+            /** @description Неизвестный праздник или сезон */
             400: {
                 headers: {
                     [name: string]: unknown;

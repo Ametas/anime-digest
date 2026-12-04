@@ -331,6 +331,55 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/site/appearance:
+    get:
+      tags:
+      - admin
+      summary: Текущий выбор администратора (то же, что видит сайт).
+      operationId: admin_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      summary: Задать внешний вид сайта для всех (все три значения целиком; повтор безопасен). Изменение пишется в аудит.
+      operationId: admin_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutAppearance'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '400':
+          description: Неизвестный праздник или сезон
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/subscriptions/{id}:
     delete:
       tags:
@@ -3535,6 +3584,28 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/site/appearance:
+    get:
+      tags:
+      - site
+      summary: |-
+        Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
+        (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
+      operationId: get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
 components:
   schemas:
     AcceptResult:
@@ -3773,6 +3844,26 @@ components:
           type:
           - string
           - 'null'
+    Appearance:
+      type: object
+      required:
+      - holiday
+      - season
+      - fx
+      - updated_at
+      properties:
+        fx:
+          type: boolean
+          description: Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю.
+        holiday:
+          type: string
+          description: '`auto` (по календарю), `off` (без праздничного оформления) или праздник из списка: `newyear`, `defender`, `women`, `victory`, `halloween`.'
+        season:
+          type: string
+          description: '`auto` (по дате) или принудительный сезон для всех: `winter`, `spring`, `summer`, `autumn`. Личный выбор пользователя сильнее.'
+        updated_at:
+          type: string
+          format: date-time
     Attribution:
       type: object
       description: 'Атрибуция, обязательная по условиям источника: данные для слоя отображения.'
@@ -5650,6 +5741,20 @@ components:
           type: integer
           description: Сколько тайтлов пересобрано без данных провайдера.
           minimum: 0
+    PutAppearance:
+      type: object
+      required:
+      - holiday
+      - season
+      - fx
+      properties:
+        fx:
+          type: boolean
+        holiday:
+          type: string
+        season:
+          type: string
+      additionalProperties: false
     PutDiarySettings:
       type: object
       required:
@@ -7211,6 +7316,8 @@ tags:
   description: 'Друзья: связи по приглашению, блокировка, видимость, отправка тайтла'
 - name: schedule
   description: Расписание выхода серий по дневнику и подпискам
+- name: site
+  description: 'Внешний вид сайта: праздник, сезон, эффекты (выбор администратора)'
 - name: notify
   description: 'Уведомления о выходе серий: подписка, время уведомления, реакция'
 - name: catalog

@@ -187,4 +187,5 @@ pub mod payload;
 pub mod providers;
 pub mod referrals;
 pub mod schedule;
+pub mod site;
 pub mod users;

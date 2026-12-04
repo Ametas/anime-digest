@@ -10,6 +10,7 @@ pub mod moderation;
 pub mod notify;
 pub mod payments;
 pub mod schedule;
+pub mod site;
 pub mod system;
 pub mod titles;
 
@@ -69,6 +70,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
         .route("/plans", get(catalog::list_plans))
+        .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
         .route("/me/diary/imports", post(diary::start_import))
@@ -228,6 +230,10 @@ pub fn router(state: AppState) -> Router {
 
     // Админка: scope admin.
     let admin_routes = Router::new()
+        .route(
+            "/admin/site/appearance",
+            get(site::admin_get).put(site::admin_put),
+        )
         .route("/admin/users/{telegram_id}", get(admin::view_user))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
