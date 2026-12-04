@@ -18,6 +18,8 @@
   --faint: #8b86a0;
   --scrim: rgb(27 21 48 / 45%);
   --bd3: #a78bfa;
+  --snow: #d7e6f7;
+  --snow-sh: rgb(70 110 170 / 40%);
 }
 
 :root[data-look='night'][data-season='winter'] { --bg: #0b121b; --s1: #111b28; --s2: #182536; --line: #233346; --bd: #344961; --bd2: #2a3c52; --card: #14233a; --card2: #1f3452; --track: #26384f; }

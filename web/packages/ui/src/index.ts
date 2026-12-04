@@ -31,6 +31,7 @@ export * from './primitives/Stat';
 export * from './primitives/Switch';
 export * from './primitives/Tabs';
 export * from './primitives/Toaster';
+export * from './primitives/ThemePicker';
 export * from './primitives/Tooltip';
 export * from './icons';
 export { useDebounce } from './hooks/useDebounce';

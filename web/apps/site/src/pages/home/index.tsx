@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { PageHeader, Placeholder, Section } from '@anime-hub/ui';
+import { FestStrip, useLookState } from '../../features/look';
 import styles from './home.module.css';
 
 /**
@@ -10,9 +11,11 @@ import styles from './home.module.css';
 export function HomePage() {
   const { t } = useTranslation('site');
   const soon = t('home.soon');
+  const { fest } = useLookState();
   return (
     <main>
       <PageHeader title={t('nav.home')} caption={t('home.caption')} />
+      {fest && <FestStrip />}
       <div className={styles.home}>
         <section className={styles.pin} aria-label={t('home.digests.title')}>
           <div className={styles.digs}>

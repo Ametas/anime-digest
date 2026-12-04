@@ -1,4 +1,6 @@
 .main {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   padding-block: 28px 72px;
   padding-inline: calc(max(16px, env(safe-area-inset-left, 0px)) + 66px + 32px) max(24px, env(safe-area-inset-right, 0px));

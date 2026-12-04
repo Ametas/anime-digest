@@ -48,6 +48,15 @@
   --dur: 0.3s;
   --dur-slow: 0.55s;
 
+  /* праздничное оформление (Новый год): снег, леденцы, ёлочные цвета */
+  --snow: #fff;
+  --snow-sh: rgb(0 0 0 / 28%);
+  --fest-red: #e5484d;
+  --fest-green: #2f9e63;
+  --fest-gold: #f2b84b;
+  --fest-brass: #d9a441;
+  --fest-red-dark: #b8303a;
+
   color-scheme: dark;
   accent-color: var(--accent);
 }

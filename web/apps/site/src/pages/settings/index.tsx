@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { PageHeader } from '@anime-hub/ui';
+import { LookSettings } from '../../features/look';
 import { AccountRow, DiarySettingsPanel, PlanRow } from '../../features/settings';
 import styles from './SettingsPage.module.css';
 
@@ -10,8 +11,9 @@ export function SettingsPage() {
     <main>
       <PageHeader title={t('nav.settings')} />
       <div className={styles.page}>
-        <DiarySettingsPanel />
+        <LookSettings />
         <PlanRow />
+        <DiarySettingsPanel />
         <AccountRow />
       </div>
     </main>

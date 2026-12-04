@@ -1,0 +1,11 @@
+.garland { position: fixed; top: env(safe-area-inset-top, 0); right: 0; left: 0; z-index: 30; height: 48px; pointer-events: none; }
+
+.wire { fill: none; stroke: var(--bd); stroke-width: 1.5; }
+
+.bulb { animation: twinkle 2.6s ease-in-out infinite; animation-delay: calc(var(--k) * -0.45s); }
+
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.38; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb { animation: none; }
+}

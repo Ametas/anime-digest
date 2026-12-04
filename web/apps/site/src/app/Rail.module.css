@@ -15,6 +15,7 @@
 }
 
 .logo {
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;
@@ -31,6 +32,11 @@
 
 .logo:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
 .logo[aria-current='page'] { transform: scale(1.08); }
+
+.pro { outline: 2px solid var(--fest-gold); outline-offset: 2px; }
+
+/* праздник: под колпаком и мишурой логотипа нужно больше места */
+.fest { gap: 24px; }
 
 .nav { display: grid; gap: 6px; }
 

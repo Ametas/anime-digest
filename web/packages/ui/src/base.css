@@ -17,6 +17,27 @@ h1, h2, h3, h4 { font-family: var(--display); margin: 0; text-wrap: balance; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
+/* смена темы и сезона: всё плавно перекрашивается 0.45 с (класс ставит сайт на 0.6 с) */
+html.theming *, html.theming *::before, html.theming *::after { transition: background-color 0.45s, border-color 0.45s, color 0.45s, fill 0.45s, stroke 0.45s !important; }
+
+/* праздник: снежная шапка на плитках и панелях, которые сами отметили себя `data-snow` (общее правило вместо копии в каждом компоненте) */
+html[data-fest='1'] [data-snow] { position: relative; }
+
+html[data-fest='1'] [data-snow]::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 11px;
+  border-radius: inherit;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 0 var(--snow-sh));
+  background:
+    linear-gradient(var(--snow), var(--snow)) 0 0 / 100% 3px no-repeat,
+    radial-gradient(circle at 10px 1px, var(--snow) 5px, #0000 5.6px) 0 0 / 21px 100% repeat-x,
+    radial-gradient(circle at 14px 1px, var(--snow) 6.5px, #0000 7.1px) 5px 0 / 37px 100% repeat-x;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }

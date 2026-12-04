@@ -1,5 +1,6 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
@@ -12,7 +13,9 @@ describe('главная', () => {
     const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
     render(
       <I18nextProvider i18n={i18n}>
-        <UiProvider><MemoryRouter><HomePage /></MemoryRouter></UiProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <UiProvider><MemoryRouter><HomePage /></MemoryRouter></UiProvider>
+        </QueryClientProvider>
       </I18nextProvider>,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Главная' })).toBeInTheDocument();

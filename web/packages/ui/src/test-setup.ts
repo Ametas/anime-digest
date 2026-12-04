@@ -19,3 +19,6 @@ window.matchMedia ??= ((query: string) => ({
   matches: false, media: query, onchange: null,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
 })) as typeof window.matchMedia;
+
+// jsdom не рисует на canvas: getContext возвращает null без шума в консоли, компоненты с холстом (сезонные эффекты, мишура) просто ничего не рисуют.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;

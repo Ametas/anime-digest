@@ -5,6 +5,13 @@
 .warn { background: var(--warn); }
 .bad { background: var(--bad); }
 
+/* праздник: леденцовая полоска, бегущая вправо */
+:global(html[data-fest='1']) .bar { background: linear-gradient(-45deg, var(--fest-red) 25%, var(--snow) 25% 50%, var(--fest-red) 50% 75%, var(--snow) 75%) 0 0 / 14px 14px; animation: candy 1.4s linear infinite; }
+
+@keyframes candy { to { background-position: 14px 0; } }
+
 @media (prefers-reduced-motion: reduce) {
+  :global(html[data-fest='1']) .bar { animation: none; }
+
   .bar { transition: none; }
 }

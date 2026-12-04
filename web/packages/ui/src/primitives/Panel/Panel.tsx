@@ -13,7 +13,7 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
 /** Панель-секция: рамка, заголовок и подпись. Одна панель на весь проект (в демо это `.pn`, `.st`, `.hd2`). */
 export function Panel({ title, aside, tone = 'plain', className, children, ...rest }: PanelProps) {
   return (
-    <section className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
+    <section data-snow className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
       {(title || aside) && (
         <header className={styles.head}>
           {title && <h3 className={styles.title}>{title}</h3>}

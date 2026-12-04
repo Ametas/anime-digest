@@ -16,3 +16,6 @@ export const ScheduleIcon = () => <Icon><rect x="4" y="5" width="16" height="15"
 export const SearchIcon = () => <Icon><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></Icon>;
 export const StatsIcon = () => <Icon><path d="M5 20V10M12 20V4M19 20v-7" /></Icon>;
 export const SettingsIcon = () => <Icon><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></Icon>;
+export const SunIcon = () => <Icon><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9" /></Icon>;
+export const MoonIcon = () => <Icon><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7z" /></Icon>;
+export const ContrastIcon = () => <Icon><circle cx="12" cy="12" r="8.6" /><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none" /></Icon>;
