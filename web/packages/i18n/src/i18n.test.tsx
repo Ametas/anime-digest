@@ -23,4 +23,16 @@ describe('i18n', () => {
     expect(result.current.number(1204)).toMatch(/^1[\s\u00a0\u202f]204$/);
     expect(result.current.date('2026-12-04')).toContain('2026');
   });
+
+  it('время и календарные дни не зависят от пояса браузера: пояс задаётся явно, день читается как есть', async () => {
+    const i = await createI18n(commonResources);
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nextProvider, { i18n: i }, children);
+    const { result } = renderHook(() => useFormat(), { wrapper });
+    expect(result.current.time('2026-12-04T18:30:00Z', 'Asia/Tokyo')).toBe('03:30');
+    expect(result.current.time('2026-12-04T18:30:00Z', 'UTC')).toBe('18:30');
+    expect(result.current.weekday('2026-12-04')).toMatch(/пт/i);
+    expect(result.current.dayMonth('2026-12-04')).toMatch(/4\s+дек/);
+    expect(result.current.monthYear('2026-03')).toMatch(/мар.*26/);
+    expect(result.current.dateLong('2026-12-04T12:00:00Z')).toContain('декабря');
+  });
 });
