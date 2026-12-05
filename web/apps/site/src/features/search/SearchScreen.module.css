@@ -29,3 +29,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dots i { animation: none; }
 }
+
+.deeper { display: flex; justify-content: center; margin: 8px 0 24px; }
+
+/* показанное устарело, пока человек печатает дальше */
+.stale { opacity: 0.55; transition: opacity var(--dur); }

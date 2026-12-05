@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Chip, SearchField, toast, useDebounce } from '@anime-hub/ui';
+import { Button, Chip, SearchField, toast, useDebounce } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOpenTitle } from '../diary/useOpenTitle';
@@ -12,8 +12,10 @@ import { Suggestions } from './Suggestions';
 import { useRecent } from './useRecent';
 import styles from './SearchScreen.module.css';
 
-/** Пауза после последней нажатой клавиши, по истечении которой запрос уходит. Короче нельзя: каждая буква тратила бы лимит источника. */
-const TYPING_PAUSE_MS = 700;
+/** Пауза после последней нажатой клавиши до запроса к источнику: короче нельзя, каждая буква тратила бы лимит чужого API. */
+const SOURCE_PAUSE_MS = 700;
+/** Свой каталог ничего не стоит и лимитов не имеет, поэтому ищем почти сразу. */
+const CATALOG_PAUSE_MS = 300;
 
 /** Тексты ошибок добавления: лимит тарифа и «слишком много запросов» отличаем от остальных. */
 function addErrorText(t: (key: string) => string, e: unknown) {
@@ -36,16 +38,22 @@ export function SearchScreen() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [grouped, setGrouped] = useState(false);
   const trimmed = text.trim();
-  const paused = useDebounce(trimmed, TYPING_PAUSE_MS);
+  const list = sources.data?.sources ?? [];
+  // сначала свой каталог: он мгновенный и без лимитов; источник — отдельным чипом, по кнопке «Не нашли?» или сам, если в каталоге пусто
+  const source = chosen ?? CATALOG;
+  const paused = useDebounce(trimmed, source === CATALOG ? CATALOG_PAUSE_MS : SOURCE_PAUSE_MS);
+  const settled = useDebounce(trimmed, SOURCE_PAUSE_MS);
   // Enter отправляет запрос сразу; пока текст тот же, пауза не нужна
   const q = forced === trimmed ? trimmed : paused;
   const typing = trimmed !== q && trimmed.length >= MIN_QUERY;
   const [recent, remember] = useRecent();
-  const list = sources.data?.sources ?? [];
-  // без живых источников остаётся свой каталог: сайт не решает, есть ли поиск, это сообщает API
-  const source = chosen ?? sources.data?.default_source ?? (sources.isSuccess ? CATALOG : '');
+  const fallbackCode = sources.data?.default_source ?? list[0]?.code ?? null;
+  const fallbackName = list.find((s) => s.code === fallbackCode)?.name ?? '';
   const canGroup = source !== CATALOG && (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
   const search = useSearch(source, q, grouped && canGroup);
+  const catalogEmpty = source === CATALOG && q.length >= MIN_QUERY && !search.isFetching && !search.isPlaceholderData && search.data?.pages.at(-1)?.status === 'empty';
+  // в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию (когда набор закончен, а не на каждой букве)
+  const fallback = useSearch(catalogEmpty && fallbackCode && settled === q ? fallbackCode : '', q, false);
   const add = useAddToDiary();
   const addFranchise = useAddSourceFranchise();
   const [adding, setAdding] = useState<string | null>(null);
@@ -85,16 +93,28 @@ export function SearchScreen() {
         label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
         onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
       />
-      {(list.length > 1 || canGroup) && (
+      {(list.length > 0 || canGroup) && (
         <div className={styles.chips} role="group" aria-label={t('search.sources')}>
-          {list.length > 1 && list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
+          {list.length > 0 && <Chip pressed={source === CATALOG} onPressedChange={() => setChosen(CATALOG)}>{t('search.catalog')}</Chip>}
+          {list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
           {canGroup && <Chip pressed={grouped} onPressedChange={setGrouped}>{t('search.grouped')}</Chip>}
         </div>
       )}
       {!ready && !typing && <Suggestions recent={recent} onPick={setText} />}
       {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
       {ready && !search.isPending && (
-        <Results search={search} q={q} typing={typing} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup} />
+        <Results
+          search={search} q={q} typing={typing} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup}
+          quietEmpty={source === CATALOG && Boolean(fallbackCode)}
+          footer={source === CATALOG && fallbackCode && <div className={styles.deeper}><Button onClick={() => setChosen(fallbackCode)}>{t('search.deeper', { name: fallbackName })}</Button></div>}
+        />
+      )}
+      {catalogEmpty && fallbackCode && (
+        <>
+          <p className={styles.note} role="status">{t('search.fallback', { name: fallbackName })}</p>
+          {fallback.isPending && fallback.fetchStatus !== 'idle' && <SearchSkeleton />}
+          {!fallback.isPending && <Results search={fallback} q={q} typing={false} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup} />}
+        </>
       )}
     </div>
   );

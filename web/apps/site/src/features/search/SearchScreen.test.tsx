@@ -16,7 +16,7 @@ const hit = (id: string, name: string, extra: object = {}) => ({
 
 interface Call { method: string; path: string; query: URLSearchParams; body: unknown }
 
-function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; addStatus?: number; addCode?: string; statuses?: string[]; groups?: object[]; limitSecs?: number } = {}) {
+function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; addStatus?: number; addCode?: string; statuses?: string[]; groups?: object[]; limitSecs?: number; catalog?: object[] } = {}) {
   let searches = 0;
   const calls: Call[] = [];
   const sources = opts.sources ?? [{ code: 'shikimori', name: 'Shikimori' }, { code: 'annict', name: 'Annict' }];
@@ -36,7 +36,7 @@ function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; a
         return json({ source: call.query.get('source'), status, retryable: empty, retry_after_secs: status === 'rate_limited' ? (opts.limitSecs ?? 1) : null, page: 1, has_more: false, cached: false, items: empty ? [] : items, franchises: opts.groups ?? [], attribution: { text: 'Shikimori' } });
       }
       case 'GET /v1/catalog/search':
-        return json({ items: [{ id: 7, name: 'Из каталога', name_orig: 'Catalog', release_status: 'released', episodes_aired: 12, episodes_total: 12 }], has_more: false, from_remote: false, from_shikimori: false });
+        return json({ items: opts.catalog ?? [{ id: 7, name: 'Из каталога', name_orig: 'Catalog', release_status: 'released', episodes_aired: 12, episodes_total: 12 }], has_more: false, from_remote: false, from_shikimori: false });
       case 'POST /v1/me/diary/entries/from-source':
         if (opts.addStatus) return json({ type: 'x', title: 'x', status: opts.addStatus, code: opts.addCode ?? 'internal', detail: 'x' }, opts.addStatus);
         return json({ created: true, entry: {} }, 201);
@@ -68,6 +68,11 @@ function Where() {
 /** Ввод с Enter: запрос уходит сразу, без паузы набора. */
 const type = async (text: string) => userEvent.type(await screen.findByRole('searchbox', { name: 'Поиск тайтлов' }), `${text}{Enter}`);
 /** Ввод без Enter: запрос уйдёт только после паузы. */
+/** Выбрать источник чипом, а потом ввести запрос: по умолчанию ищется свой каталог. */
+const typeLive = async (text: string) => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
+  await type(text);
+};
 const typeSlowly = async (text: string) => userEvent.type(await screen.findByRole('searchbox', { name: 'Поиск тайтлов' }), text);
 
 afterEach(() => vi.unstubAllGlobals());
@@ -85,10 +90,10 @@ describe('экран поиска', () => {
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
   });
 
-  it('ищет в источнике по умолчанию и показывает результаты с атрибуцией', async () => {
+  it('ищет в выбранном источнике и показывает результаты с атрибуцией', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await type('бог');
+    await typeLive('бог');
     expect(await titleOf('Бездомный бог')).toBeInTheDocument();
     expect(screen.getByText('Найдено: 3')).toBeInTheDocument();
     expect(api.calls.find((c) => c.path === '/v1/catalog/source-search')?.query.get('source')).toBe('shikimori');
@@ -97,7 +102,7 @@ describe('экран поиска', () => {
 
   it('метка «В дневнике» вместо кнопки, отказ источника объяснён и кнопка заблокирована', async () => {
     await renderScreen(fakeApi());
-    await type('бог');
+    await typeLive('бог');
     expect(await screen.findByText('в дневнике: смотрю')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Добавить в дневник: Монстр' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Добавить в дневник: Закрытый' })).toBeDisabled();
@@ -107,14 +112,14 @@ describe('экран поиска', () => {
   it('«Добавить» шлёт источник и внешний идентификатор', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await type('бог');
+    await typeLive('бог');
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Бездомный бог' }));
     await vi.waitFor(() => expect(api.calls.find((c) => c.path === '/v1/me/diary/entries/from-source')?.body).toEqual({ status: 'planned', source: 'shikimori', external_id: '1' }));
   });
 
   it('лимит тарифа из API показан сообщением', async () => {
     await renderScreen(fakeApi({ addStatus: 429, addCode: 'limit_exceeded' }));
-    await type('бог');
+    await typeLive('бог');
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Бездомный бог' }));
     expect(await screen.findByText('Достигнут лимит записей вашего тарифа.')).toBeInTheDocument();
   });
@@ -122,7 +127,7 @@ describe('экран поиска', () => {
   it('подсвечивает совпадение, запоминает запрос и подставляет его из «Недавно»', async () => {
     window.localStorage.clear();
     await renderScreen(fakeApi());
-    await type('бог');
+    await typeLive('бог');
     await titleOf('Бездомный бог');
     expect(document.querySelector('mark')).toHaveTextContent('бог');
     await userEvent.click(screen.getByRole('button', { name: 'Очистить' }));
@@ -131,7 +136,7 @@ describe('экран поиска', () => {
 
   it('источник не отвечает — понятное сообщение и повтор', async () => {
     await renderScreen(fakeApi({ status: 'unavailable' }));
-    await type('бог');
+    await typeLive('бог');
     expect(await screen.findByText(/Источник сейчас не отвечает/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
@@ -139,7 +144,7 @@ describe('экран поиска', () => {
   it('смена источника ведёт запрос в него', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await type('бог');
+    await typeLive('бог');
     await titleOf('Бездомный бог');
     await userEvent.click(screen.getByRole('button', { name: 'Annict' }));
     await vi.waitFor(() => expect(api.calls.some((c) => c.query.get('source') === 'annict')).toBe(true));
@@ -156,6 +161,7 @@ describe('экран поиска', () => {
   it('набор буква за буквой даёт один запрос после паузы, а не по запросу на каждую букву', async () => {
     const api = fakeApi();
     await renderScreen(api);
+    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
     await typeSlowly('гильдия');
     await titleOf('Бездомный бог');
     const searches = api.calls.filter((c) => c.path === '/v1/catalog/source-search');
@@ -166,7 +172,7 @@ describe('экран поиска', () => {
   it('по названию открывается шторка: тайтл из каталога по id, тайтл только у источника по ссылке на источник', async () => {
     const api = fakeApi({ hits: [hit('1', 'Только у источника'), hit('2', 'Уже в каталоге', { title_id: 42 })] });
     await renderScreen(api);
-    await type('тест');
+    await typeLive('тест');
     await userEvent.click(await titleOf('Только у источника'));
     expect(screen.getByLabelText('адрес')).toHaveTextContent('?src=shikimori%3A1');
     await userEvent.click(await titleOf('Уже в каталоге'));
@@ -175,7 +181,7 @@ describe('экран поиска', () => {
 
   it('после добавления в уведомлении есть переход в дневник', async () => {
     await renderScreen(fakeApi());
-    await type('бог');
+    await typeLive('бог');
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить в дневник: Бездомный бог' }));
     // очередь уведомлений общая на файл тестов: ищем среди всех, а не ровно одно
     expect((await screen.findAllByRole('button', { name: 'Перейти в дневник' })).length).toBeGreaterThan(0);
@@ -184,7 +190,7 @@ describe('экран поиска', () => {
   it('при «слишком много запросов» идёт обратный отсчёт и запрос повторяется сам', async () => {
     const api = fakeApi({ statuses: ['rate_limited', 'ok'], limitSecs: 1 });
     await renderScreen(api);
-    await type('бог');
+    await typeLive('бог');
     expect(await screen.findByText(/Слишком много запросов/)).toBeInTheDocument();
     expect(screen.getByText(/Повтор через 1 с/)).toBeInTheDocument();
     // через секунду отсчёта запрос уходит сам, без нажатия
@@ -202,6 +208,7 @@ describe('экран поиска', () => {
       ],
     });
     await renderScreen(api);
+    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
     await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
     await type('монстр');
     const add = await screen.findByRole('button', { name: 'Добавить в дневник всю франшизу: Монстр' });
@@ -212,5 +219,36 @@ describe('экран поиска', () => {
     await vi.waitFor(() => expect(api.calls.find((c) => c.path === '/v1/me/diary/franchises/from-source')?.body).toEqual({ source: 'shikimori', external_id: '1' }));
     await userEvent.click(screen.getByRole('button', { name: 'Состав франшизы: Монстр' }));
     expect(screen.getByLabelText('адрес')).toHaveTextContent('?sfr=shikimori%3A1');
+  });
+
+  it('сначала каталог: запрос идёт в каталог, источник не трогаем, «Не нашли?» ведёт к источнику', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await type('кат');
+    await titleOf('Из каталога');
+    expect(api.calls.some((c) => c.path === '/v1/catalog/search')).toBe(true);
+    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Не нашли? Искать у источника Shikimori' }));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/catalog/source-search' && c.query.get('source') === 'shikimori')).toBe(true));
+    await titleOf('Бездомный бог');
+  });
+
+  it('в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию', async () => {
+    const api = fakeApi({ catalog: [] });
+    await renderScreen(api);
+    await type('бог');
+    expect(await screen.findByText('В каталоге такого нет, ищем у источника Shikimori.')).toBeInTheDocument();
+    await titleOf('Бездомный бог');
+    const live = api.calls.filter((c) => c.path === '/v1/catalog/source-search');
+    expect(live).toHaveLength(1);
+    expect(live[0]!.query.get('q')).toBe('бог');
+  });
+
+  it('набор по буквам в каталог не создаёт запросов к источнику', async () => {
+    const api = fakeApi({ catalog: [{ id: 7, name: 'Бог', name_orig: 'God', release_status: 'released', episodes_aired: 1, episodes_total: 1 }] });
+    await renderScreen(api);
+    await typeSlowly('бог');
+    await titleOf('Бог');
+    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState } from '@anime-hub/ui';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { GroupRow } from './GroupRow';
 import { HitRow } from './HitRow';
 import type { SearchResult } from './hooks';
@@ -19,10 +20,14 @@ interface Props {
   onOpen: (hit: Hit) => void;
   onOpenGroup: (group: Group) => void;
   onAddGroup: (group: Group) => void;
+  /** Не показывать «ничего не найдено»: ниже идёт запасной поиск у источника, он сам объяснит. */
+  quietEmpty?: boolean;
+  /** Что показать под списком (например, «Не нашли? Искать у источника»). */
+  footer?: ReactNode;
 }
 
 /** Результаты поиска: сообщения о состоянии источника, список тайтлов или франшиз, «Показать ещё» и атрибуция источника. */
-export function Results({ search, q, typing, adding, onAdd, onOpen, onOpenGroup, onAddGroup }: Props) {
+export function Results({ search, q, typing, adding, onAdd, onOpen, onOpenGroup, onAddGroup, quietEmpty, footer }: Props) {
   const { t } = useTranslation('site');
   const pages = search.data?.pages ?? [];
   const last = pages.at(-1);
@@ -34,7 +39,7 @@ export function Results({ search, q, typing, adding, onAdd, onOpen, onOpenGroup,
   return (
     <div aria-busy={typing} className={typing ? styles.stale : undefined}>
       {search.isError && <p role="alert" className={styles.note}>{t('search.error')}</p>}
-      {last?.status === 'empty' && <EmptyState title={t('search.emptyTitle')}>{t('search.emptyHint')}</EmptyState>}
+      {last?.status === 'empty' && !quietEmpty && <EmptyState title={t('search.emptyTitle')}>{t('search.emptyHint')}</EmptyState>}
       {last?.status === 'unavailable' && (
         <p role="alert" className={styles.note}>
           {t('search.unavailable')}
@@ -55,6 +60,7 @@ export function Results({ search, q, typing, adding, onAdd, onOpen, onOpenGroup,
         </>
       )}
       {search.hasNextPage && <Button loading={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>{t('search.more')}</Button>}
+      {count > 0 && footer}
       {attribution && <p className={styles.attribution}>{t('search.attribution', { text: attribution })}</p>}
     </div>
   );
