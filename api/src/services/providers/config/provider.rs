@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 
 use super::{
-    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, Secret, Switch, ProviderUnavailable,
+    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, ProviderUnavailable, Secret, Switch,
     defs::Def, env::Env,
 };
 use crate::services::providers::{
