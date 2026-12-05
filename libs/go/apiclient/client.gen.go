@@ -6,6 +6,7 @@ package apiclient
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -1435,11 +1436,11 @@ type PrefLevel string
 // Problem Тело ошибки.
 type Problem struct {
 	// Code Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-	// `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+	// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
 	Code   string `json:"code"`
 	Detail string `json:"detail"`
 
-	// Extra Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`.
+	// Extra Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.
 	Extra     any     `json:"extra,omitempty"`
 	RequestId *string `json:"request_id"`
 	Status    int32   `json:"status"`
@@ -2135,6 +2136,36 @@ type TableInfo struct {
 	SizeBytes int64 `json:"size_bytes"`
 }
 
+// TelegramFieldValue Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
+// Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
+type TelegramFieldValue struct {
+	union json.RawMessage
+}
+
+// TelegramFieldValue0 defines model for TelegramFieldValue.0.
+type TelegramFieldValue0 = string
+
+// TelegramFieldValue1 defines model for TelegramFieldValue.1.
+type TelegramFieldValue1 = int64
+
+// TelegramLoginBody Поля, которые Telegram вернул во фрагменте `#tgAuthResult`, и метка начатого входа.
+type TelegramLoginBody struct {
+	// Fields Поля как есть (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`): подпись покрывает все присланные.
+	Fields map[string]TelegramFieldValue `json:"fields"`
+
+	// State Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`.
+	State string `json:"state"`
+}
+
+// TelegramLoginConfig Что нужно странице входа, чтобы отправить человека в Telegram.
+type TelegramLoginConfig struct {
+	// BotId Числовой id бота хаба (часть токена до `:`): параметр `bot_id` адреса `oauth.telegram.org/auth`.
+	BotId string `json:"bot_id"`
+
+	// State Метка начатого входа; такая же лежит в cookie `__Host-login`. Страница присылает её обратно с полями Telegram.
+	State string `json:"state"`
+}
+
 // TelegramName defines model for TelegramName.
 type TelegramName struct {
 	// Name Имя и фамилия из Telegram.
@@ -2422,15 +2453,6 @@ type AdminCallbackParams struct {
 	Id int64 `form:"id" json:"id"`
 }
 
-// CallbackParams defines parameters for Callback.
-type CallbackParams struct {
-	// State Метка из /v1/auth/telegram/widget; должна совпасть с cookie `__Host-login`
-	State string `form:"state" json:"state"`
-
-	// Id Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть
-	Id int64 `form:"id" json:"id"`
-}
-
 // SearchCatalogParams defines parameters for SearchCatalog.
 type SearchCatalogParams struct {
 	// Q Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
@@ -2617,6 +2639,9 @@ type GrantJSONRequestBody = GrantRequest
 // UserUnblockJSONRequestBody defines body for UserUnblock for application/json ContentType.
 type UserUnblockJSONRequestBody = ReasonBody
 
+// LoginJSONRequestBody defines body for Login for application/json ContentType.
+type LoginJSONRequestBody = TelegramLoginBody
+
 // RegisterSelfJSONRequestBody defines body for RegisterSelf for application/json ContentType.
 type RegisterSelfJSONRequestBody = RegisterSelf
 
@@ -2715,6 +2740,96 @@ type AutoRenewJSONRequestBody = AutoRenewRequest
 
 // SuccessfulJSONRequestBody defines body for Successful for application/json ContentType.
 type SuccessfulJSONRequestBody = SuccessfulPaymentRequest
+
+// AsTelegramFieldValue0 returns the union data inside the TelegramFieldValue as a TelegramFieldValue0
+func (t TelegramFieldValue) AsTelegramFieldValue0() (TelegramFieldValue0, error) {
+	var body TelegramFieldValue0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTelegramFieldValue0 overwrites any union data inside the TelegramFieldValue as the provided TelegramFieldValue0
+func (t *TelegramFieldValue) FromTelegramFieldValue0(v TelegramFieldValue0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTelegramFieldValue0 performs a merge with any union data inside the TelegramFieldValue, using the provided TelegramFieldValue0
+func (t *TelegramFieldValue) MergeTelegramFieldValue0(v TelegramFieldValue0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTelegramFieldValue1 returns the union data inside the TelegramFieldValue as a TelegramFieldValue1
+func (t TelegramFieldValue) AsTelegramFieldValue1() (TelegramFieldValue1, error) {
+	var body TelegramFieldValue1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTelegramFieldValue1 overwrites any union data inside the TelegramFieldValue as the provided TelegramFieldValue1
+func (t *TelegramFieldValue) FromTelegramFieldValue1(v TelegramFieldValue1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTelegramFieldValue1 performs a merge with any union data inside the TelegramFieldValue, using the provided TelegramFieldValue1
+func (t *TelegramFieldValue) MergeTelegramFieldValue1(v TelegramFieldValue1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// Text that is exactly a JSON integer, with nothing around it, is taken as one; anything else is a string.
+func (t *TelegramFieldValue) UnmarshalText(text []byte) error {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	if len(bytes.TrimSpace(text)) == len(text) && json.Valid(text) && decoder.Decode(&value) == nil {
+		if number, ok := value.(json.Number); ok {
+			if _, err := number.Int64(); err == nil {
+				t.union = json.RawMessage(number.String())
+				return nil
+			}
+		}
+	}
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *TelegramFieldValue) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t TelegramFieldValue) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TelegramFieldValue) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -3011,16 +3126,26 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Callback Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-	// При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
+	// LoginConfig Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 	//
-	// Corresponds with GET /v1/auth/telegram/callback (the `Callback` operationId).
-	Callback(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
+	LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Widget Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+	// LoginWithBody Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
 	//
-	// Corresponds with GET /v1/auth/telegram/widget (the `Widget` operationId).
-	Widget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+	LoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Login Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBots Активные боты экосистемы: название, описание, ссылка.
 	//
@@ -4417,12 +4542,11 @@ func (c *Client) LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
-// Callback Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-// При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
+// LoginConfig Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 //
-// Corresponds with GET /v1/auth/telegram/callback (the `Callback` operationId).
-func (c *Client) Callback(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCallbackRequest(c.Server, params)
+// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
+func (c *Client) LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginConfigRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -4433,11 +4557,32 @@ func (c *Client) Callback(ctx context.Context, params *CallbackParams, reqEditor
 	return c.Client.Do(req)
 }
 
-// Widget Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+// LoginWithBody Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
 //
-// Corresponds with GET /v1/auth/telegram/widget (the `Widget` operationId).
-func (c *Client) Widget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewWidgetRequest(c.Server)
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+func (c *Client) LoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Login Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7651,8 +7796,8 @@ func NewLogoutAllRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
-// NewCallbackRequest constructs an http.Request for the Callback method
-func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, error) {
+// NewLoginConfigRequest constructs an http.Request for the LoginConfig method
+func NewLoginConfigRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -7660,7 +7805,7 @@ func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, e
 		return nil, err
 	}
 
-	operationPath := "/v1/auth/telegram/callback"
+	operationPath := "/v1/auth/telegram/config"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7668,37 +7813,6 @@ func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, e
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -7709,8 +7823,19 @@ func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, e
 	return req, nil
 }
 
-// NewWidgetRequest constructs an http.Request for the Widget method
-func NewWidgetRequest(server string) (*http.Request, error) {
+// NewLoginRequest calls the generic Login builder with application/json body
+func NewLoginRequest(server string, body LoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLoginRequestWithBody constructs an http.Request for the Login method, with any body, and a specified content type
+func NewLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -7718,7 +7843,7 @@ func NewWidgetRequest(server string) (*http.Request, error) {
 		return nil, err
 	}
 
-	operationPath := "/v1/auth/telegram/widget"
+	operationPath := "/v1/auth/telegram/login"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7728,10 +7853,12 @@ func NewWidgetRequest(server string) (*http.Request, error) {
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -11826,20 +11953,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAllWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LogoutAllResponse, error)
 
-	// CallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-	// При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
+	// LoginConfigWithResponse Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/telegram/callback (the `Callback` operationId).
-	CallbackWithResponse(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*CallbackResponse, error)
+	// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
+	LoginConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginConfigResponse, error)
 
-	// WidgetWithResponse Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+	// LoginWithBodyWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
 	//
-	// Returns a wrapper object for the known response body format(s).
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/telegram/widget (the `Widget` operationId).
-	WidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*WidgetResponse, error)
+	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+	LoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginResponse, error)
+
+	// LoginWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error)
 
 	// ListBotsWithResponse Активные боты экосистемы: название, описание, ссылка.
 	//
@@ -14277,18 +14412,39 @@ func (r LogoutAllResponse) ContentType() string {
 	return ""
 }
 
-type CallbackResponse struct {
+type LoginConfigResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TelegramLoginConfig
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LoginConfigResponse) GetJSON200() *TelegramLoginConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LoginConfigResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r LoginConfigResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
-func (r CallbackResponse) GetBody() []byte {
+func (r LoginConfigResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r CallbackResponse) Status() string {
+func (r LoginConfigResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -14296,7 +14452,7 @@ func (r CallbackResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r CallbackResponse) StatusCode() int {
+func (r LoginConfigResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -14304,53 +14460,46 @@ func (r CallbackResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CallbackResponse) ContentType() string {
+func (r LoginConfigResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type WidgetResponse struct {
+type LoginResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *WidgetConfig
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r WidgetResponse) GetJSON200() *WidgetConfig {
-	return r.JSON200
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
 }
 
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON429() *Problem {
+func (r LoginResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
 // GetBody returns the raw response body bytes
-func (r WidgetResponse) GetBody() []byte {
+func (r LoginResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r WidgetResponse) Status() string {
+func (r LoginResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -14358,7 +14507,7 @@ func (r WidgetResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r WidgetResponse) StatusCode() int {
+func (r LoginResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -14366,7 +14515,7 @@ func (r WidgetResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r WidgetResponse) ContentType() string {
+func (r LoginResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19654,31 +19803,45 @@ func (c *ClientWithResponses) LogoutAllWithResponse(ctx context.Context, reqEdit
 	return ParseLogoutAllResponse(rsp)
 }
 
-// CallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-// При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
+// LoginConfigWithResponse Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/telegram/callback (the `Callback` operationId).
-func (c *ClientWithResponses) CallbackWithResponse(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*CallbackResponse, error) {
-	rsp, err := c.Callback(ctx, params, reqEditors...)
+// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
+func (c *ClientWithResponses) LoginConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginConfigResponse, error) {
+	rsp, err := c.LoginConfig(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseCallbackResponse(rsp)
+	return ParseLoginConfigResponse(rsp)
 }
 
-// WidgetWithResponse Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+// LoginWithBodyWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
 //
-// Returns a wrapper object for the known response body format(s).
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/telegram/widget (the `Widget` operationId).
-func (c *ClientWithResponses) WidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*WidgetResponse, error) {
-	rsp, err := c.Widget(ctx, reqEditors...)
+// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+func (c *ClientWithResponses) LoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginResponse, error) {
+	rsp, err := c.LoginWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseWidgetResponse(rsp)
+	return ParseLoginResponse(rsp)
+}
+
+// LoginWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
+func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error) {
+	rsp, err := c.Login(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLoginResponse(rsp)
 }
 
 // ListBotsWithResponse Активные боты экосистемы: название, описание, ссылка.
@@ -22437,38 +22600,22 @@ func ParseLogoutAllResponse(rsp *http.Response) (*LogoutAllResponse, error) {
 	return response, nil
 }
 
-// ParseCallbackResponse parses an HTTP response from a CallbackWithResponse call
-func ParseCallbackResponse(rsp *http.Response) (*CallbackResponse, error) {
+// ParseLoginConfigResponse parses an HTTP response from a LoginConfigWithResponse call
+func ParseLoginConfigResponse(rsp *http.Response) (*LoginConfigResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &CallbackResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	return response, nil
-}
-
-// ParseWidgetResponse parses an HTTP response from a WidgetWithResponse call
-func ParseWidgetResponse(rsp *http.Response) (*WidgetResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &WidgetResponse{
+	response := &LoginConfigResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest WidgetConfig
+		var dest TelegramLoginConfig
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -22488,12 +22635,48 @@ func ParseWidgetResponse(rsp *http.Response) (*WidgetResponse, error) {
 		}
 		response.ApplicationproblemJSON429 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+	}
+
+	return response, nil
+}
+
+// ParseLoginResponse parses an HTTP response from a LoginWithResponse call
+func ParseLoginResponse(rsp *http.Response) (*LoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.ApplicationproblemJSON503 = &dest
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

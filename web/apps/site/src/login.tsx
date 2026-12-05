@@ -7,5 +7,5 @@ import { mountApp } from '@anime-hub/shell';
 import { resources } from './app/resources';
 import { LoginPage } from './pages/login';
 
-// Отдельная точка входа: страница с собственным CSP (разрешён скрипт Telegram), приложение сайта её код не грузит.
+// Отдельная точка входа: страница возврата из Telegram, приложение сайта её код не грузит.
 void mountApp({ resources, page: <LoginPage /> });

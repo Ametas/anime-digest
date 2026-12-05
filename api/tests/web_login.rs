@@ -1,10 +1,10 @@
-//! Вход пользователя на сайт: виджет Telegram Login → серверная сессия (cookie `__Host-session`).
-//! Запуск: `make test-db` (нужны Postgres и Redis). Telegram (`getMe`) заменён сервером-заглушкой.
+//! Вход пользователя на сайт: редирект на oauth.telegram.org → подписанные поля → серверная сессия (cookie `__Host-session`).
+//! Запуск: `make test-db` (нужны Postgres и Redis). Telegram ходит в браузер, а не в API: заглушка нужна только для остальных вызовов.
 
 mod common;
 
 use axum::http::{HeaderMap, Method, StatusCode};
-use common::mock::{Mock, Reply};
+use common::mock::Mock;
 use common::*;
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::json;
@@ -12,11 +12,10 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 const HUB_TOKEN: &str = "777:HUB-test-token";
-const BOT_NAME: &str = "anime_hub_bot";
 const SITE: &str = "site.example";
 
-/// Подпись виджета по описанию Telegram: пользователю отдаётся строка запроса вместе с `hash`.
-fn signed_query(token: &str, state: &str, tg_id: i64, auth_date: i64) -> String {
+/// Поля входа, как Telegram кладёт их во фрагмент `#tgAuthResult`: `id` и `auth_date` числами, подпись по описанию Telegram.
+fn signed_fields(token: &str, tg_id: i64, auth_date: i64) -> serde_json::Value {
     let mut fields = [
         ("auth_date".to_string(), auth_date.to_string()),
         ("first_name".to_string(), "Аня".to_string()),
@@ -37,22 +36,13 @@ fn signed_query(token: &str, state: &str, tg_id: i64, auth_date: i64) -> String 
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let mut query: Vec<String> = fields
-        .iter()
-        .map(|(k, v)| format!("{k}={}", urlencode(v)))
-        .collect();
-    query.push(format!("hash={hash}"));
-    query.push(format!("state={state}"));
-    query.join("&")
-}
-
-fn urlencode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    json!({
+        "auth_date": auth_date,
+        "first_name": "Аня",
+        "id": tg_id,
+        "username": "anya",
+        "hash": hash,
+    })
 }
 
 fn now() -> i64 {
@@ -76,21 +66,16 @@ fn cookie_token(headers: &HeaderMap, name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn location(resp: &Resp) -> &str {
-    resp.headers
-        .get("location")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
+/// Отказ во входе: `401 login_rejected` с причиной в `extra.reason`, сессия не выдана.
+fn assert_rejected(r: &Resp, reason: &str) {
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{:?}", r.body);
+    assert_eq!(r.code(), "login_rejected");
+    assert_eq!(r.body["extra"]["reason"], reason, "{:?}", r.body);
+    assert!(set_cookie(&r.headers, "__Host-session").is_none());
 }
 
 async fn app_with_telegram(pool: PgPool) -> (TestApp, Mock) {
     let tg = Mock::start().await;
-    tg.on(
-        &format!("/bot{HUB_TOKEN}/getMe"),
-        vec![Reply::json(&format!(
-            r#"{{"ok":true,"result":{{"username":"{BOT_NAME}"}}}}"#
-        ))],
-    );
     let app = TestApp::with_vars(
         pool,
         &[("BOT_HUB_TOKEN", HUB_TOKEN), ("TELEGRAM_API_URL", &tg.url)],
@@ -119,16 +104,16 @@ impl TestApp {
             .await
     }
 
-    /// Начатый вход: метка из `/widget` (она же в cookie `__Host-login`).
+    /// Начатый вход: метка из `/config` (она же в cookie `__Host-login`).
     async fn begin_login(&self) -> String {
         let r = self
-            .web(Method::GET, "/v1/auth/telegram/widget", None, &[], None)
+            .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
             .await;
         assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
         r.body["state"].as_str().unwrap().to_string()
     }
 
-    /// Возврат из Telegram с подписью `tg_id`, меткой `state` и cookie `login_cookie`.
+    /// Вход с полями, подписанными на `tg_id`: метка `state` в теле, cookie `login_cookie` у браузера.
     async fn callback(
         &self,
         state: &str,
@@ -136,14 +121,29 @@ impl TestApp {
         tg_id: i64,
         auth_date: i64,
     ) -> Resp {
-        let query = signed_query(HUB_TOKEN, state, tg_id, auth_date);
+        self.login_with(
+            state,
+            login_cookie,
+            signed_fields(HUB_TOKEN, tg_id, auth_date),
+        )
+        .await
+    }
+
+    async fn login_with(
+        &self,
+        state: &str,
+        login_cookie: Option<&str>,
+        fields: serde_json::Value,
+    ) -> Resp {
         let cookie = login_cookie.map(|v| format!("__Host-login={v}"));
+        let mut extra = marker().to_vec();
+        extra.push(("x-forwarded-for", "203.0.113.5"));
         self.web(
-            Method::GET,
-            &format!("/v1/auth/telegram/callback?{query}"),
+            Method::POST,
+            "/v1/auth/telegram/login",
             cookie.as_deref(),
-            &[("x-forwarded-for", "203.0.113.5")],
-            None,
+            &extra,
+            Some(json!({ "state": state, "fields": fields })),
         )
         .await
     }
@@ -152,8 +152,12 @@ impl TestApp {
     async fn sign_in(&self, tg_id: i64, auth_date: i64) -> String {
         let state = self.begin_login().await;
         let r = self.callback(&state, Some(&state), tg_id, auth_date).await;
-        assert_eq!(r.status, StatusCode::SEE_OTHER, "{:?}", r.body);
-        assert_eq!(location(&r), "/", "вход не удался: {}", location(&r));
+        assert_eq!(
+            r.status,
+            StatusCode::NO_CONTENT,
+            "вход не удался: {:?}",
+            r.body
+        );
         format!(
             "__Host-session={}",
             cookie_token(&r.headers, "__Host-session").expect("сессия выдана")
@@ -169,16 +173,16 @@ fn marker() -> [(&'static str, &'static str); 3] {
     ]
 }
 
-// ---------- виджет ----------
+// ---------- начало входа ----------
 
 #[sqlx::test]
-async fn widget_config_gives_the_bot_name_and_a_login_state_cookie(pool: PgPool) {
+async fn login_config_gives_the_bot_id_and_a_login_state_cookie(pool: PgPool) {
     let (app, tg) = app_with_telegram(pool).await;
     let r = app
-        .web(Method::GET, "/v1/auth/telegram/widget", None, &[], None)
+        .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
         .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.body["bot_username"], BOT_NAME);
+    assert_eq!(r.body["bot_id"], "777", "числовой id бота из токена");
     let state = r.body["state"].as_str().unwrap();
     assert!(state.len() >= 40, "метка должна быть длинной и случайной");
     let cookie = set_cookie(&r.headers, "__Host-login").expect("cookie метки");
@@ -200,46 +204,82 @@ async fn widget_config_gives_the_bot_name_and_a_login_state_cookie(pool: PgPool)
     // токен бота не утекает в ответ
     assert!(!r.body.to_string().contains(HUB_TOKEN));
 
-    // имя бота берём у Telegram один раз, дальше из Redis
     let again = app
-        .web(Method::GET, "/v1/auth/telegram/widget", None, &[], None)
+        .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
         .await;
     assert_eq!(again.status, StatusCode::OK);
     assert_ne!(
         again.body["state"], r.body["state"],
         "метка у каждого входа своя"
     );
-    assert_eq!(tg.count("getMe"), 1);
+    assert_eq!(tg.count("getMe"), 0, "Telegram API для входа не нужен");
 }
 
 #[sqlx::test]
 async fn web_login_is_off_without_the_hub_bot_token(pool: PgPool) {
     let app = TestApp::new(pool).await;
     let r = app
-        .web(Method::GET, "/v1/auth/telegram/widget", None, &[], None)
+        .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = app.callback("s", Some("s"), 42, now()).await;
-    assert_eq!(location(&r), "/login.html?error=disabled");
-    assert!(set_cookie(&r.headers, "__Host-session").is_none());
+    assert_rejected(&r, "disabled");
 }
 
 #[sqlx::test]
-async fn a_telegram_outage_gives_503_without_leaking_the_token(pool: PgPool) {
-    let tg = Mock::start().await;
-    tg.on("/getMe", vec![Reply::status(502)]);
-    let app = TestApp::with_vars(
-        pool,
-        &[("BOT_HUB_TOKEN", HUB_TOKEN), ("TELEGRAM_API_URL", &tg.url)],
-    )
-    .await;
+async fn a_login_needs_the_csrf_marker_and_well_formed_fields(pool: PgPool) {
+    let (app, _tg) = app_with_telegram(pool).await;
+    let state = app.begin_login().await;
+    let cookie = format!("__Host-login={state}");
+    let body = json!({ "state": state, "fields": signed_fields(HUB_TOKEN, 9, now()) });
+    // без заголовка сайта
     let r = app
-        .web(Method::GET, "/v1/auth/telegram/widget", None, &[], None)
+        .web(
+            Method::POST,
+            "/v1/auth/telegram/login",
+            Some(&cookie),
+            &[],
+            Some(body),
+        )
         .await;
-    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(r.code(), "source_unavailable");
-    assert!(!r.body.to_string().contains(HUB_TOKEN));
-    assert!(set_cookie(&r.headers, "__Host-login").is_none());
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // чужой Origin
+    let r = app
+        .web(
+            Method::POST,
+            "/v1/auth/telegram/login",
+            Some(&cookie),
+            &[
+                ("x-requested-with", "anime-hub"),
+                ("origin", "https://evil.example"),
+                ("host", SITE),
+            ],
+            Some(json!({ "state": state, "fields": signed_fields(HUB_TOKEN, 9, now()) })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // поля не того вида: вложенный объект, булево, слишком много полей
+    for fields in [
+        json!({ "id": { "a": 1 }, "auth_date": now(), "hash": "x" }),
+        json!({ "id": 9, "auth_date": now(), "hash": true }),
+        json!({ "id": 1.5, "auth_date": now(), "hash": "x" }),
+    ] {
+        let r = app.login_with(&state, Some(&state), fields).await;
+        assert_rejected(&r, "malformed");
+    }
+    let many: serde_json::Map<String, serde_json::Value> =
+        (0..30).map(|i| (format!("f{i}"), json!(i))).collect();
+    let r = app
+        .login_with(&state, Some(&state), serde_json::Value::Object(many))
+        .await;
+    assert_rejected(&r, "malformed");
+    assert_eq!(
+        app.count(
+            "select count(*) from hub.identities where provider = 'telegram' and external_id = '9'"
+        )
+        .await,
+        0
+    );
 }
 
 // ---------- вход ----------
@@ -250,8 +290,7 @@ async fn a_genuine_login_creates_the_user_and_a_working_session(pool: PgPool) {
     let state = app.begin_login().await;
     let r = app.callback(&state, Some(&state), 4242, now()).await;
 
-    assert_eq!(r.status, StatusCode::SEE_OTHER);
-    assert_eq!(location(&r), "/");
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     assert_eq!(r.headers.get("cache-control").unwrap(), "no-store");
     let session = set_cookie(&r.headers, "__Host-session").expect("cookie сессии");
     for part in ["Secure", "HttpOnly", "SameSite=Lax", "Path=/"] {
@@ -292,38 +331,27 @@ async fn forged_expired_foreign_and_replayed_logins_are_rejected(pool: PgPool) {
 
     // подделка: подпись чужим токеном
     let state = app.begin_login().await;
-    let query = signed_query("999:other-bot", &state, 77, now());
     let r = app
-        .web(
-            Method::GET,
-            &format!("/v1/auth/telegram/callback?{query}"),
-            Some(&format!("__Host-login={state}")),
-            &[],
-            None,
+        .login_with(
+            &state,
+            Some(&state),
+            signed_fields("999:other-bot", 77, now()),
         )
         .await;
-    assert_eq!(location(&r), "/login.html?error=signature");
-    assert!(set_cookie(&r.headers, "__Host-session").is_none());
+    assert_rejected(&r, "signature");
 
     // подмена id при чужой подписи
-    let genuine = signed_query(HUB_TOKEN, &state, 77, now()).replace("id=77", "id=78");
-    let r = app
-        .web(
-            Method::GET,
-            &format!("/v1/auth/telegram/callback?{genuine}"),
-            Some(&format!("__Host-login={state}")),
-            &[],
-            None,
-        )
-        .await;
-    assert_eq!(location(&r), "/login.html?error=signature");
+    let mut genuine = signed_fields(HUB_TOKEN, 77, now());
+    genuine["id"] = json!(78);
+    let r = app.login_with(&state, Some(&state), genuine).await;
+    assert_rejected(&r, "signature");
 
     // просроченный auth_date (подпись настоящая)
-    let r = app.callback(&state, Some(&state), 77, now() - 301).await;
-    assert_eq!(location(&r), "/login.html?error=expired");
+    let r = app.callback(&state, Some(&state), 77, now() - 601).await;
+    assert_rejected(&r, "expired");
     // из далёкого будущего
     let r = app.callback(&state, Some(&state), 77, now() + 3600).await;
-    assert_eq!(location(&r), "/login.html?error=expired");
+    assert_rejected(&r, "expired");
 
     // никого не создали
     assert_eq!(
@@ -334,10 +362,9 @@ async fn forged_expired_foreign_and_replayed_logins_are_rejected(pool: PgPool) {
     // повтор: первый раз проходит, второй с той же подписью — нет
     let auth_date = now();
     let first = app.callback(&state, Some(&state), 77, auth_date).await;
-    assert_eq!(location(&first), "/");
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{:?}", first.body);
     let second = app.callback(&state, Some(&state), 77, auth_date).await;
-    assert_eq!(location(&second), "/login.html?error=replay");
-    assert!(set_cookie(&second.headers, "__Host-session").is_none());
+    assert_rejected(&second, "replay");
 }
 
 #[sqlx::test]
@@ -345,16 +372,16 @@ async fn the_login_state_binds_the_return_to_the_same_browser(pool: PgPool) {
     let (app, _tg) = app_with_telegram(pool).await;
     let state = app.begin_login().await;
 
-    // жертва открыла чужую ссылку: метка в адресе есть, cookie у неё нет
+    // жертва открыла чужую ссылку: метки в её браузере нет (cookie не пришла)
     let r = app.callback(&state, None, 55, now()).await;
-    assert_eq!(location(&r), "/login.html?error=state");
+    assert_rejected(&r, "state");
     // cookie от другого входа
     let other = app.begin_login().await;
     let r = app.callback(&state, Some(&other), 55, now()).await;
-    assert_eq!(location(&r), "/login.html?error=state");
+    assert_rejected(&r, "state");
     // пустая метка не равна пустой cookie
     let r = app.callback("", Some(""), 55, now()).await;
-    assert_eq!(location(&r), "/login.html?error=state");
+    assert_rejected(&r, "state");
     assert_eq!(
         app.count(
             "select count(*) from hub.identities where provider = 'telegram' and external_id = '55'"
@@ -367,11 +394,13 @@ async fn the_login_state_binds_the_return_to_the_same_browser(pool: PgPool) {
 #[sqlx::test]
 async fn login_attempts_are_rate_limited_per_client_address(pool: PgPool) {
     let (app, _tg) = app_with_telegram(pool).await;
-    let mut last = String::new();
+    let mut last = None;
     for _ in 0..40 {
-        last = location(&app.callback("x", Some("y"), 1, now()).await).to_string();
+        last = Some(app.callback("x", Some("y"), 1, now()).await);
     }
-    assert_eq!(last, "/login.html?error=rate");
+    let last = last.unwrap();
+    assert_eq!(last.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(last.code(), "rate_limited");
 }
 
 // ---------- сессия ----------

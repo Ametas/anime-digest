@@ -9,13 +9,15 @@ export class ApiError extends Error {
     readonly requestId: string | undefined,
     /** Машинный код из `problem.code` (`limit_exceeded`, `rate_limited`, …): по нему экран выбирает текст, а не по статусу. */
     readonly code?: string,
+    /** Доп. данные из `problem.extra` (`login_rejected` — `reason`, `limit_exceeded` — `limit`, `used`). */
+    readonly extra?: unknown,
   ) {
     super(detail ?? title);
     this.name = 'ApiError';
   }
 }
 
-interface Problem { title?: string; detail?: string; code?: string }
+interface Problem { title?: string; detail?: string; code?: string; extra?: unknown }
 
 /** Превращает ответ с ошибкой в `ApiError`; успешные ответы не трогает. Одно место для обоих клиентов. */
 export async function throwOnError(response: Response): Promise<Response> {
@@ -26,7 +28,7 @@ export async function throwOnError(response: Response): Promise<Response> {
   } catch {
     // тело не JSON: остаётся статус
   }
-  throw new ApiError(response.status, problem.title ?? response.statusText, problem.detail, response.headers.get('x-request-id') ?? undefined, problem.code);
+  throw new ApiError(response.status, problem.title ?? response.statusText, problem.detail, response.headers.get('x-request-id') ?? undefined, problem.code, problem.extra);
 }
 
 /** Адрес API на текущем origin: `fetch` и `Request` принимают относительный путь, но не везде (jsdom, Node) — там нужен полный. */

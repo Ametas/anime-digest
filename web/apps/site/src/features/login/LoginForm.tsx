@@ -1,21 +1,22 @@
-import { telegramCallbackPath } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { loginErrorFromSearch, TelegramWidget } from '@anime-hub/shell';
+import { Button } from '@anime-hub/ui';
 import { DevLogin } from './DevLogin';
-import { useWidgetConfig } from './useWidgetConfig';
+import { useTelegramLogin } from './useTelegramLogin';
 import styles from './LoginForm.module.css';
 
-/** Содержимое страницы входа: ошибка прошлой попытки, виджет Telegram и (в dev-сборке) вход-заглушка. */
+/** Содержимое страницы входа: кнопка «Войти через Telegram», ход входа, причина отказа и (в dev-сборке) вход-заглушка. */
 export function LoginForm() {
   const { t } = useTranslation('site');
-  const widget = useWidgetConfig();
-  const error = loginErrorFromSearch(window.location.search);
+  const { phase, start } = useTelegramLogin();
+  const busy = phase.kind === 'redirecting' || phase.kind === 'checking';
   return (
     <div className={styles.form}>
-      {error && <p role="alert" className={styles.error}>{t(`login.error.${error}`)}</p>}
-      {widget.isPending && <p role="status">{t('login.loading')}</p>}
-      {widget.isError && <p role="alert" className={styles.error}>{t('login.unavailable')}</p>}
-      {widget.data && <TelegramWidget botUsername={widget.data.bot_username} state={widget.data.state} authUrl={telegramCallbackPath(widget.data.state)} />}
+      {phase.kind === 'failed' && <p role="alert" className={styles.error}>{t(`login.error.${phase.code}`)}</p>}
+      {phase.kind === 'unavailable' && <p role="alert" className={styles.error}>{t('login.unavailable')}</p>}
+      {phase.kind === 'checking' && <p role="status">{t('login.checking')}</p>}
+      <Button variant="fill" loading={busy} onClick={() => void start()}>
+        {t('login.button')}
+      </Button>
       {import.meta.env.DEV && <DevLogin />}
     </div>
   );

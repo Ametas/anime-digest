@@ -1,23 +1,24 @@
-//! Вход пользователя на сайт: виджет Telegram Login → серверная сессия (`docs/web-design.md`, §6.4–6.4а).
+//! Вход пользователя на сайт через Telegram без виджета и без всплывающего окна (`docs/web-design.md`, §6.4–6.4а).
 //!
-//! Виджет работает в режиме `data-auth-url`: после подтверждения в Telegram браузер переходит на
-//! `GET /v1/auth/telegram/callback` с подписанными полями в строке запроса. Режим `data-onauth` не годится:
-//! скрипт виджета вызывает в нём `eval`, а CSP страницы входа запрещает `unsafe-eval`.
+//! Страница входа уводит браузер в той же вкладке на `https://oauth.telegram.org/auth?bot_id=…&origin=…&return_to=…`
+//! (тот же протокол, что у виджета, но без скрипта Telegram и iframe на нашей странице). После подтверждения Telegram
+//! возвращает на `return_to#tgAuthResult=<base64 JSON>`: подписанные поля приходят во фрагменте, на сервер и в журналы
+//! они не попадают. Страница достаёт их и присылает в `POST /v1/auth/telegram/login`.
 //!
-//! Чтобы чужая ссылка не вошла в аккаунт злоумышленника в браузере жертвы (login CSRF), страница входа
-//! сначала берёт `GET /v1/auth/telegram/widget`: ответ ставит cookie `__Host-login` со случайной меткой и
-//! отдаёт ту же метку странице, а она добавляет её в `auth-url`. Callback принимает вход, только если метка
-//! из строки запроса совпала с cookie этого же браузера.
+//! Чтобы чужая ссылка не вошла в аккаунт злоумышленника в браузере жертвы (login CSRF), страница сначала берёт
+//! `GET /v1/auth/telegram/config`: ответ ставит cookie `__Host-login` со случайной меткой и отдаёт её же странице,
+//! а та держит метку в `sessionStorage` и присылает вместе с полями. Вход принимается, только если метка из тела
+//! совпала с cookie этого же браузера.
 
 use std::collections::BTreeMap;
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::State,
     http::{HeaderMap, Method, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use utoipa::ToSchema;
 
@@ -38,9 +39,6 @@ pub(super) const LOGIN_STATE_TTL_SECS: i64 = 600;
 pub(super) const LOGIN_PER_MIN: u32 = 30;
 /// Сколько помним имя бота из `getMe` (сек).
 const BOT_NAME_TTL_SECS: i64 = 3600;
-/// Страница входа и куда вести после успеха: пути сайта, не настраиваются и не берутся из запроса (нет открытого редиректа).
-const LOGIN_PAGE: &str = "/login.html";
-const HOME_PAGE: &str = "/";
 
 /// Всё, что нужно странице входа, чтобы показать виджет.
 #[derive(Debug, Serialize, ToSchema)]
@@ -111,29 +109,82 @@ pub(super) async fn bot_username(state: &AppState, token: &str) -> Result<String
     Ok(name)
 }
 
-/// Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
+/// Что нужно странице входа, чтобы отправить человека в Telegram.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TelegramLoginConfig {
+    /// Числовой id бота хаба (часть токена до `:`): параметр `bot_id` адреса `oauth.telegram.org/auth`.
+    pub bot_id: String,
+    /// Метка начатого входа; такая же лежит в cookie `__Host-login`. Страница присылает её обратно с полями Telegram.
+    pub state: String,
+}
+
+/// Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
+/// Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
+#[derive(Debug, ToSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum TelegramFieldValue {
+    Text(String),
+    Int(i64),
+}
+
+/// Поля, которые Telegram вернул во фрагменте `#tgAuthResult`, и метка начатого входа.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TelegramLoginBody {
+    /// Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`.
+    pub state: String,
+    /// Поля как есть (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`): подпись покрывает все присланные.
+    #[schema(value_type = std::collections::HashMap<String, TelegramFieldValue>)]
+    pub fields: BTreeMap<String, serde_json::Value>,
+}
+
+/// Числовой id бота из токена (`123456:ABC…` → `123456`).
+pub(super) fn bot_id(token: &str) -> Option<String> {
+    let id = token.split(':').next()?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_string())
+}
+
+/// Поля Telegram из JSON в строки для проверки подписи: строки как есть, целые числа в десятичном виде. Остальное — не наше.
+pub(super) fn login_fields(
+    raw: BTreeMap<String, serde_json::Value>,
+) -> Option<BTreeMap<String, String>> {
+    if raw.len() > 20 {
+        return None;
+    }
+    raw.into_iter()
+        .map(|(k, v)| {
+            let text = match v {
+                serde_json::Value::String(s) if s.len() <= 1024 => s,
+                serde_json::Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
+                _ => return None,
+            };
+            (k.len() <= 64).then_some((k, text))
+        })
+        .collect()
+}
+
+/// Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 #[utoipa::path(
     get,
-    path = "/v1/auth/telegram/widget",
+    path = "/v1/auth/telegram/config",
     tag = "auth",
     security(),
     responses(
-        (status = 200, body = WidgetConfig),
+        (status = 200, body = TelegramLoginConfig),
         (status = 404, description = "Вход с сайта не настроен (нет токена бота хаба)", body = Problem, content_type = "application/problem+json"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
-        (status = 503, description = "Telegram не ответил на getMe", body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn widget(
+pub async fn login_config(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let token = hub_token(&state)?;
+    let id = bot_id(hub_token(&state)?)
+        .ok_or_else(|| ApiError::NotFound("web login is not configured".into()))?;
     state
         .limiter
         .check("login", &web::client_ip(&headers), LOGIN_PER_MIN)
         .await?;
-    let username = bot_username(&state, token).await?;
     let nonce = session::new_token()?;
     Ok((
         AppendHeaders([
@@ -143,68 +194,98 @@ pub async fn widget(
             ),
             (header::CACHE_CONTROL, "no-store".to_string()),
         ]),
-        Json(WidgetConfig {
-            bot_username: username,
+        Json(TelegramLoginConfig {
+            bot_id: id,
             state: nonce,
         }),
     )
         .into_response())
 }
 
-/// Разбор возврата из Telegram. `Err` — короткий код причины для страницы входа.
+/// Две строки равны, сравнение за постоянное время.
+fn same_secret(a: &str, b: &str) -> bool {
+    !a.is_empty() && a.len() == b.len() && bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+}
+
+/// Разбор возврата из Telegram. `Err` — причина отказа для страницы входа.
 async fn sign_in(
     state: &AppState,
     headers: &HeaderMap,
-    mut params: BTreeMap<String, String>,
-) -> Result<String, &'static str> {
-    let token = state
-        .config
-        .web
-        .hub_bot_token
-        .as_deref()
-        .ok_or("disabled")?;
+    body: TelegramLoginBody,
+) -> Result<String, ApiError> {
+    let rejected = |reason| ApiError::LoginRejected { reason };
+    let token = hub_token(state).map_err(|_| rejected("disabled"))?;
     state
         .limiter
         .check("login", &web::client_ip(headers), LOGIN_PER_MIN)
-        .await
-        .map_err(|_| "rate")?;
+        .await?;
 
-    // Наша метка не входит в подпись Telegram: убираем её до проверки и сверяем с cookie этого браузера.
-    let from_url = params.remove("state").unwrap_or_default();
     let from_cookie = web::cookie_value(headers, LOGIN_STATE_COOKIE).unwrap_or_default();
-    let same = !from_url.is_empty()
-        && from_url.len() == from_cookie.len()
-        && bool::from(from_url.as_bytes().ct_eq(from_cookie.as_bytes()));
-    if !same {
-        return Err("state");
+    if !same_secret(&body.state, from_cookie) {
+        return Err(rejected("state"));
     }
-
+    let fields = login_fields(body.fields).ok_or_else(|| rejected("malformed"))?;
     let now = chrono::Utc::now().timestamp();
-    let login = telegram_login::verify(token, &params, now).map_err(|e| e.code())?;
+    let login = telegram_login::verify(token, &fields, now).map_err(|e| rejected(e.code()))?;
 
     let sessions = state.sessions();
     // Одна подпись — один вход: повтор (в том числе из истории браузера) отклоняется.
-    if !sessions
-        .mark_login_seen(&login.hash)
-        .await
-        .map_err(|_| "internal")?
-    {
-        return Err("replay");
+    if !sessions.mark_login_seen(&login.hash).await? {
+        return Err(rejected("replay"));
     }
     let (user_id, _) = users::ensure(&state.db, login.telegram_id, None)
         .await
         .map_err(|err| match err {
-            // заблокированному вход закрыт: страница входа покажет «вход отключён для этого аккаунта»
-            ApiError::AccountBlocked => "disabled",
-            err => {
-                tracing::error!(error = %err, "ensure user on web login");
-                "internal"
-            }
+            // заблокированному вход закрыт: страница покажет «вход отключён для этого аккаунта»
+            ApiError::AccountBlocked => rejected("disabled"),
+            err => err,
         })?;
-    sessions
-        .create(user_id, login.telegram_id)
-        .await
-        .map_err(|_| "internal")
+    sessions.create(user_id, login.telegram_id).await
+}
+
+/// Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+/// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/telegram/login",
+    tag = "auth",
+    security(),
+    request_body = TelegramLoginBody,
+    responses(
+        (status = 204, description = "Вход выполнен: cookie `__Host-session`, метка входа стёрта"),
+        (status = 401, description = "Вход отклонён; `code = login_rejected`, причина в `extra.reason`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "Нет заголовка `X-Requested-With: anime-hub` или чужой Origin", body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<TelegramLoginBody>,
+) -> Result<Response, ApiError> {
+    web::check_csrf(&Method::POST, &headers)?;
+    let result = sign_in(&state, &headers, body).await;
+    let token = match result {
+        Ok(token) => token,
+        Err(err) => {
+            if let ApiError::LoginRejected { reason } = &err {
+                tracing::info!(reason, "web login rejected");
+            }
+            return Err(err);
+        }
+    };
+    Ok((
+        StatusCode::NO_CONTENT,
+        AppendHeaders([
+            (
+                header::SET_COOKIE,
+                web::set_cookie(SESSION_COOKIE, &token, IDLE_TTL_SECS),
+            ),
+            (header::SET_COOKIE, web::clear_cookie(LOGIN_STATE_COOKIE)),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ]),
+    )
+        .into_response())
 }
 
 pub(super) fn redirect(to: &str, cookies: Vec<String>) -> Response {
@@ -220,42 +301,6 @@ pub(super) fn redirect(to: &str, cookies: Vec<String>) -> Response {
         ),
     )
         .into_response()
-}
-
-/// Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-/// При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
-#[utoipa::path(
-    get,
-    path = "/v1/auth/telegram/callback",
-    tag = "auth",
-    security(),
-    params(
-        ("state" = String, Query, description = "Метка из /v1/auth/telegram/widget; должна совпасть с cookie `__Host-login`"),
-        ("id" = i64, Query, description = "Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть"),
-    ),
-    responses(
-        (status = 303, description = "Успех: `Location: /` и cookie `__Host-session`. Ошибка: `Location: /login.html?error=<код>`; коды: state, signature, expired, replay, malformed, rate, disabled, internal"),
-    )
-)]
-pub async fn callback(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(params): Query<BTreeMap<String, String>>,
-) -> Response {
-    let clear_state = web::clear_cookie(LOGIN_STATE_COOKIE);
-    match sign_in(&state, &headers, params).await {
-        Ok(token) => redirect(
-            HOME_PAGE,
-            vec![
-                web::set_cookie(SESSION_COOKIE, &token, IDLE_TTL_SECS),
-                clear_state,
-            ],
-        ),
-        Err(code) => {
-            tracing::info!(code, "web login rejected");
-            redirect(&format!("{LOGIN_PAGE}?error={code}"), vec![clear_state])
-        }
-    }
 }
 
 pub(super) fn no_content(cookie: String) -> Response {

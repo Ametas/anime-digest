@@ -22,11 +22,11 @@ pub struct Problem {
     pub title: String,
     pub status: u16,
     /// Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-    /// `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+    /// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
     pub code: String,
     pub detail: String,
     pub request_id: Option<String>,
-    /// Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`.
+    /// Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra: Option<serde_json::Value>,
 }
@@ -56,6 +56,9 @@ pub enum ApiError {
     /// Пользователь заблокирован администратором: отказ на любой пользовательский запрос, от бота и от сайта.
     #[error("the account is blocked")]
     AccountBlocked,
+    /// Вход отклонён: неверная подпись, истёкшие или повторные данные, чужая метка. Причина — в `extra.reason`.
+    #[error("login was rejected")]
+    LoginRejected { reason: &'static str },
     #[error("too many requests")]
     RateLimited { retry_after_secs: u64 },
     /// Внешний источник данных сейчас недоступен (сеть, выключатель, ошибка ответа); запрос можно повторить позже.
@@ -85,6 +88,7 @@ impl ApiError {
             ApiError::Conflict(_) => "conflict",
             ApiError::AlreadySubscribed => "already_subscribed",
             ApiError::AccountBlocked => "account_blocked",
+            ApiError::LoginRejected { .. } => "login_rejected",
             ApiError::FeatureDisabled { .. } => "feature_disabled",
             ApiError::LimitExceeded { .. } => "limit_exceeded",
             ApiError::RateLimited { .. } => "rate_limited",
@@ -96,7 +100,7 @@ impl ApiError {
 
     pub fn status(&self) -> StatusCode {
         match self {
-            ApiError::Unauthorized => StatusCode::UNAUTHORIZED,
+            ApiError::Unauthorized | ApiError::LoginRejected { .. } => StatusCode::UNAUTHORIZED,
             ApiError::Forbidden(_)
             | ApiError::FeatureDisabled { .. }
             | ApiError::AccountBlocked => StatusCode::FORBIDDEN,
@@ -121,6 +125,7 @@ impl ApiError {
             ApiError::Conflict(_) => "Conflict",
             ApiError::AlreadySubscribed => "Already subscribed",
             ApiError::AccountBlocked => "Account is blocked",
+            ApiError::LoginRejected { .. } => "Login rejected",
             ApiError::FeatureDisabled { .. } => "Feature is not available on the plan",
             ApiError::LimitExceeded { .. } => "Limit exceeded",
             ApiError::RateLimited { .. } => "Rate limited",
@@ -146,6 +151,7 @@ impl IntoResponse for ApiError {
             ApiError::FeatureDisabled { feature } => {
                 Some(serde_json::json!({ "feature": feature }))
             }
+            ApiError::LoginRejected { reason } => Some(serde_json::json!({ "reason": reason })),
             _ => None,
         };
         let status = self.status();

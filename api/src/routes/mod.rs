@@ -293,8 +293,8 @@ pub fn router(state: AppState) -> Router {
 
     // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
     let auth_routes = Router::new()
-        .route("/auth/telegram/widget", get(auth::widget))
-        .route("/auth/telegram/callback", get(auth::callback))
+        .route("/auth/telegram/config", get(auth::login_config))
+        .route("/auth/telegram/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/admin/widget", get(auth_admin::widget))
         .route("/auth/admin/callback", get(auth_admin::callback))

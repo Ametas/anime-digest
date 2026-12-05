@@ -881,44 +881,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       security: []
-  /v1/auth/telegram/callback:
+  /v1/auth/telegram/config:
     get:
       tags:
       - auth
-      summary: |-
-        Возврат из виджета Telegram: проверяет метку, подпись и свежесть, заводит сессию и ведёт на главную.
-        При любой ошибке — на страницу входа с кодом причины в `?error=`; подробностей наружу нет.
-      operationId: callback
-      parameters:
-      - name: state
-        in: query
-        description: Метка из /v1/auth/telegram/widget; должна совпасть с cookie `__Host-login`
-        required: true
-        schema:
-          type: string
-      - name: id
-        in: query
-        description: Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '303':
-          description: 'Успех: `Location: /` и cookie `__Host-session`. Ошибка: `Location: /login.html?error=<код>`; коды: state, signature, expired, replay, malformed, rate, disabled, internal'
-      security: []
-  /v1/auth/telegram/widget:
-    get:
-      tags:
-      - auth
-      summary: Настройки виджета для страницы входа и метка начатого входа (ставится в cookie `__Host-login`).
-      operationId: widget
+      summary: Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
+      operationId: login_config
       responses:
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WidgetConfig'
+                $ref: '#/components/schemas/TelegramLoginConfig'
         '404':
           description: Вход с сайта не настроен (нет токена бота хаба)
           content:
@@ -930,8 +904,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-        '503':
-          description: Telegram не ответил на getMe
+      security: []
+  /v1/auth/telegram/login:
+    post:
+      tags:
+      - auth
+      summary: |-
+        Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
+        Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelegramLoginBody'
+        required: true
+      responses:
+        '204':
+          description: 'Вход выполнен: cookie `__Host-session`, метка входа стёрта'
+        '401':
+          description: Вход отклонён; `code = login_rejected`, причина в `extra.reason`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
           content:
             application/problem+json:
               schema:
@@ -6176,11 +6179,11 @@ components:
           type: string
           description: |-
             Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-            `limit_exceeded`, `rate_limited`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+            `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
         detail:
           type: string
         extra:
-          description: 'Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`.'
+          description: 'Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.'
         request_id:
           type:
           - string
@@ -7545,6 +7548,44 @@ components:
         size_bytes:
           type: integer
           format: int64
+    TelegramFieldValue:
+      oneOf:
+      - type: string
+      - type: integer
+        format: int64
+      description: |-
+        Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
+        Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
+    TelegramLoginBody:
+      type: object
+      description: Поля, которые Telegram вернул во фрагменте `#tgAuthResult`, и метка начатого входа.
+      required:
+      - state
+      - fields
+      properties:
+        fields:
+          type: object
+          description: 'Поля как есть (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`): подпись покрывает все присланные.'
+          additionalProperties:
+            $ref: '#/components/schemas/TelegramFieldValue'
+          propertyNames:
+            type: string
+        state:
+          type: string
+          description: 'Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`.'
+    TelegramLoginConfig:
+      type: object
+      description: Что нужно странице входа, чтобы отправить человека в Telegram.
+      required:
+      - bot_id
+      - state
+      properties:
+        bot_id:
+          type: string
+          description: 'Числовой id бота хаба (часть токена до `:`): параметр `bot_id` адреса `oauth.telegram.org/auth`.'
+        state:
+          type: string
+          description: Метка начатого входа; такая же лежит в cookie `__Host-login`. Страница присылает её обратно с полями Telegram.
     TelegramName:
       type: object
       required:

@@ -25,7 +25,7 @@ use crate::{
     ),
     paths(
         system::health, system::ready, system::ping, system::test_event,
-        crate::routes::auth::widget, crate::routes::auth::callback, crate::routes::auth::logout, crate::routes::auth::logout_all,
+        crate::routes::auth::login_config, crate::routes::auth::login, crate::routes::auth::logout, crate::routes::auth::logout_all,
         crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
         crate::routes::me::bot_state, crate::routes::me::get_entitlements, crate::routes::me::get_feature,
         crate::routes::me::post_usage, crate::routes::me::get_referrals,
@@ -54,7 +54,7 @@ use crate::{
         crate::routes::admin::catalog_unlink, crate::routes::admin::franchise_detach, crate::routes::admin::franchise_allow, crate::routes::admin::franchise_dissolve, crate::routes::admin::catalog_purge,
     ),
     components(schemas(
-        Problem, crate::routes::auth::WidgetConfig, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
+        Problem, crate::routes::auth::WidgetConfig, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
         users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
         bots::BotInfo, bots::RegisterSelf,
         entitlements::Entitlements, entitlements::PlanState, entitlements::FeatureState, entitlements::UsageRequest, entitlements::UsageResult,
