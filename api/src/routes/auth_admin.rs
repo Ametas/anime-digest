@@ -46,6 +46,7 @@ fn moderation_token(state: &AppState) -> Result<&str, ApiError> {
 #[utoipa::path(
     get,
     path = "/v1/auth/admin/widget",
+    operation_id = "admin_widget",
     tag = "auth",
     security(),
     responses(
@@ -200,6 +201,7 @@ fn entered(cookies: Vec<String>) -> Response {
 #[utoipa::path(
     get,
     path = "/v1/auth/admin/callback",
+    operation_id = "admin_callback",
     tag = "auth",
     security(),
     params(
@@ -233,6 +235,7 @@ pub async fn callback(
 #[utoipa::path(
     get,
     path = "/v1/auth/admin/verify",
+    operation_id = "admin_verify",
     tag = "auth",
     security(),
     responses(
@@ -265,6 +268,7 @@ pub async fn verify(
 #[utoipa::path(
     post,
     path = "/v1/auth/admin/logout",
+    operation_id = "admin_logout",
     tag = "auth",
     security(),
     responses(

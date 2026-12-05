@@ -2208,8 +2208,8 @@ type CatalogQuarantineParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// CallbackParams defines parameters for Callback.
-type CallbackParams struct {
+// AdminCallbackParams defines parameters for AdminCallback.
+type AdminCallbackParams struct {
 	// State Метка из /v1/auth/admin/widget; должна совпасть с cookie `__Host-admin-login`
 	State string `form:"state" json:"state"`
 
@@ -2718,27 +2718,27 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/subscriptions (the `Grant` operationId).
 	Grant(ctx context.Context, telegramId int64, body GrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Callback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
+	// AdminCallback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
 	//
-	// Corresponds with GET /v1/auth/admin/callback (the `Callback` operationId).
-	Callback(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
+	AdminCallback(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Logout Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
+	// AdminLogout Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 	//
-	// Corresponds with POST /v1/auth/admin/logout (the `Logout` operationId).
-	Logout(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/auth/admin/logout (the `AdminLogout` operationId).
+	AdminLogout(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Verify Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
+	// AdminVerify Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
 	// посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
 	//
-	// Corresponds with GET /v1/auth/admin/verify (the `Verify` operationId).
-	Verify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
+	AdminVerify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Widget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
+	// AdminWidget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
 	//
-	// Corresponds with GET /v1/auth/admin/widget (the `Widget` operationId).
-	Widget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
+	AdminWidget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Logout Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -3934,12 +3934,12 @@ func (c *Client) Grant(ctx context.Context, telegramId int64, body GrantJSONRequ
 	return c.Client.Do(req)
 }
 
-// Callback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
+// AdminCallback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 // Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
 //
-// Corresponds with GET /v1/auth/admin/callback (the `Callback` operationId).
-func (c *Client) Callback(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCallbackRequest(c.Server, params)
+// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
+func (c *Client) AdminCallback(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCallbackRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3950,11 +3950,11 @@ func (c *Client) Callback(ctx context.Context, params *CallbackParams, reqEditor
 	return c.Client.Do(req)
 }
 
-// Logout Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
+// AdminLogout Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 //
-// Corresponds with POST /v1/auth/admin/logout (the `Logout` operationId).
-func (c *Client) Logout(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewLogoutRequest(c.Server)
+// Corresponds with POST /v1/auth/admin/logout (the `AdminLogout` operationId).
+func (c *Client) AdminLogout(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminLogoutRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3965,12 +3965,12 @@ func (c *Client) Logout(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 	return c.Client.Do(req)
 }
 
-// Verify Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
+// AdminVerify Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
 // посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
 //
-// Corresponds with GET /v1/auth/admin/verify (the `Verify` operationId).
-func (c *Client) Verify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewVerifyRequest(c.Server)
+// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
+func (c *Client) AdminVerify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVerifyRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3981,11 +3981,11 @@ func (c *Client) Verify(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 	return c.Client.Do(req)
 }
 
-// Widget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
+// AdminWidget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
 //
-// Corresponds with GET /v1/auth/admin/widget (the `Widget` operationId).
-func (c *Client) Widget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewWidgetRequest(c.Server)
+// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
+func (c *Client) AdminWidget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminWidgetRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -6727,8 +6727,8 @@ func NewGrantRequestWithBody(server string, telegramId int64, contentType string
 	return req, nil
 }
 
-// NewCallbackRequest constructs an http.Request for the Callback method
-func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, error) {
+// NewAdminCallbackRequest constructs an http.Request for the AdminCallback method
+func NewAdminCallbackRequest(server string, params *AdminCallbackParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -6785,8 +6785,8 @@ func NewCallbackRequest(server string, params *CallbackParams) (*http.Request, e
 	return req, nil
 }
 
-// NewLogoutRequest constructs an http.Request for the Logout method
-func NewLogoutRequest(server string) (*http.Request, error) {
+// NewAdminLogoutRequest constructs an http.Request for the AdminLogout method
+func NewAdminLogoutRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -6812,8 +6812,8 @@ func NewLogoutRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
-// NewVerifyRequest constructs an http.Request for the Verify method
-func NewVerifyRequest(server string) (*http.Request, error) {
+// NewAdminVerifyRequest constructs an http.Request for the AdminVerify method
+func NewAdminVerifyRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -6839,8 +6839,8 @@ func NewVerifyRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
-// NewWidgetRequest constructs an http.Request for the Widget method
-func NewWidgetRequest(server string) (*http.Request, error) {
+// NewAdminWidgetRequest constructs an http.Request for the AdminWidget method
+func NewAdminWidgetRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -10993,35 +10993,35 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/subscriptions (the `Grant` operationId).
 	GrantWithResponse(ctx context.Context, telegramId int64, body GrantJSONRequestBody, reqEditors ...RequestEditorFn) (*GrantResponse, error)
 
-	// CallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
+	// AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/admin/callback (the `Callback` operationId).
-	CallbackWithResponse(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*CallbackResponse, error)
+	// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
+	AdminCallbackWithResponse(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*AdminCallbackResponse, error)
 
-	// LogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
+	// AdminLogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/auth/admin/logout (the `Logout` operationId).
-	LogoutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LogoutResponse, error)
+	// Corresponds with POST /v1/auth/admin/logout (the `AdminLogout` operationId).
+	AdminLogoutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminLogoutResponse, error)
 
-	// VerifyWithResponse Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
+	// AdminVerifyWithResponse Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
 	// посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/admin/verify (the `Verify` operationId).
-	VerifyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*VerifyResponse, error)
+	// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
+	AdminVerifyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminVerifyResponse, error)
 
-	// WidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
+	// AdminWidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/admin/widget (the `Widget` operationId).
-	WidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*WidgetResponse, error)
+	// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
+	AdminWidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminWidgetResponse, error)
 
 	// LogoutWithResponse Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -12877,18 +12877,18 @@ func (r GrantResponse) ContentType() string {
 	return ""
 }
 
-type CallbackResponse struct {
+type AdminCallbackResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 }
 
 // GetBody returns the raw response body bytes
-func (r CallbackResponse) GetBody() []byte {
+func (r AdminCallbackResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r CallbackResponse) Status() string {
+func (r AdminCallbackResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -12896,7 +12896,7 @@ func (r CallbackResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r CallbackResponse) StatusCode() int {
+func (r AdminCallbackResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -12904,14 +12904,14 @@ func (r CallbackResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CallbackResponse) ContentType() string {
+func (r AdminCallbackResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type LogoutResponse struct {
+type AdminLogoutResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -12919,17 +12919,17 @@ type LogoutResponse struct {
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r LogoutResponse) GetApplicationproblemJSON403() *Problem {
+func (r AdminLogoutResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
 }
 
 // GetBody returns the raw response body bytes
-func (r LogoutResponse) GetBody() []byte {
+func (r AdminLogoutResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r LogoutResponse) Status() string {
+func (r AdminLogoutResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -12937,7 +12937,7 @@ func (r LogoutResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r LogoutResponse) StatusCode() int {
+func (r AdminLogoutResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -12945,14 +12945,14 @@ func (r LogoutResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r LogoutResponse) ContentType() string {
+func (r AdminLogoutResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type VerifyResponse struct {
+type AdminVerifyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -12960,17 +12960,17 @@ type VerifyResponse struct {
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r VerifyResponse) GetApplicationproblemJSON404() *Problem {
+func (r AdminVerifyResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetBody returns the raw response body bytes
-func (r VerifyResponse) GetBody() []byte {
+func (r AdminVerifyResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r VerifyResponse) Status() string {
+func (r AdminVerifyResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -12978,7 +12978,7 @@ func (r VerifyResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r VerifyResponse) StatusCode() int {
+func (r AdminVerifyResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -12986,14 +12986,14 @@ func (r VerifyResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r VerifyResponse) ContentType() string {
+func (r AdminVerifyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type WidgetResponse struct {
+type AdminWidgetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -13007,32 +13007,32 @@ type WidgetResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r WidgetResponse) GetJSON200() *WidgetConfig {
+func (r AdminWidgetResponse) GetJSON200() *WidgetConfig {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON404() *Problem {
+func (r AdminWidgetResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON429() *Problem {
+func (r AdminWidgetResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r WidgetResponse) GetApplicationproblemJSON503() *Problem {
+func (r AdminWidgetResponse) GetApplicationproblemJSON503() *Problem {
 	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
-func (r WidgetResponse) GetBody() []byte {
+func (r AdminWidgetResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r WidgetResponse) Status() string {
+func (r AdminWidgetResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -13040,7 +13040,7 @@ func (r WidgetResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r WidgetResponse) StatusCode() int {
+func (r AdminWidgetResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -13048,7 +13048,7 @@ func (r WidgetResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r WidgetResponse) ContentType() string {
+func (r AdminWidgetResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -18335,58 +18335,58 @@ func (c *ClientWithResponses) GrantWithResponse(ctx context.Context, telegramId 
 	return ParseGrantResponse(rsp)
 }
 
-// CallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
+// AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 // Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/admin/callback (the `Callback` operationId).
-func (c *ClientWithResponses) CallbackWithResponse(ctx context.Context, params *CallbackParams, reqEditors ...RequestEditorFn) (*CallbackResponse, error) {
-	rsp, err := c.Callback(ctx, params, reqEditors...)
+// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
+func (c *ClientWithResponses) AdminCallbackWithResponse(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*AdminCallbackResponse, error) {
+	rsp, err := c.AdminCallback(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseCallbackResponse(rsp)
+	return ParseAdminCallbackResponse(rsp)
 }
 
-// LogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
+// AdminLogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/auth/admin/logout (the `Logout` operationId).
-func (c *ClientWithResponses) LogoutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LogoutResponse, error) {
-	rsp, err := c.Logout(ctx, reqEditors...)
+// Corresponds with POST /v1/auth/admin/logout (the `AdminLogout` operationId).
+func (c *ClientWithResponses) AdminLogoutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminLogoutResponse, error) {
+	rsp, err := c.AdminLogout(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseLogoutResponse(rsp)
+	return ParseAdminLogoutResponse(rsp)
 }
 
-// VerifyWithResponse Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
+// AdminVerifyWithResponse Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
 // посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/admin/verify (the `Verify` operationId).
-func (c *ClientWithResponses) VerifyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*VerifyResponse, error) {
-	rsp, err := c.Verify(ctx, reqEditors...)
+// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
+func (c *ClientWithResponses) AdminVerifyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminVerifyResponse, error) {
+	rsp, err := c.AdminVerify(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseVerifyResponse(rsp)
+	return ParseAdminVerifyResponse(rsp)
 }
 
-// WidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
+// AdminWidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/admin/widget (the `Widget` operationId).
-func (c *ClientWithResponses) WidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*WidgetResponse, error) {
-	rsp, err := c.Widget(ctx, reqEditors...)
+// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
+func (c *ClientWithResponses) AdminWidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminWidgetResponse, error) {
+	rsp, err := c.AdminWidget(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseWidgetResponse(rsp)
+	return ParseAdminWidgetResponse(rsp)
 }
 
 // LogoutWithResponse Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
@@ -20758,15 +20758,15 @@ func ParseGrantResponse(rsp *http.Response) (*GrantResponse, error) {
 	return response, nil
 }
 
-// ParseCallbackResponse parses an HTTP response from a CallbackWithResponse call
-func ParseCallbackResponse(rsp *http.Response) (*CallbackResponse, error) {
+// ParseAdminCallbackResponse parses an HTTP response from a AdminCallbackWithResponse call
+func ParseAdminCallbackResponse(rsp *http.Response) (*AdminCallbackResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &CallbackResponse{
+	response := &AdminCallbackResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -20774,15 +20774,15 @@ func ParseCallbackResponse(rsp *http.Response) (*CallbackResponse, error) {
 	return response, nil
 }
 
-// ParseLogoutResponse parses an HTTP response from a LogoutWithResponse call
-func ParseLogoutResponse(rsp *http.Response) (*LogoutResponse, error) {
+// ParseAdminLogoutResponse parses an HTTP response from a AdminLogoutWithResponse call
+func ParseAdminLogoutResponse(rsp *http.Response) (*AdminLogoutResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &LogoutResponse{
+	response := &AdminLogoutResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -20803,15 +20803,15 @@ func ParseLogoutResponse(rsp *http.Response) (*LogoutResponse, error) {
 	return response, nil
 }
 
-// ParseVerifyResponse parses an HTTP response from a VerifyWithResponse call
-func ParseVerifyResponse(rsp *http.Response) (*VerifyResponse, error) {
+// ParseAdminVerifyResponse parses an HTTP response from a AdminVerifyWithResponse call
+func ParseAdminVerifyResponse(rsp *http.Response) (*AdminVerifyResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &VerifyResponse{
+	response := &AdminVerifyResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -20832,15 +20832,15 @@ func ParseVerifyResponse(rsp *http.Response) (*VerifyResponse, error) {
 	return response, nil
 }
 
-// ParseWidgetResponse parses an HTTP response from a WidgetWithResponse call
-func ParseWidgetResponse(rsp *http.Response) (*WidgetResponse, error) {
+// ParseAdminWidgetResponse parses an HTTP response from a AdminWidgetWithResponse call
+func ParseAdminWidgetResponse(rsp *http.Response) (*AdminWidgetResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &WidgetResponse{
+	response := &AdminWidgetResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

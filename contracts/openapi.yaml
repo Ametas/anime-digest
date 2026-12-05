@@ -518,7 +518,7 @@ paths:
       summary: |-
         Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
         Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
-      operationId: callback
+      operationId: admin_callback
       parameters:
       - name: state
         in: query
@@ -542,7 +542,7 @@ paths:
       tags:
       - auth
       summary: 'Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.'
-      operationId: logout
+      operationId: admin_logout
       responses:
         '204':
           description: Сессия отозвана, cookie стёрта
@@ -560,7 +560,7 @@ paths:
       summary: |-
         Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
         посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
-      operationId: verify
+      operationId: admin_verify
       responses:
         '204':
           description: Действующая админская сессия
@@ -576,7 +576,7 @@ paths:
       tags:
       - auth
       summary: Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
-      operationId: widget
+      operationId: admin_widget
       responses:
         '200':
           content:

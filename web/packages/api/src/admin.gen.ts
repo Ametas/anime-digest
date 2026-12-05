@@ -252,7 +252,7 @@ export interface paths {
          * Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
          *     Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
          */
-        get: operations["callback"];
+        get: operations["admin_callback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -271,7 +271,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204. */
-        post: operations["logout"];
+        post: operations["admin_logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -289,7 +289,7 @@ export interface paths {
          * Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
          *     посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
          */
-        get: operations["verify"];
+        get: operations["admin_verify"];
         put?: never;
         post?: never;
         delete?: never;
@@ -306,7 +306,7 @@ export interface paths {
             cookie?: never;
         };
         /** Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`). */
-        get: operations["widget"];
+        get: operations["admin_widget"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1208,7 +1208,7 @@ export interface operations {
             };
         };
     };
-    callback: {
+    admin_callback: {
         parameters: {
             query: {
                 /** @description Метка из /v1/auth/admin/widget; должна совпасть с cookie `__Host-admin-login` */
@@ -1231,7 +1231,7 @@ export interface operations {
             };
         };
     };
-    logout: {
+    admin_logout: {
         parameters: {
             query?: never;
             header?: never;
@@ -1258,7 +1258,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    admin_verify: {
         parameters: {
             query?: never;
             header?: never;
@@ -1285,7 +1285,7 @@ export interface operations {
             };
         };
     };
-    widget: {
+    admin_widget: {
         parameters: {
             query?: never;
             header?: never;
