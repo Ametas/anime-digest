@@ -1,4 +1,5 @@
-import { createSiteClient } from '@anime-hub/api/site';
+import type { components } from '@anime-hub/api/site';
+import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DiarySettings, GroupedItem, ListView, Status } from './model';
 
@@ -164,5 +165,41 @@ export function useAddFranchise() {
   return useMutation({
     mutationFn: async (id: number) => (await createSiteClient().POST('/v1/me/diary/franchises/{id}/add-all', { params: { path: { id } }, body: {} })).data!,
     onSuccess: () => refreshEntries(queryClient, { genres: true }),
+  });
+}
+
+type WatchLink = components['schemas']['WatchLink'];
+
+/** Ссылка «где смотрю» записи; `null` — не задана (API отвечает `404`, это не ошибка экрана). */
+export function useWatchLink(titleId: number) {
+  return useQuery({
+    queryKey: [...KEY, 'link', titleId],
+    queryFn: async (): Promise<WatchLink | null> => {
+      try {
+        return (await createSiteClient().GET('/v1/me/diary/entries/{title_id}/link', { params: { path: { title_id: titleId } } })).data ?? null;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Сохранить (заменить) ссылку записи: сохраняется сразу, новый сайт уходит на проверку модераторам. Ответ кладётся прямо в кеш. */
+export function usePutWatchLink(titleId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (url: string) => (await createSiteClient().PUT('/v1/me/diary/entries/{title_id}/link', { params: { path: { title_id: titleId } }, body: { url } })).data!,
+    onSuccess: (link) => queryClient.setQueryData([...KEY, 'link', titleId], link),
+  });
+}
+
+/** Убрать ссылку записи (повтор безопасен). */
+export function useRemoveWatchLink(titleId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => { await createSiteClient().DELETE('/v1/me/diary/entries/{title_id}/link', { params: { path: { title_id: titleId } } }); },
+    onSuccess: () => queryClient.setQueryData([...KEY, 'link', titleId], null),
   });
 }

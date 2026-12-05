@@ -72,3 +72,12 @@
 
   .sheet:has(> .hero) > :not(.hero) { grid-column: 2; }
 }
+
+/* ссылка «где смотрю»: кнопка-ссылка и правка в один ряд, форма с полем и двумя кнопками */
+.linkView, .linkActs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.linkView .pc { flex-basis: 100%; margin: 0; }
+
+.linkForm { display: flex; flex-direction: column; gap: 10px; }
+
+.linkForm .pc { margin: 0; }

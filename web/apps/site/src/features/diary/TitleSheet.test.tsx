@@ -18,6 +18,9 @@ const franchise = {
 
 interface Call { method: string; path: string; body: unknown }
 
+/** Ссылка «где смотрю» у записи 1: состояние фальшивого API (задаётся и читается тестами). */
+const link: { current: null | { url: string; host: string; status: string; updated_at: string }; reject: number | null } = { current: null, reject: null };
+
 function fakeApi() {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -32,6 +35,15 @@ function fakeApi() {
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
       case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
+      case 'GET /v1/me/diary/entries/1/link':
+        return link.current ? ok(link.current) : new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
+      case 'PUT /v1/me/diary/entries/1/link': {
+        const url = (calls.at(-1)!.body as { url: string }).url;
+        if (link.reject === 400 || link.reject === 409) return new Response(JSON.stringify({ type: 'x', title: 'x', status: link.reject, code: 'invalid', detail: 'x' }), { status: link.reject, headers: { 'content-type': 'application/problem+json' } });
+        link.current = { url: url.startsWith('http') ? url : `https://${url}`, host: new URL(url.startsWith('http') ? url : `https://${url}`).host, status: 'pending', updated_at: '2026-01-01T00:00:00Z' };
+        return ok(link.current);
+      }
+      case 'DELETE /v1/me/diary/entries/1/link': link.current = null; return new Response(null, { status: 204 });
       case 'DELETE /v1/me/diary/entries/1': return new Response(null, { status: 204 });
       case 'POST /v1/me/diary/entries': return ok(entry);
       case 'POST /v1/me/diary/franchises/7/add-all': return ok({ added: 1, existing: 1, limit_reached: false, skipped: 0, source: 'shikimori' });
@@ -52,7 +64,7 @@ async function renderAt(url: string) {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); link.current = null; link.reject = null; });
 
 describe('шторка карточки тайтла', () => {
   it('показывает статус, прогресс, источники и состав франшизы', async () => {
@@ -130,5 +142,37 @@ describe('шторка карточки тайтла', () => {
     expect(within(dialog).getByRole('button', { name: 'Это первый тайтл франшизы' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Следующий тайтл франшизы: Данданн: фильм' }));
     await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/entries/2')).toBe(true));
+  });
+
+  it('ссылка «где смотрю»: добавить — уходит в API, показывается «Смотреть» с проверкой сайта; изменить и удалить', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Добавить ссылку' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Ссылка на сайт или страницу' }), 'anime.example.com/dandadan');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path.endsWith('/link'))?.body).toEqual({ url: 'anime.example.com/dandadan' }));
+    const watch = await within(dialog).findByRole('link', { name: 'Смотреть: anime.example.com' });
+    expect(watch).toHaveAttribute('href', 'https://anime.example.com/dandadan');
+    expect(watch).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(dialog).getByText('Сайт ещё проверяют модераторы; ссылка уже работает.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+    expect(await within(dialog).findByRole('button', { name: 'Добавить ссылку' })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/link'))).toBe(true);
+  });
+
+  it('ссылка: неподходящий адрес и отклонённый сайт объяснены, поле остаётся', async () => {
+    link.reject = 400;
+    fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Добавить ссылку' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Ссылка на сайт или страницу' }), '127.0.0.1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    expect(await within(dialog).findByText(/Не похоже на подходящую ссылку/)).toBeInTheDocument();
+    link.reject = 409;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    expect(await within(dialog).findByText(/не прошёл проверку модераторов/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Ссылка на сайт или страницу' })).toHaveValue('127.0.0.1');
   });
 });

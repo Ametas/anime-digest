@@ -3,6 +3,7 @@ import { Button, EpisodePicker, Progress, Segmented } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { CatalogPreview } from './CatalogPreview';
 import { FranchiseNav } from './FranchiseNav';
+import { WatchLinkSection } from './WatchLink';
 import { FranchiseMembers } from './FranchiseMembers';
 import { useEntry, useFranchise, usePatchEntry, useRemoveEntry } from './hooks';
 import { type Entry, maxProgress, percent, STATUSES, type Status } from './model';
@@ -73,14 +74,15 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         <h4>{t('diary.sheet.rating')}</h4>
         <Segmented variant="pills" aria-label={t('diary.sheet.ratingLabel')} value={entry.rating ? String(entry.rating) : ''} onValueChange={(v) => set({ rating: Number(v) })} options={RATINGS.map((r) => ({ value: r, label: r }))} />
       </section>
-      {sources && <section {...at(4)}><h4>{t('diary.sheet.sources')}</h4><p className={styles.src}>{sources}</p></section>}
+      <WatchLinkSection titleId={id} {...at(4)} />
+      {sources && <section {...at(5)}><h4>{t('diary.sheet.sources')}</h4><p className={styles.src}>{sources}</p></section>}
       {franchise.data && franchise.data.titles.length > 1 && (
-        <section {...at(5)}>
+        <section {...at(6)}>
           <h4>{t('diary.sheet.franchise', { name: franchise.data.name })}</h4>
           <FranchiseMembers members={franchise.data.titles} currentId={id} />
         </section>
       )}
-      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(6)}>{t('diary.sheet.remove')}</Button>
+      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(7)}>{t('diary.sheet.remove')}</Button>
     </div>
   );
 }
