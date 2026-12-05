@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { useEntitlements } from '../plan';
-import { Garland } from './Garland';
+import { Festive, Garland, SeasonFx } from './lazy';
 import { prefersReducedMotion } from './hooks';
 import { usePrefs } from './prefs';
-import { SeasonFx } from './SeasonFx';
 import { useLookState } from './useLookState';
 
 /**
@@ -29,10 +28,10 @@ export function LookEffects({ guest = false }: { /** Страница входа
     return () => window.clearTimeout(timer);
   }, [prefs.look, state.season]);
   return (
-    <>
-      <SeasonFx season={state.season} light={state.look === 'light'} on={state.fx} />
+    <Festive>
+      {state.fx && <SeasonFx season={state.season} light={state.look === 'light'} on />}
       {state.fest && <Garland />}
-    </>
+    </Festive>
   );
 }
 

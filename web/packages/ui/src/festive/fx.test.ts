@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { build, FXCFG, particleCount, spawn, step } from './fx';
-import { SEASONS } from './model';
+import { build, FXCFG, particleCount, type Season, spawn, step } from './fx';
+
+const SEASONS = Object.keys(FXCFG) as Season[];
 
 const seq = (values: number[]) => { let i = 0; return () => values[i++ % values.length]!; };
 

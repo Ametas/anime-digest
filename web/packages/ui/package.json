@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
-    "./test-setup": "./src/test-setup.ts"
+    "./test-setup": "./src/test-setup.ts",
+    "./festive": "./src/festive/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

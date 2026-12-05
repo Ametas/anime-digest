@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { build, draw, type Particle, step } from './fx';
-import type { Season } from './model';
+import { build, draw, type Particle, type Season, step } from './fx';
 import styles from './SeasonFx.module.css';
+
+export type { Season };
 
 interface Props {
   season: Season;

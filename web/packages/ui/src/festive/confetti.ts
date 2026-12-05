@@ -1,9 +1,9 @@
 import { confettiPieces } from './festive';
-import { prefersReducedMotion } from './hooks';
+import { reducedMotion } from '../hooks/useReducedMotion';
 
 /** Конфетти на 3.4 секунды поверх экрана (при выборе праздника администратором и включении оформления). С «уменьшить движение» не показывается. */
 export function fireConfetti(): void {
-  if (prefersReducedMotion()) return;
+  if (reducedMotion()) return;
   const canvas = document.createElement('canvas');
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = window.innerWidth;

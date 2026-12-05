@@ -3,7 +3,7 @@ import { BrandMark, DiaryIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon,
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { NavLink } from 'react-router';
-import { LogoDeco, useLookState } from '../features/look';
+import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
 import styles from './Rail.module.css';
 
@@ -31,7 +31,7 @@ export function Rail() {
       <BrandMark asChild pro={pro}>
         <NavLink to="/pro" data-logo className={styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
           A
-          <LogoDeco pro={pro} fest={fest} />
+          <Festive>{(pro || fest) && <LogoDeco pro={pro} fest={fest} />}</Festive>
         </NavLink>
       </BrandMark>
       <nav ref={nav} className={styles.nav} aria-label={t('nav.label')}>

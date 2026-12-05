@@ -1,6 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, ContrastIcon, MoonIcon, Segmented, SettingRow, SunIcon, Switch, ThemePicker } from '@anime-hub/ui';
-import { fireConfetti } from './confetti';
+import { fireConfetti } from './lazy';
 import { useAppearance } from './hooks';
 import { festOn, LOOKS, type Look, SEASONS } from './model';
 import { setPrefs, usePrefs } from './prefs';
@@ -36,7 +36,7 @@ export function LookSettings() {
         <Switch
           aria-label={t('look.fest.title')}
           checked={prefs.fest}
-          onCheckedChange={(fest) => { setPrefs({ fest }); if (fest && festOn({ fest }, admin, new Date())) fireConfetti(); }}
+          onCheckedChange={(fest) => { setPrefs({ fest }); if (fest && festOn({ fest }, admin, new Date())) void fireConfetti(); }}
         />
       </SettingRow>
       <SettingRow title={t('look.season.title')} hint={t('look.season.hint')}>
