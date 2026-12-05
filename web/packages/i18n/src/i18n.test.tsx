@@ -35,4 +35,18 @@ describe('i18n', () => {
     expect(result.current.monthYear('2026-03')).toMatch(/мар.*26/);
     expect(result.current.dateLong('2026-12-04T12:00:00Z')).toContain('декабря');
   });
+
+  it('размер и промежуток читаются человеком: старшие единицы, без лишнего', async () => {
+    const i = await createI18n(commonResources);
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nextProvider, { i18n: i }, children);
+    const { result } = renderHook(() => useFormat(), { wrapper });
+    const { bytes, span } = result.current;
+    expect(bytes(0)).toMatch(/^0\s?б/i);
+    expect(bytes(1536)).toMatch(/^1,5\s?кб/i);
+    expect(bytes(5 * 1024 * 1024)).toMatch(/^5\s?мб/i);
+    expect(span(45)).toMatch(/^45\s?с/);
+    expect(span(125)).toMatch(/^2\s?м.*5\s?с/);
+    expect(span(3 * 86400 + 4 * 3600 + 59)).toMatch(/^3\s?д.*4\s?ч/);
+    expect(span(0)).toMatch(/^0\s?с/);
+  });
 });

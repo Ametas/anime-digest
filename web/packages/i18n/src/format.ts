@@ -21,6 +21,27 @@ export function useFormat() {
     weekdayDate: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d)),
     /** «4 декабря 2026 г.» */
     dateLong: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { dateStyle: 'long' }).format(new Date(d)),
+    /** Размер в байтах, как его читает человек: «12,4 МБ». */
+    bytes: (n: number) => {
+      const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+      let value = n;
+      let i = 0;
+      while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+      return new Intl.NumberFormat(lng, { style: 'unit', unit: units[i], unitDisplay: 'short', maximumFractionDigits: i === 0 ? 0 : 1 }).format(value);
+    },
+    /** Промежуток в секундах двумя старшими единицами: «3 д 4 ч», «12 мин 5 с». */
+    span: (secs: number) => {
+      const parts = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]] as const;
+      let rest = Math.max(0, Math.floor(secs));
+      const out: string[] = [];
+      for (const [unit, size] of parts) {
+        const n = Math.floor(rest / size);
+        rest -= n * size;
+        if (n > 0 || (out.length === 0 && unit === 'second')) out.push(new Intl.NumberFormat(lng, { style: 'unit', unit, unitDisplay: 'narrow' }).format(n));
+        if (out.length === 2) break;
+      }
+      return out.join(' ');
+    },
     relative: (value: number, unit: Intl.RelativeTimeFormatUnit) => new Intl.RelativeTimeFormat(lng, { numeric: 'auto' }).format(value, unit),
   }), [lng]);
 }
