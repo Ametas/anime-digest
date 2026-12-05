@@ -280,9 +280,17 @@ async fn days_are_cut_by_the_users_timezone_and_the_window_is_validated(pool: Pg
     };
     let utc = day_of("UTC").await;
     let tokyo = day_of("Asia/Tokyo").await;
+    // Токио: событие 03:00 послезавтра по его календарю, а «сегодня» в Токио до 15:00 UTC совпадает с сегодняшним днём UTC,
+    // после 15:00 UTC уже завтрашнее. Поэтому ожидаемый номер дня считаем по часам теста, а не фиксируем.
+    let tokyo_expected: i32 = sqlx::query_scalar(
+        "select ((date_trunc('day', now() at time zone 'utc') + interval '1 day 18 hours') at time zone 'utc' at time zone 'Asia/Tokyo')::date - (now() at time zone 'Asia/Tokyo')::date",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
     assert_eq!(
         (utc, tokyo),
-        (Some(1), Some(1)),
+        (Some(1), Some(tokyo_expected as usize)),
         "UTC: завтра (день 1 от сегодняшнего UTC); Токио: день события считается в поясе пользователя"
     );
     // валидация окна
