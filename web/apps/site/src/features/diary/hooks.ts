@@ -117,6 +117,15 @@ export function useEntry(titleId: number | null) {
   });
 }
 
+/** Карточка тайтла каталога (с записью дневника, если она есть): для тайтлов, которых в дневнике ещё нет, например из расписания. */
+export function useTitleCard(id: number | null) {
+  return useQuery({
+    queryKey: [...KEY, 'card', id],
+    enabled: id != null,
+    queryFn: async () => (await createSiteClient().GET('/v1/catalog/titles/{id}', { params: { path: { id: id! } } })).data!,
+  });
+}
+
 /** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. */
 export function useFranchise(id: number | null | undefined) {
   return useQuery({
@@ -140,14 +149,5 @@ export function useAddFranchise() {
   return useMutation({
     mutationFn: async (id: number) => (await createSiteClient().POST('/v1/me/diary/franchises/{id}/add-all', { params: { path: { id } }, body: {} })).data!,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
-  });
-}
-
-/** Франшизы пользователя для фильтра над списком; у каждой — сколько записей выбранного статуса (0 — вкладка пуста). */
-export function useFranchiseChips(status: Status | null) {
-  return useQuery({
-    queryKey: [...KEY, 'franchise-chips', status],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises', { params: { query: { status: status ?? undefined } } })).data!,
-    placeholderData: keepPreviousData,
   });
 }

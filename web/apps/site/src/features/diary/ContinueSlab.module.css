@@ -8,21 +8,21 @@
   display: flex;
   align-items: flex-end;
   min-width: 0;
-  min-height: 340px;
+  min-height: clamp(340px, 16vw, 460px);
   padding: var(--pad);
   border-radius: var(--r-sm);
   background: var(--fill);
   color: var(--on-fill);
 }
 
-/* обложка — фон блока; по наведению съезжает в карточку справа */
+/* обложка — фон блока на всю площадь; по наведению или фокусу она слегка приближается (блок режет лишнее) */
 .cover {
   position: absolute;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   border-radius: var(--r-sm);
-  transition: inset var(--dur-slow) var(--out), border-radius var(--dur-slow) var(--out);
+  transition: transform var(--dur-slow) var(--out);
 }
 
 .cover::after {
@@ -35,7 +35,7 @@
   transition: opacity var(--dur);
 }
 
-.content { position: relative; z-index: 2; max-width: calc(100% - 214px); }
+.content { position: relative; z-index: 2; max-width: min(100%, 44rem); }
 
 .tag { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 
@@ -46,14 +46,12 @@
 .acts { display: flex; flex-wrap: wrap; gap: 10px; }
 
 @media (hover: hover) {
-  .slab:hover,
-  .slab:has(:focus-visible) { --cv-glyph: 7.5rem; --cv-label: 1; }
-
   .slab:hover .cover,
-  .slab:has(:focus-visible) .cover { inset: var(--pad) var(--pad) var(--pad) calc(100% - var(--pad) - 190px); border-radius: var(--r-sm); }
+  .slab:has(:focus-visible) .cover { transform: scale(1.06); }
+}
 
-  .slab:hover .cover::after,
-  .slab:has(:focus-visible) .cover::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cover { transition: none; }
 }
 
 @media (max-width: 40rem) {

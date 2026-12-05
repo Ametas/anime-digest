@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Progress, Segmented } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
+import { CatalogPreview } from './CatalogPreview';
 import { FranchiseMembers } from './FranchiseMembers';
 import { useEntry, useFranchise, usePatchEntry, useRemoveEntry } from './hooks';
 import { type Entry, maxProgress, percent, STATUSES, type Status } from './model';
@@ -80,6 +81,7 @@ export function TitleSheetContent({ id }: { id: number }) {
   const { t } = useTranslation('site');
   const entry = useEntry(id);
   if (entry.isPending) return <p role="status">{t('diary.loading')}</p>;
-  if (entry.isError) return <p role="alert">{t('diary.error')}</p>;
+  // тайтла нет в дневнике (запись не найдена): показываем его карточку из каталога
+  if (entry.isError) return <CatalogPreview id={id} />;
   return <TitleSheetBody entry={entry.data} />;
 }

@@ -1,5 +1,7 @@
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 
+.selected { border-top-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+
 .thumb { width: 56px; padding: 0; }
 
 .main { display: flex; flex-direction: column; min-width: 0; }

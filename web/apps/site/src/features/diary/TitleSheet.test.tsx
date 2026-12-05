@@ -28,6 +28,7 @@ function fakeApi() {
     switch (`${req.method} ${path}`) {
       case 'GET /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
+      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'DELETE /v1/me/diary/entries/1': return new Response(null, { status: 204 });
       case 'POST /v1/me/diary/entries': return ok(entry);
@@ -91,6 +92,16 @@ describe('шторка карточки тайтла', () => {
     expect(await within(dialog).findByText('В дневнике 1 из 2')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить весь состав' }));
     await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
+  });
+
+  it('тайтл вне дневника: карточка каталога и «В дневник»', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=5');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Короткое описание.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Экшен · Комедия')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'В дневник' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title_id: 5, status: 'planned' }));
   });
 
   it('без параметров в адресе шторки нет', async () => {

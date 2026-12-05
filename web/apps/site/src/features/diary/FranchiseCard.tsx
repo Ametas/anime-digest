@@ -2,23 +2,22 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Cover, OverlayButton, Progress, useRise } from '@anime-hub/ui';
 import type { components } from '@anime-hub/api/site';
 import { glyphOf } from './model';
-import { useOpenTitle } from './useOpenTitle';
 import styles from './cards.module.css';
 
 type Franchise = components['schemas']['DiaryFranchise'];
 
-/** Карточка франшизы: несколько записей одной франшизы; полоса — сколько из них завершено. */
-export function FranchiseCard({ franchise }: { franchise: Franchise }) {
+/** Карточка франшизы: несколько записей одной франшизы; полоса — сколько из них завершено. Нажатие отмечает её и раскрывает слайдер тайтлов под строкой. */
+export function FranchiseCard({ franchise, selected, onToggle }: { franchise: Franchise; selected: boolean; onToggle: () => void }) {
   const { t } = useTranslation('site');
-  const { openFranchise } = useOpenTitle();
   const rise = useRise();
   const share = franchise.entries_count === 0 ? 0 : (franchise.completed_count / franchise.entries_count) * 100;
   return (
-    <li {...rise} className={styles.card}>
+    <li {...rise} className={selected ? `${styles.card} ${styles.selected}` : styles.card}>
       <div className={styles.cover}>
-        <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} title={franchise.name} />
-        <OverlayButton aria-label={franchise.name} onClick={() => openFranchise(franchise.id)} />
+        <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} />
+        <OverlayButton aria-label={franchise.name} aria-expanded={selected} onClick={onToggle} />
       </div>
+      <p className={styles.name} title={franchise.name}>{franchise.name}</p>
       <Progress value={share} aria-label={t('diary.franchise.progress', { name: franchise.name })} />
       <div className={styles.foot}>
         <span>{t('diary.franchise.done', { completed: franchise.completed_count, total: franchise.entries_count })}</span>

@@ -1,0 +1,7 @@
+.strip { --slide: clamp(9.5rem, 9vw, 14rem); display: grid; gap: 14px; margin-block: 0 10px; padding: clamp(14px, 1.4vw, 24px); border: 1px solid var(--bd3); border-radius: var(--r-md); background: var(--s1); }
+
+.strip[data-compact] { --slide: clamp(7.5rem, 7vw, 10rem); }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+.head h3 { margin: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }

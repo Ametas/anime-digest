@@ -171,10 +171,19 @@
       "limit": "Лимит тарифа исчерпан: остальные тайтлы не добавлены.",
       "ratio": "{{current}} / {{total}}"
     },
-    "franchiseFilter": {
-      "label": "Франшиза",
-      "title": "ФРАНШИЗА",
-      "all": "Все"
+    "strip": {
+      "label": "Тайтлы франшизы {{name}}",
+      "titles": "Тайтлы франшизы",
+      "prev": "Назад",
+      "next": "Дальше",
+      "open": "Состав франшизы"
+    },
+    "preview": {
+      "add": "В дневник",
+      "episodes_one": "{{count}} серия",
+      "episodes_few": "{{count}} серии",
+      "episodes_many": "{{count}} серий",
+      "episodes_other": "{{count}} серии"
     }
   },
   "settings": {

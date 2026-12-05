@@ -175,21 +175,26 @@ describe('экран дневника', () => {
   it('жанр из фасетов; выбор сохраняется целиком', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    const genre = await screen.findByRole('combobox', { name: 'Жанр' });
-    await within(genre).findByRole('option', { name: 'Комедия (2)' });
-    await userEvent.selectOptions(genre, 'Комедия (2)');
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Жанр' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Комедия (2)' }));
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ genre_id: 3, sort: 'recent', status: null }));
   });
 
-  it('ряд «Франшиза»: счётчики из API, выбор показывает записи франшизы под вкладкой', async () => {
+  it('франшиза: нажатие отмечает её и раскрывает под ней слайдер тайтлов, повторное сворачивает', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    expect(await screen.findByRole('button', { name: 'Фрирен 0' })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Монстр 1' }));
-    expect((await screen.findAllByText('Монстр: сезон 1')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Монстр: сезон 2').length).toBeGreaterThan(0);
+    const card = await screen.findByRole('button', { name: 'Монстр' });
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Фрирен \d/ })).toBeNull(); // ряда чипов больше нет
+    await userEvent.click(card);
+    const strip = await screen.findByRole('region', { name: 'Тайтлы франшизы Монстр' });
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+    expect(within(strip).getByRole('group', { name: 'Тайтлы франшизы' })).toBeInTheDocument();
+    expect(within(strip).getByText('Монстр: сезон 1')).toBeInTheDocument();
+    expect(within(strip).getByText('Монстр: сезон 2')).toBeInTheDocument();
     expect(api.calls.some((c) => c.path === '/v1/me/diary/franchises/5')).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Все' }));
-    expect(await screen.findByText('завершено 1 из 4')).toBeInTheDocument();
+    await userEvent.click(card);
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Тайтлы франшизы Монстр' })).toBeNull());
+    expect(card).toHaveAttribute('aria-expanded', 'false');
   });
 });

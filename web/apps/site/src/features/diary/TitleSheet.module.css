@@ -32,6 +32,8 @@
 
 .src { margin: 0; font-size: 0.75rem; }
 
+.desc { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }
+
 .remove { align-self: flex-start; font-size: 0.8125rem; }
 
 /* состав франшизы: название подчёркивается по наведению, текущий тайтл — акцентом с точкой */

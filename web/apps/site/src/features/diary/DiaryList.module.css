@@ -1,2 +1,2 @@
-.list { margin: 0 0 24px; padding: 0; list-style: none; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--row-col), 1fr)); column-gap: var(--gutter); margin: 0 0 24px; padding: 0; list-style: none; }
 

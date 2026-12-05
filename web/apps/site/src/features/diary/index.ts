@@ -1,4 +1,5 @@
 export { ContinueSlab } from './ContinueSlab';
+export { TitleCover } from './TitleCover';
 export { TitleSheetHost } from './TitleSheetHost';
 export { useOpenTitle } from './useOpenTitle';
 export { DiaryScreen } from './DiaryScreen';
