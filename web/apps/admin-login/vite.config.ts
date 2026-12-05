@@ -9,6 +9,8 @@ export default defineConfig({
     port: 5175,
     proxy: { '/api': { target: 'http://127.0.0.1:8080', rewrite: (path) => path.replace(/^\/api/, '') } },
   },
-  build: { sourcemap: false },
+  // Страница живёт под `/login/` на хосте админки: её файлы (в отличие от файлов админки) отдаются без проверки сессии, поэтому у них свой префикс.
+  base: '/login/',
+  build: { sourcemap: false, outDir: 'dist/login', emptyOutDir: true },
   test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test-setup.ts'], css: false },
 });

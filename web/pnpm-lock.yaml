@@ -96,6 +96,9 @@ importers:
       '@anime-hub/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@anime-hub/shell':
+        specifier: workspace:*
+        version: link:../../packages/shell
       '@anime-hub/ui':
         specifier: workspace:*
         version: link:../../packages/ui

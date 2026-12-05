@@ -12,6 +12,6 @@ describe('деление OpenAPI на публичную и админскую �
     const admin = read('admin.gen.ts');
     const paths = [...admin.matchAll(/^ {4}"(\/[^"]+)": \{/gm)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThan(0);
-    expect(paths.every((p) => p?.startsWith('/v1/admin'))).toBe(true);
+    expect(paths.every((p) => /^\/v1\/(auth\/)?admin(\/|$)/.test(p ?? ''))).toBe(true);
   });
 });

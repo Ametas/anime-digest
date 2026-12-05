@@ -1,0 +1,5 @@
+.page { max-width: 36rem; margin: 0 auto; padding: 48px max(16px, env(safe-area-inset-left, 0)); }
+
+.form { display: grid; gap: 14px; justify-items: start; }
+
+.error { color: var(--bad); }
