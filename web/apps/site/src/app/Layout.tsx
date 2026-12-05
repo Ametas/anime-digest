@@ -1,5 +1,5 @@
-import { resetRise } from '@anime-hub/ui';
-import { useEffect, useState } from 'react';
+import { resetRise, useEnterAnimation } from '@anime-hub/ui';
+import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
 import { LookEffects } from '../features/look';
@@ -16,13 +16,7 @@ export function Layout() {
     setSeen(path);
     resetRise();
   }
-  useEffect(() => {
-    // `data-enter` держит анимацию входа 1.6 с: блоки, пришедшие позже (подгрузка), уже не прыгают
-    const root = document.documentElement;
-    root.dataset.enter = '';
-    const timer = window.setTimeout(() => root.removeAttribute('data-enter'), 1600);
-    return () => window.clearTimeout(timer);
-  }, [path]);
+  useEnterAnimation(path);
   return (
     <SessionGate>
       <LookEffects />

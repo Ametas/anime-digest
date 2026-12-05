@@ -1,0 +1,24 @@
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-round);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
+}
+
+.mark:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
+
+.mark[aria-current='page'] { transform: scale(1.08); }
+
+/* крупный знак: `scale` не мешает `transform` наведения, украшения растут вместе со знаком */
+.lg { scale: 1.9; margin-block: 22px; }
+
+.pro { outline: 2px solid var(--fest-gold); outline-offset: 2px; }

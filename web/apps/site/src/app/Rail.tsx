@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { DiaryIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, StatsIcon } from '@anime-hub/ui';
+import { BrandMark, DiaryIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, StatsIcon } from '@anime-hub/ui';
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { NavLink } from 'react-router';
@@ -28,10 +28,12 @@ export function Rail() {
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
-      <NavLink to="/pro" data-logo className={pro ? `${styles.logo} ${styles.pro}` : styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
-        A
-        <LogoDeco pro={pro} fest={fest} />
-      </NavLink>
+      <BrandMark asChild pro={pro}>
+        <NavLink to="/pro" data-logo className={styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
+          A
+          <LogoDeco pro={pro} fest={fest} />
+        </NavLink>
+      </BrandMark>
       <nav ref={nav} className={styles.nav} aria-label={t('nav.label')}>
         <span className={styles.indicator} aria-hidden="true" />
         {GROUPS.map((group, i) => (

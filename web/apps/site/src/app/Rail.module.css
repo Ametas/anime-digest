@@ -14,27 +14,6 @@
   background: var(--s1);
 }
 
-.logo {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-round);
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--display);
-  font-size: 1.0625rem;
-  font-weight: 800;
-  text-decoration: none;
-  transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
-}
-
-.logo:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
-.logo[aria-current='page'] { transform: scale(1.08); }
-
-.pro { outline: 2px solid var(--fest-gold); outline-offset: 2px; }
-
 /* праздник: под колпаком и мишурой логотипа нужно больше места */
 .fest { gap: 24px; }
 
@@ -89,12 +68,12 @@
 
 @media (max-width: 45rem) {
   .rail { top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 50%; flex-direction: row; gap: 10px; padding: 8px 12px; translate: -50% 0; }
-  .logo { display: none; }
+  .rail .logo { display: none; }
   .nav, .group { grid-auto-flow: column; align-items: center; }
   .sep { width: 1px; height: 22px; margin: 0 4px; }
   .link::after { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .logo, .link, .nav[data-ready] .indicator { transition: none; }
+  .rail .logo, .link, .nav[data-ready] .indicator { transition: none; }
 }

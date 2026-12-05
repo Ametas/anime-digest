@@ -2,6 +2,7 @@
 export { UiProvider } from './UiProvider';
 export * from './primitives/Accordion';
 export * from './primitives/Badge';
+export * from './primitives/BrandMark';
 export * from './primitives/Bars';
 export * from './primitives/Button';
 export * from './primitives/Chip';
@@ -38,6 +39,7 @@ export * from './primitives/ThemePicker';
 export * from './primitives/Tooltip';
 export * from './icons';
 export { useDebounce } from './hooks/useDebounce';
+export { useEnterAnimation } from './hooks/useEnterAnimation';
 export { resetRise, useRise } from './hooks/useRise';
 export { useSlider } from './hooks/useSlider';
 export { useTyper } from './hooks/useTyper';
