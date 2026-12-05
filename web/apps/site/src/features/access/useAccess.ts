@@ -40,12 +40,15 @@ interface Status {
   elevated: boolean;
 }
 
-/** Открывает админскую сессию: уже открыта — сразу; нет ключей — подтверждением входа на сайт; есть ключи — passkey. Затем переход в админку. */
-async function openAdmin(status: Status): Promise<void> {
+/** Способ открыть админскую сессию: подтверждение входом на сайт или passkey (равноправные альтернативы). */
+export type OpenMethod = 'confirm' | 'passkey';
+
+/** Открывает админскую сессию: уже открыта — сразу; иначе выбранным способом. Затем переход в админку. */
+async function openAdmin({ status, method }: { status: Status; method: OpenMethod }): Promise<void> {
   const api = createSiteClient();
   try {
     if (!status.elevated) {
-      if (status.passkeys === 0) {
+      if (method === 'confirm') {
         await api.POST('/v1/auth/access/session');
       } else {
         if (!isPasskeySupported()) throw new Failure('unsupported');
@@ -63,6 +66,6 @@ async function openAdmin(status: Status): Promise<void> {
 }
 
 export function useOpenAdmin() {
-  const open = useMutation<void, Failure, Status>({ mutationFn: openAdmin });
-  return { open: open.mutate, busy: open.isPending, failure: open.error?.kind ?? null };
+  const open = useMutation<void, Failure, { status: Status; method: OpenMethod }>({ mutationFn: openAdmin });
+  return { open: (status: Status, method: OpenMethod) => open.mutate({ status, method }), busy: open.isPending, failure: open.error?.kind ?? null };
 }

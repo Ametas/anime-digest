@@ -57,6 +57,15 @@ describe('AccessRow', () => {
     expect(session.headers.get('x-requested-with')).toBe('anime-hub');
   });
 
+  it('с ключами подтверждение входа остаётся: passkey — альтернатива, а не замок', async () => {
+    const { calls, assign } = await renderRow(status(2));
+    expect(await screen.findByRole('button', { name: site.settings.admin.button.passkey })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: site.settings.admin.button.confirm }));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'));
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/auth/access/session')).toBe(true);
+    expect(calls.some((c) => c.path.includes('passkey'))).toBe(false);
+  });
+
   it('уже открытая сессия: сразу в админку, без запросов входа', async () => {
     const { calls, assign } = await renderRow(status(2, true));
     await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.open }));

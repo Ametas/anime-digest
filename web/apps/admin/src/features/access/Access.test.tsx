@@ -27,7 +27,7 @@ describe('passkey администратора', () => {
     const table = await screen.findByRole('table', { name: 'Ключи' });
     expect(within(table).getByText('Телефон')).toBeInTheDocument();
     expect(within(table).getByText('ещё не использовался')).toBeInTheDocument();
-    expect(screen.getByText('Защищено ключом')).toBeInTheDocument();
+    expect(screen.getByText('Ключ добавлен')).toBeInTheDocument();
   });
 
   it('пока ключей нет — подсказка и «Без ключа»', async () => {

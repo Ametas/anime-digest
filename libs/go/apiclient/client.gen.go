@@ -411,7 +411,7 @@ type AdminStatus struct {
 	// Elevated Уже есть действующая админская сессия.
 	Elevated bool `json:"elevated"`
 
-	// Passkeys Сколько passkey зарегистрировано. Пока 0 — сессию можно повысить без ключа (чтобы завести первый).
+	// Passkeys Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
 	Passkeys int64 `json:"passkeys"`
 }
 
@@ -3170,7 +3170,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
 	AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminSession Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+	// AdminSession Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 	//
 	// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
 	AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4653,7 +4653,7 @@ func (c *Client) AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyL
 	return c.Client.Do(req)
 }
 
-// AdminSession Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+// AdminSession Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 //
 // Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
 func (c *Client) AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12331,7 +12331,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
 	AdminPasskeyLoginVerifyWithResponse(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error)
 
-	// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+	// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14903,8 +14903,6 @@ type AdminSessionResponse struct {
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *Problem
 }
@@ -14917,11 +14915,6 @@ func (r AdminSessionResponse) GetApplicationproblemJSON403() *Problem {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AdminSessionResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r AdminSessionResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -20592,7 +20585,7 @@ func (c *ClientWithResponses) AdminPasskeyLoginVerifyWithResponse(ctx context.Co
 	return ParseAdminPasskeyLoginVerifyResponse(rsp)
 }
 
-// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -23558,13 +23551,6 @@ func ParseAdminSessionResponse(rsp *http.Response) (*AdminSessionResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

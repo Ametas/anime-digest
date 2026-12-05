@@ -3,8 +3,8 @@
 //!
 //! Администратор — создатель или администратор чата модерации (`MODERATION_CHAT_ID`): так же решает бот модерации, кто вправе выносить
 //! вердикты, ролей в БД нет. Членство проверяет `getChatMember` токеном бота модерации. Входа в Telegram у админа отдельного нет: личность
-//! доказана сессией сайта, а второй замок — passkey (`passkey.rs`); пока у администратора нет ни одного ключа, сессию можно повысить
-//! подтверждением самой сессией сайта, чтобы завести первый ключ.
+//! доказана сессией сайта. Сессию админки открывают двумя равноправными способами: подтверждением сессией сайта (`session`) или
+//! passkey (`passkey.rs`, подтверждение пользователя обязательно). Passkey — альтернатива, а не замок: наличие ключей первый способ не закрывает.
 //! Посторонний на любой вопрос о доступе получает 404: сайт не подтверждает, что в нём есть админка.
 //! Админская сессия — отдельное хранилище (`admin:` в Redis), cookie `__Host-admin` (`SameSite=Strict`), простой 30 минут, предел 8 часов.
 
@@ -120,7 +120,7 @@ pub(super) async fn open_admin_session(
 /// Состояние админского доступа у вошедшего на сайт администратора.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AdminStatus {
-    /// Сколько passkey зарегистрировано. Пока 0 — сессию можно повысить без ключа (чтобы завести первый).
+    /// Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
     pub passkeys: i64,
     /// Уже есть действующая админская сессия.
     pub elevated: bool,
@@ -155,7 +155,7 @@ pub async fn status(
         .into_response())
 }
 
-/// Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+/// Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 #[utoipa::path(
     post,
     path = "/v1/auth/access/session",
@@ -166,7 +166,6 @@ pub async fn status(
         (status = 204, description = "Админская сессия открыта: cookie `__Host-admin`"),
         (status = 403, description = "Нет заголовка `X-Requested-With: anime-hub` или чужой Origin", body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "Не вошёл, не администратор или вход в админку не настроен", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "У администратора есть passkey: сессия открывается только им", body = Problem, content_type = "application/problem+json"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -180,11 +179,6 @@ pub async fn session(
         .check("admin-login", &web::client_ip(&headers), 30)
         .await?;
     let admin = site_admin(&state, &headers, true).await?;
-    if super::passkey::count(&state, admin.telegram_id).await? > 0 {
-        return Err(ApiError::Conflict(
-            "a passkey is required to open the admin session".into(),
-        ));
-    }
     open_admin_session(&state, &admin).await
 }
 

@@ -933,7 +933,7 @@ paths:
     post:
       tags:
       - auth
-      summary: 'Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.'
+      summary: 'Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.'
       operationId: admin_session
       responses:
         '204':
@@ -946,12 +946,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Не вошёл, не администратор или вход в админку не настроен
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '409':
-          description: 'У администратора есть passkey: сессия открывается только им'
           content:
             application/problem+json:
               schema:
@@ -4355,7 +4349,7 @@ components:
         passkeys:
           type: integer
           format: int64
-          description: Сколько passkey зарегистрировано. Пока 0 — сессию можно повысить без ключа (чтобы завести первый).
+          description: 'Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.'
     AdminUserView:
       type: object
       required:

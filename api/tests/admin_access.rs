@@ -653,7 +653,9 @@ async fn blocking_an_admin_user_closes_their_admin_session(pool: PgPool) {
 // ---------- passkey ----------
 
 #[sqlx::test]
-async fn a_passkey_is_registered_listed_and_then_required_to_open_the_session(pool: PgPool) {
+async fn a_passkey_is_registered_listed_and_stays_an_alternative_to_the_session_confirmation(
+    pool: PgPool,
+) {
     let (app, _tg) = app_with_telegram(pool, "administrator").await;
     let site = app.site_sign_in(ADMIN_TG).await;
     let admin = app.elevate(&site).await;
@@ -676,7 +678,7 @@ async fn a_passkey_is_registered_listed_and_then_required_to_open_the_session(po
         1
     );
 
-    // теперь подтверждение сайтовой сессией не годится
+    // ключ — альтернатива: подтверждение сайтовой сессией по-прежнему открывает админку, и вход по ключу тоже
     let st = app
         .web(
             Method::GET,
@@ -688,7 +690,10 @@ async fn a_passkey_is_registered_listed_and_then_required_to_open_the_session(po
         .await;
     assert_eq!(st.body["passkeys"], 1);
     let r = app.send("/v1/auth/access/session", &site, None).await;
-    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let mut key = key;
+    let r = app.passkey_login(&site, &mut key).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
 }
 
 #[sqlx::test]
@@ -945,7 +950,7 @@ async fn one_admin_holds_at_most_ten_passkeys(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn removing_a_passkey_is_audited_and_the_last_one_reopens_the_bootstrap(pool: PgPool) {
+async fn removing_a_passkey_is_audited_and_the_session_confirmation_keeps_working(pool: PgPool) {
     let (app, _tg) = app_with_telegram(pool, "administrator").await;
     let site = app.site_sign_in(ADMIN_TG).await;
     let admin = app.elevate(&site).await;
@@ -979,7 +984,7 @@ async fn removing_a_passkey_is_audited_and_the_last_one_reopens_the_bootstrap(po
             .await,
         1
     );
-    // ключей не осталось: сессию снова можно открыть подтверждением сайтовой сессии
+    // ключей не осталось: админку по-прежнему открывает подтверждение сайтовой сессии
     let again = app.send("/v1/auth/access/session", &site, None).await;
     assert_eq!(again.status, StatusCode::NO_CONTENT);
 }

@@ -79,7 +79,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey. */
+        /** Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает. */
         post: operations["admin_session"];
         delete?: never;
         options?: never;
@@ -1679,7 +1679,7 @@ export interface components {
             elevated: boolean;
             /**
              * Format: int64
-             * @description Сколько passkey зарегистрировано. Пока 0 — сессию можно повысить без ключа (чтобы завести первый).
+             * @description Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
              */
             passkeys: number;
         };
@@ -3478,15 +3478,6 @@ export interface operations {
             };
             /** @description Не вошёл, не администратор или вход в админку не настроен */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description У администратора есть passkey: сессия открывается только им */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

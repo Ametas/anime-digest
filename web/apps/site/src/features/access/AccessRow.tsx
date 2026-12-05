@@ -4,6 +4,7 @@ import { useAccessStatus, useOpenAdmin } from './useAccess';
 
 /**
  * Строка «Админка» в настройках: видна только администратору чата модерации (остальным сервер отвечает 404, строки нет).
+ * Открыть админку можно двумя равноправными способами: подтверждением входа на сайт или passkey (если ключ добавлен).
  * Код админки сюда не входит: он загружается с сервера только после того, как открыта админская сессия.
  */
 export function AccessRow() {
@@ -12,7 +13,8 @@ export function AccessRow() {
   const { open, busy, failure } = useOpenAdmin();
   const data = status.data;
   if (!data) return null;
-  const kind = data.elevated ? 'open' : data.passkeys > 0 ? 'passkey' : 'confirm';
+  const hasKey = data.passkeys > 0;
+  const kind = data.elevated ? 'open' : hasKey ? 'both' : 'confirm';
   return (
     <SettingRow
       title={t('settings.admin.title')}
@@ -23,9 +25,14 @@ export function AccessRow() {
         </>
       }
     >
-      <Button variant="fill" size="sm" loading={busy} onClick={() => open(data)}>
-        {t(`settings.admin.button.${kind}`)}
+      <Button variant="fill" size="sm" loading={busy} onClick={() => open(data, 'confirm')}>
+        {t(data.elevated ? 'settings.admin.button.open' : 'settings.admin.button.confirm')}
       </Button>
+      {hasKey && !data.elevated && (
+        <Button size="sm" loading={busy} onClick={() => open(data, 'passkey')}>
+          {t('settings.admin.button.passkey')}
+        </Button>
+      )}
     </SettingRow>
   );
 }
