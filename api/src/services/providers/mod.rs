@@ -247,6 +247,9 @@ impl Registry {
 
     /// Реестр без провайдеров (оффлайн-стенд): всё работает по локальному каталогу.
     pub fn empty(cfg: ProvidersConfig) -> Self {
+        for settings in &cfg.providers {
+            settings.enabled.set(false);
+        }
         Self {
             providers: Vec::new(),
             cfg: Arc::new(cfg),
@@ -321,7 +324,8 @@ impl Registry {
             let built = self.providers.iter().find(|p| p.code() == settings.code);
             out.push(ProviderStatus {
                 provider: settings.code.to_string(),
-                enabled: settings.enabled.get(),
+                // включён: создан и переключатель в положении «вкл» (реестр без провайдеров ничего не включает)
+                enabled: built.is_some() && settings.enabled.get(),
                 default_enabled: settings.default_enabled,
                 unavailable: settings.unavailable,
                 policy: settings.status,
