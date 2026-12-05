@@ -35,6 +35,19 @@ use crate::services::providers::Registry;
 pub const HEARTBEAT: &str = "/tmp/worker.alive";
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
+/// Пауза перед следующим прогоном. Без ошибок — обычный интервал. После ошибки пауза растёт вдвое с каждой неудачей, но не быстрее обычного
+/// интервала и не дольше `max(интервал, 30 с)`: у коротких задач (3 с) потолок 30 с, а задача с интервалом 15 минут не повторяется чаще,
+/// чем раз в 15 минут. Раньше общий потолок 30 с делал из ошибки в получасовой задаче запрос к источнику каждые 30 секунд.
+pub(crate) fn retry_delay(interval: Duration, failures: u32) -> Duration {
+    if failures == 0 {
+        return interval;
+    }
+    let ceiling = interval.max(MAX_BACKOFF);
+    interval
+        .saturating_mul(2u32.saturating_pow(failures.min(8)))
+        .min(ceiling)
+}
+
 pub use config::WorkerConfig;
 
 /// Счётчики по задачам; раз в минуту выводятся одной строкой лога.
@@ -90,11 +103,7 @@ async fn periodic<F, Fut>(
                 tracing::error!(job = name, error = %err, failures, "job failed, will retry");
             }
         }
-        let delay = if failures == 0 {
-            interval
-        } else {
-            (interval * 2u32.saturating_pow(failures.min(8))).min(MAX_BACKOFF)
-        };
+        let delay = retry_delay(interval, failures);
         tokio::select! {
             _ = tokio::time::sleep(delay) => {}
             _ = shutdown.changed() => return,
@@ -184,11 +193,7 @@ impl<'a> Jobs<'a> {
             if drained {
                 continue;
             }
-            let delay = if failures == 0 {
-                cfg.outbox_poll
-            } else {
-                (cfg.outbox_poll * 2u32.saturating_pow(failures.min(8))).min(MAX_BACKOFF)
-            };
+            let delay = retry_delay(cfg.outbox_poll, failures);
             tokio::select! {
                 _ = tokio::time::sleep(delay) => {}
                 _ = shutdown.changed() => return,
@@ -334,4 +339,43 @@ pub fn heartbeat_is_fresh(path: &Path, max_age: Duration) -> Result<()> {
         .unwrap_or_default();
     anyhow::ensure!(age < max_age, "heartbeat is stale: {age:?}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    #[test]
+    fn without_failures_the_job_waits_its_own_interval() {
+        assert_eq!(retry_delay(secs(900), 0), secs(900));
+        assert_eq!(retry_delay(secs(3), 0), secs(3));
+    }
+
+    #[test]
+    fn a_failing_long_job_is_never_retried_faster_than_its_interval() {
+        // регрессия: задача с интервалом 15 минут после ошибки шла каждые 30 с и била запросами в источник
+        for failures in 1..=20 {
+            assert_eq!(retry_delay(secs(900), failures), secs(900), "{failures}");
+            assert!(retry_delay(secs(1800), failures) >= secs(1800));
+        }
+    }
+
+    #[test]
+    fn short_jobs_back_off_up_to_thirty_seconds() {
+        assert_eq!(retry_delay(secs(3), 1), secs(6));
+        assert_eq!(retry_delay(secs(3), 2), secs(12));
+        assert_eq!(retry_delay(secs(3), 3), secs(24));
+        assert_eq!(retry_delay(secs(3), 4), secs(30));
+        assert_eq!(retry_delay(secs(3), 99), secs(30));
+    }
+
+    #[test]
+    fn a_sixty_second_job_keeps_its_interval_on_failure() {
+        assert_eq!(retry_delay(secs(60), 1), secs(60));
+        assert_eq!(retry_delay(secs(60), 5), secs(60));
+    }
 }
