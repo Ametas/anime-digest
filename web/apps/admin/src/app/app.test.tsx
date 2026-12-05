@@ -24,15 +24,21 @@ async function open(path: string) {
   return router;
 }
 
+const OVERVIEW = {
+  users: { total: 5, new_7d: 1, active_7d: 3, pro: 2, blocked: 1 },
+  money: { stars_1d: 0, stars_7d: 10, stars_30d: 20, stars_total: 30, payments_30d: 2, refunded_30d: 0, anomalies: 0 },
+  titles: 100, open_quarantine: 0, outbox_pending: 0, signups_14d: [], payments_14d: [],
+};
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('каркас админки', () => {
   it('с сессией показывает шапку, разделы и обзор', async () => {
-    stubApi((c) => (c.path === '/v1/admin/me' ? ME : undefined));
+    stubApi((c) => (c.path === '/v1/admin/me' ? ME : c.path === '/v1/admin/overview' ? { body: OVERVIEW } : undefined));
     await open('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Админка' })).toBeInTheDocument();
     expect(screen.getByText('Вы вошли как admin:tg42')).toBeInTheDocument();
-    expect(await screen.findByText('Выручка')).toBeInTheDocument();
+    expect(await screen.findByText('Деньги')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'Раздел админки' })).toBeInTheDocument();
   });
 

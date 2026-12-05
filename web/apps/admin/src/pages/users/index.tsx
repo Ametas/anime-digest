@@ -1,5 +1,5 @@
-import { UserLookup } from '../../features/users';
+import { UsersScreen } from '../../features/users';
 
 export function UsersPage() {
-  return <UserLookup />;
+  return <UsersScreen />;
 }

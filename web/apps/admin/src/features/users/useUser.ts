@@ -39,3 +39,13 @@ export function useRevoke(telegramId: number) {
     onSuccess: () => qc.invalidateQueries({ queryKey: key(telegramId) }),
   });
 }
+
+/** Блокировка и разблокировка: причина обязательна. После неё обновляются и карточка, и списки (чипы со счётчиками). */
+export function useBlock(telegramId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ block, reason }: { block: boolean; reason: string }) =>
+      (await adminApi.POST(block ? '/v1/admin/users/{telegram_id}/block' : '/v1/admin/users/{telegram_id}/unblock', { params: { path: { telegram_id: telegramId } }, body: { reason } })).data!,
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: key(telegramId) }), qc.invalidateQueries({ queryKey: ['admin', 'users', 'list'] })]),
+  });
+}

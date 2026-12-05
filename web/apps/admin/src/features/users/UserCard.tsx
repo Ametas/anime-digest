@@ -1,11 +1,12 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, EmptyState, Panel, Placeholder, Skeleton } from '@anime-hub/ui';
+import { Badge, EmptyState, Panel, Skeleton } from '@anime-hub/ui';
+import { BlockPanel } from './BlockPanel';
 import { GrantForm } from './GrantForm';
 import { PaymentsTable } from './PaymentsTable';
 import { SubscriptionsTable } from './SubscriptionsTable';
 import { useUser } from './useUser';
 
-/** Карточка найденного пользователя: профиль, подписки (с отзывом), выдача Pro и платежи. Блокировка пока без API — заглушка. */
+/** Карточка пользователя: профиль, подписки (с отзывом), выдача Pro, платежи и блокировка. */
 export function UserCard({ telegramId }: { telegramId: number }) {
   const { t } = useTranslation('admin');
   const { date } = useFormat();
@@ -24,7 +25,7 @@ export function UserCard({ telegramId }: { telegramId: number }) {
           <dt>{t('users.profile.since')}</dt><dd>{date(u.created_at)}</dd>
           <dt>{t('users.profile.language')}</dt><dd>{u.language}</dd>
           <dt>{t('users.profile.timezone')}</dt><dd>{u.timezone}</dd>
-          <dt>{t('users.profile.status')}</dt><dd>{u.status}</dd>
+          <dt>{t('users.profile.status')}</dt><dd>{t(`users.status.${u.status}`, { defaultValue: u.status })}</dd>
         </dl>
       </Panel>
       <Panel title={t('users.subs.title')}>
@@ -34,7 +35,7 @@ export function UserCard({ telegramId }: { telegramId: number }) {
       <Panel title={t('users.payments.title')}>
         {u.payments.length > 0 ? <PaymentsTable items={u.payments} /> : <p>{t('users.payments.empty')}</p>}
       </Panel>
-      <Placeholder title={t('users.block.title')} label={t('common.soon')}>{t('users.block.hint')}</Placeholder>
+      <BlockPanel telegramId={u.telegram_id} blocked={u.status === 'blocked'} reason={u.blocked_reason} since={u.blocked_at} />
     </>
   );
 }

@@ -1,1 +1,1 @@
-export { UserLookup } from './UserLookup';
+export { UsersScreen } from './UsersScreen';

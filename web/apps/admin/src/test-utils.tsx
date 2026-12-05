@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import admin from '../locales/ru/admin.json';
 
-export interface Call { method: string; path: string; body: unknown; headers: Headers }
+export interface Call { method: string; path: string; query: string; body: unknown; headers: Headers }
 
 type Handler = (call: Call) => { status?: number; body?: unknown } | undefined;
 
@@ -18,7 +18,7 @@ export function stubApi(handler: Handler): Call[] {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const text = await req.clone().text();
-    const call: Call = { method: req.method, path: new URL(req.url).pathname.replace('/api', ''), body: text ? JSON.parse(text) : undefined, headers: req.headers };
+    const call: Call = { method: req.method, path: new URL(req.url).pathname.replace('/api', ''), query: new URL(req.url).search, body: text ? JSON.parse(text) : undefined, headers: req.headers };
     calls.push(call);
     const out = handler(call);
     if (!out) return new Response(JSON.stringify({ title: 'not found', code: 'not_found' }), { status: 404, headers: { 'content-type': 'application/problem+json' } });
