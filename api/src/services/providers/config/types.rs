@@ -1,5 +1,13 @@
 use crate::services::providers::gate::GateConfig;
-use std::{collections::HashMap, fmt, time::Duration};
+use std::{
+    collections::HashMap,
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 /// Известные источники (порядок — приоритет по умолчанию).
 pub const KNOWN: [&str; 7] = [
@@ -88,11 +96,45 @@ pub struct Attribution {
     pub url: Option<String>,
 }
 
+/// Выключатель источника, который можно переключать на ходу (админка). Копии настроек делят одно значение: переключили у одной — видно у всех
+/// (реестр, задачи воркера, обработчики API держат свои копии настроек).
+#[derive(Debug, Clone)]
+pub struct Switch(Arc<AtomicBool>);
+
+impl Switch {
+    pub fn new(on: bool) -> Self {
+        Self(Arc::new(AtomicBool::new(on)))
+    }
+
+    pub fn get(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn set(&self, on: bool) {
+        self.0.store(on, Ordering::Relaxed);
+    }
+}
+
+/// Почему источник нельзя включить.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Unavailable {
+    /// Политика источников его не допускает (`<P>_STATUS`, `docs/sources-policy.md`).
+    Policy,
+    /// Не заданы его учётные данные (MAL: `MAL_CLIENT_ID`, Annict: `ANNICT_TOKEN`).
+    Credentials,
+}
+
 #[derive(Debug, Clone)]
 pub struct ProviderSettings {
     pub code: &'static str,
-    /// Итог: источник работает (перечислен в `CATALOG_PROVIDERS` **и** допущен политикой либо задан `CATALOG_ALLOW_UNCONFIRMED`).
-    pub enabled: bool,
+    /// Итог: источник работает сейчас. Начальное значение — перечислен в `CATALOG_PROVIDERS` **и** допущен политикой либо задан
+    /// `CATALOG_ALLOW_UNCONFIRMED`; дальше его меняет админка (`catalog.provider_switches`), пока политика и учётные данные позволяют.
+    pub enabled: Switch,
+    /// Значение из `.env` (`CATALOG_PROVIDERS`): к нему возвращается источник, когда переключение в админке снято.
+    pub default_enabled: bool,
+    /// Почему источник нельзя включить из админки; `None` — можно.
+    pub unavailable: Option<Unavailable>,
     /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
     pub blocked_by_policy: bool,
     pub status: PolicyStatus,

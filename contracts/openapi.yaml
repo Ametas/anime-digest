@@ -192,6 +192,51 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/catalog/providers/{code}:
+    put:
+      tags:
+      - admin
+      summary: |-
+        Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+        данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+      operationId: admin_provider_switch
+      parameters:
+      - name: code
+        in: path
+        description: 'Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime'
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderSwitchBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvidersHealth'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: 'Источник нельзя включить: политика не допускает или нет учётных данных'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/catalog/providers/{code}/purge:
     post:
       tags:
@@ -4672,6 +4717,27 @@ components:
           description: '`false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).'
         entry:
           $ref: '#/components/schemas/Entry'
+    DayCalls:
+      type: object
+      description: Запросы к источнику за один день (UTC).
+      required:
+      - day
+      - worker
+      - api
+      properties:
+        api:
+          type: integer
+          format: int64
+          description: Запросы, на которые ждёт пользователь (поиск, карточка, франшиза).
+          minimum: 0
+        day:
+          type: string
+          description: Дата `YYYY-MM-DD`.
+        worker:
+          type: integer
+          format: int64
+          description: Фоновая синхронизация и импорт.
+          minimum: 0
     DayCount:
       type: object
       required:
@@ -6480,6 +6546,7 @@ components:
       - ok_count
       - error_count
       - opened_count
+      - calls_by_day
       properties:
         breaker:
           $ref: '#/components/schemas/BreakerState'
@@ -6490,6 +6557,11 @@ components:
           format: int64
           description: Через сколько секунд выключатель перейдёт в пробный режим.
           minimum: 0
+        calls_by_day:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayCalls'
+          description: 'Отправленные запросы по дням (последние 7, новые первыми): сколько от воркера и сколько от пользователей. Видно, кто и сколько тратит из лимита.'
         error_count:
           type: integer
           format: int64
@@ -6532,6 +6604,7 @@ components:
       required:
       - provider
       - enabled
+      - default_enabled
       - policy
       - blocked_by_policy
       properties:
@@ -6542,8 +6615,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Capabilities'
           - type: 'null'
+        default_enabled:
+          type: boolean
+          description: 'Значение из `.env` (`CATALOG_PROVIDERS`): отличается от `enabled`, если источник переключили в админке.'
         enabled:
           type: boolean
+          description: Включён сейчас (с учётом переключения в админке).
         health:
           oneOf:
           - $ref: '#/components/schemas/ProviderHealth'
@@ -6553,6 +6630,21 @@ components:
           description: Статус допуска из политики источников.
         provider:
           type: string
+        unavailable:
+          oneOf:
+          - $ref: '#/components/schemas/Unavailable'
+            description: Почему источник нельзя включить из админки; `None` — можно.
+          - type: 'null'
+    ProviderSwitchBody:
+      type: object
+      description: Тело переключения источника.
+      properties:
+        enabled:
+          type:
+          - boolean
+          - 'null'
+          description: '`true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`.'
+      additionalProperties: false
     ProvidersHealth:
       type: object
       required:
@@ -8121,6 +8213,12 @@ components:
         title_id:
           type: integer
           format: int64
+    Unavailable:
+      type: string
+      description: Почему источник нельзя включить.
+      enum:
+      - policy
+      - credentials
     UnlinkBody:
       type: object
       required:

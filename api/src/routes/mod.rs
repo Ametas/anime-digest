@@ -264,6 +264,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/subscriptions/{id}", delete(admin::revoke))
         .route("/admin/catalog/providers", get(admin::catalog_providers))
+        .route(
+            "/admin/catalog/providers/{code}",
+            put(admin::catalog_provider_switch),
+        )
         .route("/admin/catalog/quarantine", get(admin::catalog_quarantine))
         .route(
             "/admin/catalog/quarantine/{id}/ignore",

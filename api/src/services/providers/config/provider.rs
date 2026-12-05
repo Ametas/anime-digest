@@ -5,7 +5,8 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 
 use super::{
-    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, Secret, defs::Def, env::Env,
+    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, Secret, Switch, Unavailable,
+    defs::Def, env::Env,
 };
 use crate::services::providers::{
     gate::{BreakerConfig, GateConfig},
@@ -127,9 +128,26 @@ pub(super) fn settings(
         let url = env.var(&format!("{p}_ATTRIBUTION_URL"));
         (text.is_some() || url.is_some()).then_some(Attribution { text, url })
     };
+    let client_id = (d.code == "mal")
+        .then(|| env.var("MAL_CLIENT_ID").map(Secret))
+        .flatten();
+    let token = (d.code == "annict")
+        .then(|| env.var("ANNICT_TOKEN").map(Secret))
+        .flatten();
+    let denied = !status.grants_access() && !common.allow_unconfirmed;
+    let unavailable = if denied {
+        Some(Unavailable::Policy)
+    } else if (d.code == "mal" && client_id.is_none()) || (d.code == "annict" && token.is_none()) {
+        Some(Unavailable::Credentials)
+    } else {
+        None
+    };
+    let default_enabled = requested && !blocked_by_policy;
     Ok(ProviderSettings {
         code: d.code,
-        enabled: requested && !blocked_by_policy,
+        enabled: Switch::new(default_enabled),
+        default_enabled,
+        unavailable,
         blocked_by_policy,
         status,
         live_search: env.flag(&format!("{p}_LIVE_SEARCH"), true)?,
@@ -154,12 +172,8 @@ pub(super) fn settings(
             common.user_agent.clone()
         },
         gate: gate(env, common, d)?,
-        client_id: (d.code == "mal")
-            .then(|| env.var("MAL_CLIENT_ID").map(Secret))
-            .flatten(),
-        token: (d.code == "annict")
-            .then(|| env.var("ANNICT_TOKEN").map(Secret))
-            .flatten(),
+        client_id,
+        token,
         bulk_crawl: env.flag(&format!("{p}_BULK_CRAWL"), d.bulk)?,
         can_create_titles: env.flag(&format!("{p}_CAN_CREATE"), d.create)?,
     })
@@ -168,13 +182,13 @@ pub(super) fn settings(
 /// Включённому источнику нужны его секреты: без них он не запустится.
 pub(super) fn check_secrets(providers: &[ProviderSettings]) -> Result<()> {
     if let Some(mal) = providers.iter().find(|s| s.code == "mal")
-        && mal.enabled
+        && mal.enabled.get()
         && mal.client_id.is_none()
     {
         bail!("MAL_CLIENT_ID is required when mal is enabled in CATALOG_PROVIDERS");
     }
     if let Some(annict) = providers.iter().find(|s| s.code == "annict")
-        && annict.enabled
+        && annict.enabled.get()
         && annict.token.is_none()
     {
         bail!("ANNICT_TOKEN is required when annict is enabled in CATALOG_PROVIDERS");

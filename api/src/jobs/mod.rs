@@ -230,7 +230,9 @@ pub async fn run(
     shutdown: watch::Receiver<bool>,
 ) -> Result<()> {
     let registry = Registry::build(cfg.providers.clone(), redis.clone(), &cfg.rate_prefix)?;
-    tracing::info!(enabled = ?cfg.providers.enabled_codes(), "catalog providers");
+    // Переключатели из админки сильнее `.env`: применяем до первой задачи, дальше их обновляет задача `provider_switches`.
+    crate::services::providers::switches::apply(&db, registry.config()).await?;
+    tracing::info!(enabled = ?registry.config().enabled_codes(), "catalog providers");
     let stats = Stats::default();
     let uncounted = AtomicU64::new(0);
     let cfg = &cfg;
@@ -266,6 +268,15 @@ pub async fn run(
                 cfg.account_deletion_enabled,
                 cfg.account_deletion_grace_days
             )
+        ),
+        j.every(
+            "provider_switches",
+            Duration::from_secs(crate::services::providers::switches::REFRESH_SECS),
+            uncounted,
+            || async {
+                crate::services::providers::switches::apply(db, registry.config()).await?;
+                Ok(0)
+            }
         ),
         j.every(
             "catalog_ongoing",

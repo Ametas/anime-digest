@@ -19,7 +19,7 @@ pub const FEATURE: &str = "diary.dub_subscriptions";
 
 /// Функция доступна: включён флаг и допущен источник расписания озвучки. Иначе она для пользователя не существует (404).
 pub fn is_enabled(cfg: &ProvidersConfig) -> bool {
-    cfg.dub_subscriptions && cfg.settings("anilibria").is_some_and(|s| s.enabled)
+    cfg.dub_subscriptions && cfg.settings("anilibria").is_some_and(|s| s.enabled.get())
 }
 
 fn ensure_enabled(cfg: &ProvidersConfig) -> Result<(), ApiError> {

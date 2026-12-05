@@ -269,6 +269,24 @@ func (e Status) Valid() bool {
 	}
 }
 
+// Defines values for Unavailable.
+const (
+	Credentials Unavailable = "credentials"
+	Policy      Unavailable = "policy"
+)
+
+// Valid indicates whether the value is a known member of the Unavailable enum.
+func (e Unavailable) Valid() bool {
+	switch e {
+	case Credentials:
+		return true
+	case Policy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Verdict.
 const (
 	Approve Verdict = "approve"
@@ -577,6 +595,18 @@ type CreateResult struct {
 	// Created `false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).
 	Created bool  `json:"created"`
 	Entry   Entry `json:"entry"`
+}
+
+// DayCalls Запросы к источнику за один день (UTC).
+type DayCalls struct {
+	// Api Запросы, на которые ждёт пользователь (поиск, карточка, франшиза).
+	Api int64 `json:"api"`
+
+	// Day Дата `YYYY-MM-DD`.
+	Day string `json:"day"`
+
+	// Worker Фоновая синхронизация и импорт.
+	Worker int64 `json:"worker"`
 }
 
 // DayCount defines model for DayCount.
@@ -1512,7 +1542,10 @@ type ProviderHealth struct {
 
 	// BreakerOpenSecs Через сколько секунд выключатель перейдёт в пробный режим.
 	BreakerOpenSecs *int64 `json:"breaker_open_secs"`
-	ErrorCount      int64  `json:"error_count"`
+
+	// CallsByDay Отправленные запросы по дням (последние 7, новые первыми): сколько от воркера и сколько от пользователей. Видно, кто и сколько тратит из лимита.
+	CallsByDay []DayCalls `json:"calls_by_day"`
+	ErrorCount int64      `json:"error_count"`
 
 	// LastError Последняя ошибка (коротко, без адресов и секретов).
 	LastError   *string    `json:"last_error"`
@@ -1529,14 +1562,26 @@ type ProviderHealth struct {
 // ProviderStatus Строка эндпоинта здоровья: действующая конфигурация и состояние источника.
 type ProviderStatus struct {
 	// BlockedByPolicy Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
-	BlockedByPolicy bool            `json:"blocked_by_policy"`
-	Capabilities    *Capabilities   `json:"capabilities"`
-	Enabled         bool            `json:"enabled"`
-	Health          *ProviderHealth `json:"health"`
+	BlockedByPolicy bool          `json:"blocked_by_policy"`
+	Capabilities    *Capabilities `json:"capabilities"`
+
+	// DefaultEnabled Значение из `.env` (`CATALOG_PROVIDERS`): отличается от `enabled`, если источник переключили в админке.
+	DefaultEnabled bool `json:"default_enabled"`
+
+	// Enabled Включён сейчас (с учётом переключения в админке).
+	Enabled bool            `json:"enabled"`
+	Health  *ProviderHealth `json:"health"`
 
 	// Policy Статус допуска из политики источников.
-	Policy   PolicyStatus `json:"policy"`
-	Provider string       `json:"provider"`
+	Policy      PolicyStatus `json:"policy"`
+	Provider    string       `json:"provider"`
+	Unavailable *Unavailable `json:"unavailable"`
+}
+
+// ProviderSwitchBody Тело переключения источника.
+type ProviderSwitchBody struct {
+	// Enabled `true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`.
+	Enabled *bool `json:"enabled"`
 }
 
 // ProvidersHealth defines model for ProvidersHealth.
@@ -2347,6 +2392,9 @@ type TitleSourceResult struct {
 	TitleId int64   `json:"title_id"`
 }
 
+// Unavailable Почему источник нельзя включить.
+type Unavailable string
+
 // UnlinkBody defines model for UnlinkBody.
 type UnlinkBody struct {
 	ExternalId string `json:"external_id"`
@@ -2642,6 +2690,9 @@ type FranchiseDetachJSONRequestBody = DetachBody
 
 // CatalogPinJSONRequestBody defines body for CatalogPin for application/json ContentType.
 type CatalogPinJSONRequestBody = PinBody
+
+// AdminProviderSwitchJSONRequestBody defines body for AdminProviderSwitch for application/json ContentType.
+type AdminProviderSwitchJSONRequestBody = ProviderSwitchBody
 
 // CatalogPurgeJSONRequestBody defines body for CatalogPurge for application/json ContentType.
 type CatalogPurgeJSONRequestBody = PurgeBody
@@ -2985,6 +3036,22 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
 	CatalogProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminProviderSwitchWithBody Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+	// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+	AdminProviderSwitchWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminProviderSwitch Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+	// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+	AdminProviderSwitch(ctx context.Context, code string, body AdminProviderSwitchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CatalogPurgeWithBody Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
 	//
@@ -4159,6 +4226,42 @@ func (c *Client) CatalogPin(ctx context.Context, body CatalogPinJSONRequestBody,
 // Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
 func (c *Client) CatalogProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCatalogProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminProviderSwitchWithBody Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+func (c *Client) AdminProviderSwitchWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminProviderSwitchRequestWithBody(c.Server, code, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminProviderSwitch Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+func (c *Client) AdminProviderSwitch(ctx context.Context, code string, body AdminProviderSwitchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminProviderSwitchRequest(c.Server, code, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7053,6 +7156,53 @@ func NewCatalogProvidersRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAdminProviderSwitchRequest calls the generic AdminProviderSwitch builder with application/json body
+func NewAdminProviderSwitchRequest(server string, code string, body AdminProviderSwitchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminProviderSwitchRequestWithBody(server, code, "application/json", bodyReader)
+}
+
+// NewAdminProviderSwitchRequestWithBody constructs an http.Request for the AdminProviderSwitch method, with any body, and a specified content type
+func NewAdminProviderSwitchRequestWithBody(server string, code string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/providers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -12119,6 +12269,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/catalog/providers (the `CatalogProviders` operationId).
 	CatalogProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CatalogProvidersResponse, error)
 
+	// AdminProviderSwitchWithBodyWithResponse Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+	// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+	AdminProviderSwitchWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminProviderSwitchResponse, error)
+
+	// AdminProviderSwitchWithResponse Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+	// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+	AdminProviderSwitchWithResponse(ctx context.Context, code string, body AdminProviderSwitchJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminProviderSwitchResponse, error)
+
 	// CatalogPurgeWithBodyWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -13673,6 +13839,68 @@ func (r CatalogProvidersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CatalogProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminProviderSwitchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProvidersHealth
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminProviderSwitchResponse) GetJSON200() *ProvidersHealth {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminProviderSwitchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminProviderSwitchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AdminProviderSwitchResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminProviderSwitchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminProviderSwitchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminProviderSwitchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminProviderSwitchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -20193,6 +20421,34 @@ func (c *ClientWithResponses) CatalogProvidersWithResponse(ctx context.Context, 
 	return ParseCatalogProvidersResponse(rsp)
 }
 
+// AdminProviderSwitchWithBodyWithResponse Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+func (c *ClientWithResponses) AdminProviderSwitchWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminProviderSwitchResponse, error) {
+	rsp, err := c.AdminProviderSwitchWithBody(ctx, code, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminProviderSwitchResponse(rsp)
+}
+
+// AdminProviderSwitchWithResponse Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/catalog/providers/{code} (the `AdminProviderSwitch` operationId).
+func (c *ClientWithResponses) AdminProviderSwitchWithResponse(ctx context.Context, code string, body AdminProviderSwitchJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminProviderSwitchResponse, error) {
+	rsp, err := c.AdminProviderSwitch(ctx, code, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminProviderSwitchResponse(rsp)
+}
+
 // CatalogPurgeWithBodyWithResponse Удалить из каталога всё, что получено от провайдера (требование правообладателя, отзыв ключа). Необратимо.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -22619,6 +22875,53 @@ func ParseCatalogProvidersResponse(rsp *http.Response) (*CatalogProvidersRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminProviderSwitchResponse parses an HTTP response from a AdminProviderSwitchWithResponse call
+func ParseAdminProviderSwitchResponse(rsp *http.Response) (*AdminProviderSwitchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminProviderSwitchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProvidersHealth
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

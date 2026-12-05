@@ -24,6 +24,7 @@ pub mod mal;
 pub mod names;
 pub mod shikimori;
 pub mod story;
+pub mod switches;
 pub mod text;
 pub mod types;
 pub mod yummyanime;
@@ -35,7 +36,7 @@ use async_trait::async_trait;
 use redis::aio::ConnectionManager;
 
 pub use config::{Priorities, ProviderSettings, ProvidersConfig};
-pub use gate::{BreakerConfig, BreakerState, Gate, GateConfig, ProviderHealth};
+pub use gate::{BreakerConfig, BreakerState, DayCalls, Gate, GateConfig, ProviderHealth};
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
@@ -209,7 +210,9 @@ impl Registry {
     /// Строит реестр из конфигурации: создаются только включённые провайдеры.
     pub fn build(cfg: ProvidersConfig, redis: ConnectionManager, prefix: &str) -> Result<Self> {
         let mut providers: Vec<Arc<dyn Provider>> = Vec::new();
-        for settings in cfg.providers.iter().filter(|s| s.enabled) {
+        // Провайдеры создаются для всех, кого можно включить (допущены политикой и с учётными данными), а не только для включённых сейчас:
+        // админка включает и выключает источник на ходу, пересборки реестра нет. Выключенный в запросах не участвует (см. `enabled`).
+        for settings in cfg.providers.iter().filter(|s| s.unavailable.is_none()) {
             let gate = Gate::new(
                 settings.code,
                 redis.clone(),
@@ -250,8 +253,13 @@ impl Registry {
         }
     }
 
-    /// Для тестов и сборки вручную.
+    /// Для тестов и сборки вручную: включены ровно переданные провайдеры.
     pub fn with_providers(cfg: ProvidersConfig, providers: Vec<Arc<dyn Provider>>) -> Self {
+        for settings in &cfg.providers {
+            settings
+                .enabled
+                .set(providers.iter().any(|p| p.code() == settings.code));
+        }
         Self {
             providers,
             cfg: Arc::new(cfg),
@@ -262,11 +270,25 @@ impl Registry {
         &self.cfg
     }
 
-    pub fn all(&self) -> &[Arc<dyn Provider>] {
-        &self.providers
+    /// Включённые сейчас провайдеры.
+    pub fn all(&self) -> Vec<Arc<dyn Provider>> {
+        self.providers
+            .iter()
+            .filter(|p| self.is_on(p.code()))
+            .cloned()
+            .collect()
     }
 
+    /// Источник включён сейчас: переключатель в настройках (его меняет админка).
+    fn is_on(&self, code: &str) -> bool {
+        self.cfg.settings(code).is_some_and(|s| s.enabled.get())
+    }
+
+    /// Включённый провайдер по коду; выключенного (в том числе выключенного админкой) нет.
     pub fn get(&self, code: &str) -> Option<Arc<dyn Provider>> {
+        if !self.is_on(code) {
+            return None;
+        }
         self.providers.iter().find(|p| p.code() == code).cloned()
     }
 
@@ -280,7 +302,7 @@ impl Registry {
         let mut list: Vec<Arc<dyn Provider>> = self
             .providers
             .iter()
-            .filter(|p| has(&p.capabilities()))
+            .filter(|p| self.is_on(p.code()) && has(&p.capabilities()))
             .cloned()
             .collect();
         list.sort_by_key(|p| {
@@ -292,28 +314,24 @@ impl Registry {
         list
     }
 
-    /// Здоровье всех известных провайдеров (включённые — со счётчиками, выключенные — признак `enabled = false`).
+    /// Здоровье всех известных провайдеров. У созданных (даже выключенных сейчас) есть счётчики и возможности, у недоступных — только причина.
     pub async fn health(&self) -> Vec<ProviderStatus> {
         let mut out = Vec::new();
         for settings in &self.cfg.providers {
-            match self.get(settings.code) {
-                Some(p) => out.push(ProviderStatus {
-                    provider: settings.code.to_string(),
-                    enabled: true,
-                    policy: settings.status,
-                    blocked_by_policy: false,
-                    capabilities: Some(p.capabilities()),
-                    health: Some(p.gate().health().await),
-                }),
-                None => out.push(ProviderStatus {
-                    provider: settings.code.to_string(),
-                    enabled: false,
-                    policy: settings.status,
-                    blocked_by_policy: settings.blocked_by_policy,
-                    capabilities: None,
-                    health: None,
-                }),
-            }
+            let built = self.providers.iter().find(|p| p.code() == settings.code);
+            out.push(ProviderStatus {
+                provider: settings.code.to_string(),
+                enabled: settings.enabled.get(),
+                default_enabled: settings.default_enabled,
+                unavailable: settings.unavailable,
+                policy: settings.status,
+                blocked_by_policy: settings.blocked_by_policy,
+                capabilities: built.map(|p| p.capabilities()),
+                health: match built {
+                    Some(p) => Some(p.gate().health().await),
+                    None => None,
+                },
+            });
         }
         out
     }
@@ -323,7 +341,12 @@ impl Registry {
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct ProviderStatus {
     pub provider: String,
+    /// Включён сейчас (с учётом переключения в админке).
     pub enabled: bool,
+    /// Значение из `.env` (`CATALOG_PROVIDERS`): отличается от `enabled`, если источник переключили в админке.
+    pub default_enabled: bool,
+    /// Почему источник нельзя включить из админки; `None` — можно.
+    pub unavailable: Option<config::Unavailable>,
     /// Статус допуска из политики источников.
     pub policy: config::PolicyStatus,
     /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.

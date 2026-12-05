@@ -324,7 +324,7 @@ async fn create_through_creatable(
     for (provider, id) in source_search::creation_candidates(record) {
         let Some(s) = cfg
             .settings(&provider)
-            .filter(|s| s.enabled && s.can_create_titles && s.store_on_add)
+            .filter(|s| s.enabled.get() && s.can_create_titles && s.store_on_add)
         else {
             continue;
         };

@@ -205,7 +205,7 @@ pub(in super::super) fn can_add(
     let cfg = state.providers.config();
     let resolvable = creation_candidates(t).iter().any(|(provider, _)| {
         cfg.settings(provider)
-            .is_some_and(|s| s.enabled && s.can_create_titles && s.store_on_add)
+            .is_some_and(|s| s.enabled.get() && s.can_create_titles && s.store_on_add)
             && state.providers.get(provider).is_some()
     });
     if resolvable {
@@ -218,6 +218,6 @@ pub(in super::super) fn can_add(
 /// Подписка на озвучку предлагается, только если функция включена, источник расписания озвучки (AniLiberty) допущен и он знает этот тайтл.
 pub(super) fn dub_available(cfg: &ProvidersConfig, source: &str, mapped_has_dub: bool) -> bool {
     cfg.dub_subscriptions
-        && cfg.settings("anilibria").is_some_and(|s| s.enabled)
+        && cfg.settings("anilibria").is_some_and(|s| s.enabled.get())
         && (source == "anilibria" || mapped_has_dub)
 }

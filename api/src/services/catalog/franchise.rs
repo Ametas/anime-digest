@@ -500,7 +500,7 @@ async fn load_cached(
     external_id: &str,
 ) -> anyhow::Result<Option<Cached>> {
     let cfg = state.providers.config();
-    let Some(settings) = cfg.settings(source).filter(|s| s.enabled) else {
+    let Some(settings) = cfg.settings(source).filter(|s| s.enabled.get()) else {
         return Ok(None);
     };
     let Some(provider) = state.providers.get(source) else {

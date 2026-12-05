@@ -132,6 +132,48 @@ pub async fn catalog_providers(State(state): State<AppState>) -> Json<ProvidersH
     Json(catalog_admin::health(&state.providers).await)
 }
 
+/// Тело переключения источника.
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderSwitchBody {
+    /// `true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`.
+    pub enabled: Option<bool>,
+}
+
+/// Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+/// данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+#[utoipa::path(
+    put,
+    path = "/v1/admin/catalog/providers/{code}",
+    operation_id = "admin_provider_switch",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("code" = String, Path, description = "Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime")),
+    request_body = ProviderSwitchBody,
+    responses(
+        (status = 200, body = ProvidersHealth),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Источник нельзя включить: политика не допускает или нет учётных данных", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn catalog_provider_switch(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    axum::extract::Path(code): axum::extract::Path<String>,
+    Json(body): Json<ProviderSwitchBody>,
+) -> Result<Json<ProvidersHealth>, ApiError> {
+    crate::services::providers::switches::set(
+        &state.db,
+        state.providers.config(),
+        &principal.name,
+        &code,
+        body.enabled,
+    )
+    .await?;
+    Ok(Json(catalog_admin::health(&state.providers).await))
+}
+
 /// Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
 #[utoipa::path(
     get,

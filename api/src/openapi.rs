@@ -49,12 +49,12 @@ use crate::{
         crate::routes::titles::search, crate::routes::titles::title,
         crate::routes::titles::sources, crate::routes::titles::source_search, crate::routes::titles::source_franchise, crate::routes::titles::source_title,
         crate::routes::auth_admin::status, crate::routes::auth_admin::session, crate::routes::passkey::login_options, crate::routes::passkey::login_verify, crate::routes::passkey::list, crate::routes::passkey::register_options, crate::routes::passkey::register, crate::routes::passkey::remove, crate::routes::auth_admin::verify, crate::routes::auth_admin::logout, crate::routes::site::get, crate::routes::site::admin_get, crate::routes::site::admin_put, crate::routes::admin::me, crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke, crate::routes::admin_panel::users_list, crate::routes::admin_panel::user_block, crate::routes::admin_panel::user_unblock, crate::routes::admin_panel::payments_list, crate::routes::admin_panel::overview, crate::routes::admin_panel::system,
-        crate::routes::admin::catalog_providers, crate::routes::admin::catalog_quarantine,
+        crate::routes::admin::catalog_providers, crate::routes::admin::catalog_provider_switch, crate::routes::admin::catalog_quarantine,
         crate::routes::admin::catalog_quarantine_ignore, crate::routes::admin::catalog_pin,
         crate::routes::admin::catalog_unlink, crate::routes::admin::franchise_detach, crate::routes::admin::franchise_allow, crate::routes::admin::franchise_dissolve, crate::routes::admin::catalog_purge,
     ),
     components(schemas(
-        Problem, crate::routes::auth_admin::AdminStatus, crate::routes::passkey::PasskeyOptions, crate::routes::passkey::PasskeyLoginBody, crate::routes::passkey::PasskeyRegisterBody, crate::services::admin_passkeys::PasskeyView, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
+        Problem, crate::routes::admin::ProviderSwitchBody, crate::routes::auth_admin::AdminStatus, crate::routes::passkey::PasskeyOptions, crate::routes::passkey::PasskeyLoginBody, crate::routes::passkey::PasskeyRegisterBody, crate::services::admin_passkeys::PasskeyView, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
         users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
         bots::BotInfo, bots::RegisterSelf,
         entitlements::Entitlements, entitlements::PlanState, entitlements::FeatureState, entitlements::UsageRequest, entitlements::UsageResult,
@@ -88,7 +88,7 @@ use crate::{
         catalog::admin::PinBody, catalog::admin::UnlinkBody, catalog::admin::UnlinkResult, catalog::admin::DetachBody, catalog::franchise_link::DetachResult, catalog::franchise_link::DissolveResult,
         catalog::admin::PurgeBody, catalog::admin::PurgeResult,
         crate::services::providers::ProviderStatus, crate::services::providers::Capabilities,
-        crate::services::providers::gate::ProviderHealth, crate::services::providers::gate::BreakerState,
+        crate::services::providers::gate::ProviderHealth, crate::services::providers::gate::DayCalls, crate::services::providers::config::Unavailable, crate::services::providers::gate::BreakerState,
     )),
     modifiers(&SecurityAddon),
     tags(

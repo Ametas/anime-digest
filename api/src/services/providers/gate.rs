@@ -111,7 +111,25 @@ pub struct ProviderHealth {
     pub ok_count: u64,
     pub error_count: u64,
     pub opened_count: u64,
+    /// Отправленные запросы по дням (последние 7, новые первыми): сколько от воркера и сколько от пользователей. Видно, кто и сколько тратит из лимита.
+    pub calls_by_day: Vec<DayCalls>,
 }
+
+/// Запросы к источнику за один день (UTC).
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct DayCalls {
+    /// Дата `YYYY-MM-DD`.
+    pub day: String,
+    /// Фоновая синхронизация и импорт.
+    pub worker: u64,
+    /// Запросы, на которые ждёт пользователь (поиск, карточка, франшиза).
+    pub api: u64,
+}
+
+/// Сколько дней хранится счётчик запросов по дням.
+const CALLS_KEEP_DAYS: i64 = 10;
+/// Сколько дней показывает здоровье.
+const CALLS_SHOW_DAYS: i64 = 7;
 
 #[derive(Clone)]
 pub struct Gate {
@@ -154,6 +172,24 @@ impl Gate {
 
     fn key(&self, name: &str) -> String {
         format!("{}prov:{}:{name}", self.prefix, self.code)
+    }
+
+    fn calls_key(&self, day: &chrono::NaiveDate) -> String {
+        self.key(&format!("calls:{}", day.format("%Y%m%d")))
+    }
+
+    /// Считает отправленный запрос: за сегодня, отдельно воркер и пользователи. Сбой счётчика на запрос не влияет.
+    async fn count_call(&self, class: Class) {
+        let key = self.calls_key(&Utc::now().date_naive());
+        let field = if class == Class::Api { "api" } else { "worker" };
+        let mut conn = self.redis.clone();
+        let _: redis::RedisResult<()> = redis::pipe()
+            .hincr(&key, field, 1)
+            .ignore()
+            .expire(&key, CALLS_KEEP_DAYS * 86_400)
+            .ignore()
+            .query_async(&mut conn)
+            .await;
     }
 
     /// Выключатель: `Ok`, если запрос разрешён; иначе сколько ждать.
@@ -248,6 +284,7 @@ impl Gate {
             } else {
                 self.cfg.timeout
             };
+            self.count_call(class).await;
             match build().timeout(timeout).send().await {
                 Err(e) => {
                     last = e.without_url().to_string();
@@ -330,6 +367,25 @@ impl Gate {
                 .and_then(|ms| Utc.timestamp_millis_opt(ms).single())
         };
         let num = |k: &str| h.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        let today = Utc::now().date_naive();
+        let mut pipe = redis::pipe();
+        let days: Vec<chrono::NaiveDate> = (0..CALLS_SHOW_DAYS)
+            .map(|i| today - chrono::Duration::days(i))
+            .collect();
+        for d in &days {
+            pipe.cmd("HGETALL").arg(self.calls_key(d));
+        }
+        let per_day: Vec<std::collections::HashMap<String, u64>> =
+            pipe.query_async(&mut conn).await.unwrap_or_default();
+        let calls_by_day = days
+            .iter()
+            .zip(per_day)
+            .map(|(d, h)| DayCalls {
+                day: d.format("%Y-%m-%d").to_string(),
+                worker: h.get("worker").copied().unwrap_or(0),
+                api: h.get("api").copied().unwrap_or(0),
+            })
+            .collect();
         let breaker = if open_ms > 0 {
             BreakerState::Open
         } else if probe_ms > 0 {
@@ -352,6 +408,7 @@ impl Gate {
             ok_count: num("ok_count"),
             error_count: num("error_count"),
             opened_count: num("opened_count"),
+            calls_by_day,
         }
     }
 }

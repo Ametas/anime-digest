@@ -36,7 +36,7 @@ impl ProvidersConfig {
         let mut list: Vec<&ProviderSettings> = self
             .providers
             .iter()
-            .filter(|s| s.enabled && s.live_search)
+            .filter(|s| s.enabled.get() && s.live_search)
             .collect();
         let order = self.priorities.default_order();
         list.sort_by_key(|s| order.iter().position(|c| c == s.code).unwrap_or(usize::MAX));
@@ -55,7 +55,7 @@ impl ProvidersConfig {
     pub fn enabled_codes(&self) -> Vec<&'static str> {
         self.providers
             .iter()
-            .filter(|s| s.enabled)
+            .filter(|s| s.enabled.get())
             .map(|s| s.code)
             .collect()
     }
@@ -151,13 +151,13 @@ mod tests {
         // включается перечислением в CATALOG_PROVIDERS
         let k = c.settings("kitsu").unwrap();
         assert_eq!(k.status, PolicyStatus::OwnerAccepted);
-        assert!(!k.enabled && k.can_create_titles && !k.bulk_crawl);
+        assert!(!k.enabled.get() && k.can_create_titles && !k.bulk_crawl);
         let on = cfg(&[("CATALOG_PROVIDERS", "shikimori,kitsu")]).unwrap();
         assert_eq!(on.enabled_codes(), vec!["shikimori", "kitsu"]);
         // YummyAnime: то же — допуск владельца, каталог не создаёт
         let y = c.settings("yummyanime").unwrap();
         assert_eq!(y.status, PolicyStatus::OwnerAccepted);
-        assert!(!y.enabled && !y.can_create_titles && !y.bulk_crawl);
+        assert!(!y.enabled.get() && !y.can_create_titles && !y.bulk_crawl);
     }
 
     #[test]
@@ -201,7 +201,7 @@ mod tests {
         assert_eq!(c.enabled_codes(), vec!["shikimori"]);
         for code in ["anilist", "mal", "anilibria"] {
             let s = c.settings(code).unwrap();
-            assert!(s.blocked_by_policy && !s.enabled, "{code}");
+            assert!(s.blocked_by_policy && !s.enabled.get(), "{code}");
         }
         assert!(!c.settings("shikimori").unwrap().blocked_by_policy);
         assert_eq!(
@@ -224,7 +224,7 @@ mod tests {
             c.settings("anilibria").unwrap().status,
             PolicyStatus::OwnerAccepted
         );
-        assert!(c.settings("anilibria").unwrap().enabled);
+        assert!(c.settings("anilibria").unwrap().enabled.get());
         // явный запрет сильнее флага разработки? Нет: флаг включает всё, поэтому в продакшене он не задаётся
         let c = cfg(&[
             all,
@@ -249,7 +249,7 @@ mod tests {
             "условия API Annict разрешают сценарий"
         );
         assert!(
-            !a.enabled,
+            !a.enabled.get(),
             "пока не перечислен в CATALOG_PROVIDERS, он выключен"
         );
         assert_eq!(

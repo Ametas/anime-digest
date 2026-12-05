@@ -39,7 +39,9 @@ async fn main() -> Result<()> {
 
     let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
     let providers = Registry::build(config.providers.clone(), redis.clone(), &config.rate.prefix)?;
-    tracing::info!(enabled = ?config.providers.enabled_codes(), "catalog providers");
+    // Переключатели из админки сильнее `.env`; дальше API перечитывает их каждые несколько секунд (воркер делает то же).
+    anime_api::services::providers::switches::apply(&db, providers.config()).await?;
+    tracing::info!(enabled = ?providers.config().enabled_codes(), "catalog providers");
     let port = config.port;
     let state = AppState {
         db,
@@ -48,6 +50,22 @@ async fn main() -> Result<()> {
         limiter,
         providers,
     };
+    {
+        let (db, providers) = (state.db.clone(), state.providers.clone());
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(
+                anime_api::services::providers::switches::REFRESH_SECS,
+            ));
+            loop {
+                tick.tick().await;
+                if let Err(err) =
+                    anime_api::services::providers::switches::apply(&db, providers.config()).await
+                {
+                    tracing::warn!(error = %err, "cannot refresh provider switches");
+                }
+            }
+        });
+    }
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     tracing::info!(port, billing_mode = ?state.config.billing.mode, "api listening");
 
