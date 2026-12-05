@@ -1,0 +1,25 @@
+.root { display: flex; flex-direction: column; gap: 12px; }
+
+.quick { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); gap: 6px; }
+
+.ep { min-height: 40px; padding: 0; border: 1px solid var(--bd); border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: 0.8125rem; cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) ease; }
+
+.ep:hover:not(:disabled) { border-color: var(--bd3); color: var(--fg); }
+
+.ep:active:not(:disabled) { transform: scale(0.94); }
+
+.ep[data-seen] { border-color: transparent; background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
+
+.ep[data-current] { border-color: var(--paper); background: var(--paper); color: var(--ink); font-weight: 700; }
+
+.ep:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.range { width: 100%; height: 28px; margin: 0; accent-color: var(--paper); cursor: pointer; }
+
+.range:disabled { cursor: not-allowed; opacity: 0.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ep { transition: none; }
+}

@@ -13,6 +13,7 @@ export * from './primitives/Carousel';
 export * from './primitives/Cover';
 export * from './primitives/DayTabs';
 export * from './primitives/EmptyState';
+export * from './primitives/EpisodePicker';
 export * from './primitives/ExternalLink';
 export * from './primitives/DataTable';
 export * from './primitives/Donut';
