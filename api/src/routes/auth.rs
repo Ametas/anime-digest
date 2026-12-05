@@ -193,9 +193,13 @@ async fn sign_in(
     }
     let (user_id, _) = users::ensure(&state.db, login.telegram_id, None)
         .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "ensure user on web login");
-            "internal"
+        .map_err(|err| match err {
+            // заблокированному вход закрыт: страница входа покажет «вход отключён для этого аккаунта»
+            ApiError::AccountBlocked => "disabled",
+            err => {
+                tracing::error!(error = %err, "ensure user on web login");
+                "internal"
+            }
         })?;
     sessions
         .create(user_id, login.telegram_id)

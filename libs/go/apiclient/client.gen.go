@@ -407,8 +407,12 @@ type AdminMe struct {
 
 // AdminUserView defines model for AdminUserView.
 type AdminUserView struct {
-	CreatedAt time.Time `json:"created_at"`
-	Language  string    `json:"language"`
+	BlockedAt *time.Time `json:"blocked_at"`
+
+	// BlockedReason Причина последней блокировки (у заблокированного пользователя) и когда это произошло.
+	BlockedReason *string   `json:"blocked_reason"`
+	CreatedAt     time.Time `json:"created_at"`
+	Language      string    `json:"language"`
 
 	// Payments Последние 20 платежей.
 	Payments      []PaymentBrief     `json:"payments"`
@@ -456,6 +460,15 @@ type BlockItem struct {
 	// Name Имя заблокированного (его alias, иначе имя из хаба).
 	Name  string    `json:"name"`
 	Since time.Time `json:"since"`
+}
+
+// BlockResult defines model for BlockResult.
+type BlockResult struct {
+	// Changed Операция что-то изменила; повтор на уже заблокированном (или уже обычном) пользователе — `false`.
+	Changed bool `json:"changed"`
+
+	// Status Статус после операции: `blocked` или `active`.
+	Status string `json:"status"`
 }
 
 // BotEvent defines model for BotEvent.
@@ -554,6 +567,15 @@ type CreateResult struct {
 	// Created `false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).
 	Created bool  `json:"created"`
 	Entry   Entry `json:"entry"`
+}
+
+// DayCount defines model for DayCount.
+type DayCount struct {
+	Count int64              `json:"count"`
+	Day   openapi_types.Date `json:"day"`
+
+	// Stars Сумма Stars за день (для платежей); у регистраций ноль.
+	Stars int64 `json:"stars"`
 }
 
 // DetachBody defines model for DetachBody.
@@ -1183,6 +1205,49 @@ type NotifySettings struct {
 	MaxLeadMinutes int32 `json:"max_lead_minutes"`
 }
 
+// Overview defines model for Overview.
+type Overview struct {
+	Money          OverviewMoney `json:"money"`
+	OpenQuarantine int64         `json:"open_quarantine"`
+
+	// OutboxPending События outbox, ещё не доставленные воркером.
+	OutboxPending int64 `json:"outbox_pending"`
+
+	// Payments14d Оплаты Stars за последние 14 дней (без возвращённых).
+	Payments14d []DayCount `json:"payments_14d"`
+
+	// Signups14d Регистрации за последние 14 дней (дни без регистраций тоже есть, с нулём).
+	Signups14d []DayCount    `json:"signups_14d"`
+	Titles     int64         `json:"titles"`
+	Users      OverviewUsers `json:"users"`
+}
+
+// OverviewMoney defines model for OverviewMoney.
+type OverviewMoney struct {
+	// Anomalies Платежей с аномалией за всё время (сохранены без выдачи доступа).
+	Anomalies   int64 `json:"anomalies"`
+	Payments30d int64 `json:"payments_30d"`
+	Refunded30d int64 `json:"refunded_30d"`
+
+	// Stars1d Оплачено за сутки, 7 и 30 дней, Stars (`XTR`), за вычетом возвращённых.
+	Stars1d    int64 `json:"stars_1d"`
+	Stars30d   int64 `json:"stars_30d"`
+	Stars7d    int64 `json:"stars_7d"`
+	StarsTotal int64 `json:"stars_total"`
+}
+
+// OverviewUsers defines model for OverviewUsers.
+type OverviewUsers struct {
+	// Active7d Были активны за 7 дней (`last_active_at`).
+	Active7d int64 `json:"active_7d"`
+	Blocked  int64 `json:"blocked"`
+	New7d    int64 `json:"new_7d"`
+
+	// Pro С платным тарифом сейчас (подарок тоже).
+	Pro   int64 `json:"pro"`
+	Total int64 `json:"total"`
+}
+
 // PatchEntry Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.
 type PatchEntry struct {
 	Note *string `json:"note"`
@@ -1216,6 +1281,31 @@ type PaymentBrief struct {
 	SubscriptionId *int64     `json:"subscription_id"`
 }
 
+// PaymentList defines model for PaymentList.
+type PaymentList struct {
+	Items     []PaymentListItem `json:"items"`
+	NextAfter *int64            `json:"next_after"`
+	Totals    PaymentTotals     `json:"totals"`
+}
+
+// PaymentListItem defines model for PaymentListItem.
+type PaymentListItem struct {
+	Amount    int64     `json:"amount"`
+	Anomaly   *string   `json:"anomaly"`
+	BotCode   string    `json:"bot_code"`
+	CreatedAt time.Time `json:"created_at"`
+	Currency  string    `json:"currency"`
+	Id        int64     `json:"id"`
+
+	// PlanCode Какой подписке принадлежит платёж (если выдан доступ).
+	PlanCode   *string    `json:"plan_code"`
+	RefundedAt *time.Time `json:"refunded_at"`
+	Status     string     `json:"status"`
+	TelegramId *int64     `json:"telegram_id"`
+	UserId     *int64     `json:"user_id"`
+	Username   *string    `json:"username"`
+}
+
 // PaymentLookup defines model for PaymentLookup.
 type PaymentLookup struct {
 	Amount         int64     `json:"amount"`
@@ -1235,6 +1325,21 @@ type PaymentSubscription struct {
 	// (первый или любой), документация не уточняет, поэтому бот пробует по порядку.
 	ChargeIds    []string         `json:"charge_ids"`
 	Subscription SubscriptionInfo `json:"subscription"`
+}
+
+// PaymentTotals defines model for PaymentTotals.
+type PaymentTotals struct {
+	// Anomalies Платежей с аномалией.
+	Anomalies int64 `json:"anomalies"`
+
+	// Count Платежей всего (без учёта фильтров).
+	Count int64 `json:"count"`
+
+	// PaidStars Сумма оплаченных (`paid`) в Stars (`XTR`).
+	PaidStars int64 `json:"paid_stars"`
+
+	// RefundedStars Сумма возвращённых (`refunded`) в Stars.
+	RefundedStars int64 `json:"refunded_stars"`
 }
 
 // Period defines model for Period.
@@ -1528,6 +1633,12 @@ type Ready struct {
 
 	// Status `ok` или `degraded`.
 	Status string `json:"status"`
+}
+
+// ReasonBody defines model for ReasonBody.
+type ReasonBody struct {
+	// Reason Причина (1..200 символов): попадает в аудит и в карточку пользователя.
+	Reason string `json:"reason"`
 }
 
 // RecordedPayment defines model for RecordedPayment.
@@ -1996,6 +2107,34 @@ type Summary struct {
 	Used int64 `json:"used"`
 }
 
+// SystemInfo defines model for SystemInfo.
+type SystemInfo struct {
+	DbSizeBytes       int64   `json:"db_size_bytes"`
+	LastMigration     *string `json:"last_migration"`
+	MigrationsApplied int64   `json:"migrations_applied"`
+
+	// OutboxOldestSecs Возраст самого старого недоставленного события, секунды; нет очереди — пусто.
+	OutboxOldestSecs *int64    `json:"outbox_oldest_secs"`
+	OutboxPending    int64     `json:"outbox_pending"`
+	RedisOk          bool      `json:"redis_ok"`
+	StartedAt        time.Time `json:"started_at"`
+
+	// Tables Крупнейшие таблицы (до 15).
+	Tables     []TableInfo `json:"tables"`
+	UptimeSecs int64       `json:"uptime_secs"`
+	Version    string      `json:"version"`
+}
+
+// TableInfo defines model for TableInfo.
+type TableInfo struct {
+	// Name `схема.таблица`.
+	Name string `json:"name"`
+
+	// Rows Оценка числа строк (статистика Postgres, не точный счёт).
+	Rows      int64 `json:"rows"`
+	SizeBytes int64 `json:"size_bytes"`
+}
+
 // TelegramName defines model for TelegramName.
 type TelegramName struct {
 	// Name Имя и фамилия из Telegram.
@@ -2176,6 +2315,39 @@ type UsageResult struct {
 	Used        int64              `json:"used"`
 }
 
+// UserCounts Сколько пользователей в каждом фильтре (для счётчиков чипов; не зависит от поиска).
+type UserCounts struct {
+	All     int64 `json:"all"`
+	Blocked int64 `json:"blocked"`
+	Free    int64 `json:"free"`
+	Pro     int64 `json:"pro"`
+}
+
+// UserList defines model for UserList.
+type UserList struct {
+	// Counts Сколько пользователей в каждом фильтре (для счётчиков чипов; не зависит от поиска).
+	Counts UserCounts     `json:"counts"`
+	Items  []UserListItem `json:"items"`
+
+	// NextAfter Значение для `after` следующей страницы; нет — это конец списка.
+	NextAfter *int64 `json:"next_after"`
+}
+
+// UserListItem defines model for UserListItem.
+type UserListItem struct {
+	CreatedAt    time.Time  `json:"created_at"`
+	DisplayName  *string    `json:"display_name"`
+	LastActiveAt *time.Time `json:"last_active_at"`
+	PlanCode     string     `json:"plan_code"`
+	PlanName     string     `json:"plan_name"`
+
+	// Status `active`, `blocked` или `deleted` (ждёт удаления).
+	Status     string  `json:"status"`
+	TelegramId int64   `json:"telegram_id"`
+	UserId     int64   `json:"user_id"`
+	Username   *string `json:"username"`
+}
+
 // Verdict defines model for Verdict.
 type Verdict string
 
@@ -2205,6 +2377,39 @@ type CatalogQuarantineParams struct {
 	Provider *string `form:"provider,omitempty" json:"provider,omitempty"`
 
 	// Limit 1..=200, по умолчанию 50.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// PaymentsListParams defines parameters for PaymentsList.
+type PaymentsListParams struct {
+	// Status `all` (по умолчанию), `paid`, `refunded`, `failed`.
+	Status *string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Anomaly Только платежи с аномалией (сохранены без выдачи доступа).
+	Anomaly *bool `form:"anomaly,omitempty" json:"anomaly,omitempty"`
+
+	// Q Telegram id плательщика (точно) или id платежа Telegram (по началу).
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// After Постраничный обход: id последнего платежа прошлой страницы (`next_after`).
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit 1..=100, по умолчанию 25.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UsersListParams defines parameters for UsersList.
+type UsersListParams struct {
+	// Q Поиск: Telegram id точно, имя или @ник по вхождению (регистр не важен). Пусто — все.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Filter `all` (по умолчанию), `pro` (платный тариф, в том числе подарок), `free`, `blocked`.
+	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// After Постраничный обход: внутренний id последнего пользователя прошлой страницы (`next_after`).
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit 1..=100, по умолчанию 25.
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
@@ -2403,8 +2608,14 @@ type CatalogUnlinkJSONRequestBody = UnlinkBody
 // AdminPutJSONRequestBody defines body for AdminPut for application/json ContentType.
 type AdminPutJSONRequestBody = PutAppearance
 
+// UserBlockJSONRequestBody defines body for UserBlock for application/json ContentType.
+type UserBlockJSONRequestBody = ReasonBody
+
 // GrantJSONRequestBody defines body for Grant for application/json ContentType.
 type GrantJSONRequestBody = GrantRequest
+
+// UserUnblockJSONRequestBody defines body for UserUnblock for application/json ContentType.
+type UserUnblockJSONRequestBody = ReasonBody
 
 // RegisterSelfJSONRequestBody defines body for RegisterSelf for application/json ContentType.
 type RegisterSelfJSONRequestBody = RegisterSelf
@@ -2675,6 +2886,16 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/me (the `Me` operationId).
 	Me(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// Overview Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
+	//
+	// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
+	Overview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PaymentsList Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
+	//
+	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
+	PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminGet Текущий выбор администратора (то же, что видит сайт).
 	//
 	// Corresponds with GET /v1/admin/site/appearance (the `AdminGet` operationId).
@@ -2699,10 +2920,36 @@ type ClientInterface interface {
 	// Corresponds with DELETE /v1/admin/subscriptions/{id} (the `Revoke` operationId).
 	Revoke(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// System Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis.
+	//
+	// Corresponds with GET /v1/admin/system (the `System` operationId).
+	System(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UsersList Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
+	//
+	// Corresponds with GET /v1/admin/users (the `UsersList` operationId).
+	UsersList(ctx context.Context, params *UsersListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ViewUser Пользователь по Telegram id: профиль, тариф, подписки, последние платежи.
 	//
 	// Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 	ViewUser(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserBlockWithBody Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+	UserBlockWithBody(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserBlock Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+	UserBlock(ctx context.Context, telegramId int64, body UserBlockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GrantWithBody Выдать подписку (источник `grant`). Период начинается с конца уже активной подписки того же тарифа.
 	//
@@ -2717,6 +2964,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/users/{telegram_id}/subscriptions (the `Grant` operationId).
 	Grant(ctx context.Context, telegramId int64, body GrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserUnblockWithBody Разблокировать пользователя. Причина обязательна и пишется в аудит.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+	UserUnblockWithBody(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserUnblock Разблокировать пользователя. Причина обязательна и пишется в аудит.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+	UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminCallback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
@@ -3821,6 +4082,36 @@ func (c *Client) Me(ctx context.Context, reqEditors ...RequestEditorFn) (*http.R
 	return c.Client.Do(req)
 }
 
+// Overview Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
+//
+// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
+func (c *Client) Overview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PaymentsList Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
+//
+// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
+func (c *Client) PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPaymentsListRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AdminGet Текущий выбор администратора (то же, что видит сайт).
 //
 // Corresponds with GET /v1/admin/site/appearance (the `AdminGet` operationId).
@@ -3885,11 +4176,77 @@ func (c *Client) Revoke(ctx context.Context, id int64, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
+// System Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis.
+//
+// Corresponds with GET /v1/admin/system (the `System` operationId).
+func (c *Client) System(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSystemRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UsersList Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
+//
+// Corresponds with GET /v1/admin/users (the `UsersList` operationId).
+func (c *Client) UsersList(ctx context.Context, params *UsersListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUsersListRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ViewUser Пользователь по Telegram id: профиль, тариф, подписки, последние платежи.
 //
 // Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 func (c *Client) ViewUser(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewViewUserRequest(c.Server, telegramId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserBlockWithBody Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+func (c *Client) UserBlockWithBody(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserBlockRequestWithBody(c.Server, telegramId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserBlock Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+func (c *Client) UserBlock(ctx context.Context, telegramId int64, body UserBlockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserBlockRequest(c.Server, telegramId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3924,6 +4281,40 @@ func (c *Client) GrantWithBody(ctx context.Context, telegramId int64, contentTyp
 // Corresponds with POST /v1/admin/users/{telegram_id}/subscriptions (the `Grant` operationId).
 func (c *Client) Grant(ctx context.Context, telegramId int64, body GrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGrantRequest(c.Server, telegramId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserUnblockWithBody Разблокировать пользователя. Причина обязательна и пишется в аудит.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+func (c *Client) UserUnblockWithBody(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserUnblockRequestWithBody(c.Server, telegramId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserUnblock Разблокировать пользователя. Причина обязательна и пишется в аудит.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+func (c *Client) UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserUnblockRequest(c.Server, telegramId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6545,6 +6936,135 @@ func NewMeRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewOverviewRequest constructs an http.Request for the Overview method
+func NewOverviewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/overview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPaymentsListRequest constructs an http.Request for the PaymentsList method
+func NewPaymentsListRequest(server string, params *PaymentsListParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Anomaly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "anomaly", *params.Anomaly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAdminGetRequest constructs an http.Request for the AdminGet method
 func NewAdminGetRequest(server string) (*http.Request, error) {
 	var err error
@@ -6646,6 +7166,123 @@ func NewRevokeRequest(server string, id int64) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSystemRequest constructs an http.Request for the System method
+func NewSystemRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/system"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUsersListRequest constructs an http.Request for the UsersList method
+func NewUsersListRequest(server string, params *UsersListParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/users"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Filter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "filter", *params.Filter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewViewUserRequest constructs an http.Request for the ViewUser method
 func NewViewUserRequest(server string, telegramId int64) (*http.Request, error) {
 	var err error
@@ -6680,6 +7317,53 @@ func NewViewUserRequest(server string, telegramId int64) (*http.Request, error) 
 	return req, nil
 }
 
+// NewUserBlockRequest calls the generic UserBlock builder with application/json body
+func NewUserBlockRequest(server string, telegramId int64, body UserBlockJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUserBlockRequestWithBody(server, telegramId, "application/json", bodyReader)
+}
+
+// NewUserBlockRequestWithBody constructs an http.Request for the UserBlock method, with any body, and a specified content type
+func NewUserBlockRequestWithBody(server string, telegramId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "telegram_id", telegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/users/" + pathParam0 + "/block"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGrantRequest calls the generic Grant builder with application/json body
 func NewGrantRequest(server string, telegramId int64, body GrantJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6708,6 +7392,53 @@ func NewGrantRequestWithBody(server string, telegramId int64, contentType string
 	}
 
 	operationPath := "/v1/admin/users/" + pathParam0 + "/subscriptions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUserUnblockRequest calls the generic UserUnblock builder with application/json body
+func NewUserUnblockRequest(server string, telegramId int64, body UserUnblockJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUserUnblockRequestWithBody(server, telegramId, "application/json", bodyReader)
+}
+
+// NewUserUnblockRequestWithBody constructs an http.Request for the UserUnblock method, with any body, and a specified content type
+func NewUserUnblockRequestWithBody(server string, telegramId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "telegram_id", telegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/users/" + pathParam0 + "/unblock"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -10944,6 +11675,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/me (the `Me` operationId).
 	MeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MeResponse, error)
 
+	// OverviewWithResponse Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
+	OverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverviewResponse, error)
+
+	// PaymentsListWithResponse Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
+	PaymentsListWithResponse(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*PaymentsListResponse, error)
+
 	// AdminGetWithResponse Текущий выбор администратора (то же, что видит сайт).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10972,12 +11717,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /v1/admin/subscriptions/{id} (the `Revoke` operationId).
 	RevokeWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*RevokeResponse, error)
 
+	// SystemWithResponse Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/system (the `System` operationId).
+	SystemWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SystemResponse, error)
+
+	// UsersListWithResponse Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/users (the `UsersList` operationId).
+	UsersListWithResponse(ctx context.Context, params *UsersListParams, reqEditors ...RequestEditorFn) (*UsersListResponse, error)
+
 	// ViewUserWithResponse Пользователь по Telegram id: профиль, тариф, подписки, последние платежи.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 	ViewUserWithResponse(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*ViewUserResponse, error)
+
+	// UserBlockWithBodyWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+	UserBlockWithBodyWithResponse(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UserBlockResponse, error)
+
+	// UserBlockWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+	UserBlockWithResponse(ctx context.Context, telegramId int64, body UserBlockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserBlockResponse, error)
 
 	// GrantWithBodyWithResponse Выдать подписку (источник `grant`). Период начинается с конца уже активной подписки того же тарифа.
 	//
@@ -10992,6 +11767,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/admin/users/{telegram_id}/subscriptions (the `Grant` operationId).
 	GrantWithResponse(ctx context.Context, telegramId int64, body GrantJSONRequestBody, reqEditors ...RequestEditorFn) (*GrantResponse, error)
+
+	// UserUnblockWithBodyWithResponse Разблокировать пользователя. Причина обязательна и пишется в аудит.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+	UserUnblockWithBodyWithResponse(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error)
+
+	// UserUnblockWithResponse Разблокировать пользователя. Причина обязательна и пишется в аудит.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+	UserUnblockWithResponse(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error)
 
 	// AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
 	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
@@ -12595,6 +13384,109 @@ func (r MeResponse) ContentType() string {
 	return ""
 }
 
+type OverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Overview
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverviewResponse) GetJSON200() *Overview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OverviewResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r OverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PaymentsListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PaymentList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PaymentsListResponse) GetJSON200() *PaymentList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PaymentsListResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PaymentsListResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PaymentsListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PaymentsListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PaymentsListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PaymentsListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AdminGetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12753,6 +13645,109 @@ func (r RevokeResponse) ContentType() string {
 	return ""
 }
 
+type SystemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SystemInfo
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SystemResponse) GetJSON200() *SystemInfo {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SystemResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r SystemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SystemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SystemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SystemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UsersListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UsersListResponse) GetJSON200() *UserList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UsersListResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UsersListResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r UsersListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UsersListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UsersListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UsersListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ViewUserResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12802,6 +13797,75 @@ func (r ViewUserResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ViewUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UserBlockResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BlockResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UserBlockResponse) GetJSON200() *BlockResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UserBlockResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UserBlockResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UserBlockResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UserBlockResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UserBlockResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UserBlockResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UserBlockResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UserBlockResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12871,6 +13935,75 @@ func (r GrantResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UserUnblockResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BlockResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UserUnblockResponse) GetJSON200() *BlockResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UserUnblockResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UserUnblockResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UserUnblockResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UserUnblockResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UserUnblockResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UserUnblockResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UserUnblockResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UserUnblockResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -18244,6 +19377,32 @@ func (c *ClientWithResponses) MeWithResponse(ctx context.Context, reqEditors ...
 	return ParseMeResponse(rsp)
 }
 
+// OverviewWithResponse Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
+func (c *ClientWithResponses) OverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverviewResponse, error) {
+	rsp, err := c.Overview(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverviewResponse(rsp)
+}
+
+// PaymentsListWithResponse Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
+func (c *ClientWithResponses) PaymentsListWithResponse(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*PaymentsListResponse, error) {
+	rsp, err := c.PaymentsList(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePaymentsListResponse(rsp)
+}
+
 // AdminGetWithResponse Текущий выбор администратора (то же, что видит сайт).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -18296,6 +19455,32 @@ func (c *ClientWithResponses) RevokeWithResponse(ctx context.Context, id int64, 
 	return ParseRevokeResponse(rsp)
 }
 
+// SystemWithResponse Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/system (the `System` operationId).
+func (c *ClientWithResponses) SystemWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SystemResponse, error) {
+	rsp, err := c.System(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSystemResponse(rsp)
+}
+
+// UsersListWithResponse Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/users (the `UsersList` operationId).
+func (c *ClientWithResponses) UsersListWithResponse(ctx context.Context, params *UsersListParams, reqEditors ...RequestEditorFn) (*UsersListResponse, error) {
+	rsp, err := c.UsersList(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUsersListResponse(rsp)
+}
+
 // ViewUserWithResponse Пользователь по Telegram id: профиль, тариф, подписки, последние платежи.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -18307,6 +19492,34 @@ func (c *ClientWithResponses) ViewUserWithResponse(ctx context.Context, telegram
 		return nil, err
 	}
 	return ParseViewUserResponse(rsp)
+}
+
+// UserBlockWithBodyWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+func (c *ClientWithResponses) UserBlockWithBodyWithResponse(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UserBlockResponse, error) {
+	rsp, err := c.UserBlockWithBody(ctx, telegramId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserBlockResponse(rsp)
+}
+
+// UserBlockWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/block (the `UserBlock` operationId).
+func (c *ClientWithResponses) UserBlockWithResponse(ctx context.Context, telegramId int64, body UserBlockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserBlockResponse, error) {
+	rsp, err := c.UserBlock(ctx, telegramId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserBlockResponse(rsp)
 }
 
 // GrantWithBodyWithResponse Выдать подписку (источник `grant`). Период начинается с конца уже активной подписки того же тарифа.
@@ -18333,6 +19546,32 @@ func (c *ClientWithResponses) GrantWithResponse(ctx context.Context, telegramId 
 		return nil, err
 	}
 	return ParseGrantResponse(rsp)
+}
+
+// UserUnblockWithBodyWithResponse Разблокировать пользователя. Причина обязательна и пишется в аудит.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+func (c *ClientWithResponses) UserUnblockWithBodyWithResponse(ctx context.Context, telegramId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error) {
+	rsp, err := c.UserUnblockWithBody(ctx, telegramId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserUnblockResponse(rsp)
+}
+
+// UserUnblockWithResponse Разблокировать пользователя. Причина обязательна и пишется в аудит.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
+func (c *ClientWithResponses) UserUnblockWithResponse(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error) {
+	rsp, err := c.UserUnblock(ctx, telegramId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserUnblockResponse(rsp)
 }
 
 // AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
@@ -20551,6 +21790,79 @@ func ParseMeResponse(rsp *http.Response) (*MeResponse, error) {
 	return response, nil
 }
 
+// ParseOverviewResponse parses an HTTP response from a OverviewWithResponse call
+func ParseOverviewResponse(rsp *http.Response) (*OverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Overview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePaymentsListResponse parses an HTTP response from a PaymentsListWithResponse call
+func ParsePaymentsListResponse(rsp *http.Response) (*PaymentsListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PaymentsListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PaymentList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAdminGetResponse parses an HTTP response from a AdminGetWithResponse call
 func ParseAdminGetResponse(rsp *http.Response) (*AdminGetResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -20664,6 +21976,79 @@ func ParseRevokeResponse(rsp *http.Response) (*RevokeResponse, error) {
 	return response, nil
 }
 
+// ParseSystemResponse parses an HTTP response from a SystemWithResponse call
+func ParseSystemResponse(rsp *http.Response) (*SystemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SystemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SystemInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUsersListResponse parses an HTTP response from a UsersListWithResponse call
+func ParseUsersListResponse(rsp *http.Response) (*UsersListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UsersListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseViewUserResponse parses an HTTP response from a ViewUserWithResponse call
 func ParseViewUserResponse(rsp *http.Response) (*ViewUserResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -20704,6 +22089,60 @@ func ParseViewUserResponse(rsp *http.Response) (*ViewUserResponse, error) {
 	return response, nil
 }
 
+// ParseUserBlockResponse parses an HTTP response from a UserBlockWithResponse call
+func ParseUserBlockResponse(rsp *http.Response) (*UserBlockResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UserBlockResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BlockResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGrantResponse parses an HTTP response from a GrantWithResponse call
 func ParseGrantResponse(rsp *http.Response) (*GrantResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -20720,6 +22159,60 @@ func ParseGrantResponse(rsp *http.Response) (*GrantResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SubscriptionInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUserUnblockResponse parses an HTTP response from a UserUnblockWithResponse call
+func ParseUserUnblockResponse(rsp *http.Response) (*UserUnblockResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UserUnblockResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BlockResult
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -175,6 +175,9 @@ macro_rules! tracked_titles {
 pub(crate) use {excluded, in_quiet_hours, local_clock, quiet_hours_end, tracked_titles};
 
 pub mod admin;
+pub mod admin_overview;
+pub mod admin_payments;
+pub mod admin_users;
 pub mod billing;
 pub mod bots;
 pub mod catalog;

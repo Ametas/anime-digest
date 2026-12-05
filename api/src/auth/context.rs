@@ -51,6 +51,7 @@ async fn web_context(
             state.config.rate.user_per_min,
         )
         .await?;
+    users::ensure_not_blocked(&state.db, user.user_id).await?;
     tracing::Span::current().record("user_id", user.user_id);
     Ok(AuthContext {
         user_id: user.user_id,

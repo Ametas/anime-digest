@@ -350,6 +350,82 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/overview:
+    get:
+      tags:
+      - admin
+      summary: 'Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.'
+      operationId: overview
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/payments:
+    get:
+      tags:
+      - admin
+      summary: 'Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.'
+      operationId: payments_list
+      parameters:
+      - name: status
+        in: query
+        description: '`all` (по умолчанию), `paid`, `refunded`, `failed`.'
+        required: false
+        schema:
+          type: string
+      - name: anomaly
+        in: query
+        description: Только платежи с аномалией (сохранены без выдачи доступа).
+        required: false
+        schema:
+          type: boolean
+      - name: q
+        in: query
+        description: Telegram id плательщика (точно) или id платежа Telegram (по началу).
+        required: false
+        schema:
+          type: string
+      - name: after
+        in: query
+        description: 'Постраничный обход: id последнего платежа прошлой страницы (`next_after`).'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: 1..=100, по умолчанию 25.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/site/appearance:
     get:
       tags:
@@ -431,6 +507,76 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/system:
+    get:
+      tags:
+      - admin
+      summary: 'Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis.'
+      operationId: system
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemInfo'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/users:
+    get:
+      tags:
+      - admin
+      summary: 'Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.'
+      operationId: users_list
+      parameters:
+      - name: q
+        in: query
+        description: 'Поиск: Telegram id точно, имя или @ник по вхождению (регистр не важен). Пусто — все.'
+        required: false
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: '`all` (по умолчанию), `pro` (платный тариф, в том числе подарок), `free`, `blocked`.'
+        required: false
+        schema:
+          type: string
+      - name: after
+        in: query
+        description: 'Постраничный обход: внутренний id последнего пользователя прошлой страницы (`next_after`).'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: 1..=100, по умолчанию 25.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/users/{telegram_id}:
     get:
       tags:
@@ -463,6 +609,56 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/users/{telegram_id}/block:
+    post:
+      tags:
+      - admin
+      summary: |-
+        Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+        Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+      operationId: user_block
+      parameters:
+      - name: telegram_id
+        in: path
+        description: Telegram id пользователя
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockResult'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/users/{telegram_id}/subscriptions:
     post:
       tags:
@@ -489,6 +685,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SubscriptionInfo'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/users/{telegram_id}/unblock:
+    post:
+      tags:
+      - admin
+      summary: Разблокировать пользователя. Причина обязательна и пишется в аудит.
+      operationId: user_unblock
+      parameters:
+      - name: telegram_id
+        in: path
+        description: Telegram id пользователя
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockResult'
         '400':
           content:
             application/problem+json:
@@ -3938,6 +4182,16 @@ components:
       - subscriptions
       - payments
       properties:
+        blocked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        blocked_reason:
+          type:
+          - string
+          - 'null'
+          description: Причина последней блокировки (у заблокированного пользователя) и когда это произошло.
         created_at:
           type: string
           format: date-time
@@ -4030,6 +4284,18 @@ components:
         since:
           type: string
           format: date-time
+    BlockResult:
+      type: object
+      required:
+      - status
+      - changed
+      properties:
+        changed:
+          type: boolean
+          description: Операция что-то изменила; повтор на уже заблокированном (или уже обычном) пользователе — `false`.
+        status:
+          type: string
+          description: 'Статус после операции: `blocked` или `active`.'
     BotEvent:
       type: string
       enum:
@@ -4225,6 +4491,23 @@ components:
           description: '`false`, если запись по этому тайтлу уже была (возвращена существующая без изменений).'
         entry:
           $ref: '#/components/schemas/Entry'
+    DayCount:
+      type: object
+      required:
+      - day
+      - count
+      - stars
+      properties:
+        count:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date
+        stars:
+          type: integer
+          format: int64
+          description: Сумма Stars за день (для платежей); у регистраций ноль.
     DetachBody:
       type: object
       required:
@@ -5383,6 +5666,101 @@ components:
           type: integer
           format: int32
           description: Наибольшее допустимое значение (минуты).
+    Overview:
+      type: object
+      required:
+      - users
+      - money
+      - titles
+      - open_quarantine
+      - outbox_pending
+      - signups_14d
+      - payments_14d
+      properties:
+        money:
+          $ref: '#/components/schemas/OverviewMoney'
+        open_quarantine:
+          type: integer
+          format: int64
+        outbox_pending:
+          type: integer
+          format: int64
+          description: События outbox, ещё не доставленные воркером.
+        payments_14d:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayCount'
+          description: Оплаты Stars за последние 14 дней (без возвращённых).
+        signups_14d:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayCount'
+          description: Регистрации за последние 14 дней (дни без регистраций тоже есть, с нулём).
+        titles:
+          type: integer
+          format: int64
+        users:
+          $ref: '#/components/schemas/OverviewUsers'
+    OverviewMoney:
+      type: object
+      required:
+      - stars_1d
+      - stars_7d
+      - stars_30d
+      - stars_total
+      - payments_30d
+      - refunded_30d
+      - anomalies
+      properties:
+        anomalies:
+          type: integer
+          format: int64
+          description: Платежей с аномалией за всё время (сохранены без выдачи доступа).
+        payments_30d:
+          type: integer
+          format: int64
+        refunded_30d:
+          type: integer
+          format: int64
+        stars_1d:
+          type: integer
+          format: int64
+          description: Оплачено за сутки, 7 и 30 дней, Stars (`XTR`), за вычетом возвращённых.
+        stars_30d:
+          type: integer
+          format: int64
+        stars_7d:
+          type: integer
+          format: int64
+        stars_total:
+          type: integer
+          format: int64
+    OverviewUsers:
+      type: object
+      required:
+      - total
+      - new_7d
+      - active_7d
+      - blocked
+      - pro
+      properties:
+        active_7d:
+          type: integer
+          format: int64
+          description: Были активны за 7 дней (`last_active_at`).
+        blocked:
+          type: integer
+          format: int64
+        new_7d:
+          type: integer
+          format: int64
+        pro:
+          type: integer
+          format: int64
+          description: С платным тарифом сейчас (подарок тоже).
+        total:
+          type: integer
+          format: int64
     PatchEntry:
       type: object
       description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
@@ -5461,6 +5839,76 @@ components:
           - integer
           - 'null'
           format: int64
+    PaymentList:
+      type: object
+      required:
+      - items
+      - totals
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentListItem'
+        next_after:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        totals:
+          $ref: '#/components/schemas/PaymentTotals'
+    PaymentListItem:
+      type: object
+      required:
+      - id
+      - bot_code
+      - amount
+      - currency
+      - status
+      - created_at
+      properties:
+        amount:
+          type: integer
+          format: int64
+        anomaly:
+          type:
+          - string
+          - 'null'
+        bot_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        currency:
+          type: string
+        id:
+          type: integer
+          format: int64
+        plan_code:
+          type:
+          - string
+          - 'null'
+          description: Какой подписке принадлежит платёж (если выдан доступ).
+        refunded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type: string
+        telegram_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        user_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        username:
+          type:
+          - string
+          - 'null'
     PaymentLookup:
       type: object
       required:
@@ -5509,6 +5957,30 @@ components:
             (первый или любой), документация не уточняет, поэтому бот пробует по порядку.
         subscription:
           $ref: '#/components/schemas/SubscriptionInfo'
+    PaymentTotals:
+      type: object
+      required:
+      - count
+      - paid_stars
+      - refunded_stars
+      - anomalies
+      properties:
+        anomalies:
+          type: integer
+          format: int64
+          description: Платежей с аномалией.
+        count:
+          type: integer
+          format: int64
+          description: Платежей всего (без учёта фильтров).
+        paid_stars:
+          type: integer
+          format: int64
+          description: Сумма оплаченных (`paid`) в Stars (`XTR`).
+        refunded_stars:
+          type: integer
+          format: int64
+          description: Сумма возвращённых (`refunded`) в Stars.
     Period:
       type: string
       enum:
@@ -6084,6 +6556,15 @@ components:
         status:
           type: string
           description: '`ok` или `degraded`.'
+    ReasonBody:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          description: 'Причина (1..200 символов): попадает в аудит и в карточку пользователя.'
+      additionalProperties: false
     RecordedPayment:
       type: object
       required:
@@ -7001,6 +7482,69 @@ components:
           type: integer
           format: int64
           description: Сколько записей занято по счётчику лимита.
+    SystemInfo:
+      type: object
+      required:
+      - version
+      - started_at
+      - uptime_secs
+      - db_size_bytes
+      - tables
+      - migrations_applied
+      - outbox_pending
+      - redis_ok
+      properties:
+        db_size_bytes:
+          type: integer
+          format: int64
+        last_migration:
+          type:
+          - string
+          - 'null'
+        migrations_applied:
+          type: integer
+          format: int64
+        outbox_oldest_secs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Возраст самого старого недоставленного события, секунды; нет очереди — пусто.
+        outbox_pending:
+          type: integer
+          format: int64
+        redis_ok:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        tables:
+          type: array
+          items:
+            $ref: '#/components/schemas/TableInfo'
+          description: Крупнейшие таблицы (до 15).
+        uptime_secs:
+          type: integer
+          format: int64
+        version:
+          type: string
+    TableInfo:
+      type: object
+      required:
+      - name
+      - rows
+      - size_bytes
+      properties:
+        name:
+          type: string
+          description: '`схема.таблица`.'
+        rows:
+          type: integer
+          format: int64
+          description: Оценка числа строк (статистика Postgres, не точный счёт).
+        size_bytes:
+          type: integer
+          format: int64
     TelegramName:
       type: object
       required:
@@ -7371,6 +7915,84 @@ components:
         used:
           type: integer
           format: int64
+    UserCounts:
+      type: object
+      description: Сколько пользователей в каждом фильтре (для счётчиков чипов; не зависит от поиска).
+      required:
+      - all
+      - pro
+      - free
+      - blocked
+      properties:
+        all:
+          type: integer
+          format: int64
+        blocked:
+          type: integer
+          format: int64
+        free:
+          type: integer
+          format: int64
+        pro:
+          type: integer
+          format: int64
+    UserList:
+      type: object
+      required:
+      - items
+      - counts
+      properties:
+        counts:
+          $ref: '#/components/schemas/UserCounts'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserListItem'
+        next_after:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Значение для `after` следующей страницы; нет — это конец списка.
+    UserListItem:
+      type: object
+      required:
+      - user_id
+      - telegram_id
+      - status
+      - plan_code
+      - plan_name
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        display_name:
+          type:
+          - string
+          - 'null'
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        plan_code:
+          type: string
+        plan_name:
+          type: string
+        status:
+          type: string
+          description: '`active`, `blocked` или `deleted` (ждёт удаления).'
+        telegram_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type:
+          - string
+          - 'null'
     Verdict:
       type: string
       enum:

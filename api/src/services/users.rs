@@ -8,20 +8,39 @@ use utoipa::ToSchema;
 use super::events::{self, topic};
 use crate::{auth::AuthContext, error::ApiError};
 
+/// Заблокированному пользователю любой пользовательский запрос отвечает отказом (единственное место правила: боты и сайт).
+pub(crate) fn refuse_blocked(status: &str) -> Result<(), ApiError> {
+    if status == "blocked" {
+        return Err(ApiError::AccountBlocked);
+    }
+    Ok(())
+}
+
+/// Статус пользователя сайта по сессии: блокировка действует сразу, не дожидаясь конца сессии.
+pub(crate) async fn ensure_not_blocked(db: &PgPool, user_id: i64) -> Result<(), ApiError> {
+    let status: Option<String> = sqlx::query_scalar("select status from hub.users where id = $1")
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
+    refuse_blocked(status.as_deref().ok_or(ApiError::Unauthorized)?)
+}
+
 /// Создаёт пользователя при первом обращении (`hub.ensure_user_ex`). Реферальный код учитывается только при создании.
 pub async fn ensure(
     db: &PgPool,
     telegram_id: i64,
     referral_code: Option<&str>,
 ) -> Result<(i64, bool), ApiError> {
-    let row: (i64, bool) = sqlx::query_as(
+    let (user_id, created): (i64, bool) = sqlx::query_as(
         "select uid, was_created from hub.ensure_user_ex('telegram', $1, null, null, $2)",
     )
     .bind(telegram_id.to_string())
     .bind(referral_code)
     .fetch_one(db)
     .await?;
-    Ok(row)
+    // статус читаем отдельным запросом: строка, созданная функцией, в её же команде для соединения не видна
+    ensure_not_blocked(db, user_id).await?;
+    Ok((user_id, created))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

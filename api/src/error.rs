@@ -53,6 +53,9 @@ pub enum ApiError {
         limit: Option<i64>,
         used: i64,
     },
+    /// Пользователь заблокирован администратором: отказ на любой пользовательский запрос, от бота и от сайта.
+    #[error("the account is blocked")]
+    AccountBlocked,
     #[error("too many requests")]
     RateLimited { retry_after_secs: u64 },
     /// Внешний источник данных сейчас недоступен (сеть, выключатель, ошибка ответа); запрос можно повторить позже.
@@ -81,6 +84,7 @@ impl ApiError {
             ApiError::NotFound(_) => "not_found",
             ApiError::Conflict(_) => "conflict",
             ApiError::AlreadySubscribed => "already_subscribed",
+            ApiError::AccountBlocked => "account_blocked",
             ApiError::FeatureDisabled { .. } => "feature_disabled",
             ApiError::LimitExceeded { .. } => "limit_exceeded",
             ApiError::RateLimited { .. } => "rate_limited",
@@ -93,7 +97,9 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             ApiError::Unauthorized => StatusCode::UNAUTHORIZED,
-            ApiError::Forbidden(_) | ApiError::FeatureDisabled { .. } => StatusCode::FORBIDDEN,
+            ApiError::Forbidden(_)
+            | ApiError::FeatureDisabled { .. }
+            | ApiError::AccountBlocked => StatusCode::FORBIDDEN,
             ApiError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
             ApiError::NotFound(_) => StatusCode::NOT_FOUND,
             ApiError::Conflict(_) | ApiError::AlreadySubscribed => StatusCode::CONFLICT,
@@ -114,6 +120,7 @@ impl ApiError {
             ApiError::NotFound(_) => "Not found",
             ApiError::Conflict(_) => "Conflict",
             ApiError::AlreadySubscribed => "Already subscribed",
+            ApiError::AccountBlocked => "Account is blocked",
             ApiError::FeatureDisabled { .. } => "Feature is not available on the plan",
             ApiError::LimitExceeded { .. } => "Limit exceeded",
             ApiError::RateLimited { .. } => "Rate limited",

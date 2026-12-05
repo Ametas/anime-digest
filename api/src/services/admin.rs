@@ -166,6 +166,9 @@ pub struct AdminUserView {
     pub language: String,
     pub timezone: String,
     pub created_at: DateTime<Utc>,
+    /// Причина последней блокировки (у заблокированного пользователя) и когда это произошло.
+    pub blocked_reason: Option<String>,
+    pub blocked_at: Option<DateTime<Utc>>,
     pub plan: PlanState,
     pub subscriptions: Vec<SubscriptionInfo>,
     /// Последние 20 платежей.
@@ -199,8 +202,15 @@ pub async fn view_user(db: &PgPool, telegram_id: i64) -> Result<AdminUserView, A
     .bind(user_id)
     .fetch_all(db)
     .await?;
+    let block = if status == "blocked" {
+        super::admin_users::last_block(db, user_id).await?
+    } else {
+        None
+    };
     Ok(AdminUserView {
         plan: entitlements::plan_state(db, user_id).await?,
+        blocked_reason: block.as_ref().map(|b| b.0.clone()),
+        blocked_at: block.map(|b| b.1),
         user_id,
         telegram_id,
         username,

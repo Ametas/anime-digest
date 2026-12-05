@@ -172,6 +172,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней. */
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам. */
+        get: operations["payments_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/site/appearance": {
         parameters: {
             query?: never;
@@ -207,6 +241,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние системы: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis. */
+        get: operations["system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров. */
+        get: operations["users_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users/{telegram_id}": {
         parameters: {
             query?: never;
@@ -224,6 +292,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{telegram_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
+         *     Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
+         */
+        post: operations["user_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users/{telegram_id}/subscriptions": {
         parameters: {
             query?: never;
@@ -235,6 +323,23 @@ export interface paths {
         put?: never;
         /** Выдать подписку (источник `grant`). Период начинается с конца уже активной подписки того же тарифа. */
         post: operations["grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{telegram_id}/unblock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Разблокировать пользователя. Причина обязательна и пишется в аудит. */
+        post: operations["user_unblock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -331,6 +436,10 @@ export interface components {
         };
         AdminUserView: {
             /** Format: date-time */
+            blocked_at?: string | null;
+            /** @description Причина последней блокировки (у заблокированного пользователя) и когда это произошло. */
+            blocked_reason?: string | null;
+            /** Format: date-time */
             created_at: string;
             language: string;
             /** @description Последние 20 платежей. */
@@ -354,6 +463,12 @@ export interface components {
             season: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        BlockResult: {
+            /** @description Операция что-то изменила; повтор на уже заблокированном (или уже обычном) пользователе — `false`. */
+            changed: boolean;
+            /** @description Статус после операции: `blocked` или `active`. */
+            status: string;
         };
         /** @enum {string} */
         BreakerState: "closed" | "open" | "half_open";
@@ -383,6 +498,17 @@ export interface components {
              */
             search_japanese_only: boolean;
             user_lists: boolean;
+        };
+        DayCount: {
+            /** Format: int64 */
+            count: number;
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int64
+             * @description Сумма Stars за день (для платежей); у регистраций ноль.
+             */
+            stars: number;
         };
         DetachBody: {
             /** Format: int64 */
@@ -425,6 +551,63 @@ export interface components {
             /** @description Причина: попадает в аудит. */
             reason: string;
         };
+        Overview: {
+            money: components["schemas"]["OverviewMoney"];
+            /** Format: int64 */
+            open_quarantine: number;
+            /**
+             * Format: int64
+             * @description События outbox, ещё не доставленные воркером.
+             */
+            outbox_pending: number;
+            /** @description Оплаты Stars за последние 14 дней (без возвращённых). */
+            payments_14d: components["schemas"]["DayCount"][];
+            /** @description Регистрации за последние 14 дней (дни без регистраций тоже есть, с нулём). */
+            signups_14d: components["schemas"]["DayCount"][];
+            /** Format: int64 */
+            titles: number;
+            users: components["schemas"]["OverviewUsers"];
+        };
+        OverviewMoney: {
+            /**
+             * Format: int64
+             * @description Платежей с аномалией за всё время (сохранены без выдачи доступа).
+             */
+            anomalies: number;
+            /** Format: int64 */
+            payments_30d: number;
+            /** Format: int64 */
+            refunded_30d: number;
+            /**
+             * Format: int64
+             * @description Оплачено за сутки, 7 и 30 дней, Stars (`XTR`), за вычетом возвращённых.
+             */
+            stars_1d: number;
+            /** Format: int64 */
+            stars_30d: number;
+            /** Format: int64 */
+            stars_7d: number;
+            /** Format: int64 */
+            stars_total: number;
+        };
+        OverviewUsers: {
+            /**
+             * Format: int64
+             * @description Были активны за 7 дней (`last_active_at`).
+             */
+            active_7d: number;
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            new_7d: number;
+            /**
+             * Format: int64
+             * @description С платным тарифом сейчас (подарок тоже).
+             */
+            pro: number;
+            /** Format: int64 */
+            total: number;
+        };
         PaymentBrief: {
             /** Format: int64 */
             amount: number;
@@ -440,6 +623,55 @@ export interface components {
             status: string;
             /** Format: int64 */
             subscription_id?: number | null;
+        };
+        PaymentList: {
+            items: components["schemas"]["PaymentListItem"][];
+            /** Format: int64 */
+            next_after?: number | null;
+            totals: components["schemas"]["PaymentTotals"];
+        };
+        PaymentListItem: {
+            /** Format: int64 */
+            amount: number;
+            anomaly?: string | null;
+            bot_code: string;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Какой подписке принадлежит платёж (если выдан доступ). */
+            plan_code?: string | null;
+            /** Format: date-time */
+            refunded_at?: string | null;
+            status: string;
+            /** Format: int64 */
+            telegram_id?: number | null;
+            /** Format: int64 */
+            user_id?: number | null;
+            username?: string | null;
+        };
+        PaymentTotals: {
+            /**
+             * Format: int64
+             * @description Платежей с аномалией.
+             */
+            anomalies: number;
+            /**
+             * Format: int64
+             * @description Платежей всего (без учёта фильтров).
+             */
+            count: number;
+            /**
+             * Format: int64
+             * @description Сумма оплаченных (`paid`) в Stars (`XTR`).
+             */
+            paid_stars: number;
+            /**
+             * Format: int64
+             * @description Сумма возвращённых (`refunded`) в Stars.
+             */
+            refunded_stars: number;
         };
         PinBody: {
             /** @description Идентификатор тайтла у провайдера. */
@@ -569,6 +801,10 @@ export interface components {
              */
             open_total: number;
         };
+        ReasonBody: {
+            /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
+            reason: string;
+        };
         RevokeResult: {
             subscription: components["schemas"]["SubscriptionInfo"];
             /**
@@ -591,6 +827,39 @@ export interface components {
             /** @description `active`, `expired`, `canceled`, `refunded`. */
             status: string;
         };
+        SystemInfo: {
+            /** Format: int64 */
+            db_size_bytes: number;
+            last_migration?: string | null;
+            /** Format: int64 */
+            migrations_applied: number;
+            /**
+             * Format: int64
+             * @description Возраст самого старого недоставленного события, секунды; нет очереди — пусто.
+             */
+            outbox_oldest_secs?: number | null;
+            /** Format: int64 */
+            outbox_pending: number;
+            redis_ok: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /** @description Крупнейшие таблицы (до 15). */
+            tables: components["schemas"]["TableInfo"][];
+            /** Format: int64 */
+            uptime_secs: number;
+            version: string;
+        };
+        TableInfo: {
+            /** @description `схема.таблица`. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Оценка числа строк (статистика Postgres, не точный счёт).
+             */
+            rows: number;
+            /** Format: int64 */
+            size_bytes: number;
+        };
         UnlinkBody: {
             external_id: string;
             provider: string;
@@ -601,6 +870,42 @@ export interface components {
              * @description Тайтл, от которого отвязали; пусто — такого соответствия не было.
              */
             title_id?: number | null;
+        };
+        /** @description Сколько пользователей в каждом фильтре (для счётчиков чипов; не зависит от поиска). */
+        UserCounts: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            free: number;
+            /** Format: int64 */
+            pro: number;
+        };
+        UserList: {
+            counts: components["schemas"]["UserCounts"];
+            items: components["schemas"]["UserListItem"][];
+            /**
+             * Format: int64
+             * @description Значение для `after` следующей страницы; нет — это конец списка.
+             */
+            next_after?: number | null;
+        };
+        UserListItem: {
+            /** Format: date-time */
+            created_at: string;
+            display_name?: string | null;
+            /** Format: date-time */
+            last_active_at?: string | null;
+            plan_code: string;
+            plan_name: string;
+            /** @description `active`, `blocked` или `deleted` (ждёт удаления). */
+            status: string;
+            /** Format: int64 */
+            telegram_id: number;
+            /** Format: int64 */
+            user_id: number;
+            username?: string | null;
         };
         /** @description Всё, что нужно странице входа, чтобы показать виджет. */
         WidgetConfig: {
@@ -1007,6 +1312,79 @@ export interface operations {
             };
         };
     };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    payments_list: {
+        parameters: {
+            query?: {
+                /** @description `all` (по умолчанию), `paid`, `refunded`, `failed`. */
+                status?: string;
+                /** @description Только платежи с аномалией (сохранены без выдачи доступа). */
+                anomaly?: boolean;
+                /** @description Telegram id плательщика (точно) или id платежа Telegram (по началу). */
+                q?: string;
+                /** @description Постраничный обход: id последнего платежа прошлой страницы (`next_after`). */
+                after?: number;
+                /** @description 1..=100, по умолчанию 25. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_get: {
         parameters: {
             query?: never;
@@ -1112,6 +1490,77 @@ export interface operations {
             };
         };
     };
+    system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_list: {
+        parameters: {
+            query?: {
+                /** @description Поиск: Telegram id точно, имя или @ник по вхождению (регистр не важен). Пусто — все. */
+                q?: string;
+                /** @description `all` (по умолчанию), `pro` (платный тариф, в том числе подарок), `free`, `blocked`. */
+                filter?: string;
+                /** @description Постраничный обход: внутренний id последнего пользователя прошлой страницы (`next_after`). */
+                after?: number;
+                /** @description 1..=100, по умолчанию 25. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     view_user: {
         parameters: {
             query?: never;
@@ -1150,6 +1599,64 @@ export interface operations {
             };
         };
     };
+    user_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Telegram id пользователя */
+                telegram_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     grant: {
         parameters: {
             query?: never;
@@ -1172,6 +1679,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    user_unblock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Telegram id пользователя */
+                telegram_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockResult"];
                 };
             };
             400: {

@@ -1,6 +1,7 @@
 //! HTTP-маршруты. Хендлеры тонкие: разбирают запрос и зовут сервисный слой.
 
 pub mod admin;
+pub mod admin_panel;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
@@ -52,6 +53,7 @@ async fn not_found() -> ApiError {
 }
 
 pub fn router(state: AppState) -> Router {
+    crate::services::admin_overview::mark_started();
     // Только боты (scope bot): служебные вызовы и привязка пользователя к боту. Сессии сайта сюда не пускаем.
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
@@ -236,7 +238,19 @@ pub fn router(state: AppState) -> Router {
             get(site::admin_get).put(site::admin_put),
         )
         .route("/admin/me", get(admin::me))
+        .route("/admin/users", get(admin_panel::users_list))
         .route("/admin/users/{telegram_id}", get(admin::view_user))
+        .route(
+            "/admin/users/{telegram_id}/block",
+            post(admin_panel::user_block),
+        )
+        .route(
+            "/admin/users/{telegram_id}/unblock",
+            post(admin_panel::user_unblock),
+        )
+        .route("/admin/payments", get(admin_panel::payments_list))
+        .route("/admin/overview", get(admin_panel::overview))
+        .route("/admin/system", get(admin_panel::system))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
             post(admin::grant),
