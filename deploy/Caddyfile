@@ -88,8 +88,8 @@
 
 # Админка: отдельный хост (`ADMIN_ADDRESS`, docs/web-design.md §6.3). Без неё (по умолчанию `:81`, порт наружу не публикуется)
 # блок доступен только изнутри сети compose.
-# Файлы админки, включая JS-чанки, отдаются только после forward_auth: посторонний получает пустой 404 и не узнаёт, что здесь админка.
-# Без сессии открыта лишь страница входа `/login/` и три маршрута входа/выхода.
+# Файлы админки, включая JS-чанки, отдаются только после проверки сессии (`verify` в API): без неё страница в браузере ведёт на `/login/`,
+# всё остальное получает пустой 404. Без сессии открыта лишь страница входа `/login/` и три маршрута входа/выхода.
 {$ADMIN_ADDRESS::81} {
 	encode zstd gzip
 	import secure_headers
@@ -119,33 +119,56 @@
 	}
 
 	handle {
-		forward_auth api:8080 {
-			uri /v1/auth/admin/verify
-			copy_headers X-Admin-Id
-		}
-
-		# Дальше только проверенная сессия (иначе Caddy уже отдал 404 из ответа проверки).
-		@admin_api path /api/v1/admin /api/v1/admin/*
-		handle @admin_api {
-			uri strip_prefix /api
+		# `route` держит порядок как написано: без него `reverse_proxy` (проверка сессии) в Caddy стоит после `handle`, и статика отвечала бы раньше неё.
+		route {
+			# Проверка сессии: то же, что делает `forward_auth`, но ответ «нет сессии» разбираем сами. `forward_auth` отдал бы клиенту тело ответа API
+			# (JSON с типом ошибки и номером запроса). Здесь: переход со страницы в браузере ведёт на вход, остальное получает пустой 404.
 			reverse_proxy api:8080 {
-				header_up -X-Service-Token
-				header_up -X-On-Behalf-Of
-			}
-		}
-		handle /api/* {
-			respond "not found" 404
-		}
+				method GET
+				rewrite /v1/auth/admin/verify
+				header_up X-Forwarded-Method {method}
+				header_up X-Forwarded-Uri {uri}
+				header_up -X-Admin-Id
 
-		# Статика отдельным `handle`: `try_files` в Caddy выполняется раньше вложенных `handle` и иначе переписал бы путь API в /index.html.
-		handle {
-			import app_csp
-			@assets path /assets/*
-			header @assets Cache-Control "public, max-age=31536000, immutable"
-			header Cache-Control "no-cache"
-			root * /srv/admin
-			try_files {path} /index.html
-			file_server
+				@good status 2xx
+				handle_response @good {
+					request_header X-Admin-Id {rp.header.X-Admin-Id}
+				}
+
+				@anon status 4xx
+				handle_response @anon {
+					@page {
+						method GET
+						header Accept *text/html*
+					}
+					redir @page /login/ 302
+					respond 404
+				}
+			}
+
+			# Дальше только проверенная сессия (иначе Caddy уже отдал 404 из ответа проверки).
+			@admin_api path /api/v1/admin /api/v1/admin/*
+			handle @admin_api {
+				uri strip_prefix /api
+				reverse_proxy api:8080 {
+					header_up -X-Service-Token
+					header_up -X-On-Behalf-Of
+				}
+			}
+			handle /api/* {
+				respond "not found" 404
+			}
+
+			# Статика отдельным `handle`: `try_files` в Caddy выполняется раньше вложенных `handle` и иначе переписал бы путь API в /index.html.
+			handle {
+				import app_csp
+				@assets path /assets/*
+				header @assets Cache-Control "public, max-age=31536000, immutable"
+				header Cache-Control "no-cache"
+				root * /srv/admin
+				try_files {path} /index.html
+				file_server
+			}
 		}
 	}
 }

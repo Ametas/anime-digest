@@ -198,6 +198,11 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
     expect_status "админка без сессии: $closed → 404" 404 "$(admin_status "$closed")"
   done
   expect_status "админка: /login/ открыт" 200 "$(admin_status /login/)"
+  # Без сессии страница в браузере ведёт на вход (проверка следует за редиректом), остальное — пустой 404 без тела API.
+  check "админка без сессии: переход со страницы (Accept: text/html) приводит на страницу входа" sh -c "docker compose exec -T proxy wget -q -O - --header 'Accept: text/html' http://127.0.0.1:81/ | grep -q 'Вход администратора'"
+  # wget на коде 404 тела не показывает, поэтому сырой запрос через nc: в ответе не должно быть ни JSON API, ни номера запроса.
+  raw=$(dc exec -T proxy sh -c "(printf 'GET /api/v1/admin/me HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'; sleep 1) | nc 127.0.0.1 81")
+  if [[ "$(printf '%s' "$raw" | head -n1)" == *404* ]] && ! grep -qE 'request_id|errors/|not_found' <<<"$raw"; then ok "админка без сессии: 404 без тела API (нет типа ошибки и номера запроса)"; else bad "админка без сессии: ответ раскрывает API ($raw)"; fi
   expect_status "админка: чужая cookie сайта не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-session=x'")"
   expect_status "админка: фальшивая админская cookie не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-admin=x'")"
   expect_status "админка: служебный токен не открывает файлы" 404 "$(admin_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
