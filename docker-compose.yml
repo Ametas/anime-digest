@@ -209,6 +209,10 @@ services:
       # Вход на сайт: подпись виджета Telegram Login проверяется токеном бота хаба (в браузер он не попадает, имя бота API берёт из getMe).
       # Пусто — вход с сайта выключен. TELEGRAM_API_URL нужен только за прокси или в тестах; пусто — api.telegram.org.
       BOT_HUB_TOKEN: ${BOT_HUB_TOKEN:-}
+      # Вход в админку: подпись виджета проверяется токеном бота модерации, администратор — создатель или админ чата MODERATION_CHAT_ID.
+      # Пусто — вход в админку выключен.
+      BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}
+      MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
       # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
       # >>> service-tokens
@@ -291,6 +295,7 @@ services:
       - "443:443"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      ADMIN_ADDRESS: ${ADMIN_ADDRESS:-:81}
       IMG_HOSTS: ${IMG_HOSTS:-}
     volumes:
       - caddy_data:/data

@@ -1,5 +1,6 @@
-# Edge-прокси со статикой сайта: сборка веба (pnpm, lockfile не меняется) и Caddy поверх.
-# Контекст сборки — корень репозитория. Админку (apps/admin) сюда не кладём: у неё свой образ и свой хост.
+# Edge-прокси со статикой сайта и админки: сборка веба (pnpm, lockfile не меняется) и Caddy поверх.
+# Контекст сборки — корень репозитория. Админские файлы лежат отдельно (/srv/admin, /srv/admin-login) и доступны только
+# admin-блоку Caddy: site-блок их не читает, admin-блок отдаёт /srv/admin лишь после forward_auth (docs/web-design.md, §6.3).
 
 FROM node:22-alpine AS web
 RUN corepack enable
@@ -17,9 +18,13 @@ COPY web/packages/shell/package.json packages/shell/
 COPY web/packages/config/package.json packages/config/
 RUN pnpm install --frozen-lockfile
 COPY web/ .
-# Только сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
+# Сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
 RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist
+# Админка и её страница входа (собирается в dist/login: путь /login/ совпадает с каталогом).
+RUN pnpm --filter @anime-hub/admin --filter @anime-hub/admin-login build
 
 FROM caddy:2-alpine
 COPY --from=web /web/apps/site/dist /srv/site
+COPY --from=web /web/apps/admin/dist /srv/admin
+COPY --from=web /web/apps/admin-login/dist /srv/admin-login
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

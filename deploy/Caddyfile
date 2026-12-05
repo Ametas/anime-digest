@@ -12,14 +12,8 @@
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 
-# Страница входа — единственное место со сторонним скриптом (виджет Telegram), поэтому у неё своя политика.
-(login_csp) {
-	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; frame-src https://oauth.telegram.org; img-src 'self' data: https://telegram.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-}
-
-{$SITE_ADDRESS::80} {
-	encode zstd gzip
-
+# Заголовки безопасности обоих хостов.
+(secure_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
@@ -29,6 +23,17 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		-Server
 	}
+}
+
+# Страница входа — единственное место со сторонним скриптом (виджет Telegram), поэтому у неё своя политика.
+(login_csp) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; frame-src https://oauth.telegram.org; img-src 'self' data: https://telegram.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	import secure_headers
 
 	handle /health {
 		reverse_proxy api:8080
@@ -37,7 +42,7 @@
 	# API для браузера. `handle_path` отрезает `/api`: до api доходит `/v1/...`.
 	# Разрешён только перечисленный: админка, платежи, модерация, служебные маршруты ботов и dev-вход сюда не попадают.
 	handle_path /api/* {
-		@public path /v1/me /v1/me/* /v1/catalog/* /v1/plans /v1/auth/telegram/widget /v1/auth/telegram/callback /v1/auth/logout /v1/auth/logout-all
+		@public path /v1/me /v1/me/* /v1/catalog/* /v1/plans /v1/site/appearance /v1/auth/telegram/widget /v1/auth/telegram/callback /v1/auth/logout /v1/auth/logout-all
 		handle @public {
 			reverse_proxy api:8080 {
 				# Служебные заголовки ботов из браузера не принимаем вообще: сайт ходит только по сессии (cookie).
@@ -66,6 +71,67 @@
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 		header Cache-Control "no-cache"
 		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Админка: отдельный хост (`ADMIN_ADDRESS`, docs/web-design.md §6.3). Без неё (по умолчанию `:81`, порт наружу не публикуется)
+# блок доступен только изнутри сети compose.
+# Файлы админки, включая JS-чанки, отдаются только после forward_auth: посторонний получает пустой 404 и не узнаёт, что здесь админка.
+# Без сессии открыта лишь страница входа `/login/` и три маршрута входа/выхода.
+{$ADMIN_ADDRESS::81} {
+	encode zstd gzip
+	import secure_headers
+
+	handle /health {
+		reverse_proxy api:8080
+	}
+
+	# Страница входа: каталог /srv/admin-login/login, без кода админки; своя политика CSP (виджет Telegram).
+	handle /login/* {
+		import login_csp
+		header Cache-Control "no-cache"
+		root * /srv/admin-login
+		file_server
+	}
+	redir /login /login/ 308
+
+	# Вход и выход. Проверка членства в чате модерации и подписи — в API; verify сюда не выставляем.
+	@auth path /api/v1/auth/admin/widget /api/v1/auth/admin/callback /api/v1/auth/admin/logout
+	handle @auth {
+		uri strip_prefix /api
+		reverse_proxy api:8080 {
+			header_up -X-Service-Token
+			header_up -X-On-Behalf-Of
+			header_up -X-Admin-Id
+		}
+	}
+
+	handle {
+		forward_auth api:8080 {
+			uri /v1/auth/admin/verify
+			copy_headers X-Admin-Id
+		}
+
+		# Дальше только проверенная сессия (иначе Caddy уже отдал 404 из ответа проверки).
+		@admin_api path /api/v1/admin /api/v1/admin/*
+		handle @admin_api {
+			uri strip_prefix /api
+			reverse_proxy api:8080 {
+				header_up -X-Service-Token
+				header_up -X-On-Behalf-Of
+			}
+		}
+		handle /api/* {
+			respond "not found" 404
+		}
+
+		import app_csp
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header Cache-Control "no-cache"
+		root * /srv/admin
 		try_files {path} /index.html
 		file_server
 	}
