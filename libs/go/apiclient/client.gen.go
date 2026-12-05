@@ -182,6 +182,24 @@ func (e PrefLevel) Valid() bool {
 	}
 }
 
+// Defines values for ProviderUnavailable.
+const (
+	Credentials ProviderUnavailable = "credentials"
+	Policy      ProviderUnavailable = "policy"
+)
+
+// Valid indicates whether the value is a known member of the ProviderUnavailable enum.
+func (e ProviderUnavailable) Valid() bool {
+	switch e {
+	case Credentials:
+		return true
+	case Policy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScheduleKind.
 const (
 	AirJp ScheduleKind = "air_jp"
@@ -263,24 +281,6 @@ func (e Status) Valid() bool {
 	case Planned:
 		return true
 	case Watching:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for Unavailable.
-const (
-	Credentials Unavailable = "credentials"
-	Policy      Unavailable = "policy"
-)
-
-// Valid indicates whether the value is a known member of the Unavailable enum.
-func (e Unavailable) Valid() bool {
-	switch e {
-	case Credentials:
-		return true
-	case Policy:
 		return true
 	default:
 		return false
@@ -1588,9 +1588,9 @@ type ProviderStatus struct {
 	Health  *ProviderHealth `json:"health"`
 
 	// Policy Статус допуска из политики источников.
-	Policy      PolicyStatus `json:"policy"`
-	Provider    string       `json:"provider"`
-	Unavailable *Unavailable `json:"unavailable"`
+	Policy      PolicyStatus         `json:"policy"`
+	Provider    string               `json:"provider"`
+	Unavailable *ProviderUnavailable `json:"unavailable"`
 }
 
 // ProviderSwitchBody Тело переключения источника.
@@ -1598,6 +1598,9 @@ type ProviderSwitchBody struct {
 	// Enabled `true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`.
 	Enabled *bool `json:"enabled"`
 }
+
+// ProviderUnavailable Почему источник нельзя включить.
+type ProviderUnavailable string
 
 // ProvidersHealth defines model for ProvidersHealth.
 type ProvidersHealth struct {
@@ -2406,9 +2409,6 @@ type TitleSourceResult struct {
 	Source  *string `json:"source"`
 	TitleId int64   `json:"title_id"`
 }
-
-// Unavailable Почему источник нельзя включить.
-type Unavailable string
 
 // UnlinkBody defines model for UnlinkBody.
 type UnlinkBody struct {

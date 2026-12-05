@@ -180,10 +180,10 @@ pub async fn set(
         && let Some(why) = settings.unavailable
     {
         let msg = match why {
-            super::config::Unavailable::Policy => {
+            super::config::ProviderUnavailable::Policy => {
                 "the source is not allowed by the sources policy (see <P>_STATUS)"
             }
-            super::config::Unavailable::Credentials => {
+            super::config::ProviderUnavailable::Credentials => {
                 "the source needs its credentials (MAL_CLIENT_ID, ANNICT_TOKEN)"
             }
         };

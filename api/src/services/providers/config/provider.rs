@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 
 use super::{
-    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, Secret, Switch, Unavailable,
+    Attribution, ImagePolicy, PolicyStatus, ProviderSettings, Secret, Switch, ProviderUnavailable,
     defs::Def, env::Env,
 };
 use crate::services::providers::{
@@ -136,9 +136,9 @@ pub(super) fn settings(
         .flatten();
     let denied = !status.grants_access() && !common.allow_unconfirmed;
     let unavailable = if denied {
-        Some(Unavailable::Policy)
+        Some(ProviderUnavailable::Policy)
     } else if (d.code == "mal" && client_id.is_none()) || (d.code == "annict" && token.is_none()) {
-        Some(Unavailable::Credentials)
+        Some(ProviderUnavailable::Credentials)
     } else {
         None
     };

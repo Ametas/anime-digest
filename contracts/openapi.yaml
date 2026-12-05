@@ -6714,7 +6714,7 @@ components:
           type: string
         unavailable:
           oneOf:
-          - $ref: '#/components/schemas/Unavailable'
+          - $ref: '#/components/schemas/ProviderUnavailable'
             description: Почему источник нельзя включить из админки; `None` — можно.
           - type: 'null'
     ProviderSwitchBody:
@@ -6727,6 +6727,12 @@ components:
           - 'null'
           description: '`true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`.'
       additionalProperties: false
+    ProviderUnavailable:
+      type: string
+      description: Почему источник нельзя включить.
+      enum:
+      - policy
+      - credentials
     ProvidersHealth:
       type: object
       required:
@@ -8295,12 +8301,6 @@ components:
         title_id:
           type: integer
           format: int64
-    Unavailable:
-      type: string
-      description: Почему источник нельзя включить.
-      enum:
-      - policy
-      - credentials
     UnlinkBody:
       type: object
       required:

@@ -350,7 +350,7 @@ pub struct ProviderStatus {
     /// Значение из `.env` (`CATALOG_PROVIDERS`): отличается от `enabled`, если источник переключили в админке.
     pub default_enabled: bool,
     /// Почему источник нельзя включить из админки; `None` — можно.
-    pub unavailable: Option<config::Unavailable>,
+    pub unavailable: Option<config::ProviderUnavailable>,
     /// Статус допуска из политики источников.
     pub policy: config::PolicyStatus,
     /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.

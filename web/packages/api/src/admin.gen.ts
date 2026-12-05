@@ -880,13 +880,18 @@ export interface components {
             /** @description Статус допуска из политики источников. */
             policy: components["schemas"]["PolicyStatus"];
             provider: string;
-            unavailable?: components["schemas"]["Unavailable"] | null;
+            unavailable?: components["schemas"]["ProviderUnavailable"] | null;
         };
         /** @description Тело переключения источника. */
         ProviderSwitchBody: {
             /** @description `true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`. */
             enabled?: boolean | null;
         };
+        /**
+         * @description Почему источник нельзя включить.
+         * @enum {string}
+         */
+        ProviderUnavailable: "policy" | "credentials";
         ProvidersHealth: {
             /** @description Все известные провайдеры: включённые — с возможностями и состоянием (выключатель, 429, счётчики), выключенные — только признак. */
             providers: components["schemas"]["ProviderStatus"][];
@@ -988,11 +993,6 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
         };
-        /**
-         * @description Почему источник нельзя включить.
-         * @enum {string}
-         */
-        Unavailable: "policy" | "credentials";
         UnlinkBody: {
             external_id: string;
             provider: string;

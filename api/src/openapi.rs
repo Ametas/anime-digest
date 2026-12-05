@@ -88,7 +88,7 @@ use crate::{
         catalog::admin::PinBody, catalog::admin::UnlinkBody, catalog::admin::UnlinkResult, catalog::admin::DetachBody, catalog::franchise_link::DetachResult, catalog::franchise_link::DissolveResult,
         catalog::admin::PurgeBody, catalog::admin::PurgeResult,
         crate::services::providers::ProviderStatus, crate::services::providers::Capabilities,
-        crate::services::providers::gate::ProviderHealth, crate::services::providers::gate::DayCalls, crate::services::providers::config::Unavailable, crate::services::providers::gate::BreakerState,
+        crate::services::providers::gate::ProviderHealth, crate::services::providers::gate::DayCalls, crate::services::providers::config::ProviderUnavailable, crate::services::providers::gate::BreakerState,
     )),
     modifiers(&SecurityAddon),
     tags(

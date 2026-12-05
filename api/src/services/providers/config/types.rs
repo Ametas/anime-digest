@@ -118,7 +118,7 @@ impl Switch {
 /// Почему источник нельзя включить.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum Unavailable {
+pub enum ProviderUnavailable {
     /// Политика источников его не допускает (`<P>_STATUS`, `docs/sources-policy.md`).
     Policy,
     /// Не заданы его учётные данные (MAL: `MAL_CLIENT_ID`, Annict: `ANNICT_TOKEN`).
@@ -134,7 +134,7 @@ pub struct ProviderSettings {
     /// Значение из `.env` (`CATALOG_PROVIDERS`): к нему возвращается источник, когда переключение в админке снято.
     pub default_enabled: bool,
     /// Почему источник нельзя включить из админки; `None` — можно.
-    pub unavailable: Option<Unavailable>,
+    pub unavailable: Option<ProviderUnavailable>,
     /// Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен.
     pub blocked_by_policy: bool,
     pub status: PolicyStatus,
