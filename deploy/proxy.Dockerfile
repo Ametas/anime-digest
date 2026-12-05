@@ -20,7 +20,7 @@ COPY web/ .
 # Сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
 RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist && node scripts/lazy-guard.mjs apps/site/dist
 # Админка: собирается с базой /admin/, поэтому её ресурсы лежат под этим путём.
-RUN pnpm --filter @anime-hub/admin build
+RUN pnpm --filter @anime-hub/admin build && node scripts/dist-guard.mjs apps/site/dist apps/admin/dist
 
 FROM caddy:2-alpine
 COPY --from=web /web/apps/site/dist /srv/site

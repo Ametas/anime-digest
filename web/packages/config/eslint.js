@@ -18,6 +18,20 @@ const FEATURE_INTERNALS = {
   message: 'features общаются через index.ts (docs/web-design.md, §2)',
 };
 
+/** Элементы, которыми чужой код попадает на страницу или во фрейм: запрещены везде, включая packages/ui. */
+const INJECTION_ELEMENTS = ['iframe', 'object', 'embed', 'script', 'base'];
+const forbidInjection = INJECTION_ELEMENTS.map((element) => ({ element, message: `<${element}> запрещён: он подгружает чужой код или меняет разбор адресов (docs/web-design.md, §6.5)` }));
+
+/** XSS-сторожа: вставка разметки и выполнение строк как кода. Исключений нет: нужен HTML — расширяйте компонент ui с экранированием. */
+const XSS_SYNTAX = [
+  { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: 'Запись в innerHTML/outerHTML запрещена: текст выводим через JSX, он экранируется (docs/web-design.md, §6.5)' },
+  { selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: 'insertAdjacentHTML запрещён: вставка разметки из строки (docs/web-design.md, §6.5)' },
+  { selector: "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]", message: 'document.write запрещён (docs/web-design.md, §6.5)' },
+  { selector: "CallExpression[callee.property.name='createContextualFragment']", message: 'createContextualFragment запрещён: вставка разметки из строки (docs/web-design.md, §6.5)' },
+  { selector: "NewExpression[callee.name='DOMParser']", message: 'DOMParser на данных запрещён: разбор чужой разметки (docs/web-design.md, §6.5)' },
+  { selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='message']", message: 'Обработчик message без проверки origin опасен: согласуйте и добавьте исключение с проверкой event.origin' },
+];
+
 const noPkgImports = (why) => ({
   'no-restricted-imports': ['error', { patterns: [{ group: ['@anime-hub/*'], message: why }] }],
 });
@@ -39,7 +53,16 @@ export default tseslint.config(
       ...hooks.configs.recommended.rules,
       ...a11y.flatConfigs.recommended.rules,
       'react/no-danger': 'error',
+      'react/no-danger-with-children': 'error',
       'react/jsx-no-target-blank': 'error',
+      'react/jsx-no-script-url': 'error',
+      // Выполнение строк как кода и адреса `javascript:`.
+      'no-eval': 'error',
+      'no-implied-eval': 'off',
+      '@typescript-eslint/no-implied-eval': 'off',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
+      'no-restricted-syntax': ['error', ...XSS_SYNTAX],
       'react/prop-types': 'off',
       // Строки интерфейса только через i18n: ни текста в JSX, ни aria-label/placeholder/title/alt.
       'i18next/no-literal-string': ['error', { mode: 'jsx-text-only', 'jsx-attributes': { include: ['aria-label', 'placeholder', 'title', 'alt'] } }],
@@ -53,7 +76,10 @@ export default tseslint.config(
     files: ['apps/*/src/**/*.{ts,tsx}'],
     rules: {
       'react/forbid-elements': ['error', {
-        forbid: RAW_ELEMENTS.map((element) => ({ element, message: `<${element}> разрешён только внутри packages/ui: используйте компонент ui или расширьте его (docs/web-design.md, §3)` })),
+        forbid: [
+          ...RAW_ELEMENTS.map((element) => ({ element, message: `<${element}> разрешён только внутри packages/ui: используйте компонент ui или расширьте его (docs/web-design.md, §3)` })),
+          ...forbidInjection,
+        ],
       }],
     },
   },
@@ -109,10 +135,18 @@ export default tseslint.config(
   // packages/ui: нативные элементы и роли разрешены, тесты и сторис не проверяем на строки.
   {
     files: ['packages/ui/**/*.{ts,tsx}'],
-    rules: { 'jsx-a11y/no-static-element-interactions': 'error' },
+    rules: {
+      'jsx-a11y/no-static-element-interactions': 'error',
+      'react/forbid-elements': ['error', { forbid: forbidInjection }],
+    },
   },
   {
     files: ['**/*.{test,spec,stories}.{ts,tsx}', '**/test/**', '**/*.config.{ts,js}'],
     rules: { 'i18next/no-literal-string': 'off' },
+  },
+  // Тесты и витрина ExternalLink и Cover нарочно подают враждебные адреса (`javascript:`): это данные проверки, а не код. Во всех остальных файлах правило включено.
+  {
+    files: ['packages/ui/src/primitives/{ExternalLink,Cover}/*.{test,stories}.tsx'],
+    rules: { 'no-script-url': 'off' },
   },
 );

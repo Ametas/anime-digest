@@ -24,6 +24,15 @@ describe('Cover', () => {
     expect(getByText('Фрирен')).toBeInTheDocument();
   });
 
+  it('постер с небезопасным адресом (не https) не вставляется: рисуется запасная обложка', () => {
+    for (const src of ['http://img.example/p.jpg', 'javascript:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', '//img.example/p.jpg', '/relative.jpg']) {
+      const { container, getByText, unmount } = render(<Cover src={src} glyph="Ф" seed={1} title="Фрирен" />);
+      expect(container.querySelector('img'), src).toBeNull();
+      expect(getByText('Фрирен')).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('палитра зависит только от seed', () => {
     const a = render(<Cover glyph="a" seed={7} />).container.firstElementChild?.className;
     const b = render(<Cover glyph="b" seed={7} />).container.firstElementChild?.className;

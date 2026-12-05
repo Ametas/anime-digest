@@ -8,8 +8,9 @@
   },
   "scripts": {
     "lint": "eslint . && stylelint \"**/*.css\" && jscpd && pnpm -r --if-present typecheck",
-    "test": "node --test scripts/bundle-guard.test.mjs scripts/csp.test.mjs scripts/lazy-guard.test.mjs && pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build && node scripts/bundle-guard.mjs && node scripts/lazy-guard.mjs"
+    "test": "node --test scripts/bundle-guard.test.mjs scripts/csp.test.mjs scripts/lazy-guard.test.mjs scripts/dist-guard.test.mjs scripts/audit-guard.test.mjs && pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build && node scripts/bundle-guard.mjs && node scripts/lazy-guard.mjs && node scripts/dist-guard.mjs",
+    "audit:guard": "node scripts/audit-guard.mjs"
   },
   "devDependencies": {
     "@anime-hub/config": "workspace:*",

@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { type ReactNode, useState } from 'react';
+import { isSafeExternalUrl } from '../ExternalLink/ExternalLink';
 import styles from './Cover.module.css';
 
 const TONES = 6;
@@ -24,7 +25,8 @@ export interface CoverProps {
 export function Cover({ src, glyph, seed, meta, title, fill, className }: CoverProps) {
   const [failed, setFailed] = useState(false);
   const n = Math.abs(seed);
-  const showPoster = Boolean(src) && !failed;
+  // Адрес постера — данные внешнего источника: берём только https (как у ExternalLink), иначе рисуем запасную обложку.
+  const showPoster = Boolean(src) && isSafeExternalUrl(src ?? '') && !failed;
   return (
     <div className={clsx(styles.cover, styles[`tone${n % TONES}`], styles[`pat${Math.floor(n / TONES) % PATTERNS}`], fill && styles.fill, className)}>
       {showPoster ? (

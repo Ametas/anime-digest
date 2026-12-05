@@ -1,0 +1,13 @@
+{
+  "comment": "Временные разрешения для находок `pnpm audit` в инструментах разработки (линтер), которые в браузер не попадают. Запись действует до даты `until`, потом сторож падает и требует обновить пакет или продлить запись с новой причиной. Патчи cross-spawn и minimatch вышли 28–30.11.2026, а правило цепочки поставок (`minimumReleaseAge`, 14 дней) разрешает их не раньше 13–14.12.2026.",
+  "allow": [
+    { "id": "GHSA-ghv9-86vm-4v8m", "package": "cross-spawn", "until": "2026-12-14", "reason": "eslint (dev): инъекция команд только на Windows; ждём minimumReleaseAge для 7.1.2+" },
+    { "id": "GHSA-m6qr-m48x-3xhh", "package": "cross-spawn", "until": "2026-12-14", "reason": "eslint (dev): только Windows" },
+    { "id": "GHSA-w3gc-668g-rf8f", "package": "cross-spawn", "until": "2026-12-14", "reason": "eslint (dev): только Windows" },
+    { "id": "GHSA-3924-r96c-gp9w", "package": "minimatch", "until": "2026-12-14", "reason": "eslint (dev): кеш общего шаблона, ждём minimumReleaseAge для 11.0.10" },
+    { "id": "GHSA-g3hv-75wg-m249", "package": "minimatch", "until": "2026-12-14", "reason": "dev-инструменты: ждём minimumReleaseAge" },
+    { "id": "GHSA-c859-jr93-m5j4", "package": "minimatch", "until": "2026-12-14", "reason": "dev-инструменты: ждём minimumReleaseAge" },
+    { "id": "GHSA-qxr8-q827-836c", "package": "glob", "until": "2026-12-14", "reason": "dev-инструменты (jscpd): ждём minimumReleaseAge" },
+    { "id": "GHSA-c6wh-w8c3-cv3g", "package": "glob", "until": "2026-12-14", "reason": "dev-инструменты (jscpd): ждём minimumReleaseAge" }
+  ]
+}

@@ -69,3 +69,38 @@ test('админка и её API идут только через шлюз admin
   // Проверка шлюза (`/v1/auth/admin/verify`) наружу не выставляется: её нет в публичном списке API.
   assert.doesNotMatch(caddyfile.match(/@public path[^\n]*/)[0], /auth\/admin\/verify/);
 });
+
+/** Директивы политики приложения: имя → список источников. */
+function directives(policy) {
+  return Object.fromEntries(policy.split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const [name, ...sources] = d.split(/\s+/); return [name, sources]; }));
+}
+const appPolicy = directives(snippet('app_csp').match(/Content-Security-Policy "([^"]+)"/)[1]);
+
+test('политика приложения не допускает исполнение строк и встроенных скриптов', () => {
+  const script = appPolicy['script-src'] ?? appPolicy['default-src'];
+  assert.deepEqual(script, ["'self'"], 'script-src должен быть только self: ни хешей, ни unsafe-*, ни чужих хостов');
+  for (const [name, sources] of Object.entries(appPolicy)) {
+    for (const src of sources) {
+      assert.ok(!/unsafe-eval|wasm-unsafe-eval|unsafe-hashes|strict-dynamic/.test(src), `${name}: ${src}`);
+      assert.ok(src !== '*' && src !== 'https:' && src !== 'http:', `${name}: слишком широкий источник ${src}`);
+    }
+  }
+  assert.ok(!appPolicy['style-src'].includes("'unsafe-inline'"), 'style-src без unsafe-inline');
+});
+
+test('политика приложения закрывает фреймы, базовый адрес, плагины и формы', () => {
+  assert.deepEqual(appPolicy['frame-ancestors'], ["'none'"]);
+  assert.deepEqual(appPolicy['base-uri'], ["'none'"]);
+  assert.deepEqual(appPolicy['form-action'], ["'self'"]);
+  assert.deepEqual(appPolicy['connect-src'], ["'self'"]);
+  // object-src и frame-src в политике не заданы и берутся из default-src 'self': чужих плагинов и фреймов нет
+  assert.deepEqual(appPolicy['default-src'], ["'self'"]);
+  assert.equal(appPolicy['object-src'], undefined);
+});
+
+test('заголовки безопасности на месте: nosniff, запрет фреймов, HSTS, referrer, права браузера', () => {
+  const headers = snippet('secure_headers');
+  for (const needle of ['Strict-Transport-Security', 'X-Content-Type-Options nosniff', 'X-Frame-Options DENY', 'Referrer-Policy no-referrer', 'Permissions-Policy']) {
+    assert.ok(headers.includes(needle), `в secure_headers нет ${needle}`);
+  }
+});
