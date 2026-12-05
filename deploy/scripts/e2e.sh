@@ -201,6 +201,21 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   expect_status "админка: служебный токен не открывает файлы" 404 "$(admin_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
   check "админка: /login/ с CSP под виджет Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:81/login/ 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
   check "админка: /login/ не содержит админского приложения" sh -c "! docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin-login"
+
+  # Положительный путь: настоящая админская сессия. Вход через Telegram здесь не воспроизвести, поэтому кладём сессию в Redis тем же
+  # форматом и ключом, что и API (`admin:s:<sha256 токена>`, поля u/t/c; префикс ключей пуст, пока не задан RATE_LIMIT_PREFIX).
+  tok=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'); tokhash=$(printf %s "$tok" | sha256sum | cut -d' ' -f1)
+  dc exec -T redis redis-cli SET "admin:s:$tokhash" "{\"u\":0,\"t\":42,\"c\":$(date +%s)}" EX 600 >/dev/null
+  ck="--header 'Cookie: __Host-admin=$tok'"; xr="--header 'X-Requested-With: anime-hub'"; json="--header 'Content-Type: application/json'"
+  expect_status "с админской сессией: / → 200" 200 "$(admin_status / "$ck")"
+  expect_status "с админской сессией: JS-файл админки → 200" 200 "$(admin_status "/assets/$(dc exec -T proxy sh -c 'ls /srv/admin/assets | grep "^index.*js" | head -1' | tr -d '\r')" "$ck")"
+  check "с админской сессией: /api/v1/admin/me отдаёт JSON, а не страницу" sh -c "docker compose exec -T proxy wget -q -O - $ck http://127.0.0.1:81/api/v1/admin/me | grep -q '\"telegram_id\":42'"
+  expect_status "админская сессия: изменение без X-Requested-With (CSRF) → 403" 403 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $ck")"
+  expect_status "админская сессия: ошибочное подтверждение очистки → 400" 400 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $xr $ck")"
+  expect_status "админский хост не проксирует пользовательские маршруты: /api/v1/me → 404" 404 "$(admin_status /api/v1/me "$ck")"
+  expect_status "админская cookie не даёт пользовательских прав в API: /v1/me → 403" 403 "$(dc exec -T proxy sh -c "wget -S -q -O /dev/null $ck http://api:8080/v1/me 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)"
+  expect_status "админская сессия: выход → 204" 204 "$(admin_status /api/v1/auth/admin/logout "--post-data='' $xr $ck")"
+  expect_status "после выхода сессия не действует: / → 404" 404 "$(admin_status / "$ck")"
 else
   echo "  --   proxy не поднят (make up-edge), пропускаем"
 fi

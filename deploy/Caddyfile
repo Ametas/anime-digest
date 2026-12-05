@@ -127,12 +127,15 @@
 			respond "not found" 404
 		}
 
-		import app_csp
-		@assets path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header Cache-Control "no-cache"
-		root * /srv/admin
-		try_files {path} /index.html
-		file_server
+		# Статика отдельным `handle`: `try_files` в Caddy выполняется раньше вложенных `handle` и иначе переписал бы путь API в /index.html.
+		handle {
+			import app_csp
+			@assets path /assets/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			header Cache-Control "no-cache"
+			root * /srv/admin
+			try_files {path} /index.html
+			file_server
+		}
 	}
 }
