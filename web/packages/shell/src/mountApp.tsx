@@ -9,6 +9,8 @@ interface Options {
   resources: Resource;
   /** Маршруты приложения (SPA). */
   routes?: RouteObject[];
+  /** Путь, под которым приложение живёт на хосте (`/admin`); у сайта пусто. */
+  basename?: string;
   /** Одна страница без маршрутизатора: страница входа с собственным CSP. Вместо `routes`. */
   page?: ReactNode;
   /** Элемент, в который монтируем; по умолчанию `#root`. */
@@ -16,11 +18,11 @@ interface Options {
 }
 
 /** Запуск приложения или отдельной страницы: подготовить язык, затем отрисовать корень. Шрифты и стили каждое приложение импортирует у себя. */
-export async function mountApp({ resources, routes, page, container }: Options) {
+export async function mountApp({ resources, routes, basename, page, container }: Options) {
   const i18n = await bootI18n(resources);
   const target = container ?? document.getElementById('root');
   if (!target) throw new Error('mountApp: нет элемента #root');
   const root = createRoot(target);
   if (page) root.render(<Providers i18n={i18n}>{page}</Providers>);
-  else root.render(<AppRoot i18n={i18n} routes={routes ?? []} />);
+  else root.render(<AppRoot i18n={i18n} routes={routes ?? []} basename={basename} />);
 }

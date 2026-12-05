@@ -5,4 +5,5 @@ import { mountApp } from '@anime-hub/shell';
 import { resources } from './app/resources';
 import { routes } from './app/routes';
 
-void mountApp({ resources, routes });
+// Админка живёт на хосте сайта под путём `/admin/` (vite `base`): маршруты считаются от него.
+void mountApp({ resources, routes, basename: import.meta.env.BASE_URL.replace(/\/$/, '') });

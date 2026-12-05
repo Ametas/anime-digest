@@ -25,11 +25,13 @@ export function Providers({ i18n, children }: ProvidersProps) {
 interface Props {
   i18n: I18n;
   routes: RouteObject[];
+  /** Путь, под которым приложение живёт на хосте (`/admin`); у сайта пусто. */
+  basename?: string;
 }
 
 /** Корень приложения с маршрутами. Один на все приложения. */
-export function AppRoot({ i18n, routes }: Props) {
-  const [router] = useState(() => createBrowserRouter(routes));
+export function AppRoot({ i18n, routes, basename }: Props) {
+  const [router] = useState(() => createBrowserRouter(routes, basename ? { basename } : undefined));
   return (
     <Providers i18n={i18n}>
       <RouterProvider router={router} />

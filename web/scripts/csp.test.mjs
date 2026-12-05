@@ -25,8 +25,8 @@ function sonnerCss() {
 /** Директива `style-src` каждой из политик Caddyfile. */
 const styleSrcs = [...caddyfile.matchAll(/Content-Security-Policy "[^"]*?style-src ([^;"]*)/g)].map((m) => m[1]);
 
-test('в Caddyfile две политики со style-src', () => {
-  assert.equal(styleSrcs.length, 2);
+test('в Caddyfile одна политика со style-src: у входа и админки политика приложения', () => {
+  assert.equal(styleSrcs.length, 1);
 });
 
 test('style-src разрешает CSS sonner по хешу, а не через unsafe-inline', () => {
@@ -45,10 +45,27 @@ const snippet = (name) => {
   return m[1];
 };
 
-test('страницы с виджетом Telegram держат окно входа: COOP same-origin-allow-popups, приложения — same-origin', () => {
-  // Окно входа открывается из iframe виджета; при `same-origin` оно теряет связь с iframe и вход молча не срабатывает.
-  assert.match(snippet('login_csp'), /Cross-Origin-Opener-Policy "same-origin-allow-popups"/);
+test('COOP у страниц — same-origin: вход через Telegram идёт редиректом в той же вкладке, всплывающих окон нет', () => {
   assert.match(snippet('app_csp'), /Cross-Origin-Opener-Policy "same-origin"/);
-  // Общий блок применяется последним и перезаписал бы страницу входа: COOP в нём быть не должно.
+  // Общий блок применяется последним и перезаписал бы значение страницы: COOP в нём быть не должно.
   assert.doesNotMatch(snippet('secure_headers'), /Cross-Origin-Opener-Policy/);
+});
+
+test('сторонних скриптов и фреймов нет: ни виджета Telegram, ни отдельной политики для страницы входа', () => {
+  assert.doesNotMatch(caddyfile, /telegram\.org/);
+  assert.doesNotMatch(caddyfile, /\(login_csp\)/);
+  assert.match(snippet('app_csp'), /script-src 'self';/);
+  assert.doesNotMatch(snippet('app_csp'), /frame-src/);
+});
+
+test('админка и её API идут только через шлюз admin_gate', () => {
+  const adminApi = caddyfile.match(/@admin_api path[^\n]*\n\s*handle @admin_api \{([\s\S]*?)\n\t\t\}/);
+  assert.ok(adminApi, 'в Caddyfile нет блока админского API');
+  assert.match(adminApi[1], /import admin_gate/);
+  const adminApp = caddyfile.match(/@admin_app path[^\n]*\n\thandle @admin_app \{([\s\S]*?)\n\t\}/);
+  assert.ok(adminApp, 'в Caddyfile нет блока админки');
+  assert.match(adminApp[1], /import admin_gate/);
+  assert.ok(adminApp[1].indexOf('import admin_gate') < adminApp[1].indexOf('file_server'), 'шлюз должен стоять раньше отдачи файлов');
+  // Проверка шлюза (`/v1/auth/admin/verify`) наружу не выставляется: её нет в публичном списке API.
+  assert.doesNotMatch(caddyfile.match(/@public path[^\n]*/)[0], /auth\/admin\/verify/);
 });

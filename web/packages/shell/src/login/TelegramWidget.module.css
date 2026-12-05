@@ -1,6 +1,0 @@
-.slot { position: relative; display: grid; width: 238px; max-width: 100%; min-height: 40px; }
-
-.placeholder { position: absolute; inset: 0; border-radius: var(--r-pill); }
-
-/* кнопка Telegram ложится поверх заглушки: когда iframe загрузится, заглушки не видно */
-.host { position: relative; }

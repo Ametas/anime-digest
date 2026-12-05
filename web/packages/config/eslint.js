@@ -62,12 +62,12 @@ export default tseslint.config(
     files: ['apps/site/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { patterns: [
       { group: ['@anime-hub/api/admin'], message: 'Админский клиент нельзя тянуть в бандл сайта (§6.2)' },
-      { group: ['@anime-hub/admin', '@anime-hub/admin-login'], message: 'Приложения не импортируют друг друга' },
+      { group: ['@anime-hub/admin'], message: 'Приложения не импортируют друг друга' },
       FEATURE_INTERNALS,
     ] }] },
   },
   {
-    files: ['apps/admin/**/*.{ts,tsx}', 'apps/admin-login/**/*.{ts,tsx}'],
+    files: ['apps/admin/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { patterns: [
       { group: ['@anime-hub/site'], message: 'Приложения не импортируют друг друга' },
       FEATURE_INTERNALS,

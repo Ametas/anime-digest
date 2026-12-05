@@ -48,8 +48,8 @@ describe('каркас админки', () => {
     expect(await screen.findByText('Сессия закончилась')).toBeInTheDocument();
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
-    await userEvent.click(screen.getByRole('button', { name: 'Войти заново' }));
-    expect(assign).toHaveBeenCalledWith('/login/');
+    await userEvent.click(screen.getByRole('button', { name: 'К настройкам сайта' }));
+    expect(assign).toHaveBeenCalledWith('/settings');
     expect(screen.queryByRole('search')).not.toBeInTheDocument();
   });
 
@@ -67,7 +67,7 @@ describe('каркас админки', () => {
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
     await open('/');
     await userEvent.click(await screen.findByRole('button', { name: 'Выйти' }));
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/'));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/settings'));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/auth/admin/logout')).toBe(true);
     expect(calls.find((c) => c.path === '/v1/auth/admin/logout')?.headers.get('x-requested-with')).toBe('anime-hub');
   });
