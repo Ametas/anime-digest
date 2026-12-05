@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'outline' | 'fill' | 'ghost' | 'danger' | 'light' | 'onFill' | 'link';
+  variant?: 'outline' | 'fill' | 'ghost' | 'danger' | 'light' | 'onFill' | 'link' | 'linkDanger';
   size?: 'md' | 'sm';
   /** Идёт операция: кнопка не нажимается, скринридер слышит «занято». */
   loading?: boolean;
@@ -19,7 +19,7 @@ export function Button({ variant = 'outline', size = 'md', loading, radial, asCh
   const Comp = asChild ? Slot : 'button';
   return (
     <Comp
-      className={clsx(styles.btn, styles[variant], size === 'sm' && styles.sm, radial && styles.radial, className)}
+      className={clsx(styles.btn, styles[variant], variant === 'linkDanger' && styles.link, size === 'sm' && styles.sm, radial && styles.radial, className)}
       data-rad={radial ? '' : undefined}
       disabled={asChild ? undefined : disabled || loading}
       aria-busy={loading || undefined}

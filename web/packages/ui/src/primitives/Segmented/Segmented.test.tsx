@@ -15,4 +15,12 @@ describe('Segmented', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Free' }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('вариант pills работает так же и остаётся группой переключателей', async () => {
+    const onChange = vi.fn();
+    render(<Segmented variant="pills" aria-label="Статус" value="free" onValueChange={onChange} options={options} />);
+    expect(screen.getByRole('radiogroup', { name: 'Статус' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Pro' }));
+    expect(onChange).toHaveBeenCalledWith('pro');
+  });
 });

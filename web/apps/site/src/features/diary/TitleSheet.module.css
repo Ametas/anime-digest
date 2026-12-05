@@ -1,23 +1,58 @@
-.sheet { display: flex; flex-direction: column; gap: 24px; }
+/* блоки выезжают по очереди при открытии шторки (`rise` из ui); при смене тайтла внутри шторки они не прыгают: анимация идёт только при монтировании */
+.sheet { display: flex; flex-direction: column; gap: 22px; }
+
+.sheet > * { animation: rise 0.5s var(--out) backwards; animation-delay: calc(var(--i, 0) * 55ms + 90ms); }
 
 .sheet h4 { margin: 0 0 10px; color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 
-.hero { width: 8.5rem; }
+/* обложка шире, чем в списках: название и оригинальное имя поверх тёмного градиента */
+.hero { position: relative; flex: 0 0 auto; aspect-ratio: 5 / 4; overflow: hidden; border-radius: var(--r-md); isolation: isolate; }
 
-.step { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.hero::after { content: ''; position: absolute; inset: auto 0 0; z-index: 2; height: 72%; background: linear-gradient(to top, color-mix(in srgb, var(--deep) 92%, transparent), color-mix(in srgb, var(--deep) 62%, transparent) 45%, transparent); pointer-events: none; }
 
-.step b { min-width: 5rem; text-align: center; font-family: var(--display); font-size: 1.25rem; letter-spacing: -0.04em; }
+.heroCover { --cv-glyph: 15rem; --cv-label: 0; padding: 20px; }
+
+.heroBot { position: absolute; inset: auto 0 0; z-index: 3; display: flex; flex-direction: column; gap: 10px; padding: 20px; color: var(--on-fill); }
+
+.heroTitle { display: -webkit-box; overflow: hidden; margin: 0; font-family: var(--display); font-size: clamp(1.3rem, 1.05rem + 1.2vw, 1.75rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.12; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+
+.heroOrig { font-size: 0.75rem; opacity: 0.75; overflow-wrap: anywhere; }
+
+.swap .heroCover, .swap .heroBot { animation: wipe 0.55s var(--out) backwards; }
+
+@keyframes wipe { from { clip-path: inset(0 0 0 100%); } }
+
+.step { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+
+.step b { min-width: 7rem; text-align: center; font-family: var(--display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.06em; }
+
+.round { width: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; }
 
 .pc { margin: 8px 0 0; color: var(--muted); font-size: 0.75rem; }
 
 .src { margin: 0; font-size: 0.75rem; }
 
+.remove { align-self: flex-start; font-size: 0.8125rem; }
+
+/* состав франшизы: название подчёркивается по наведению, текущий тайтл — акцентом с точкой */
 .members { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 
-.members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
 
-.current { color: var(--accent); }
+.go { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 44px; justify-content: center; text-align: left; }
 
-.go { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
+.go b { font-weight: 500; overflow-wrap: anywhere; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 0.3s var(--out); }
 
-.go small { color: var(--muted); font-size: 0.6875rem; font-weight: 400; }
+.go:hover b, .go:focus-visible b { background-size: 100% 1px; }
+
+.go small { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+
+.current .go { cursor: default; }
+
+.current .go b { color: var(--accent); }
+
+.current .go b::after { content: ' ●'; font-size: 0.6em; vertical-align: 0.15em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet > *, .swap .heroCover, .swap .heroBot { animation: none; }
+}

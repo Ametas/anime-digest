@@ -19,4 +19,14 @@ describe('Sheet', () => {
     render(<Sheet open={false} onOpenChange={() => {}} title="Карточка" closeLabel="Закрыть">тело</Sheet>);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('вариант hero: без шапки, заголовок остаётся для скринридера, закрытие — плавающей кнопкой', async () => {
+    const onOpenChange = vi.fn();
+    render(<Sheet open onOpenChange={onOpenChange} title="Данданн" closeLabel="Закрыть" variant="hero"><p>обложка</p></Sheet>);
+    expect(screen.getByRole('dialog', { name: 'Данданн' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getByText('обложка')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

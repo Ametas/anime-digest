@@ -15,11 +15,13 @@ export interface SegmentedProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   /** Подпись группы для скринридера. */
   'aria-label': string;
+  /** `pills`: отдельные кнопки с рамкой, ряд переносится на следующую строку (панели узкие); по умолчанию — капсула в одну строку. */
+  variant?: 'capsule' | 'pills';
   className?: string;
 }
 
 /** Сегментированный выбор «ровно один из». Radix сбрасывает значение повторным кликом, здесь это запрещено. */
-export function Segmented<T extends string>({ value, onValueChange, options, className, ...rest }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, onValueChange, options, variant = 'capsule', className, ...rest }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement>(null);
   useSlider(ref, "[data-state='on']", value);
   return (
@@ -27,7 +29,7 @@ export function Segmented<T extends string>({ value, onValueChange, options, cla
       type="single"
       value={value}
       onValueChange={(next) => { if (next) onValueChange(next as T); }}
-      className={clsx(styles.root, className)}
+      className={clsx(styles.root, variant === 'pills' && styles.pills, className)}
       aria-label={rest['aria-label']}
     >
       <span className={styles.indicator} aria-hidden="true" />

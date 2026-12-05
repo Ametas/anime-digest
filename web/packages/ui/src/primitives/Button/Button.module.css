@@ -62,6 +62,8 @@
 
 .link:hover, .link:focus-visible { text-decoration: underline; }
 
+.linkDanger { --hc: var(--bad); --tc: var(--bad); min-height: 44px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
 .danger { --fc: var(--bad-fill); --hc: var(--on-fill); --tc: var(--bad); --bc: color-mix(in srgb, var(--bad) 55%, transparent); }
 
 .radial::before { clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }

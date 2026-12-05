@@ -14,7 +14,7 @@ export function TitleSheetHost() {
   const open = titleId != null || franchiseId != null;
   const title = titleId != null ? (entry.data?.title.name ?? t('diary.sheet.card')) : (franchise.data?.name ?? t('diary.sheet.franchiseCard'));
   return (
-    <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')}>
+    <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')} variant={titleId != null ? 'hero' : 'plain'}>
       {titleId != null && <TitleSheetContent id={titleId} />}
       {titleId == null && franchiseId != null && <FranchiseSheetContent id={franchiseId} />}
     </Sheet>

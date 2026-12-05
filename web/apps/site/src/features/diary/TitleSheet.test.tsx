@@ -57,7 +57,7 @@ describe('шторка карточки тайтла', () => {
     await renderAt('/?title=1');
     const dialog = await screen.findByRole('dialog', { name: 'Данданн' });
     expect(within(dialog).getByRole('radio', { name: 'Смотрю' })).toBeChecked();
-    expect(await within(dialog).findByText('6 из 12')).toBeInTheDocument();
+    expect(await within(dialog).findByText('6 / 12')).toBeInTheDocument();
     expect(within(dialog).getByText('Shikimori · Kitsu')).toBeInTheDocument();
     expect(await within(dialog).findByText('Данданн: фильм')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Добавить в дневник: Данданн: фильм' })).toBeInTheDocument();

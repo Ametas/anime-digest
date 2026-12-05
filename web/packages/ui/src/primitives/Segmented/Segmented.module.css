@@ -48,6 +48,13 @@
 
 .item[data-state='on'] { color: var(--ink); font-weight: 700; }
 
+/* pills: каждая кнопка — своя пилюля с рамкой, ряд переносится; выбранная заливается индикатором */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; border: 0; border-radius: 0; }
+
+.pills .item { min-width: 44px; padding: 0 14px; border: 1px solid var(--bd); border-radius: var(--r-pill); }
+
+.pills .item[data-state='on'] { border-color: var(--paper); }
+
 @media (prefers-reduced-motion: reduce) {
   .root[data-ready] .indicator, .item, .item::before { transition: none; }
 }

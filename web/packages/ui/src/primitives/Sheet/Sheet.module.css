@@ -6,7 +6,7 @@
   z-index: 41;
   display: flex;
   flex-direction: column;
-  width: min(480px, 100%);
+  width: min(500px, 100%);
   padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) 20px;
   border-left: 1px solid var(--line);
   background: var(--s1);
@@ -17,6 +17,19 @@
 .content[data-state='closed'] { animation: slideOut var(--dur) var(--out) forwards; }
 
 .overlay[data-state='closed'] { animation: fadeOut var(--dur) var(--out) forwards; }
+
+/* вариант hero: поля у прокручиваемой области (полоса прокрутки у края), кнопка закрытия плавает над обложкой */
+.hero { padding: 0; }
+
+.hero .body { margin-top: 0; padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) 24px; }
+
+.float { position: sticky; top: 12px; z-index: 5; height: 0; align-self: stretch; }
+
+.closeFloat { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid color-mix(in srgb, var(--on-fill) 35%, transparent); border-radius: var(--r-round); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); color: var(--on-fill); cursor: pointer; transition: transform var(--dur-fast) ease; }
+
+.closeFloat:active { transform: scale(0.94); }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
