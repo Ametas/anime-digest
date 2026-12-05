@@ -2,7 +2,39 @@ use super::*;
 
 pub(super) type EventRow = (i64, String, ScheduleKind, f64, DateTime<Utc>, TimePrecision);
 
+/// Одно событие на ключ таблицы (тайтл, источник, вид, серия). Номер серии в таблице `numeric(7, 2)`: серии 4.001 и 4.004 для неё одна.
+/// Из повторов остаётся точное время, а при равной точности более раннее: так итог не зависит от порядка ответа источника.
+/// Без этого один пакет с повтором ключа падает целиком (`ON CONFLICT DO UPDATE command cannot affect row a second time`).
+pub(super) fn dedup_events(rows: &[EventRow]) -> Vec<EventRow> {
+    let mut best: std::collections::HashMap<(i64, &str, &str, i64), &EventRow> =
+        std::collections::HashMap::new();
+    for row in rows {
+        let key = (
+            row.0,
+            row.1.as_str(),
+            row.2.as_str(),
+            (row.3 * 100.0).round() as i64,
+        );
+        let better = |old: &&EventRow| {
+            let rank = |r: &EventRow| (r.5 != TimePrecision::Exact, r.4);
+            rank(row) < rank(old)
+        };
+        match best.get(&key) {
+            Some(old) if !better(old) => {}
+            _ => {
+                best.insert(key, row);
+            }
+        }
+    }
+    let mut out: Vec<EventRow> = best.into_values().cloned().collect();
+    out.sort_by(|a, b| {
+        (a.0, &a.1, a.2.as_str(), a.3.to_bits()).cmp(&(b.0, &b.1, b.2.as_str(), b.3.to_bits()))
+    });
+    out
+}
+
 pub(super) async fn upsert_events(tx: &mut PgConnection, rows: &[EventRow]) -> Result<u64> {
+    let rows = dedup_events(rows);
     if rows.is_empty() {
         return Ok(0);
     }
@@ -73,4 +105,55 @@ pub async fn ingest_events(db: &PgPool, events: &[ScheduleEvent]) -> Result<u64>
     let n = upsert_events(&mut tx, &rows).await?;
     tx.commit().await?;
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(title: i64, episode: f64, hours: i64, precision: TimePrecision) -> EventRow {
+        let base = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+        (
+            title,
+            "shikimori".to_string(),
+            ScheduleKind::AirJp,
+            episode,
+            base + chrono::Duration::hours(hours),
+            precision,
+        )
+    }
+
+    #[test]
+    fn a_repeated_key_leaves_one_event_regardless_of_order() {
+        let a = row(1, 4.0, 5, TimePrecision::Day);
+        let b = row(1, 4.0, 9, TimePrecision::Exact);
+        let c = row(1, 4.0, 7, TimePrecision::Exact);
+        assert_eq!(
+            dedup_events(&[a.clone(), b.clone(), c.clone()]),
+            vec![c.clone()]
+        );
+        assert_eq!(
+            dedup_events(&[c.clone(), b, a]),
+            vec![c],
+            "точное время и более раннее из точных"
+        );
+    }
+
+    #[test]
+    fn episodes_equal_after_rounding_to_two_places_are_one_key() {
+        let rows = [
+            row(1, 4.001, 5, TimePrecision::Exact),
+            row(1, 4.004, 6, TimePrecision::Exact),
+        ];
+        assert_eq!(dedup_events(&rows).len(), 1);
+        assert_eq!(
+            dedup_events(&[
+                row(1, 4.0, 5, TimePrecision::Exact),
+                row(1, 4.5, 5, TimePrecision::Exact),
+                row(2, 4.0, 5, TimePrecision::Exact)
+            ])
+            .len(),
+            3
+        );
+    }
 }

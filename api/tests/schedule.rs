@@ -408,3 +408,44 @@ async fn the_schedule_survives_a_dead_source_and_says_when_it_may_be_stale(pool:
     assert_eq!(items(&r.body).len(), 1);
     assert_eq!(r.body["approximate"], true);
 }
+
+/// Регрессия: воркер падал на пакете с повтором ключа (`ON CONFLICT DO UPDATE command cannot affect row a second time`) и не мог записать
+/// расписание вообще. Повтор бывает, когда источник отдаёт серию дважды или две записи источника ведут в один тайтл.
+#[sqlx::test]
+async fn a_batch_with_a_repeated_episode_is_stored_once_instead_of_failing(pool: PgPool) {
+    use anime_api::services::providers::types::{ScheduleEvent, ScheduleKind, TimePrecision};
+    let m = MockShiki::start().await;
+    let app = app(pool, &m).await;
+    let title = airing(&app, &m, 52_000, 48).await;
+    let at = chrono::Utc::now() + chrono::Duration::hours(72);
+    let event = |episode: f64, hours: i64, precision| ScheduleEvent {
+        provider: "shikimori".into(),
+        external_id: "52000".into(),
+        kind: ScheduleKind::AirJp,
+        episode,
+        at: at + chrono::Duration::hours(hours),
+        precision,
+    };
+    let batch = [
+        event(5.0, 6, TimePrecision::Day),
+        event(5.0, 9, TimePrecision::Exact),
+        event(5.001, 3, TimePrecision::Exact), // для таблицы (numeric(7, 2)) это та же серия
+        event(6.0, 0, TimePrecision::Exact),
+    ];
+    let n = anime_api::services::catalog::ingest::ingest_events(&app.pool, &batch)
+        .await
+        .expect("пакет с повтором ключа записывается");
+    assert_eq!(n, 2, "по одному событию на серию: 5 и 6");
+    let rows: Vec<(f64, bool)> = sqlx::query_as(
+        "select episode::float8, precision = 'exact' from catalog.schedule_events where title_id = $1 and kind = 'air_jp' and episode >= 5 order by episode",
+    )
+    .bind(title)
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, vec![(5.0, true), (6.0, true)]);
+    let again = anime_api::services::catalog::ingest::ingest_events(&app.pool, &batch)
+        .await
+        .unwrap();
+    assert_eq!(again, 0, "повторный приём ничего не меняет");
+}
