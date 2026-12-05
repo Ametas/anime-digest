@@ -1,5 +1,2 @@
-import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
-
-afterEach(cleanup);
+// Общая подготовка jsdom для тестов с дизайн-системой (matchMedia, ResizeObserver, canvas, очистка) живёт в `ui`.
+import '@anime-hub/ui/test-setup';

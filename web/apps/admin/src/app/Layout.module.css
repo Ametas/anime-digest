@@ -1,0 +1,15 @@
+.main {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding-block: 28px 72px;
+  padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
+}
+
+.wrap { display: grid; gap: 18px; max-width: 1180px; margin: 0 auto; }
+
+.nav { overflow-x: auto; }
+
+@media (max-width: 45rem) {
+  .main { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+}

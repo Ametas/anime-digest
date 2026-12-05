@@ -37,6 +37,8 @@ export function createApiClient<Paths extends object>(options: ClientOptions = {
   const client = createClient<Paths>({
     baseUrl: apiBase(),
     credentials: 'same-origin',
+    // `fetch` берём в момент вызова, а не при создании клиента: так общий клиент приложения видит подмену в тестах и полифилы.
+    fetch: (request: Request) => globalThis.fetch(request),
     ...options,
     headers: { 'X-Requested-With': 'anime-hub', ...options.headers },
   });

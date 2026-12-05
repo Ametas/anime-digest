@@ -1,13 +1,14 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Panel } from '@anime-hub/ui';
-import { ADMIN_BUNDLE_MARKER } from '../../marker';
+import { Placeholder } from '@anime-hub/ui';
 
+/** Обзор: цифры по пользователям, оплатам и росту у API ещё нет, поэтому три заглушки. */
 export function OverviewPage() {
   const { t } = useTranslation('admin');
   return (
-    <main data-bundle={ADMIN_BUNDLE_MARKER}>
-      <h1>{t('nav.overview')}</h1>
-      <Panel title={t('overview.panel')}>{t('overview.hint')}</Panel>
-    </main>
+    <>
+      <Placeholder title={t('overview.users.title')} label={t('common.soon')}>{t('overview.users.hint')}</Placeholder>
+      <Placeholder title={t('overview.revenue.title')} label={t('common.soon')}>{t('overview.revenue.hint')}</Placeholder>
+      <Placeholder title={t('overview.health.title')} label={t('common.soon')}>{t('overview.health.hint')}</Placeholder>
+    </>
   );
 }

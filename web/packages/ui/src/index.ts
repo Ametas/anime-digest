@@ -12,6 +12,7 @@ export * from './primitives/Cover';
 export * from './primitives/DayTabs';
 export * from './primitives/EmptyState';
 export * from './primitives/ExternalLink';
+export * from './primitives/DataTable';
 export * from './primitives/Donut';
 export * from './primitives/Field';
 export * from './primitives/Heatmap';

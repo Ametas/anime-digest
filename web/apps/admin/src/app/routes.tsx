@@ -1,7 +1,18 @@
 import { Navigate, type RouteObject } from 'react-router';
+import { Layout } from './Layout';
 
-/** Маршруты админки; разделы добавляются задачей W4, каждый лениво. */
+/** Маршруты админки: каркас с проверкой сессии и по ленивой странице на раздел (бандл раздела грузится при открытии). */
 export const routes: RouteObject[] = [
-  { path: '/', lazy: async () => ({ Component: (await import('../pages/overview')).OverviewPage }) },
-  { path: '*', element: <Navigate to="/" replace /> },
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', lazy: async () => ({ Component: (await import('../pages/overview')).OverviewPage }) },
+      { path: '/payments', lazy: async () => ({ Component: (await import('../pages/payments')).PaymentsPage }) },
+      { path: '/users', lazy: async () => ({ Component: (await import('../pages/users')).UsersPage }) },
+      { path: '/catalog', lazy: async () => ({ Component: (await import('../pages/catalog')).CatalogPage }) },
+      { path: '/system', lazy: async () => ({ Component: (await import('../pages/system')).SystemPage }) },
+      { path: '/look', lazy: async () => ({ Component: (await import('../pages/look')).LookPage }) },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
 ];
