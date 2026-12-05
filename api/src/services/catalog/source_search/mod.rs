@@ -70,7 +70,7 @@ pub async fn search(
 
     if found.is_none() {
         // квота: только промахи кеша бьют в чужой API
-        if let Err(wait) = take_quota(state, user_id, cfg.search_quota_per_min).await {
+        if let Err(wait) = take_quota(state, user_id, Quota::Search).await {
             return Ok(empty_page(
                 settings,
                 page,

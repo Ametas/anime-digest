@@ -611,7 +611,7 @@ async fn source_failures_and_the_quota_are_reported_as_problems_for_a_single_tit
 
     let m2 = Mock::start().await;
     m2.on("POST /api/graphql", vec![Reply::json(SHIKI)]);
-    let quota = self::app(pool, &m2, &[("SOURCE_SEARCH_PER_USER_PER_MIN", "1")]).await;
+    let quota = self::app(pool, &m2, &[("SOURCE_LOOKUP_PER_USER_PER_MIN", "1")]).await;
     quota.user_id(USER).await;
     let ok = quota
         .get("/v1/catalog/source-titles/shikimori/52299", TOK_DIARY, USER)
@@ -627,6 +627,57 @@ async fn source_failures_and_the_quota_are_reported_as_problems_for_a_single_tit
         limited.body
     );
     assert!(limited.headers.get("retry-after").is_some());
+}
+
+#[sqlx::test]
+async fn lookups_and_search_spend_separate_per_user_budgets(pool: PgPool) {
+    let m = Mock::start().await;
+    m.on("POST /api/graphql", vec![Reply::json(SHIKI)]);
+    let app = self::app(
+        pool,
+        &m,
+        &[
+            ("SOURCE_LOOKUP_PER_USER_PER_MIN", "2"),
+            ("SOURCE_SEARCH_PER_USER_PER_MIN", "2"),
+        ],
+    )
+    .await;
+    app.user_id(USER).await;
+    // два справочных запроса (запись тайтла при добавлении) исчерпывают свой бюджет, третий упирается в него
+    for ext in ["52299", "59841"] {
+        let r = app
+            .get(
+                &format!("/v1/catalog/source-titles/shikimori/{ext}"),
+                TOK_DIARY,
+                USER,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let third = app
+        .get("/v1/catalog/source-titles/shikimori/1", TOK_DIARY, USER)
+        .await;
+    assert_eq!(third.status, StatusCode::TOO_MANY_REQUESTS);
+    // поиск при этом работает: его бюджет отдельный и не тронут
+    for q in ["first", "second"] {
+        let r = app
+            .get(
+                &format!("/v1/catalog/source-search?source=shikimori&q={q}"),
+                TOK_DIARY,
+                USER,
+            )
+            .await;
+        assert_eq!(r.body["status"], "ok", "{:?}", r.body);
+    }
+    // и наоборот: бюджет поиска исчерпан, а справочные запросы уже исчерпаны своим — каждый считается отдельно
+    let over = app
+        .get(
+            "/v1/catalog/source-search?source=shikimori&q=third",
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert_eq!(over.body["status"], "rate_limited");
 }
 
 #[sqlx::test]

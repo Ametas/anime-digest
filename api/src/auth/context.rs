@@ -46,9 +46,9 @@ async fn web_context(
     state
         .limiter
         .check(
-            "user",
+            "web",
             &user.telegram_id.to_string(),
-            state.config.rate.user_per_min,
+            state.config.rate.web_per_min,
         )
         .await?;
     users::ensure_not_blocked(&state.db, user.user_id).await?;

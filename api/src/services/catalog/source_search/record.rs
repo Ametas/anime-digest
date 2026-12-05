@@ -65,13 +65,7 @@ pub(in super::super) async fn load_record(
         .get(settings.code)
         .filter(|p| p.capabilities().batch_get)
         .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", settings.code)))?;
-    if let Err(wait) = take_quota(
-        state,
-        user_id,
-        state.providers.config().search_quota_per_min,
-    )
-    .await
-    {
+    if let Err(wait) = take_quota(state, user_id, Quota::Lookup).await {
         return Err(ApiError::RateLimited {
             retry_after_secs: wait,
         });

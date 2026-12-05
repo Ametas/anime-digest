@@ -21,7 +21,11 @@ pub struct ProvidersConfig {
     /// Источник по умолчанию для живого поиска (`SEARCH_DEFAULT_SOURCE`); пусто — первый допущенный в порядке приоритета.
     pub default_search_source: Option<String>,
     /// Квота живых запросов к источникам на пользователя в минуту (считаются только промахи кеша).
+    /// Сколько запросов поиска, не найденных в кеше, один пользователь может послать источникам в минуту.
     pub search_quota_per_min: u32,
+    /// Отдельный бюджет «справочных» запросов пользователя: запись тайтла при добавлении, состав франшизы, источник тайтла. Добавление
+    /// десятка тайтлов подряд не должно упираться в лимит поиска.
+    pub lookup_quota_per_min: u32,
     /// Подписка на выход русской озвучки (по умолчанию выключена). Нужен допущенный источник расписания озвучки (AniLiberty). Переключается в админке
     /// (`hub.feature_flags`, ключ `dub_subscriptions`); `DUB_SUBSCRIPTIONS_ENABLED` задаёт только стартовое значение.
     pub dub_subscriptions: Switch,
@@ -112,7 +116,8 @@ impl ProvidersConfig {
             default_search_source: env
                 .var("SEARCH_DEFAULT_SOURCE")
                 .map(|v| v.trim().to_lowercase()),
-            search_quota_per_min: env.num("SOURCE_SEARCH_PER_USER_PER_MIN", 6)?.max(1),
+            search_quota_per_min: env.num("SOURCE_SEARCH_PER_USER_PER_MIN", 20)?.max(1),
+            lookup_quota_per_min: env.num("SOURCE_LOOKUP_PER_USER_PER_MIN", 40)?.max(1),
             dub_subscriptions: Switch::new(dub_default),
             dub_default,
         })
@@ -302,6 +307,7 @@ mod tests {
             ("SHIKIMORI_ATTRIBUTION_TEXT", "Data: Shikimori"),
             ("SHIKIMORI_ATTRIBUTION_URL", "https://shikimori.io"),
             ("SOURCE_SEARCH_PER_USER_PER_MIN", "3"),
+            ("SOURCE_LOOKUP_PER_USER_PER_MIN", "7"),
             ("CATALOG_REMOTE_FILL", "true"),
         ])
         .unwrap();
@@ -314,13 +320,15 @@ mod tests {
             Some("Data: Shikimori")
         );
         assert_eq!(c.search_quota_per_min, 3);
+        assert_eq!(c.lookup_quota_per_min, 7);
         assert!(c.remote_fill);
         let d = cfg(&[]).unwrap();
         assert!(
             !d.remote_fill,
             "прежний запасной поиск по умолчанию выключен"
         );
-        assert_eq!(d.search_quota_per_min, 6);
+        assert_eq!(d.search_quota_per_min, 20);
+        assert_eq!(d.lookup_quota_per_min, 40);
         assert_eq!(d.default_search().unwrap().code, "shikimori");
         // заданный источник по умолчанию, но недопущенный, не принимается
         let c = cfg(&[("SEARCH_DEFAULT_SOURCE", "anilist")]).unwrap();

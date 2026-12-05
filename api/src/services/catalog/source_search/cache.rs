@@ -23,16 +23,30 @@ pub(super) async fn read_cache(state: &AppState, key: &str) -> Option<Cached> {
     raw.and_then(|r| serde_json::from_str(&r).ok())
 }
 
+/// Чей бюджет тратит запрос пользователя. Бюджеты раздельные: добавление тайтлов не съедает поиск, поиск не съедает добавление.
+#[derive(Clone, Copy)]
+pub(in super::super) enum Quota {
+    /// Поиск по источнику (только промахи кеша).
+    Search,
+    /// Справочные запросы: запись тайтла при добавлении, состав франшизы, источник тайтла.
+    Lookup,
+}
+
 /// Квота живых запросов пользователя в минуту: атомарный счётчик с окном. `Err(секунды)` — квота исчерпана.
 pub(in super::super) async fn take_quota(
     state: &AppState,
     user_id: i64,
-    limit: u32,
+    quota: Quota,
 ) -> Result<(), u64> {
+    let cfg = state.providers.config();
+    let (limit, name) = match quota {
+        Quota::Search => (cfg.search_quota_per_min, "search"),
+        Quota::Lookup => (cfg.lookup_quota_per_min, "lookup"),
+    };
     const SCRIPT: &str = "local n = redis.call('INCR', KEYS[1])
         if n == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
         return {n, redis.call('TTL', KEYS[1])}";
-    let key = format!("{}srcquota:{user_id}", state.config.rate.prefix);
+    let key = format!("{}srcquota:{name}:{user_id}", state.config.rate.prefix);
     let mut conn = state.redis.clone();
     let res: Result<(i64, i64), _> = redis::Script::new(SCRIPT)
         .key(&key)

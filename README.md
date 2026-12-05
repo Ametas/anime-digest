@@ -119,7 +119,7 @@ flowchart LR
 Админские (`/v1/admin/*`) — только `admin`. Ошибки — `application/problem+json` с машинным `code`:
 `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `conflict`, `already_subscribed`, `feature_disabled`,
 `limit_exceeded` (в `extra` — `feature`, `limit`, `used`), `rate_limited` (+ `Retry-After`), `payment_invalid`, `internal`.
-Лимиты запросов: `RATE_LIMIT_TOKEN_PER_MIN` на токен и `RATE_LIMIT_USER_PER_MIN` на пользователя.
+Лимиты запросов: `RATE_LIMIT_TOKEN_PER_MIN` на токен, `RATE_LIMIT_USER_PER_MIN` на пользователя через ботов и `RATE_LIMIT_WEB_PER_MIN` на пользователя через сайт (у сайта свой счётчик).
 
 ### Что даёт API боту
 
@@ -307,7 +307,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 сохраняется отдельным шагом. Ответ всегда единого формата с явным статусом (`ok`, `empty`, `unavailable`, `rate_limited`), признаком повтора, названием для показа на языке пользователя
 (язык → ромадзи → оригинал), признаком «уже в дневнике» по идентификаторам (своим и перекрёстным), `can_add` с причиной отказа и `group_key` (франшиза у источников, которые её отдают; сейчас Shikimori; страница результатов приходит ещё и сгруппированной: `franchises`).
 Поиск в Annict понимает только японские названия, поэтому для русского/английского запроса бот-API сначала берёт японское название у Shikimori (перекрёстный поиск, `docs/multisource-search-design.md`, раздел 8).
-Один пользователь не множит обращения к чужим API: квота `SOURCE_SEARCH_PER_USER_PER_MIN`, кеш, объединение одинаковых одновременных запросов. 18+ скрывается осторожно, в том числе если источник флага не дал.
+Один пользователь не множит обращения к чужим API: квоты `SOURCE_SEARCH_PER_USER_PER_MIN` (поиск) и `SOURCE_LOOKUP_PER_USER_PER_MIN` (запись тайтла, состав франшизы), кеш, объединение одинаковых одновременных запросов. 18+ скрывается осторожно, в том числе если источник флага не дал.
 `source=all` зарезервирован.
 Состав франшизы — `GET /v1/catalog/source-franchise?source=&external_id=&page=` (Shikimori, AniLiberty и Annict; сезоны, фильмы и спешлы в порядке выхода/просмотра; ничего не пишет в БД, кеш в Redis, одна квота на весь состав; 404 у источника без франшиз; 18+ скрыт). У AniLiberty и Annict в результатах поиска ключа франшизы нет, состав открывается по запросу (`franchises[].lookup`).
 Карточка результата — `GET /v1/catalog/source-titles/{source}/{external_id}` (в БД не пишет), добавление — `POST /v1/me/diary/entries/from-source`: тайтл сопоставляется с каталогом по идентификаторам (дубля нет, даже если он добавлен из другого источника),
@@ -361,7 +361,7 @@ docker compose up -d --build api bot-reminders
 | `<P>_STATUS`, `CATALOG_ALLOW_UNCONFIRMED` | api, worker | статус допуска источника (работают только `confirmed` и `owner_accepted`); `CATALOG_ALLOW_UNCONFIRMED` — только для разработки |
 | `<P>_LIVE_SEARCH`, `<P>_STORE_ON_ADD`, `<P>_CACHE_TTL_SECS`, `<P>_IMAGES`, `<P>_ATTRIBUTION_TEXT/URL` | api | политика источника для живого поиска: можно ли пересылать запросы, сохранять при добавлении, срок кеша, изображения, атрибуция |
 | `DUB_SUBSCRIPTIONS_ENABLED`, `DUB_NOTIFY_INTERVAL_SECS`, `DUB_NOTIFY_BATCH` | api, worker | подписка на выход русской озвучки (выключена по умолчанию), интервал и размер пачки рассылки |
-| `SEARCH_DEFAULT_SOURCE`, `SOURCE_SEARCH_PER_USER_PER_MIN`, `CATALOG_REMOTE_FILL` | api | источник поиска по умолчанию, квота живых запросов на пользователя, прежний запасной поиск (выключен) |
+| `SEARCH_DEFAULT_SOURCE`, `SOURCE_SEARCH_PER_USER_PER_MIN`, `SOURCE_LOOKUP_PER_USER_PER_MIN`, `CATALOG_REMOTE_FILL` | api | источник поиска по умолчанию, квота живых запросов на пользователя, прежний запасной поиск (выключен) |
 | `CATALOG_PRIORITY`, `CATALOG_PRIORITY_<ГРУППА>` | api, worker | приоритет источников при слиянии, общий и по группам полей |
 | `CATALOG_LINK_PRIORITY`, `CATALOG_LINK_EXCLUDE` | api | порядок и исключения нейтральных ссылок на тайтл |
 | `PROVIDER_RETRIES`, `PROVIDER_API_TIMEOUT_SECS`, `PROVIDER_API_ATTEMPTS`, `PROVIDER_API_ATTEMPT_TIMEOUT_MS`, `PROVIDER_BREAKER_FAILURES/WINDOW_SECS/OPEN_SECS` | api, worker | повторы воркера, бюджет запроса, который ждёт человек (8 с), его число коротких попыток (3 по 2,5 с), выключатель источников |
@@ -371,7 +371,7 @@ docker compose up -d --build api bot-reminders
 | `PAYMENT_PAYLOAD_SECRET` | **только api** | HMAC-секрет подписи счетов Stars (≥ 32 символов). Не публиковать, не менять без нужды |
 | `BILLING_MODE`, `INVOICE_TTL_SECONDS` | api | `subscription` (по умолчанию) или `one_time`; срок жизни счёта |
 | `REFERRAL_REWARD_ENABLED/PLAN/DAYS` | api | награда за приглашение: **выключена**, пока владелец не утвердит условия |
-| `RATE_LIMIT_TOKEN_PER_MIN`, `RATE_LIMIT_USER_PER_MIN` | api | лимиты запросов |
+| `RATE_LIMIT_TOKEN_PER_MIN`, `RATE_LIMIT_USER_PER_MIN`, `RATE_LIMIT_WEB_PER_MIN` | api | лимиты запросов |
 | `EVENTS_STREAM_PREFIX`, `OUTBOX_RETENTION_DAYS` | api, worker | префикс стримов событий; хранение опубликованных записей outbox |
 | `ADMIN_TOKEN_<NAME>` | api | админский токен (scope `admin`) |
 | `ACCOUNT_DELETION_ENABLED` | worker | заготовка удаления аккаунтов: выключена и ничего не удаляет |

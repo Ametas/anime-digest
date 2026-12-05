@@ -14,7 +14,8 @@ use super::{
     MAX_PAGE_SIZE,
     admission::{Need, admit},
     source_search::{
-        SearchStatus, SourceHit, cache_record, decorate, map_error, take_quota, user_language,
+        Quota, SearchStatus, SourceHit, cache_record, decorate, map_error, take_quota,
+        user_language,
     },
 };
 use crate::{
@@ -180,7 +181,6 @@ async fn load_composition(
     ext: &str,
     page: i64,
 ) -> Result<Cached, FranchisePage> {
-    let cfg = state.providers.config();
     let ttl = settings.cache_ttl;
     let k = key(&state.config.rate.prefix, settings.code, ext);
     let mut found = if ttl.is_zero() {
@@ -191,7 +191,7 @@ async fn load_composition(
     if let Some(c) = found {
         return Ok(c);
     }
-    if let Err(wait) = take_quota(state, user_id, cfg.search_quota_per_min).await {
+    if let Err(wait) = take_quota(state, user_id, Quota::Lookup).await {
         return Err(problem_page(
             settings,
             page,

@@ -13,7 +13,7 @@ use super::{
     admission::allowed,
     merge::hidden_in_live_search,
     source_add::ingest_one,
-    source_search::{japanese_query, take_quota, verify_adult},
+    source_search::{Quota, japanese_query, take_quota, verify_adult},
     visibility,
 };
 use crate::{
@@ -213,10 +213,7 @@ async fn ensure_record(
         }
     }
     for q in queries {
-        if take_quota(state, user_id, cfg.search_quota_per_min)
-            .await
-            .is_err()
-        {
+        if take_quota(state, user_id, Quota::Lookup).await.is_err() {
             return false;
         }
         let query = if provider.capabilities().search_japanese_only {

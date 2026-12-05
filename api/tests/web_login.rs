@@ -779,3 +779,51 @@ async fn bot_calls_keep_working_exactly_as_before(pool: PgPool) {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     assert_eq!(r.code(), "forbidden");
 }
+
+#[sqlx::test]
+async fn the_site_has_its_own_rate_limit_bucket_apart_from_the_bots(pool: PgPool) {
+    let tg = Mock::start().await;
+    // бот-лимит пользователя крошечный, у сайта свой потолок: сайт его не делит и не упирается в него
+    let app = TestApp::with_vars(
+        pool,
+        &[
+            ("BOT_HUB_TOKEN", HUB_TOKEN),
+            ("TELEGRAM_API_URL", &tg.url),
+            ("RATE_LIMIT_USER_PER_MIN", "2"),
+            ("RATE_LIMIT_WEB_PER_MIN", "1000"),
+        ],
+    )
+    .await;
+    let cookie = app.sign_in(4300, now()).await;
+    for _ in 0..6 {
+        let r = app
+            .web(Method::GET, "/v1/me", Some(&cookie), &[], None)
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+}
+
+#[sqlx::test]
+async fn the_site_rate_limit_still_applies(pool: PgPool) {
+    let tg = Mock::start().await;
+    let app = TestApp::with_vars(
+        pool,
+        &[
+            ("BOT_HUB_TOKEN", HUB_TOKEN),
+            ("TELEGRAM_API_URL", &tg.url),
+            ("RATE_LIMIT_WEB_PER_MIN", "3"),
+        ],
+    )
+    .await;
+    let cookie = app.sign_in(4301, now()).await;
+    let mut limited = 0;
+    for _ in 0..6 {
+        let r = app
+            .web(Method::GET, "/v1/me", Some(&cookie), &[], None)
+            .await;
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            limited += 1;
+        }
+    }
+    assert!(limited >= 1, "потолок сайта должен срабатывать");
+}
