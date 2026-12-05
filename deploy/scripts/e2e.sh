@@ -176,8 +176,9 @@ done
 
 echo "== 6. Сайт за proxy (только если поднят профиль edge)"
 if dc ps --format '{{.Service}}' | grep -qx proxy; then
-  # edge_status <путь> [заголовок]: статус ответа proxy изнутри его контейнера
-  edge_status() { dc exec -T proxy sh -c "wget -S -q -O /dev/null $2 http://127.0.0.1:80$1 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1; }
+  # proxy_status <порт> <путь> [заголовок]: статус ответа proxy изнутри его контейнера; edge_status — сайт (80), admin_status — админка (81)
+  proxy_status() { dc exec -T proxy sh -c "wget -S -q -O /dev/null ${3:-} http://127.0.0.1:$1$2 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1; }
+  edge_status() { proxy_status 80 "$1" "${2:-}"; }
   check "/: отдаётся приложение сайта" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'id=\"root\"'"
   check "/login.html: CSP разрешает скрипт Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
   check_not "/: в CSP приложения нет telegram.org" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i content-security-policy | grep -q telegram.org"
@@ -190,7 +191,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   check "админка: код лежит отдельно (/srv/admin)" sh -c "docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin"
 
   # Хост админки (по умолчанию :81, изнутри контейнера proxy). Посторонний видит пустой 404 везде, кроме /login/.
-  admin_status() { dc exec -T proxy sh -c "wget -S -q -O /dev/null $2 http://127.0.0.1:81$1 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1; }
+  admin_status() { proxy_status 81 "$1" "${2:-}"; }
   for closed in / /index.html /assets/anything.js /api/v1/admin/me /api/v1/admin/users/1 /api/v1/auth/admin/verify /api/v1/payments/subscription /api/v1/ping; do
     expect_status "админка без сессии: $closed → 404" 404 "$(admin_status "$closed")"
   done
