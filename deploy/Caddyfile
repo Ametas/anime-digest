@@ -33,6 +33,9 @@
 
 # Страница входа — единственное место со сторонним скриптом (виджет Telegram), поэтому у неё своя политика.
 (login_csp) {
+	# Кнопку виджета рисует iframe oauth.telegram.org и из него же открывается окно входа. При `Cross-Origin-Opener-Policy: same-origin`
+	# (его ставит secure_headers на всё остальное) окно теряет связь с iframe, результат до страницы не доходит и вход молча не срабатывает.
+	header Cross-Origin-Opener-Policy "same-origin-allow-popups"
 	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; frame-src https://oauth.telegram.org; img-src 'self' data: https://telegram.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 

@@ -181,6 +181,8 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   edge_status() { proxy_status 80 "$1" "${2:-}"; }
   check "/: отдаётся приложение сайта" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'id=\"root\"'"
   check "/login.html: CSP разрешает скрипт Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
+  check "/login.html: окно входа Telegram не теряет связь с виджетом (COOP same-origin-allow-popups)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin-allow-popups'"
+  check "/: остальное приложение с COOP same-origin (без allow-popups)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i 'cross-origin-opener-policy' | grep -qvi 'allow-popups'"
   check_not "/: в CSP приложения нет telegram.org" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i content-security-policy | grep -q telegram.org"
   check "/: заголовки безопасности (nosniff, no-referrer)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'x-content-type-options: nosniff' && docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'referrer-policy: no-referrer'"
   expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
@@ -199,6 +201,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   expect_status "админка: чужая cookie сайта не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-session=x'")"
   expect_status "админка: фальшивая админская cookie не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-admin=x'")"
   expect_status "админка: служебный токен не открывает файлы" 404 "$(admin_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
+  check "админка: /login/ с COOP same-origin-allow-popups" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:81/login/ 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin-allow-popups'"
   check "админка: /login/ с CSP под виджет Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:81/login/ 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
   check "админка: /login/ не содержит админского приложения" sh -c "! docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin-login"
 

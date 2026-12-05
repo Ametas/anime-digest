@@ -37,3 +37,17 @@ test('style-src разрешает CSS sonner по хешу, а не через 
     assert.ok(directive.includes(sha('')), 'style-src без хеша пустого <style>');
   }
 });
+
+/** Тело именованного фрагмента Caddyfile `(имя) { … }` (фрагменты не вложены, закрывающая скобка — в начале строки). */
+const snippet = (name) => {
+  const m = caddyfile.match(new RegExp(`\\(${name}\\) \\{([\\s\\S]*?)\\n\\}`));
+  assert.ok(m, `в Caddyfile нет фрагмента ${name}`);
+  return m[1];
+};
+
+test('страницы с виджетом Telegram держат окно входа: COOP same-origin-allow-popups, остальные — same-origin', () => {
+  // Окно входа открывается из iframe виджета; при `same-origin` оно теряет связь с iframe и вход молча не срабатывает.
+  assert.match(snippet('login_csp'), /Cross-Origin-Opener-Policy "same-origin-allow-popups"/);
+  assert.match(snippet('secure_headers'), /Cross-Origin-Opener-Policy same-origin\b/);
+  assert.doesNotMatch(snippet('app_csp'), /Cross-Origin-Opener-Policy/);
+});
