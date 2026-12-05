@@ -1,0 +1,64 @@
+name: Audit
+
+# Уязвимости в зависимостях появляются без наших коммитов, поэтому проверка идёт не только на изменение lock-файлов,
+# но и по расписанию. Политика веба — web/scripts/audit-guard.mjs (бандл: moderate и выше, инструменты: high и выше,
+# исключения только в audit-allow.json со сроком), Rust — `cargo audit` (RustSec).
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
+  pull_request:
+    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
+
+jobs:
+  web:
+    name: Web (pnpm audit, политика проекта)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit:guard
+
+  rust:
+    name: Rust (cargo audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --deny warnings
+
+  go:
+    name: Go (govulncheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: libs/go/go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+      - name: govulncheck по libs/go и каждому боту
+        run: |
+          for m in libs/go bots/*; do
+            [ -f "$m/go.mod" ] || continue
+            echo "::group::govulncheck $m"; (cd "$m" && govulncheck ./...); echo "::endgroup::"
+          done

@@ -129,6 +129,10 @@ web-test: web/node_modules ## Тесты веба (vitest, bundle-guard)
 web-build: web/node_modules ## Сборка apps/site, apps/admin и проверка bundle-guard
 	cd web && pnpm build
 
+.PHONY: web-audit
+web-audit: web/node_modules ## Уязвимости зависимостей веба по политике проекта (нужна сеть): бандл — moderate и выше, инструменты — high и выше
+	cd web && pnpm audit:guard
+
 .PHONY: web-dev
 web-dev: web/node_modules ## Dev-сервер сайта на 127.0.0.1:5173 (/api проксируется на api:8080)
 	cd web && pnpm --filter @anime-hub/site dev
