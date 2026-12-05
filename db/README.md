@@ -60,7 +60,8 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
 
 * **`hub`** — ядро, владеет пользователем: `users`, `identities` (способы входа), `bots` (реестр), `user_bots`
   (кому можно писать от имени бота), `user_settings` (общие настройки), `outbox` (транзакционный outbox), `audit_log`
-  (без внешних ключей, живёт дольше пользователей). Функции `hub.ensure_user(provider, external_id, username, display_name)`,
+  (без внешних ключей, живёт дольше пользователей), `admin_passkeys` (публичные ключи WebAuthn администраторов сайта, миграция 0031; роль
+  администратора она не задаёт: админ — тот, кто администратор чата модерации). Функции `hub.ensure_user(provider, external_id, username, display_name)`,
   `hub.ensure_user_ex(...)` (то же + реферальный код, возвращает признак создания) и `hub.emit_event(topic, user_id, data)`.
 * **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
   `subscriptions`, `payments`, `usage_counters` и два view.

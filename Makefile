@@ -126,7 +126,7 @@ web-test: web/node_modules ## Тесты веба (vitest, bundle-guard)
 	cd web && pnpm test
 
 .PHONY: web-build
-web-build: web/node_modules ## Сборка apps/site, apps/admin, apps/admin-login и проверка bundle-guard
+web-build: web/node_modules ## Сборка apps/site, apps/admin и проверка bundle-guard
 	cd web && pnpm build
 
 .PHONY: web-dev
