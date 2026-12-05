@@ -129,6 +129,10 @@ web-test: web/node_modules ## Тесты веба (vitest, bundle-guard)
 web-build: web/node_modules ## Сборка apps/site, apps/admin и проверка bundle-guard
 	cd web && pnpm build
 
+.PHONY: env-report
+env-report: ## Отчёт по .env: все переменные со скрытыми секретами, повторы, устаревшие ключи (можно переслать целиком)
+	@deploy/scripts/env-report.sh
+
 .PHONY: web-audit
 web-audit: web/node_modules ## Уязвимости зависимостей веба по политике проекта (нужна сеть): бандл — moderate и выше, инструменты — high и выше
 	cd web && pnpm audit:guard
