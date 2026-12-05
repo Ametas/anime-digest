@@ -34,12 +34,20 @@
   --body: 'JetBrains Mono', ui-monospace, menlo, monospace;
   --jp: 'Noto Sans JP', 'Hiragino Sans', sans-serif;
 
+  /* раскладка: резиновые поля и минимальная ширина обложки растут с окном, чтобы широкий экран не пустовал */
+  --gutter: clamp(20px, 2.4vw, 72px);
+  --cover-min: clamp(150px, 10vw, 250px);
+  --row-col: min(100%, 36rem);
+
   /* радиусы */
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
   --r-pill: 999px;
   --r-round: 50%;
+
+  /* тень всплывающих панелей (выпадающий список) */
+  --shadow-pop: 0 16px 48px color-mix(in srgb, var(--ink) 55%, transparent);
 
   /* движение: тайминги и кривые живут только здесь */
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);

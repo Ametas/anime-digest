@@ -72,6 +72,9 @@
 
 .sm { padding: 0 14px; font-size: 0.8125rem; }
 
+/* круглая кнопка с одной иконкой: подпись задаёт вызывающий через `aria-label` */
+.icon { width: 44px; padding: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .btn::before { transition: none; }
 }

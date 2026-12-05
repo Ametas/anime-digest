@@ -1,0 +1,31 @@
+.root { position: relative; min-width: 0; }
+
+.track {
+  display: flex;
+  gap: var(--slide-gap, clamp(12px, 1vw, 20px));
+  margin: 0;
+  padding: 4px 2px 8px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar { display: none; }
+
+.track > * { flex: 0 0 var(--slide, 11rem); min-width: 0; scroll-snap-align: start; }
+
+.nav { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+
+.nav > * { pointer-events: auto; background: var(--s1); }
+
+.nav > :disabled { opacity: 0; pointer-events: none; }
+
+@media (hover: none) {
+  .nav { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track { scroll-behavior: auto; }
+}

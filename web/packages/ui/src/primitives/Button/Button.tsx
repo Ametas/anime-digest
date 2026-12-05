@@ -5,7 +5,7 @@ import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'outline' | 'fill' | 'ghost' | 'danger' | 'light' | 'onFill' | 'link' | 'linkDanger';
-  size?: 'md' | 'sm';
+  size?: 'md' | 'sm' | 'icon';
   /** Идёт операция: кнопка не нажимается, скринридер слышит «занято». */
   loading?: boolean;
   /** Заливка растёт кругом от точки входа курсора (для нескольких кнопок в ряду); по умолчанию — поднимается снизу. */
@@ -19,7 +19,7 @@ export function Button({ variant = 'outline', size = 'md', loading, radial, asCh
   const Comp = asChild ? Slot : 'button';
   return (
     <Comp
-      className={clsx(styles.btn, styles[variant], variant === 'linkDanger' && styles.link, size === 'sm' && styles.sm, radial && styles.radial, className)}
+      className={clsx(styles.btn, styles[variant], variant === 'linkDanger' && styles.link, size === 'sm' && styles.sm, size === 'icon' && styles.icon, radial && styles.radial, className)}
       data-rad={radial ? '' : undefined}
       disabled={asChild ? undefined : disabled || loading}
       aria-busy={loading || undefined}
