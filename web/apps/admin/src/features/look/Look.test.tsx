@@ -14,8 +14,10 @@ describe('оформление сайта', () => {
     await renderApp(<AppearanceForm />);
     const save = await screen.findByRole('button', { name: 'Сохранить' });
     expect(save).toBeDisabled();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Праздник' }), 'halloween');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Сезон для всех' }), 'autumn');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Праздник' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Хэллоуин' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Сезон для всех' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Осень' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Сезонные эффекты' }));
     await userEvent.click(save);
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
