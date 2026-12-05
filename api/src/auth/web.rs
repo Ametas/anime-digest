@@ -10,10 +10,9 @@ use crate::error::ApiError;
 
 /// Сессия сайта. Префикс `__Host-` требует `Secure`, `Path=/` и запрещает `Domain`: cookie нельзя подсунуть с поддомена.
 pub const SESSION_COOKIE: &str = "__Host-session";
-/// Сессия админки: на хосте админки, `SameSite=Strict`. Хосты сайта и админки разные, поэтому cookie не пересекаются.
+/// Сессия админки: `SameSite=Strict`. Хост общий с сайтом, поэтому cookie уходят вместе, а какую читать, решает путь запроса
+/// (`/v1/admin/*` — админскую, остальное — сайтовую).
 pub const ADMIN_COOKIE: &str = "__Host-admin";
-/// Метка начатого входа в админку (как `__Host-login` у сайта).
-pub const ADMIN_LOGIN_STATE_COOKIE: &str = "__Host-admin-login";
 /// Одноразовая метка начатого входа: привязывает возврат из Telegram к тому же браузеру (защита от login CSRF).
 pub const LOGIN_STATE_COOKIE: &str = "__Host-login";
 /// Заголовок, которого не может поставить чужая страница без CORS-предзапроса (а CORS у нас выключен).
@@ -59,6 +58,28 @@ fn origin_host(origin: &str) -> Option<&str> {
         .strip_prefix("https://")
         .or_else(|| origin.strip_prefix("http://"))
         .filter(|h| !h.is_empty() && !h.contains('/'))
+}
+
+/// Происхождение страницы и RP ID для WebAuthn: берутся из заголовков самого запроса (`Origin` совпадает с `Host`, это проверяет и [`check_csrf`]).
+/// Схема — только `https`, `http` допустим для loopback (разработка). RP ID — хост без порта. IP-адрес RP ID быть не может.
+pub fn relying_party(headers: &HeaderMap) -> Option<(String, String)> {
+    let origin = headers.get(header::ORIGIN)?.to_str().ok()?;
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    let origin_host = origin_host(origin)?;
+    if !origin_host.eq_ignore_ascii_case(host) {
+        return None;
+    }
+    let id = host
+        .split(':')
+        .next()
+        .filter(|h| !h.is_empty())?
+        .to_ascii_lowercase();
+    let secure = origin.starts_with("https://");
+    let loopback = id == "localhost";
+    if !(secure || loopback) || id.parse::<std::net::IpAddr>().is_ok() || id.starts_with('[') {
+        return None;
+    }
+    Some((origin.to_ascii_lowercase(), id))
 }
 
 /// Изменяющий запрос по сессии должен нести `X-Requested-With: anime-hub`, а `Origin` (если есть) — совпадать с `Host`.
@@ -195,6 +216,40 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn relying_party_comes_from_a_same_origin_https_request() {
+        let ok = headers(&[("origin", "https://Site.Example"), ("host", "site.example")]);
+        assert_eq!(
+            relying_party(&ok),
+            Some(("https://site.example".into(), "site.example".into()))
+        );
+        // порт уходит из RP ID, но остаётся в origin
+        let port = headers(&[
+            ("origin", "https://site.example:8443"),
+            ("host", "site.example:8443"),
+        ]);
+        assert_eq!(
+            relying_party(&port),
+            Some(("https://site.example:8443".into(), "site.example".into()))
+        );
+        // localhost по http — для разработки
+        let dev = headers(&[
+            ("origin", "http://localhost:5173"),
+            ("host", "localhost:5173"),
+        ]);
+        assert_eq!(relying_party(&dev).unwrap().1, "localhost");
+        // чужой Origin, http на настоящем домене, IP-адрес, нет заголовков
+        for h in [
+            headers(&[("origin", "https://evil.example"), ("host", "site.example")]),
+            headers(&[("origin", "http://site.example"), ("host", "site.example")]),
+            headers(&[("origin", "https://203.0.113.7"), ("host", "203.0.113.7")]),
+            headers(&[("host", "site.example")]),
+            headers(&[]),
+        ] {
+            assert!(relying_party(&h).is_none());
+        }
     }
 
     #[test]

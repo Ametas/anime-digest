@@ -576,8 +576,6 @@ async fn a_web_session_reaches_user_routes_but_never_bot_payment_admin_or_modera
         // платежи, админка, модерация
         (Method::POST, "/v1/payments/invoices"),
         (Method::GET, "/v1/payments/subscription"),
-        (Method::GET, "/v1/admin/catalog/providers"),
-        (Method::POST, "/v1/admin/catalog/pins"),
         (Method::POST, "/v1/moderation/site-reviews/1/verdict"),
     ] {
         let r = app
@@ -592,6 +590,27 @@ async fn a_web_session_reaches_user_routes_but_never_bot_payment_admin_or_modera
         assert_eq!(
             r.status,
             StatusCode::FORBIDDEN,
+            "{method} {path}: {:?}",
+            r.body
+        );
+    }
+    // админские маршруты открывает только админская сессия: сессия сайта для них — «не вошёл»
+    for (method, path) in [
+        (Method::GET, "/v1/admin/catalog/providers"),
+        (Method::POST, "/v1/admin/catalog/pins"),
+    ] {
+        let r = app
+            .web(
+                method.clone(),
+                path,
+                Some(&cookie),
+                &marker(),
+                Some(json!({})),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::UNAUTHORIZED,
             "{method} {path}: {:?}",
             r.body
         );

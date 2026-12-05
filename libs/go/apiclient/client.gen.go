@@ -406,6 +406,15 @@ type AdminMe struct {
 	TelegramId *int64 `json:"telegram_id"`
 }
 
+// AdminStatus Состояние админского доступа у вошедшего на сайт администратора.
+type AdminStatus struct {
+	// Elevated Уже есть действующая админская сессия.
+	Elevated bool `json:"elevated"`
+
+	// Passkeys Сколько passkey зарегистрировано. Пока 0 — сессию можно повысить без ключа (чтобы завести первый).
+	Passkeys int64 `json:"passkeys"`
+}
+
 // AdminUserView defines model for AdminUserView.
 type AdminUserView struct {
 	BlockedAt *time.Time `json:"blocked_at"`
@@ -1247,6 +1256,37 @@ type OverviewUsers struct {
 	// Pro С платным тарифом сейчас (подарок тоже).
 	Pro   int64 `json:"pro"`
 	Total int64 `json:"total"`
+}
+
+// PasskeyLoginBody Ответ `navigator.credentials.get`, поля в base64url.
+type PasskeyLoginBody struct {
+	AuthenticatorData string `json:"authenticator_data"`
+	ClientDataJson    string `json:"client_data_json"`
+	Id                string `json:"id"`
+	Signature         string `json:"signature"`
+}
+
+// PasskeyOptions Параметры для `navigator.credentials.create` / `.get`: поля — как в WebAuthn JSON, двоичные значения в base64url.
+type PasskeyOptions struct {
+	Options map[string]any `json:"options"`
+}
+
+// PasskeyRegisterBody Ответ `navigator.credentials.create`, поля в base64url, и имя ключа для списка.
+type PasskeyRegisterBody struct {
+	AttestationObject string `json:"attestation_object"`
+	ClientDataJson    string `json:"client_data_json"`
+	Id                string `json:"id"`
+
+	// Name Как назвать ключ в списке (1–64 символа), например «Рабочий ноутбук».
+	Name string `json:"name"`
+}
+
+// PasskeyView defines model for PasskeyView.
+type PasskeyView struct {
+	CreatedAt  time.Time  `json:"created_at"`
+	Id         int64      `json:"id"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	Name       string     `json:"name"`
 }
 
 // PatchEntry Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.
@@ -2392,15 +2432,6 @@ type WatchLink struct {
 	Url       string    `json:"url"`
 }
 
-// WidgetConfig Всё, что нужно странице входа, чтобы показать виджет.
-type WidgetConfig struct {
-	// BotUsername Имя бота (без `@`) для `data-telegram-login`; API берёт его у Telegram (`getMe`).
-	BotUsername string `json:"bot_username"`
-
-	// State Метка начатого входа: добавляется в `data-auth-url` как `?state=`. Такая же лежит в cookie `__Host-login`.
-	State string `json:"state"`
-}
-
 // CatalogQuarantineParams defines parameters for CatalogQuarantine.
 type CatalogQuarantineParams struct {
 	// Status `open` (по умолчанию), `resolved`, `ignored`.
@@ -2442,15 +2473,6 @@ type UsersListParams struct {
 
 	// Limit 1..=100, по умолчанию 25.
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
-}
-
-// AdminCallbackParams defines parameters for AdminCallback.
-type AdminCallbackParams struct {
-	// State Метка из /v1/auth/admin/widget; должна совпасть с cookie `__Host-admin-login`
-	State string `form:"state" json:"state"`
-
-	// Id Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть
-	Id int64 `form:"id" json:"id"`
 }
 
 // SearchCatalogParams defines parameters for SearchCatalog.
@@ -2627,6 +2649,9 @@ type CatalogPurgeJSONRequestBody = PurgeBody
 // CatalogUnlinkJSONRequestBody defines body for CatalogUnlink for application/json ContentType.
 type CatalogUnlinkJSONRequestBody = UnlinkBody
 
+// AdminPasskeysAddJSONRequestBody defines body for AdminPasskeysAdd for application/json ContentType.
+type AdminPasskeysAddJSONRequestBody = PasskeyRegisterBody
+
 // AdminPutJSONRequestBody defines body for AdminPut for application/json ContentType.
 type AdminPutJSONRequestBody = PutAppearance
 
@@ -2638,6 +2663,9 @@ type GrantJSONRequestBody = GrantRequest
 
 // UserUnblockJSONRequestBody defines body for UserUnblock for application/json ContentType.
 type UserUnblockJSONRequestBody = ReasonBody
+
+// AdminPasskeyLoginVerifyJSONRequestBody defines body for AdminPasskeyLoginVerify for application/json ContentType.
+type AdminPasskeyLoginVerifyJSONRequestBody = PasskeyLoginBody
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = TelegramLoginBody
@@ -3006,6 +3034,35 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
 	Overview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminPasskeysList Ключи администратора.
+	//
+	// Corresponds with GET /v1/admin/passkeys (the `AdminPasskeysList` operationId).
+	AdminPasskeysList(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeysAddWithBody Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+	AdminPasskeysAddWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeysAdd Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+	AdminPasskeysAdd(ctx context.Context, body AdminPasskeysAddJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeysOptions Параметры для добавления ключа (шаг 1): вызов, RP и уже зарегистрированные ключи, чтобы не заводить один и тот же дважды.
+	//
+	// Corresponds with POST /v1/admin/passkeys/options (the `AdminPasskeysOptions` operationId).
+	AdminPasskeysOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeysRemove Удаление своего ключа. Не осталось ни одного — сессию админки снова можно открыть подтверждением входа на сайт.
+	//
+	// Corresponds with DELETE /v1/admin/passkeys/{id} (the `AdminPasskeysRemove` operationId).
+	AdminPasskeysRemove(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PaymentsList Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
 	//
 	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
@@ -3094,11 +3151,34 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminCallback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
-	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
+	// AdminPasskeyLoginOptions Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
-	// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
-	AdminCallback(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
+	AdminPasskeyLoginOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeyLoginVerifyWithBody Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+	AdminPasskeyLoginVerifyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPasskeyLoginVerify Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+	AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSession Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+	//
+	// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
+	AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminStatus Что нужно сайту, чтобы показать вход в админку. Не администратору (и не вошедшему) — 404.
+	//
+	// Corresponds with GET /v1/auth/access/status (the `AdminStatus` operationId).
+	AdminStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminLogout Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -3110,11 +3190,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
 	AdminVerify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AdminWidget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
-	//
-	// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
-	AdminWidget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Logout Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -4222,6 +4297,85 @@ func (c *Client) Overview(ctx context.Context, reqEditors ...RequestEditorFn) (*
 	return c.Client.Do(req)
 }
 
+// AdminPasskeysList Ключи администратора.
+//
+// Corresponds with GET /v1/admin/passkeys (the `AdminPasskeysList` operationId).
+func (c *Client) AdminPasskeysList(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeysListRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeysAddWithBody Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+func (c *Client) AdminPasskeysAddWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeysAddRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeysAdd Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+func (c *Client) AdminPasskeysAdd(ctx context.Context, body AdminPasskeysAddJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeysAddRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeysOptions Параметры для добавления ключа (шаг 1): вызов, RP и уже зарегистрированные ключи, чтобы не заводить один и тот же дважды.
+//
+// Corresponds with POST /v1/admin/passkeys/options (the `AdminPasskeysOptions` operationId).
+func (c *Client) AdminPasskeysOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeysOptionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeysRemove Удаление своего ключа. Не осталось ни одного — сессию админки снова можно открыть подтверждением входа на сайт.
+//
+// Corresponds with DELETE /v1/admin/passkeys/{id} (the `AdminPasskeysRemove` operationId).
+func (c *Client) AdminPasskeysRemove(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeysRemoveRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PaymentsList Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
 //
 // Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
@@ -4450,12 +4604,75 @@ func (c *Client) UserUnblock(ctx context.Context, telegramId int64, body UserUnb
 	return c.Client.Do(req)
 }
 
-// AdminCallback Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
-// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
+// AdminPasskeyLoginOptions Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 //
-// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
-func (c *Client) AdminCallback(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminCallbackRequest(c.Server, params)
+// Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
+func (c *Client) AdminPasskeyLoginOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeyLoginOptionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeyLoginVerifyWithBody Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+func (c *Client) AdminPasskeyLoginVerifyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeyLoginVerifyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPasskeyLoginVerify Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+func (c *Client) AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPasskeyLoginVerifyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSession Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+//
+// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
+func (c *Client) AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSessionRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminStatus Что нужно сайту, чтобы показать вход в админку. Не администратору (и не вошедшему) — 404.
+//
+// Corresponds with GET /v1/auth/access/status (the `AdminStatus` operationId).
+func (c *Client) AdminStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminStatusRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -4487,21 +4704,6 @@ func (c *Client) AdminLogout(ctx context.Context, reqEditors ...RequestEditorFn)
 // Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
 func (c *Client) AdminVerify(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminVerifyRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AdminWidget Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
-//
-// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
-func (c *Client) AdminWidget(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminWidgetRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7108,6 +7310,134 @@ func NewOverviewRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewAdminPasskeysListRequest constructs an http.Request for the AdminPasskeysList method
+func NewAdminPasskeysListRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminPasskeysAddRequest calls the generic AdminPasskeysAdd builder with application/json body
+func NewAdminPasskeysAddRequest(server string, body AdminPasskeysAddJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminPasskeysAddRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminPasskeysAddRequestWithBody constructs an http.Request for the AdminPasskeysAdd method, with any body, and a specified content type
+func NewAdminPasskeysAddRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminPasskeysOptionsRequest constructs an http.Request for the AdminPasskeysOptions method
+func NewAdminPasskeysOptionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/passkeys/options"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminPasskeysRemoveRequest constructs an http.Request for the AdminPasskeysRemove method
+func NewAdminPasskeysRemoveRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/passkeys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPaymentsListRequest constructs an http.Request for the PaymentsList method
 func NewPaymentsListRequest(server string, params *PaymentsListParams) (*http.Request, error) {
 	var err error
@@ -7603,8 +7933,8 @@ func NewUserUnblockRequestWithBody(server string, telegramId int64, contentType 
 	return req, nil
 }
 
-// NewAdminCallbackRequest constructs an http.Request for the AdminCallback method
-func NewAdminCallbackRequest(server string, params *AdminCallbackParams) (*http.Request, error) {
+// NewAdminPasskeyLoginOptionsRequest constructs an http.Request for the AdminPasskeyLoginOptions method
+func NewAdminPasskeyLoginOptionsRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -7612,7 +7942,7 @@ func NewAdminCallbackRequest(server string, params *AdminCallbackParams) (*http.
 		return nil, err
 	}
 
-	operationPath := "/v1/auth/admin/callback"
+	operationPath := "/v1/auth/access/passkey/options"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7622,35 +7952,98 @@ func NewAdminCallbackRequest(server string, params *AdminCallbackParams) (*http.
 		return nil, err
 	}
 
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
+	return req, nil
+}
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
+// NewAdminPasskeyLoginVerifyRequest calls the generic AdminPasskeyLoginVerify builder with application/json body
+func NewAdminPasskeyLoginVerifyRequest(server string, body AdminPasskeyLoginVerifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminPasskeyLoginVerifyRequestWithBody(server, "application/json", bodyReader)
+}
 
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+// NewAdminPasskeyLoginVerifyRequestWithBody constructs an http.Request for the AdminPasskeyLoginVerify method, with any body, and a specified content type
+func NewAdminPasskeyLoginVerifyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/access/passkey/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminSessionRequest constructs an http.Request for the AdminSession method
+func NewAdminSessionRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/access/session"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminStatusRequest constructs an http.Request for the AdminStatus method
+func NewAdminStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/access/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -7698,33 +8091,6 @@ func NewAdminVerifyRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/auth/admin/verify"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewAdminWidgetRequest constructs an http.Request for the AdminWidget method
-func NewAdminWidgetRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/v1/auth/admin/widget"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -11809,6 +12175,41 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/overview (the `Overview` operationId).
 	OverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverviewResponse, error)
 
+	// AdminPasskeysListWithResponse Ключи администратора.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/passkeys (the `AdminPasskeysList` operationId).
+	AdminPasskeysListWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeysListResponse, error)
+
+	// AdminPasskeysAddWithBodyWithResponse Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+	AdminPasskeysAddWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPasskeysAddResponse, error)
+
+	// AdminPasskeysAddWithResponse Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+	AdminPasskeysAddWithResponse(ctx context.Context, body AdminPasskeysAddJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeysAddResponse, error)
+
+	// AdminPasskeysOptionsWithResponse Параметры для добавления ключа (шаг 1): вызов, RP и уже зарегистрированные ключи, чтобы не заводить один и тот же дважды.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/passkeys/options (the `AdminPasskeysOptions` operationId).
+	AdminPasskeysOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeysOptionsResponse, error)
+
+	// AdminPasskeysRemoveWithResponse Удаление своего ключа. Не осталось ни одного — сессию админки снова можно открыть подтверждением входа на сайт.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/admin/passkeys/{id} (the `AdminPasskeysRemove` operationId).
+	AdminPasskeysRemoveWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminPasskeysRemoveResponse, error)
+
 	// PaymentsListWithResponse Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -11909,13 +12310,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblockWithResponse(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error)
 
-	// AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
-	// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
+	// AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
-	AdminCallbackWithResponse(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*AdminCallbackResponse, error)
+	// Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
+	AdminPasskeyLoginOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginOptionsResponse, error)
+
+	// AdminPasskeyLoginVerifyWithBodyWithResponse Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+	AdminPasskeyLoginVerifyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error)
+
+	// AdminPasskeyLoginVerifyWithResponse Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+	AdminPasskeyLoginVerifyWithResponse(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error)
+
+	// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
+	AdminSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminSessionResponse, error)
+
+	// AdminStatusWithResponse Что нужно сайту, чтобы показать вход в админку. Не администратору (и не вошедшему) — 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/auth/access/status (the `AdminStatus` operationId).
+	AdminStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminStatusResponse, error)
 
 	// AdminLogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -11931,13 +12359,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/auth/admin/verify (the `AdminVerify` operationId).
 	AdminVerifyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminVerifyResponse, error)
-
-	// AdminWidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
-	AdminWidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminWidgetResponse, error)
 
 	// LogoutWithResponse Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
 	//
@@ -13567,6 +13988,205 @@ func (r OverviewResponse) ContentType() string {
 	return ""
 }
 
+type AdminPasskeysListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PasskeyView
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminPasskeysListResponse) GetJSON200() *[]PasskeyView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminPasskeysListResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPasskeysListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPasskeysListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPasskeysListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPasskeysListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminPasskeysAddResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PasskeyView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AdminPasskeysAddResponse) GetJSON201() *PasskeyView {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminPasskeysAddResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AdminPasskeysAddResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AdminPasskeysAddResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPasskeysAddResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPasskeysAddResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPasskeysAddResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPasskeysAddResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminPasskeysOptionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyOptions
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminPasskeysOptionsResponse) GetJSON200() *PasskeyOptions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminPasskeysOptionsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPasskeysOptionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPasskeysOptionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPasskeysOptionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPasskeysOptionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminPasskeysRemoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminPasskeysRemoveResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPasskeysRemoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPasskeysRemoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPasskeysRemoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPasskeysRemoveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PaymentsListResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -14145,18 +14765,53 @@ func (r UserUnblockResponse) ContentType() string {
 	return ""
 }
 
-type AdminCallbackResponse struct {
+type AdminPasskeyLoginOptionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyOptions
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminPasskeyLoginOptionsResponse) GetJSON200() *PasskeyOptions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminPasskeyLoginOptionsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminPasskeyLoginOptionsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AdminPasskeyLoginOptionsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AdminPasskeyLoginOptionsResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
-func (r AdminCallbackResponse) GetBody() []byte {
+func (r AdminPasskeyLoginOptionsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AdminCallbackResponse) Status() string {
+func (r AdminPasskeyLoginOptionsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -14164,7 +14819,7 @@ func (r AdminCallbackResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AdminCallbackResponse) StatusCode() int {
+func (r AdminPasskeyLoginOptionsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -14172,7 +14827,179 @@ func (r AdminCallbackResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AdminCallbackResponse) ContentType() string {
+func (r AdminPasskeyLoginOptionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminPasskeyLoginVerifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AdminPasskeyLoginVerifyResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminPasskeyLoginVerifyResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminPasskeyLoginVerifyResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AdminPasskeyLoginVerifyResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPasskeyLoginVerifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPasskeyLoginVerifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPasskeyLoginVerifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPasskeyLoginVerifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminSessionResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminSessionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AdminSessionResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AdminSessionResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminStatus
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminStatusResponse) GetJSON200() *AdminStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminStatusResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14255,68 +15082,6 @@ func (r AdminVerifyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminVerifyResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type AdminWidgetResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *WidgetConfig
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AdminWidgetResponse) GetJSON200() *WidgetConfig {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r AdminWidgetResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r AdminWidgetResponse) GetApplicationproblemJSON429() *Problem {
-	return r.ApplicationproblemJSON429
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r AdminWidgetResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r AdminWidgetResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AdminWidgetResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AdminWidgetResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AdminWidgetResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19539,6 +20304,71 @@ func (c *ClientWithResponses) OverviewWithResponse(ctx context.Context, reqEdito
 	return ParseOverviewResponse(rsp)
 }
 
+// AdminPasskeysListWithResponse Ключи администратора.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/passkeys (the `AdminPasskeysList` operationId).
+func (c *ClientWithResponses) AdminPasskeysListWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeysListResponse, error) {
+	rsp, err := c.AdminPasskeysList(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeysListResponse(rsp)
+}
+
+// AdminPasskeysAddWithBodyWithResponse Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+func (c *ClientWithResponses) AdminPasskeysAddWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPasskeysAddResponse, error) {
+	rsp, err := c.AdminPasskeysAddWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeysAddResponse(rsp)
+}
+
+// AdminPasskeysAddWithResponse Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/passkeys (the `AdminPasskeysAdd` operationId).
+func (c *ClientWithResponses) AdminPasskeysAddWithResponse(ctx context.Context, body AdminPasskeysAddJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeysAddResponse, error) {
+	rsp, err := c.AdminPasskeysAdd(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeysAddResponse(rsp)
+}
+
+// AdminPasskeysOptionsWithResponse Параметры для добавления ключа (шаг 1): вызов, RP и уже зарегистрированные ключи, чтобы не заводить один и тот же дважды.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/passkeys/options (the `AdminPasskeysOptions` operationId).
+func (c *ClientWithResponses) AdminPasskeysOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeysOptionsResponse, error) {
+	rsp, err := c.AdminPasskeysOptions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeysOptionsResponse(rsp)
+}
+
+// AdminPasskeysRemoveWithResponse Удаление своего ключа. Не осталось ни одного — сессию админки снова можно открыть подтверждением входа на сайт.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/admin/passkeys/{id} (the `AdminPasskeysRemove` operationId).
+func (c *ClientWithResponses) AdminPasskeysRemoveWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminPasskeysRemoveResponse, error) {
+	rsp, err := c.AdminPasskeysRemove(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeysRemoveResponse(rsp)
+}
+
 // PaymentsListWithResponse Платежи: фильтры по статусу, аномалиям, плательщику и id платежа Telegram; итоги по всем платежам.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -19723,18 +20553,69 @@ func (c *ClientWithResponses) UserUnblockWithResponse(ctx context.Context, teleg
 	return ParseUserUnblockResponse(rsp)
 }
 
-// AdminCallbackWithResponse Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
-// Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
+// AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/auth/admin/callback (the `AdminCallback` operationId).
-func (c *ClientWithResponses) AdminCallbackWithResponse(ctx context.Context, params *AdminCallbackParams, reqEditors ...RequestEditorFn) (*AdminCallbackResponse, error) {
-	rsp, err := c.AdminCallback(ctx, params, reqEditors...)
+// Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
+func (c *ClientWithResponses) AdminPasskeyLoginOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginOptionsResponse, error) {
+	rsp, err := c.AdminPasskeyLoginOptions(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseAdminCallbackResponse(rsp)
+	return ParseAdminPasskeyLoginOptionsResponse(rsp)
+}
+
+// AdminPasskeyLoginVerifyWithBodyWithResponse Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+func (c *ClientWithResponses) AdminPasskeyLoginVerifyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error) {
+	rsp, err := c.AdminPasskeyLoginVerifyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeyLoginVerifyResponse(rsp)
+}
+
+// AdminPasskeyLoginVerifyWithResponse Ответ браузера на вход: проверяет подпись ключом администратора и открывает админскую сессию (cookie `__Host-admin`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
+func (c *ClientWithResponses) AdminPasskeyLoginVerifyWithResponse(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error) {
+	rsp, err := c.AdminPasskeyLoginVerify(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPasskeyLoginVerifyResponse(rsp)
+}
+
+// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии: только пока у администратора нет ни одного passkey. С ключами — `409`, нужен passkey.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
+func (c *ClientWithResponses) AdminSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminSessionResponse, error) {
+	rsp, err := c.AdminSession(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSessionResponse(rsp)
+}
+
+// AdminStatusWithResponse Что нужно сайту, чтобы показать вход в админку. Не администратору (и не вошедшему) — 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/auth/access/status (the `AdminStatus` operationId).
+func (c *ClientWithResponses) AdminStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminStatusResponse, error) {
+	rsp, err := c.AdminStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminStatusResponse(rsp)
 }
 
 // AdminLogoutWithResponse Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204.
@@ -19762,19 +20643,6 @@ func (c *ClientWithResponses) AdminVerifyWithResponse(ctx context.Context, reqEd
 		return nil, err
 	}
 	return ParseAdminVerifyResponse(rsp)
-}
-
-// AdminWidgetWithResponse Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`).
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/auth/admin/widget (the `AdminWidget` operationId).
-func (c *ClientWithResponses) AdminWidgetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminWidgetResponse, error) {
-	rsp, err := c.AdminWidget(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAdminWidgetResponse(rsp)
 }
 
 // LogoutWithResponse Выход: отзывает текущую сессию и стирает cookie. Без сессии тоже 204.
@@ -21986,6 +22854,148 @@ func ParseOverviewResponse(rsp *http.Response) (*OverviewResponse, error) {
 	return response, nil
 }
 
+// ParseAdminPasskeysListResponse parses an HTTP response from a AdminPasskeysListWithResponse call
+func ParseAdminPasskeysListResponse(rsp *http.Response) (*AdminPasskeysListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPasskeysListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PasskeyView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminPasskeysAddResponse parses an HTTP response from a AdminPasskeysAddWithResponse call
+func ParseAdminPasskeysAddResponse(rsp *http.Response) (*AdminPasskeysAddResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPasskeysAddResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PasskeyView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminPasskeysOptionsResponse parses an HTTP response from a AdminPasskeysOptionsWithResponse call
+func ParseAdminPasskeysOptionsResponse(rsp *http.Response) (*AdminPasskeysOptionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPasskeysOptionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyOptions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminPasskeysRemoveResponse parses an HTTP response from a AdminPasskeysRemoveWithResponse call
+func ParseAdminPasskeysRemoveResponse(rsp *http.Response) (*AdminPasskeysRemoveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPasskeysRemoveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePaymentsListResponse parses an HTTP response from a PaymentsListWithResponse call
 func ParsePaymentsListResponse(rsp *http.Response) (*PaymentsListResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -22414,17 +23424,188 @@ func ParseUserUnblockResponse(rsp *http.Response) (*UserUnblockResponse, error) 
 	return response, nil
 }
 
-// ParseAdminCallbackResponse parses an HTTP response from a AdminCallbackWithResponse call
-func ParseAdminCallbackResponse(rsp *http.Response) (*AdminCallbackResponse, error) {
+// ParseAdminPasskeyLoginOptionsResponse parses an HTTP response from a AdminPasskeyLoginOptionsWithResponse call
+func ParseAdminPasskeyLoginOptionsResponse(rsp *http.Response) (*AdminPasskeyLoginOptionsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AdminCallbackResponse{
+	response := &AdminPasskeyLoginOptionsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyOptions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminPasskeyLoginVerifyResponse parses an HTTP response from a AdminPasskeyLoginVerifyWithResponse call
+func ParseAdminPasskeyLoginVerifyResponse(rsp *http.Response) (*AdminPasskeyLoginVerifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPasskeyLoginVerifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminSessionResponse parses an HTTP response from a AdminSessionWithResponse call
+func ParseAdminSessionResponse(rsp *http.Response) (*AdminSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminStatusResponse parses an HTTP response from a AdminStatusWithResponse call
+func ParseAdminStatusResponse(rsp *http.Response) (*AdminStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
 	}
 
 	return response, nil
@@ -22482,53 +23663,6 @@ func ParseAdminVerifyResponse(rsp *http.Response) (*AdminVerifyResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAdminWidgetResponse parses an HTTP response from a AdminWidgetWithResponse call
-func ParseAdminWidgetResponse(rsp *http.Response) (*AdminWidgetResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AdminWidgetResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest WidgetConfig
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON429 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
 
 	}
 

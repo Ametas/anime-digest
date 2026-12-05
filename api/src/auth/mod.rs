@@ -4,13 +4,16 @@
 //! * бот действует от имени пользователя: `X-On-Behalf-Of` = Telegram id, дальше везде [`AuthContext`];
 //! * вход пользователя с сайта: виджет Telegram Login ([`telegram_login`]) → серверная сессия в Redis ([`session`]) →
 //!   cookie `__Host-session`; запрос по cookie получает принципала [`Scope::Web`], остальной код видит тот же [`AuthContext`]
-//!   (`origin = Origin::Web`). Подробности про cookie и CSRF — в [`web`].
+//!   (`origin = Origin::Web`). Подробности про cookie и CSRF — в [`web`];
+//! * администратор на том же сайте: после входа «повышает» сессию (passkey, [`webauthn`]) до админской cookie `__Host-admin`;
+//!   по ней доступны только пути `/v1/admin/*` (принципал со scope `admin`).
 
 mod admin_audit;
 mod context;
 pub mod session;
 pub mod telegram_login;
 pub mod web;
+pub mod webauthn;
 
 use std::sync::Arc;
 
@@ -156,6 +159,12 @@ pub fn admin_principal_name(telegram_id: i64) -> String {
     format!("admin:tg{telegram_id}")
 }
 
+/// Путь админского API (внутри `/v1` путь приходит без префикса, в тестах и при прямом вызове — с ним).
+fn is_admin_path(path: &str) -> bool {
+    let path = path.strip_prefix("/v1").unwrap_or(path);
+    path == "/admin" || path.starts_with("/admin/")
+}
+
 /// Принципал из админской cookie: изменяющие запросы проходят проверку CSRF.
 async fn admin_principal(
     state: &AppState,
@@ -225,10 +234,14 @@ pub async fn authenticate(
                 .await?;
             principal
         }
-        None => match web::cookie_value(req.headers(), web::ADMIN_COOKIE).map(str::to_owned) {
-            Some(token) => admin_principal(&state, &mut req, token).await?,
-            None => web_principal(&state, &mut req).await?,
-        },
+        // Сайт и админка на одном хосте: у браузера могут быть обе cookie, поэтому сессию выбирает путь, а не наличие cookie.
+        None if is_admin_path(req.uri().path()) => {
+            let token = web::cookie_value(req.headers(), web::ADMIN_COOKIE)
+                .map(str::to_owned)
+                .ok_or(ApiError::Unauthorized)?;
+            admin_principal(&state, &mut req, token).await?
+        }
+        None => web_principal(&state, &mut req).await?,
     };
     tracing::Span::current().record("service", principal.name.as_str());
     req.extensions_mut().insert(principal);

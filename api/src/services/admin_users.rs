@@ -225,6 +225,7 @@ async fn set_status(
     tx.commit().await?;
     if block {
         sessions.revoke_all(user_id).await?;
+        sessions.admin_twin().revoke_all(user_id).await?;
     }
     Ok(BlockResult {
         status: to.into(),

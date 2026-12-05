@@ -37,17 +37,6 @@ use crate::{
 pub(super) const LOGIN_STATE_TTL_SECS: i64 = 600;
 /// Лимит входа с одного адреса в минуту (и для выдачи метки, и для callback).
 pub(super) const LOGIN_PER_MIN: u32 = 30;
-/// Сколько помним имя бота из `getMe` (сек).
-const BOT_NAME_TTL_SECS: i64 = 3600;
-
-/// Всё, что нужно странице входа, чтобы показать виджет.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct WidgetConfig {
-    /// Имя бота (без `@`) для `data-telegram-login`; API берёт его у Telegram (`getMe`).
-    pub bot_username: String,
-    /// Метка начатого входа: добавляется в `data-auth-url` как `?state=`. Такая же лежит в cookie `__Host-login`.
-    pub state: String,
-}
 
 fn hub_token(state: &AppState) -> Result<&str, ApiError> {
     state
@@ -56,57 +45,6 @@ fn hub_token(state: &AppState) -> Result<&str, ApiError> {
         .hub_bot_token
         .as_deref()
         .ok_or_else(|| ApiError::NotFound("web login is not configured".into()))
-}
-
-/// Имя бота по токену: из Redis, иначе `getMe`. Токен в адрес запроса попадает по правилам Bot API,
-/// поэтому ошибки `reqwest` чистим от URL, прежде чем писать в журнал.
-pub(super) async fn bot_username(state: &AppState, token: &str) -> Result<String, ApiError> {
-    let key = format!(
-        "{}web:bot-username:{}",
-        state.config.rate.prefix,
-        &session::token_hash(token)[..16]
-    );
-    let mut redis = state.redis.clone();
-    if let Ok(Some(name)) = redis::cmd("GET")
-        .arg(&key)
-        .query_async::<Option<String>>(&mut redis)
-        .await
-    {
-        return Ok(name);
-    }
-    let unavailable = || ApiError::SourceUnavailable("Telegram is unavailable".into());
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(ApiError::internal)?;
-    let url = format!("{}/bot{token}/getMe", state.config.web.telegram_api_url);
-    let body: serde_json::Value = async {
-        client
-            .get(url)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await
-    }
-    .await
-    .map_err(|err: reqwest::Error| {
-        tracing::warn!(error = %err.without_url(), "telegram getMe failed");
-        unavailable()
-    })?;
-    let name = body["result"]["username"]
-        .as_str()
-        .filter(|n| !n.is_empty())
-        .ok_or_else(unavailable)?
-        .to_string();
-    let _ = redis::cmd("SET")
-        .arg(&key)
-        .arg(&name)
-        .arg("EX")
-        .arg(BOT_NAME_TTL_SECS)
-        .query_async::<()>(&mut redis)
-        .await;
-    Ok(name)
 }
 
 /// Что нужно странице входа, чтобы отправить человека в Telegram.
@@ -288,25 +226,14 @@ pub async fn login(
         .into_response())
 }
 
-pub(super) fn redirect(to: &str, cookies: Vec<String>) -> Response {
-    (
-        StatusCode::SEE_OTHER,
-        AppendHeaders(
-            [
-                (header::LOCATION, to.to_string()),
-                (header::CACHE_CONTROL, "no-store".to_string()),
-            ]
-            .into_iter()
-            .chain(cookies.into_iter().map(|c| (header::SET_COOKIE, c))),
-        ),
-    )
-        .into_response()
+pub(super) fn no_content(cookie: String) -> Response {
+    no_content_cookies(vec![cookie])
 }
 
-pub(super) fn no_content(cookie: String) -> Response {
+pub(super) fn no_content_cookies(cookies: Vec<String>) -> Response {
     (
         StatusCode::NO_CONTENT,
-        AppendHeaders([(header::SET_COOKIE, cookie)]),
+        AppendHeaders(cookies.into_iter().map(|c| (header::SET_COOKIE, c))),
     )
         .into_response()
 }
@@ -330,7 +257,14 @@ pub async fn logout(
     if let Some(token) = web::cookie_value(&headers, SESSION_COOKIE) {
         state.sessions().revoke(token).await?;
     }
-    Ok(no_content(web::clear_cookie(SESSION_COOKIE)))
+    // Выход с сайта закрывает и админскую сессию этого браузера.
+    if let Some(token) = web::cookie_value(&headers, web::ADMIN_COOKIE) {
+        state.admin_sessions().revoke(token).await?;
+    }
+    Ok(no_content_cookies(vec![
+        web::clear_cookie(SESSION_COOKIE),
+        web::clear_cookie_strict(web::ADMIN_COOKIE),
+    ]))
 }
 
 /// Выйти на всех устройствах: отзывает все сессии пользователя.
@@ -357,7 +291,11 @@ pub async fn logout_all(
         .await?
         .ok_or(ApiError::Unauthorized)?;
     sessions.revoke_all(current.user_id).await?;
-    Ok(no_content(web::clear_cookie(SESSION_COOKIE)))
+    state.admin_sessions().revoke_all(current.user_id).await?;
+    Ok(no_content_cookies(vec![
+        web::clear_cookie(SESSION_COOKIE),
+        web::clear_cookie_strict(web::ADMIN_COOKIE),
+    ]))
 }
 
 /// Вход-заглушка для разработки интерфейса: виджет не работает на `localhost` (BotFather принимает только домен).

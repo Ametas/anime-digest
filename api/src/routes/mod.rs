@@ -10,6 +10,7 @@ pub mod friends;
 pub mod me;
 pub mod moderation;
 pub mod notify;
+pub mod passkey;
 pub mod payments;
 pub mod schedule;
 pub mod site;
@@ -250,6 +251,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/payments", get(admin_panel::payments_list))
         .route("/admin/overview", get(admin_panel::overview))
+        .route(
+            "/admin/passkeys",
+            get(passkey::list).post(passkey::register),
+        )
+        .route("/admin/passkeys/options", post(passkey::register_options))
+        .route("/admin/passkeys/{id}", delete(passkey::remove))
         .route("/admin/system", get(admin_panel::system))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
@@ -296,8 +303,10 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/telegram/config", get(auth::login_config))
         .route("/auth/telegram/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
-        .route("/auth/admin/widget", get(auth_admin::widget))
-        .route("/auth/admin/callback", get(auth_admin::callback))
+        .route("/auth/access/status", get(auth_admin::status))
+        .route("/auth/access/session", post(auth_admin::session))
+        .route("/auth/access/passkey/options", post(passkey::login_options))
+        .route("/auth/access/passkey/verify", post(passkey::login_verify))
         .route("/auth/admin/verify", get(auth_admin::verify))
         .route("/auth/admin/logout", post(auth_admin::logout))
         .route("/auth/logout-all", post(auth::logout_all))

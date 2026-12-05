@@ -189,6 +189,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ключи администратора. */
+        get: operations["admin_passkeys_list"];
+        put?: never;
+        /** Добавление ключа (шаг 2): проверяет ответ браузера и сохраняет ключ. Не больше 10 ключей на администратора. */
+        post: operations["admin_passkeys_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/passkeys/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Параметры для добавления ключа (шаг 1): вызов, RP и уже зарегистрированные ключи, чтобы не заводить один и тот же дважды. */
+        post: operations["admin_passkeys_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удаление своего ключа. Не осталось ни одного — сессию админки снова можно открыть подтверждением входа на сайт. */
+        delete: operations["admin_passkeys_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/payments": {
         parameters: {
             query?: never;
@@ -346,26 +398,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/admin/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
-         *     Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
-         */
-        get: operations["admin_callback"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/admin/logout": {
         parameters: {
             query?: never;
@@ -395,23 +427,6 @@ export interface paths {
          *     посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
          */
         get: operations["admin_verify"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/admin/widget": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`). */
-        get: operations["admin_widget"];
         put?: never;
         post?: never;
         delete?: never;
@@ -607,6 +622,27 @@ export interface components {
             pro: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description Параметры для `navigator.credentials.create` / `.get`: поля — как в WebAuthn JSON, двоичные значения в base64url. */
+        PasskeyOptions: {
+            options: Record<string, never>;
+        };
+        /** @description Ответ `navigator.credentials.create`, поля в base64url, и имя ключа для списка. */
+        PasskeyRegisterBody: {
+            attestation_object: string;
+            client_data_json: string;
+            id: string;
+            /** @description Как назвать ключ в списке (1–64 символа), например «Рабочий ноутбук». */
+            name: string;
+        };
+        PasskeyView: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            name: string;
         };
         PaymentBrief: {
             /** Format: int64 */
@@ -906,13 +942,6 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username?: string | null;
-        };
-        /** @description Всё, что нужно странице входа, чтобы показать виджет. */
-        WidgetConfig: {
-            /** @description Имя бота (без `@`) для `data-telegram-login`; API берёт его у Telegram (`getMe`). */
-            bot_username: string;
-            /** @description Метка начатого входа: добавляется в `data-auth-url` как `?state=`. Такая же лежит в cookie `__Host-login`. */
-            state: string;
         };
     };
     responses: never;
@@ -1330,6 +1359,137 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_passkeys_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyView"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_passkeys_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRegisterBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Ответ не прошёл проверку; `extra.reason = passkey` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Ключ уже зарегистрирован или достигнут предел */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_passkeys_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_passkeys_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Идентификатор ключа из списка */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1773,29 +1933,6 @@ export interface operations {
             };
         };
     };
-    admin_callback: {
-        parameters: {
-            query: {
-                /** @description Метка из /v1/auth/admin/widget; должна совпасть с cookie `__Host-admin-login` */
-                state: string;
-                /** @description Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть */
-                id: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Успех: cookie `__Host-admin` и страница с переходом на главную. Ошибка: `303` на `/login/?error=<код>`; коды: state, signature, expired, replay, malformed, rate, disabled, internal */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     admin_logout: {
         parameters: {
             query?: never;
@@ -1841,51 +1978,6 @@ export interface operations {
             };
             /** @description Нет сессии, она истекла или это не администратор */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    admin_widget: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WidgetConfig"];
-                };
-            };
-            /** @description Вход в админку не настроен (нет токена бота модерации или чата модерации) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Telegram не ответил на getMe */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

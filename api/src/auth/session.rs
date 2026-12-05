@@ -96,6 +96,11 @@ impl SessionStore {
         }
     }
 
+    /// Хранилище админских сессий при тех же Redis и префиксе (чтобы блокировка пользователя закрывала и их).
+    pub fn admin_twin(&self) -> Self {
+        Self::admin(self.redis.clone(), self.prefix.clone())
+    }
+
     fn session_key(&self, hash: &str) -> String {
         format!("{}{}:s:{hash}", self.prefix, self.namespace)
     }
@@ -174,6 +179,22 @@ impl SessionStore {
     }
 
     /// Отзывает одну сессию (выход).
+    /// Есть ли живая сессия с этим токеном — без продления простоя (для страниц, которые только спрашивают состояние).
+    pub async fn peek(&self, token: &str) -> Result<Option<Session>, ApiError> {
+        if token.len() != 43 {
+            return Ok(None);
+        }
+        let mut conn = self.redis.clone();
+        let raw: Option<String> = redis::cmd("GET")
+            .arg(self.session_key(&token_hash(token)))
+            .query_async(&mut conn)
+            .await
+            .map_err(redis_err)?;
+        Ok(raw
+            .and_then(|r| serde_json::from_str::<Session>(&r).ok())
+            .filter(|s| now_secs() - s.created_at < self.absolute_ttl))
+    }
+
     pub async fn revoke(&self, token: &str) -> Result<(), ApiError> {
         let hash = token_hash(token);
         let key = self.session_key(&hash);

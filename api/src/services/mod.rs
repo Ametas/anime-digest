@@ -176,6 +176,7 @@ pub(crate) use {excluded, in_quiet_hours, local_clock, quiet_hours_end, tracked_
 
 pub mod admin;
 pub mod admin_overview;
+pub mod admin_passkeys;
 pub mod admin_payments;
 pub mod admin_users;
 pub mod billing;
