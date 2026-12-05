@@ -936,9 +936,14 @@ async fn sync_respects_the_rate_limit(pool: PgPool) {
         ],
     )
     .await;
-    // каждый вызов — один запрос; идут подряд, лимитер растягивает их во времени
+    // каждый вызов — один запрос; идут подряд, лимитер растягивает их во времени. Каталог из нескольких тайтлов — это целый круг за один раз,
+    // а нам нужны шесть запросов подряд, поэтому пауза после круга выключена
+    let cfg = CatalogConfig {
+        popular_refresh_secs: 0.0,
+        ..cfg()
+    };
     for _ in 0..6 {
-        sync_jobs::sync_popular_page(&app.pool, &app.providers, &cfg())
+        sync_jobs::sync_popular_page(&app.pool, &app.providers, &cfg)
             .await
             .unwrap();
     }
