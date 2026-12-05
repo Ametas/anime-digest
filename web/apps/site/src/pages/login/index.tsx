@@ -1,15 +1,28 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { LoginStage } from '@anime-hub/shell';
 import { Panel } from '@anime-hub/ui';
 import { LoginForm } from '../../features/login';
+import { LogoDeco, LookEffects, useLookState } from '../../features/look';
 
+/** Страница входа: вид и анимации приложения (тема, сезонные эффекты, праздничное оформление) без сессии, карточка с виджетом Telegram. */
 export function LoginPage() {
   const { t } = useTranslation('site');
+  const { fest } = useLookState();
+  const phrases = ['one', 'two', 'three', 'four'].map((k) => t(`login.phrase.${k}`));
   return (
-    <main>
-      <h1>{t('title')}</h1>
-      <Panel title={t('login.title')} aside={t('login.hint')}>
-        <LoginForm />
-      </Panel>
-    </main>
+    <>
+      <LookEffects guest />
+      <LoginStage
+        title={t('title')}
+        lead={t('login.lead')}
+        chips={[t('login.chips.diary'), t('login.chips.schedule'), t('login.chips.friends')]}
+        typed={{ prefix: t('login.typedPrefix'), words: phrases }}
+        mark={<LogoDeco pro={false} fest={fest} />}
+      >
+        <Panel title={t('login.title')} aside={t('login.hint')}>
+          <LoginForm />
+        </Panel>
+      </LoginStage>
+    </>
   );
 }

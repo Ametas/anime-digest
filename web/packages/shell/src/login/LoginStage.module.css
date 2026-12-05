@@ -1,0 +1,57 @@
+.stage {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
+  padding-block: 40px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* мягкое свечение за карточкой: медленно дрейфует, «уменьшить движение» его замораживает */
+.glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(120vw, 780px);
+  aspect-ratio: 1;
+  translate: -50% -55%;
+  border-radius: var(--r-round);
+  background: radial-gradient(closest-side, var(--lav), transparent);
+  opacity: 0.16;
+  filter: blur(40px);
+  pointer-events: none;
+}
+
+.col { position: relative; z-index: 1; display: grid; width: min(100%, 460px); gap: 16px; justify-items: center; text-align: center; }
+
+.mark { display: grid; place-items: center; }
+
+.title { margin: 0; font-family: var(--display); font-size: clamp(2.25rem, 9vw, 3.25rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+
+.title i { color: var(--accent); font-style: normal; }
+
+.lead { max-width: 40ch; margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.5; text-wrap: balance; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 26px; }
+
+.typed { color: var(--faint); font-family: var(--body); font-size: 0.8125rem; }
+
+.caret { display: inline-block; width: 1px; height: 0.95em; margin-left: 2px; vertical-align: -0.1em; background: currentColor; animation: blink 1s steps(2, start) infinite; }
+
+.card { width: 100%; margin-top: 8px; text-align: left; }
+
+@keyframes blink { to { visibility: hidden; } }
+
+@keyframes drift { 50% { translate: -46% -52%; scale: 1.08; } }
+
+@keyframes bob { 50% { translate: 0 -4px; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow { animation: drift 14s ease-in-out infinite; }
+  .mark { animation: bob 5s ease-in-out infinite; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret { animation: none; }
+}

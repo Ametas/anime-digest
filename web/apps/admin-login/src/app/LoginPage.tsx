@@ -1,4 +1,4 @@
-import { loginErrorFromSearch, TelegramWidget } from '@anime-hub/shell';
+import { LoginStage, loginErrorFromSearch, TelegramWidget } from '@anime-hub/shell';
 import { Panel } from '@anime-hub/ui';
 import type { i18n as I18n } from 'i18next';
 import { useEffect, useState } from 'react';
@@ -29,8 +29,7 @@ function Content() {
   const { config, failed } = useWidgetConfig();
   const error = loginErrorFromSearch(window.location.search);
   return (
-    <main className={styles.page}>
-      <h1>{t('title')}</h1>
+    <LoginStage title={t('stage')} lead={t('lead')} chips={[t('chip')]}>
       <Panel title={t('title')} aside={t('hint')}>
         <div className={styles.form}>
           {error && <p role="alert" className={styles.error}>{t(`error.${error}`)}</p>}
@@ -39,7 +38,7 @@ function Content() {
           {config && <TelegramWidget botUsername={config.bot_username} state={config.state} authUrl={`/api/v1/auth/admin/callback?state=${encodeURIComponent(config.state)}`} />}
         </div>
       </Panel>
-    </main>
+    </LoginStage>
   );
 }
 

@@ -26,7 +26,8 @@ describe('страница входа администратора', () => {
   it('берёт настройки у API админки и вставляет виджет бота модерации с адресом возврата в админку', async () => {
     const calls = widget(true);
     const { container } = await renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Вход администратора' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Админка' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Вход администратора' })).toBeInTheDocument();
     await vi.waitFor(() => expect(container.querySelector('script')).not.toBeNull());
     const script = container.querySelector('script')!;
     expect(script.dataset.telegramLogin).toBe('moderation_bot');

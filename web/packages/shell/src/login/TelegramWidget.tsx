@@ -1,4 +1,6 @@
+import { Skeleton } from '@anime-hub/ui';
 import { useEffect, useRef } from 'react';
+import styles from './TelegramWidget.module.css';
 
 /** Скрипт виджета: единственный сторонний скрипт клиента, разрешён только CSP этой страницы. */
 const WIDGET_SRC = 'https://telegram.org/js/telegram-widget.js?22';
@@ -14,6 +16,8 @@ interface Props {
 /**
  * Виджет Telegram Login. Режим `data-auth-url`: Telegram сам возвращает браузер на наш адрес с полями подписи.
  * Режим `data-onauth` не берём: он вызывает код через `eval`, а CSP без `unsafe-eval` его запретит.
+ * Кнопка рисуется iframe Telegram, поэтому пока она грузится, на её месте стоит заглушка того же размера: страница не прыгает.
+ * Окно входа открывается из iframe: странице нужен `Cross-Origin-Opener-Policy: same-origin-allow-popups` (см. `deploy/Caddyfile`).
  */
 export function TelegramWidget({ botUsername, state, authUrl }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -32,5 +36,10 @@ export function TelegramWidget({ botUsername, state, authUrl }: Props) {
       node.replaceChildren();
     };
   }, [botUsername, state, authUrl]);
-  return <div ref={host} />;
+  return (
+    <div className={styles.slot}>
+      <Skeleton className={styles.placeholder} width="238px" height="40px" />
+      <div ref={host} className={styles.host} />
+    </div>
+  );
 }
