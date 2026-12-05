@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** Доп. данные из `problem.extra` (`login_rejected` — `reason`, `limit_exceeded` — `limit`, `used`). */
     readonly extra?: unknown,
+    /** Через сколько секунд повторять (`Retry-After` при `429`), если сервер сказал. */
+    readonly retryAfterSecs?: number,
   ) {
     super(detail ?? title);
     this.name = 'ApiError';
@@ -28,7 +30,8 @@ export async function throwOnError(response: Response): Promise<Response> {
   } catch {
     // тело не JSON: остаётся статус
   }
-  throw new ApiError(response.status, problem.title ?? response.statusText, problem.detail, response.headers.get('x-request-id') ?? undefined, problem.code, problem.extra);
+  const retryAfter = Number(response.headers.get('retry-after'));
+  throw new ApiError(response.status, problem.title ?? response.statusText, problem.detail, response.headers.get('x-request-id') ?? undefined, problem.code, problem.extra, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined);
 }
 
 /** Адрес API на текущем origin: `fetch` и `Request` принимают относительный путь, но не везде (jsdom, Node) — там нужен полный. */

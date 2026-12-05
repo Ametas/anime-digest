@@ -211,4 +211,41 @@ describe('экран дневника', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Отметить серию 4' }));
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ progress: 4 }));
   });
+
+  it('«Отметить серию» перезапрашивает только зависимое от записей, а не весь дневник', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    const mark = await screen.findByRole('button', { name: 'Отметить серию 4' });
+    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/groups')).toBe(true));
+    const before = api.calls.length;
+    await userEvent.click(mark);
+    await vi.waitFor(() => expect(api.calls.some((c) => c.method === 'PATCH')).toBe(true));
+    await vi.waitFor(() => expect(api.calls.slice(before).some((c) => c.path === '/v1/me/diary/groups')).toBe(true));
+    const after = api.calls.slice(before).filter((c) => c.method === 'GET').map((c) => c.path);
+    expect(after).not.toContain('/v1/me/diary/settings');
+    expect(after).not.toContain('/v1/me/diary/list-view');
+    expect(after).not.toContain('/v1/me/diary/facets'); // жанры не меняются от серии без смены статуса
+  });
+
+  it('сбой фонового обновления списка не стирает уже показанный список', async () => {
+    const api = fakeApi();
+    let broken = false;
+    let failures = 0;
+    const inner = api.fetchImpl;
+    api.fetchImpl = async (input: RequestInfo | URL) => {
+      if (broken && new URL((input as Request).url).pathname.endsWith('/v1/me/diary/groups')) {
+        failures += 1;
+        return new Response('{}', { status: 500, headers: { 'content-type': 'application/problem+json' } });
+      }
+      return inner(input);
+    };
+    await renderScreen(api);
+    expect((await screen.findAllByText('Бездомный бог')).length).toBeGreaterThan(0);
+    broken = true;
+    await userEvent.click(await screen.findByRole('button', { name: 'Отметить серию 4' }));
+    await vi.waitFor(() => expect(failures).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Не удалось загрузить дневник. Обновите страницу.')).toBeNull();
+    expect(screen.getAllByText('Бездомный бог').length).toBeGreaterThan(0);
+  });
 });

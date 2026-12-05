@@ -25,7 +25,8 @@ export function DiaryList({ view, mode, grouped }: Props) {
   const { t } = useTranslation('site');
   const list = useRows(view, grouped);
   if (list.isPending) return <p role="status">{t('diary.loading')}</p>;
-  if (list.isError) return <p role="alert">{t('diary.error')}</p>;
+  // сбой фонового обновления не стирает показанный список: ошибка только там, где показать нечего
+  if (list.isError && !list.data) return <p role="alert">{t('diary.error')}</p>;
   const items = list.data.pages.flatMap((p) => p.items);
   if (items.length === 0) return <Empty />;
   return (

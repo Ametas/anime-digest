@@ -1,8 +1,22 @@
 import { createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DiarySettings, GroupedItem, ListView, Status } from './model';
 
 const KEY = ['diary'] as const;
+
+/** Что на экране зависит от записей: список, счётчики, «Продолжить», шторки. Настройки, вид списка и карточки каталога не перезапрашиваем. */
+const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'entry', 'franchise'];
+
+/**
+ * После изменения записей перезапрашивается только зависимое от них (а не весь дневник): одно нажатие «±1 серия» не должно
+ * плодить десяток запросов. Счётчики жанров нужны, только если у записи мог смениться статус или она появилась/исчезла.
+ */
+function refreshEntries(queryClient: QueryClient, opts: { genres: boolean }) {
+  return queryClient.invalidateQueries({
+    queryKey: KEY,
+    predicate: (q) => ENTRY_DEPENDENT.includes(String(q.queryKey[1])) || (opts.genres && q.queryKey[1] === 'facets'),
+  });
+}
 const PAGE_SIZE = 20;
 
 /** Вид списка, который помнит API: бот и сайт открывают дневник в том виде, в каком его оставили. */
@@ -104,7 +118,8 @@ export function usePatchEntry() {
   return useMutation({
     mutationFn: async ({ titleId, body }: { titleId: number; body: { progress?: number; rating?: number; status?: Status } }) =>
       (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    // правила API сами двигают статус: первая серия переводит «В планах» в «Смотрю», последняя — в «Просмотрено»
+    onSuccess: (data, { body }) => refreshEntries(queryClient, { genres: body.status !== undefined || data.completed_now || body.progress === 0 || body.progress === 1 }),
   });
 }
 
@@ -139,7 +154,7 @@ export function useRemoveEntry() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (titleId: number) => { await createSiteClient().DELETE('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } } }); },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => refreshEntries(queryClient, { genres: true }),
   });
 }
 
@@ -148,6 +163,6 @@ export function useAddFranchise() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => (await createSiteClient().POST('/v1/me/diary/franchises/{id}/add-all', { params: { path: { id } }, body: {} })).data!,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => refreshEntries(queryClient, { genres: true }),
   });
 }

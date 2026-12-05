@@ -4,6 +4,7 @@ import type { i18n as I18n } from 'i18next';
 import { type ReactNode, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
+import { QUERY_DEFAULTS } from './queryDefaults';
 
 interface ProvidersProps {
   i18n: I18n;
@@ -12,7 +13,7 @@ interface ProvidersProps {
 
 /** Общие провайдеры: переводы, кеш запросов, подсказки и уведомления. Одни и те же у приложения и у отдельной страницы. */
 export function Providers({ i18n, children }: ProvidersProps) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: QUERY_DEFAULTS } }));
   return (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>

@@ -54,6 +54,7 @@ export function useAddToDiary() {
       if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, title_id: target.id } })).data!;
       return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId } })).data!;
     },
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: KEY }), queryClient.invalidateQueries({ queryKey: ['diary'] })]),
+    // результаты поиска (метка «В дневнике») и записи дневника берутся заново; список источников и настройки — нет
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [...KEY, 'results'] }), queryClient.invalidateQueries({ queryKey: ['diary'], predicate: (q) => !['settings', 'list-view'].includes(String(q.queryKey[1])) })]),
   });
 }
