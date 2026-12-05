@@ -2,10 +2,8 @@
 
 .note { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--r-sm); }
 
-.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr)); gap: 12px var(--gutter); margin: 0; padding: 0; list-style: none; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 16px clamp(14px, 1.2vw, 28px); margin: 0; padding: 0; list-style: none; }
 
-.now { grid-column: 1 / -1; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 16px; align-items: center; padding: 2px 0; color: var(--accent); font-size: 0.8125rem; font-weight: 700; }
+.now { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 2px 0; color: var(--accent); font-size: 0.8125rem; font-weight: 700; }
 
-.now::after { content: ''; grid-column: 2; grid-row: 1; height: 2px; background: var(--accent); }
-
-.now span { grid-column: 1; grid-row: 1; }
+.now::after { content: ''; flex: 1; height: 2px; background: var(--accent); }

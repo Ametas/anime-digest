@@ -11,9 +11,9 @@
 .today time { flex: 0 0 3.5rem; align-self: center; color: var(--accent); font-size: 0.9375rem; font-weight: 700; }
 
 /* маленькая обложка: по ней открывается тайтл */
-.thumb { position: relative; flex: 0 0 auto; width: 44px; border-radius: var(--r-sm); }
+.thumb { position: relative; flex: 0 0 auto; width: 52px; border-radius: var(--r-sm); }
 
-.today b { display: block; font-weight: 700; line-height: 1.25; }
+.link { display: block; min-height: 0; padding: 0; text-align: left; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
 
 .today small { font-size: 0.75rem; opacity: 0.75; }
 

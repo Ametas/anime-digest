@@ -1,37 +1,30 @@
-.slot { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 14px; align-items: start; min-width: 0; }
-
-.slot time { padding-top: 14px; font-size: 1.0625rem; font-weight: 700; }
+.slot { min-width: 0; }
 
 .past { opacity: 0.7; }
 
-.card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); transition: border-color var(--dur), transform var(--dur) var(--out); }
+.card { --cover-w: clamp(84px, 7vw, 132px); display: grid; grid-template-columns: var(--cover-w) minmax(0, 1fr); gap: 16px; height: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); transition: border-color var(--dur), transform var(--dur) var(--out); }
 
 @media (hover: hover) {
   .card:hover, .card:focus-within { border-color: var(--bd3); transform: translateY(-2px); }
 }
 
 /* обложка 2:3; ширина растёт с окном, чтобы на широком экране карточка не казалась пустой */
-.cover { position: relative; width: clamp(64px, 5.2vw, 120px); border-radius: var(--r-sm); }
+.cover { position: relative; align-self: start; border-radius: var(--r-sm); }
 
-.text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
-.name { justify-content: flex-start; font-size: clamp(1rem, 0.9rem + 0.3vw, 1.25rem); font-weight: 700; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+
+.head time { margin-right: 4px; font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; }
+
+/* название переносится по словам и обрезается на третьей строке; полное — во всплывающей подсказке */
+.name { display: block; min-height: 0; padding: 0; text-align: left; font-size: clamp(0.9375rem, 0.86rem + 0.25vw, 1.125rem); font-weight: 700; line-height: 1.3; }
+
+.clamp { display: -webkit-box; overflow: hidden; overflow-wrap: break-word; hyphens: auto; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 
 .meta { color: var(--muted); font-size: 0.75rem; }
 
-.tags { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.action { display: flex; justify-content: flex-end; }
-
-@media (max-width: 40rem) {
-  .slot { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-
-  .slot time { padding-top: 0; }
-
-  .card { grid-template-columns: auto minmax(0, 1fr); }
-
-  .action { grid-column: 1 / -1; justify-content: stretch; }
-}
+.action { display: flex; margin-top: auto; padding-top: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .card { transition: border-color var(--dur); transform: none; }

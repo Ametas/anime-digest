@@ -8,11 +8,11 @@ import styles from './Slot.module.css';
 interface Props {
   item: ScheduleItem;
   timeZone: string;
-  /** Серия уже вышла: строка приглушена и подписана. */
+  /** Серия уже вышла: карточка приглушена и подписана. */
   out: boolean;
 }
 
-/** Карточка серии в ленте дня: время слева, обложка и название (по ним открывается тайтл), тип и номер серии, действие справа. */
+/** Карточка серии в ленте дня: обложка слева; справа время, номер серии, название (по нему и по обложке открывается тайтл), тип и действие. */
 export function Slot({ item, timeZone, out }: Props) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
@@ -22,23 +22,25 @@ export function Slot({ item, timeZone, out }: Props) {
   const meta = [title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null, title.year].filter(Boolean).join(' · ');
   return (
     <li {...rise} className={out ? `${styles.slot} ${styles.past}` : styles.slot}>
-      <time dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
       <div className={styles.card}>
         <div className={styles.cover}>
           <TitleCover title={title} bare />
           {/* дубль названия для мыши: скринридеру и клавиатуре хватает кнопки-названия */}
           <OverlayButton aria-label={title.name} aria-hidden tabIndex={-1} onClick={() => openTitle(title.id)} />
         </div>
-        <div className={styles.text}>
-          <Button variant="link" className={styles.name} onClick={() => openTitle(title.id)}>{title.name}</Button>
-          {meta && <div className={styles.meta}>{meta}</div>}
-          <div className={styles.tags}>
+        <div className={styles.body}>
+          <div className={styles.head}>
+            <time dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
             <Badge tone="lav">{t('schedule.episode', { episode: episodeLabel(item.episode) })}</Badge>
             {item.kind === 'dub_ru' && <Badge>{t('schedule.dub')}</Badge>}
             {out && <Badge tone="off">{t('schedule.out')}</Badge>}
           </div>
+          <Button variant="link" className={styles.name} title={title.name} onClick={() => openTitle(title.id)}>
+            <span className={styles.clamp}>{title.name}</span>
+          </Button>
+          {meta && <div className={styles.meta}>{meta}</div>}
+          <div className={styles.action}><SlotAction item={item} /></div>
         </div>
-        <div className={styles.action}><SlotAction item={item} /></div>
       </div>
     </li>
   );

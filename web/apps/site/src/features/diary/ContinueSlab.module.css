@@ -35,7 +35,10 @@
   transition: opacity var(--dur);
 }
 
-.content { position: relative; z-index: 2; max-width: min(100%, 44rem); }
+.content { position: relative; z-index: 2; max-width: min(100%, 44rem); pointer-events: none; }
+
+/* текст пропускает нажатие к обложке под ним (откроется тайтл), а кнопки серии остаются нажимаемыми */
+.content :is(button, a) { pointer-events: auto; }
 
 .tag { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 

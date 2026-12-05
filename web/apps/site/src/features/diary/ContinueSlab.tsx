@@ -1,13 +1,14 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, useRise } from '@anime-hub/ui';
+import { Button, OverlayButton, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { useContinue, usePatchEntry } from './hooks';
 import { maxProgress } from './model';
 import { TitleCover } from './TitleCover';
+import { useOpenTitle } from './useOpenTitle';
 import styles from './ContinueSlab.module.css';
 
 /**
- * Блок «Продолжить»: последняя запись «Смотрю». Обложка — фон блока на всю площадь, по наведению слегка приближается.
+ * Блок «Продолжить»: последняя запись «Смотрю». Обложка — фон блока на всю площадь, по наведению слегка приближается; нажатие на блок открывает тайтл.
  * Предел серии считает `model`, значение сохраняет API (абсолютным числом). Пока записей «Смотрю» нет — подсказка с переходом в поиск.
  */
 export function ContinueSlab() {
@@ -15,6 +16,7 @@ export function ContinueSlab() {
   const latest = useContinue();
   const patch = usePatchEntry();
   const rise = useRise();
+  const { openTitle } = useOpenTitle();
   if (latest.isPending) return null;
   const entry = latest.data;
   if (!entry) {
@@ -36,7 +38,10 @@ export function ContinueSlab() {
   const set = (progress: number) => patch.mutate({ titleId: entry.title.id, body: { progress } });
   return (
     <section {...rise} data-snow className={styles.slab} aria-label={t('diary.continue.label')}>
-      <div className={styles.cover}><TitleCover title={entry.title} fill /></div>
+      <div className={styles.cover}>
+        <TitleCover title={entry.title} fill />
+        <OverlayButton aria-label={t('diary.continue.open', { name: entry.title.name })} onClick={() => openTitle(entry.title.id)} />
+      </div>
       <div className={styles.content}>
         <span className={styles.tag}>{t('diary.continue.tag')}</span>
         <h2>{entry.title.name}</h2>

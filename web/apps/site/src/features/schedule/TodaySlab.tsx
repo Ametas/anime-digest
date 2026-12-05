@@ -37,7 +37,7 @@ function Today({ today, timeZone }: { today: string; timeZone: string }) {
                   <OverlayButton aria-label={item.title.name} aria-hidden tabIndex={-1} onClick={() => openTitle(item.title.id)} />
                 </div>
                 <div>
-                  <b>{item.title.name}</b>
+                  <Button variant="link" className={styles.link} title={item.title.name} onClick={() => openTitle(item.title.id)}>{item.title.name}</Button>
                   <small>{[t('schedule.episode', { episode: episodeLabel(item.episode) }), item.kind === 'dub_ru' && t('schedule.dub'), item.status && t('schedule.inDiaryShort')].filter(Boolean).join(' · ')}</small>
                 </div>
               </li>

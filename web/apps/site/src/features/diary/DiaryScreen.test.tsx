@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { DiaryScreen } from './DiaryScreen';
@@ -63,13 +63,18 @@ function fakeApi(opts: { pages?: unknown[]; view?: object; grouped?: boolean; wa
   return { calls, fetchImpl };
 }
 
+/** Показывает адрес: по нему видно, какая шторка открыта (`?title=`). */
+function Where() {
+  return <output aria-label="адрес">{useLocation().search}</output>;
+}
+
 async function renderScreen(api: ReturnType<typeof fakeApi>) {
   vi.stubGlobal('fetch', api.fetchImpl);
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter><DiaryScreen /></MemoryRouter></UiProvider>
+        <UiProvider><MemoryRouter><DiaryScreen /><Where /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -196,5 +201,14 @@ describe('экран дневника', () => {
     await userEvent.click(card);
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Тайтлы франшизы Монстр' })).toBeNull());
     expect(card).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('блок «Продолжить» целиком открывает тайтл, а кнопки серии работают отдельно', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    await userEvent.click(await screen.findByRole('button', { name: 'Открыть тайтл: Бездомный бог' }));
+    expect(screen.getByLabelText('адрес')).toHaveTextContent('?title=1');
+    await userEvent.click(screen.getByRole('button', { name: 'Отметить серию 4' }));
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ progress: 4 }));
   });
 });

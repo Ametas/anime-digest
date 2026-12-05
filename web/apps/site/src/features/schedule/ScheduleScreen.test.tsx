@@ -147,6 +147,13 @@ describe('блок «Сегодня выходит»', () => {
     expect(within(slab).getByRole('link', { name: 'Вся неделя' })).toHaveAttribute('href', '/schedule');
   });
 
+  it('название и обложка в блоке открывают тайтл', async () => {
+    await renderUi(fakeApi(), <><TodaySlab /><Where /></>);
+    const slab = await screen.findByRole('region', { name: 'Сегодня выходит' });
+    await userEvent.click(await within(slab).findByRole('button', { name: 'Бездомный бог' }));
+    expect(screen.getByLabelText('адрес')).toHaveTextContent('?title=1');
+  });
+
   it('без серий — сообщение вместо списка', async () => {
     await renderUi(fakeApi({ items: [] }), <TodaySlab />);
     expect(await screen.findByText('Сегодня новых серий из вашего списка нет.')).toBeInTheDocument();
