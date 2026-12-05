@@ -2,9 +2,9 @@
 
 .note { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--r-sm); }
 
-.list { margin: 0; padding: 0; list-style: none; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr)); gap: 12px var(--gutter); margin: 0; padding: 0; list-style: none; }
 
-.now { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 16px; align-items: center; padding: 2px 0; color: var(--accent); font-size: 0.8125rem; font-weight: 700; }
+.now { grid-column: 1 / -1; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 16px; align-items: center; padding: 2px 0; color: var(--accent); font-size: 0.8125rem; font-weight: 700; }
 
 .now::after { content: ''; grid-column: 2; grid-row: 1; height: 2px; background: var(--accent); }
 

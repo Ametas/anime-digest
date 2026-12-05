@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, useRise } from '@anime-hub/ui';
+import { Button, OverlayButton, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
+import { TitleCover, useOpenTitle } from '../diary';
 import { useSchedule, useToday } from './hooks';
 import { episodeLabel } from './model';
 import styles from './TodaySlab.module.css';
@@ -16,6 +17,7 @@ function Today({ today, timeZone }: { today: string; timeZone: string }) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
   const rise = useRise();
+  const { openTitle } = useOpenTitle();
   const schedule = useSchedule(today, today);
   const items = schedule.data?.days.find((d) => d.date === today)?.items ?? [];
   const title = t('schedule.todayTitle');
@@ -30,6 +32,10 @@ function Today({ today, timeZone }: { today: string; timeZone: string }) {
             {items.map((item) => (
               <li key={`${item.kind}:${item.title.id}:${item.episode}`}>
                 <time dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
+                <div className={styles.thumb}>
+                  <TitleCover title={item.title} bare />
+                  <OverlayButton aria-label={item.title.name} aria-hidden tabIndex={-1} onClick={() => openTitle(item.title.id)} />
+                </div>
                 <div>
                   <b>{item.title.name}</b>
                   <small>{[t('schedule.episode', { episode: episodeLabel(item.episode) }), item.kind === 'dub_ru' && t('schedule.dub'), item.status && t('schedule.inDiaryShort')].filter(Boolean).join(' · ')}</small>

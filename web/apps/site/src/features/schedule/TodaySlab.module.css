@@ -6,9 +6,12 @@
 
 .today { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 
-.today li { display: flex; align-items: baseline; gap: 16px; padding: 12px 0; border-top: 1px solid var(--tline); }
+.today li { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--tline); }
 
-.today time { flex: 0 0 3.5rem; color: var(--accent); font-size: 0.9375rem; font-weight: 700; }
+.today time { flex: 0 0 3.5rem; align-self: center; color: var(--accent); font-size: 0.9375rem; font-weight: 700; }
+
+/* маленькая обложка: по ней открывается тайтл */
+.thumb { position: relative; flex: 0 0 auto; width: 44px; border-radius: var(--r-sm); }
 
 .today b { display: block; font-weight: 700; line-height: 1.25; }
 

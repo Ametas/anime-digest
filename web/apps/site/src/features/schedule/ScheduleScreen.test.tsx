@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { ScheduleScreen } from './ScheduleScreen';
@@ -49,6 +49,11 @@ function fakeApi(opts: { items?: object[]; approximate?: boolean } = {}) {
     }
   };
   return { calls, fetchImpl };
+}
+
+/** Показывает адрес: по нему видно, какая шторка открыта (`?title=`). */
+function Where() {
+  return <output aria-label="адрес">{useLocation().search}</output>;
 }
 
 async function renderUi(api: ReturnType<typeof fakeApi>, ui: React.ReactNode) {
@@ -96,6 +101,16 @@ describe('экран расписания', () => {
     expect(await screen.findByText('в дневнике: просмотрено')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Монстр' }));
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title_id: 2, status: 'planned' }));
+  });
+
+  it('по обложке и по названию открывается тайтл; на обложке есть постер, когда он известен', async () => {
+    const api = fakeApi({ items: [item(1, 'Бездомный бог', { status: 'watching', progress: 3, title: { ...brief(1, 'Бездомный бог'), poster_url: 'https://shikimori.io/p.jpg' } })] });
+    await renderUi(api, <><ScheduleScreen /><Where /></>);
+    await screen.findByRole('button', { name: 'Бездомный бог' });
+    const cover = document.querySelector('button[aria-hidden="true"]') as HTMLElement; // обложка: дубль названия для мыши
+    expect(cover.parentElement?.querySelector('img')).toHaveAttribute('src', 'https://shikimori.io/p.jpg');
+    await userEvent.click(cover);
+    expect(screen.getByLabelText('адрес')).toHaveTextContent('?title=1');
   });
 
   it('приблизительное расписание сопровождается пояснением', async () => {
