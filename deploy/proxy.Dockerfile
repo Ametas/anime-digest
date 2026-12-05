@@ -19,7 +19,7 @@ COPY web/packages/config/package.json packages/config/
 RUN pnpm install --frozen-lockfile
 COPY web/ .
 # Сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
-RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist
+RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist && node scripts/lazy-guard.mjs apps/site/dist
 # Админка и её страница входа (собирается в dist/login: путь /login/ совпадает с каталогом).
 RUN pnpm --filter @anime-hub/admin --filter @anime-hub/admin-login build
 
