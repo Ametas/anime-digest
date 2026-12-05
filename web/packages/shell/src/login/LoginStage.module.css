@@ -27,6 +27,9 @@
 
 .mark { display: grid; place-items: center; }
 
+/* на празднике под знаком мишура: ей нужно место, чтобы не залезать на заголовок */
+:global(html[data-fest='1']) .mark { padding-bottom: 34px; }
+
 .title { margin: 0; font-family: var(--display); font-size: clamp(2.25rem, 9vw, 3.25rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 
 .title i { color: var(--accent); font-style: normal; }
