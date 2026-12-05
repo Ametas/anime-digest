@@ -34,3 +34,20 @@ export function useSwitchProvider() {
     onSuccess: (data) => qc.setQueryData(['admin', 'providers'], data),
   });
 }
+
+/** Функции, которые переключаются из админки (замена флагов `.env`), и их состояние. */
+export function useFeatures() {
+  return useQuery({
+    queryKey: ['admin', 'features'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/features')).data!,
+  });
+}
+
+/** Включает или выключает функцию; `null` возвращает значение из `.env`. Ответ — обновлённый список функций. */
+export function useSwitchFeature() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ key, enabled }: { key: string; enabled: boolean | null }) => (await adminApi.PUT('/v1/admin/features/{key}', { params: { path: { key } }, body: { enabled } })).data!,
+    onSuccess: (data) => qc.setQueryData(['admin', 'features'], data),
+  });
+}

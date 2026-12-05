@@ -1,0 +1,28 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Badge, Button, Panel, SettingRow, Skeleton, Switch, toast } from '@anime-hub/ui';
+import { useFeatures, useSwitchFeature } from './hooks';
+
+/** Функции, которые включаются из админки вместо флагов `.env`. Переключённую вручную можно вернуть к значению из `.env`. */
+export function FeaturesPanel() {
+  const { t } = useTranslation('admin');
+  const q = useFeatures();
+  const change = useSwitchFeature();
+  const apply = (key: string, enabled: boolean | null) => change.mutate({ key, enabled }, { onError: () => toast(t('catalog.features.failed')) });
+  return (
+    <Panel title={t('catalog.features.title')}>
+      {q.isPending && <Skeleton width="100%" height="4rem" />}
+      {q.isError && <p role="alert">{t('catalog.error')}</p>}
+      {q.data?.items.map((f) => (
+        <SettingRow
+          key={f.key}
+          title={t(`catalog.features.items.${f.key}.title`, { defaultValue: f.key })}
+          hint={t(`catalog.features.items.${f.key}.hint`, { defaultValue: '' })}
+          badge={f.enabled !== f.default_enabled ? <Badge tone="warn">{t('catalog.features.overridden', { state: f.default_enabled ? t('catalog.providers.on') : t('catalog.providers.off') })}</Badge> : undefined}
+        >
+          <Switch aria-label={t(`catalog.features.items.${f.key}.title`, { defaultValue: f.key })} checked={f.enabled} disabled={change.isPending} onCheckedChange={(on) => apply(f.key, on)} />
+          {f.enabled !== f.default_enabled && <Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => apply(f.key, null)}>{t('catalog.providers.reset')}</Button>}
+        </SettingRow>
+      ))}
+    </Panel>
+  );
+}

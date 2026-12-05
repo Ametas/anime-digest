@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
+import { FeaturesPanel } from './FeaturesPanel';
 import { ProvidersPanel } from './ProvidersPanel';
 import { QuarantinePanel } from './QuarantinePanel';
 
@@ -63,5 +64,27 @@ describe('каталог в админке', () => {
     stubApi((c) => (c.path === '/v1/admin/catalog/quarantine' ? { body: { items: [], open_total: 0 } } : undefined));
     await renderApp(<QuarantinePanel />);
     expect(await screen.findByText('Открытых случаев нет.')).toBeInTheDocument();
+  });
+
+  it('функции: переключатель уходит в API, «Как в .env» возвращает значение из .env', async () => {
+    let state = { key: 'dub_subscriptions', enabled: false, default_enabled: false };
+    const calls = stubApi((c) => {
+      if (c.path === '/v1/admin/features' && c.method === 'GET') return { body: { items: [state] } };
+      if (c.path === '/v1/admin/features/dub_subscriptions' && c.method === 'PUT') {
+        const enabled = (c.body as { enabled: boolean | null }).enabled;
+        state = { ...state, enabled: enabled ?? state.default_enabled };
+        return { body: { items: [state] } };
+      }
+      return undefined;
+    });
+    await renderApp(<FeaturesPanel />);
+    const toggle = await screen.findByRole('switch', { name: 'Подписка на русскую озвучку' });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: true }));
+    expect(await screen.findByText('в .env: выключен')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Как в .env' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ enabled: null }));
+    await vi.waitFor(() => expect(screen.getByRole('switch', { name: 'Подписка на русскую озвучку' })).not.toBeChecked());
   });
 });
