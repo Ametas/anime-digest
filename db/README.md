@@ -61,11 +61,11 @@ sqlx-cli: `cargo install sqlx-cli --locked --no-default-features --features rust
 * **`hub`** — ядро, владеет пользователем: `users`, `identities` (способы входа), `bots` (реестр), `user_bots`
   (кому можно писать от имени бота), `user_settings` (общие настройки), `outbox` (транзакционный outbox), `audit_log`
   (без внешних ключей, живёт дольше пользователей), `admin_passkeys` (публичные ключи WebAuthn администраторов сайта, миграция 0031; роль
-  администратора она не задаёт: админ — тот, кто администратор чата модерации). Функции `hub.ensure_user(provider, external_id, username, display_name)`,
+  администратора она не задаёт: админ — тот, кто администратор чата модерации), `feature_flags` (переключатели функций из админки, миграция 0033: `key`, `enabled`, кто и когда; значение «по умолчанию» берётся из `.env`, строка в таблице сильнее). Функции `hub.ensure_user(provider, external_id, username, display_name)`,
   `hub.ensure_user_ex(...)` (то же + реферальный код, возвращает признак создания) и `hub.emit_event(topic, user_id, data)`.
 * **`billing`** — единая подписка на всю экосистему: `plans`, `features`, `plan_features`, `user_feature_overrides`,
   `subscriptions`, `payments`, `usage_counters` и два view.
-* **`catalog`** — общий каталог, принадлежит системе: `titles`, `title_names`, `genres`, `title_genres`, слой источников (`providers`, `title_external_ids`, `source_records`, `schedule_events`, `quarantine`, `match_overrides`, `genre_aliases`) и франшизы (`franchises`, `franchise_titles`, `franchise_keys`; названия у франшизы нет — его берут у первого по выходу сезона; слияние франшиз и привязка тайтлов — в API, `services/catalog/franchise_link.rs`).
+* **`catalog`** — общий каталог, принадлежит системе: `titles`, `title_names`, `genres`, `title_genres`, слой источников (`providers`, `provider_switches` (включён ли источник, миграция 0032: строка сильнее `CATALOG_PROVIDERS`, но не сильнее политики и ключей), `title_external_ids`, `source_records`, `schedule_events`, `quarantine`, `match_overrides`, `genre_aliases`) и франшизы (`franchises`, `franchise_titles`, `franchise_keys`; названия у франшизы нет — его берут у первого по выходу сезона; слияние франшиз и привязка тайтлов — в API, `services/catalog/franchise_link.rs`).
 * **`diary`** — «Дневник просмотра»: `entries`, `events`, `settings`, `import_jobs`.
 
 Бизнес-правила (автозавершение на последней серии, `planned` → `watching`, проверка лимитов) в БД **не** живут: они в слое
