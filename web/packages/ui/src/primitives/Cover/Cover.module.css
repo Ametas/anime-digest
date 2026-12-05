@@ -41,8 +41,7 @@
   font-weight: 900;
   line-height: 1;
   opacity: 0.2;
-  transform: var(--cv-glyph-tf, none);
-  transition: font-size var(--dur-slow) var(--out), transform 0.6s var(--out);
+  transition: font-size var(--dur-slow) var(--out);
   pointer-events: none;
 }
 

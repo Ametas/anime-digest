@@ -15,7 +15,7 @@ export function FranchiseCard({ franchise }: { franchise: Franchise }) {
   const share = franchise.entries_count === 0 ? 0 : (franchise.completed_count / franchise.entries_count) * 100;
   return (
     <li {...rise} className={styles.card}>
-      <div data-tilt className={styles.cover}>
+      <div className={styles.cover}>
         <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} title={franchise.name} />
         <OverlayButton aria-label={franchise.name} onClick={() => openFranchise(franchise.id)} />
       </div>
