@@ -1,12 +1,9 @@
-.content { overflow: hidden; }
+.reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-slow) var(--out), opacity var(--dur) var(--out); }
 
-.content[data-state='open'] { animation: down var(--dur-slow) var(--out); }
-.content[data-state='closed'] { animation: up var(--dur) var(--out); }
+.reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
 
-@keyframes down { from { height: 0; opacity: 0; } to { height: var(--radix-collapsible-content-height); opacity: 1; } }
-
-@keyframes up { from { height: var(--radix-collapsible-content-height); opacity: 1; } to { height: 0; opacity: 0; } }
+.inner { min-height: 0; overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .content[data-state] { animation: none; }
+  .reveal { transition: none; }
 }

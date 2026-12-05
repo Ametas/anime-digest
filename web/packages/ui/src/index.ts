@@ -41,6 +41,7 @@ export * from './primitives/ThemePicker';
 export * from './primitives/Tooltip';
 export * from './icons';
 export { useDebounce } from './hooks/useDebounce';
+export { reducedMotion } from './hooks/useReducedMotion';
 export { useGridColumns } from './hooks/useGridColumns';
 export { useEnterAnimation } from './hooks/useEnterAnimation';
 export { resetRise, useRise } from './hooks/useRise';

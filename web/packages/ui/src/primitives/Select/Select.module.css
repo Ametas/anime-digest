@@ -12,7 +12,7 @@
 
 .value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.chev { flex: 0 0 auto; color: var(--muted); transition: transform var(--dur) var(--out); }
+.chev { flex: 0 0 auto; color: var(--muted); transition: transform var(--dur) var(--spring); }
 .trigger[aria-expanded='true'] .chev { transform: rotate(180deg); }
 
 /* поповер: ширина не меньше кнопки; растёт и гаснет от кнопки, а не из центра */
@@ -28,10 +28,10 @@
   transform-origin: var(--radix-popover-content-transform-origin);
 }
 
-.panel[data-state='open'] { animation: pop var(--dur) var(--out); }
+.panel[data-state='open'] { animation: pop var(--dur) var(--spring); }
 .panel[data-state='closed'] { animation: unpop var(--dur-fast) ease-in; }
 
-@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.94); } }
 
 @keyframes unpop { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 
@@ -39,16 +39,24 @@
 
 .list { position: relative; width: 100%; }
 
-.option { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; border-radius: var(--r-sm); font-size: 0.875rem; cursor: pointer; transition: background-color var(--dur-fast); }
+/* подсветка активного пункта одна на весь список и перетекает к нему, как индикатор в навигации */
+.glide { position: absolute; inset: 0 0 auto; border-radius: var(--r-sm); background: var(--s2); pointer-events: none; }
 
-.option[data-active] { background: var(--s2); }
+.list[data-ready] .glide { transition: transform var(--dur) var(--out); }
+
+.option { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; border-radius: var(--r-sm); color: var(--muted); font-size: 0.875rem; cursor: pointer; transition: color var(--dur-fast); }
+
+.option[data-active] { color: var(--fg); }
 .option[aria-selected='true'] { color: var(--accent); font-weight: 600; }
 
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.check { flex: 0 0 auto; }
+.check { flex: 0 0 auto; animation: tick var(--dur) var(--spring); }
+
+@keyframes tick { from { opacity: 0; transform: scale(0.3) rotate(-30deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .panel[data-state] { animation: none; }
-  .chev, .trigger, .option { transition: none; }
+  .chev, .trigger, .option, .list[data-ready] .glide { transition: none; }
+  .check { animation: none; }
 }

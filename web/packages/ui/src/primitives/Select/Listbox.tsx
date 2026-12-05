@@ -1,6 +1,6 @@
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import { Check } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SelectOption } from './Select';
 import styles from './Select.module.css';
 
@@ -28,6 +28,8 @@ export const optionId = (listId: string, index: number) => `${listId}-${index}`;
 export function Listbox({ id, labelledBy, options, value, active, onActive, onChoose }: Props) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const first = useRef(true);
+  // подсветка плавно переезжает между пунктами, но при открытии сразу встаёт на выбранный
+  const [ready, setReady] = useState(false);
   const virtualizer = useVirtualizer({
     count: options.length,
     getScrollElement: () => scroller.current,
@@ -41,11 +43,14 @@ export function Listbox({ id, labelledBy, options, value, active, onActive, onCh
   useEffect(() => {
     virtualizer.scrollToIndex(active, { align: first.current ? 'center' : 'auto' });
     first.current = false;
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
   }, [active, virtualizer]);
   return (
     // фокус остаётся на кнопке: нажатие по списку (в том числе по полосе прокрутки) его не забирает
     <div ref={scroller} role="presentation" className={styles.scroll} onMouseDown={(e) => e.preventDefault()}>
-      <div role="listbox" id={id} aria-labelledby={labelledBy} className={styles.list} style={{ height: virtualizer.getTotalSize() }}>
+      <div role="listbox" id={id} aria-labelledby={labelledBy} className={styles.list} style={{ height: virtualizer.getTotalSize() }} data-ready={ready || undefined}>
+        <div aria-hidden="true" className={styles.glide} style={{ height: ITEM_HEIGHT, transform: `translateY(${active * ITEM_HEIGHT}px)` }} />
         {virtualizer.getVirtualItems().map((row) => {
           const option = options[row.index]!;
           const selected = option.value === value;
