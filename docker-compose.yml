@@ -290,12 +290,16 @@ services:
     profiles: [edge]
     restart: unless-stopped
     networks: [edge]
+    # Публикуется только proxy. По умолчанию 80/443 наружу, админка (:81) только на loopback. За внешним прокси (свой Caddy с TLS)
+    # задайте PROXY_HTTP_PUBLISH/PROXY_HTTPS_PUBLISH на loopback, см. .env.example.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${PROXY_HTTP_PUBLISH:-80}:80"
+      - "${PROXY_HTTPS_PUBLISH:-443}:443"
+      - "${PROXY_ADMIN_PUBLISH:-127.0.0.1:8081}:81"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:-:81}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
       IMG_HOSTS: ${IMG_HOSTS:-}
     volumes:
       - caddy_data:/data

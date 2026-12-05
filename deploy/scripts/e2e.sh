@@ -212,6 +212,9 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   check "с админской сессией: /api/v1/admin/me отдаёт JSON, а не страницу" sh -c "docker compose exec -T proxy wget -q -O - $ck http://127.0.0.1:81/api/v1/admin/me | grep -q '\"telegram_id\":42'"
   expect_status "админская сессия: изменение без X-Requested-With (CSRF) → 403" 403 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $ck")"
   expect_status "админская сессия: ошибочное подтверждение очистки → 400" 400 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $xr $ck")"
+  # Адрес клиента: X-Forwarded-For принимается от доверенного прокси (из контейнера proxy это loopback), в аудит попадает он.
+  expect_status "админская сессия: очистка источника с верным подтверждением → 200" 200 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"mal\"}' $json $xr $ck --header 'X-Forwarded-For: 203.0.113.9'")"
+  check "аудит: действие админа записано с адресом клиента и номером запроса" sh -c "docker compose exec -T postgres sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Atc \"select actor_id, ip, request_id is not null from hub.audit_log where action = '\\''catalog.purge_provider'\\'' order by id desc limit 1\"' | grep -qx 'admin:tg42|203.0.113.9|t'"
   expect_status "админский хост не проксирует пользовательские маршруты: /api/v1/me → 404" 404 "$(admin_status /api/v1/me "$ck")"
   expect_status "админская cookie не даёт пользовательских прав в API: /v1/me → 403" 403 "$(dc exec -T proxy sh -c "wget -S -q -O /dev/null $ck http://api:8080/v1/me 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)"
   expect_status "админская сессия: выход → 204" 204 "$(admin_status /api/v1/auth/admin/logout "--post-data='' $xr $ck")"
