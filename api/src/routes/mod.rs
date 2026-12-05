@@ -30,7 +30,7 @@ use tracing::Level;
 use crate::{
     auth::{Scope, authenticate, require_scope, require_user},
     error::ApiError,
-    http::request_id::request_id,
+    http::{request_id::request_id, security_headers::security_headers},
     services::diary::import_file,
     state::AppState,
 };
@@ -332,6 +332,7 @@ pub fn router(state: AppState) -> Router {
                 })
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
+        .layer(middleware::from_fn(security_headers))
         // Самый внешний слой: идентификатор запроса виден и трассировке, и ошибкам.
         .layer(middleware::from_fn(request_id))
         .with_state(state)
