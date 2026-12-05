@@ -217,7 +217,7 @@ pub(in super::super) fn can_add(
 
 /// Подписка на озвучку предлагается, только если функция включена, источник расписания озвучки (AniLiberty) допущен и он знает этот тайтл.
 pub(super) fn dub_available(cfg: &ProvidersConfig, source: &str, mapped_has_dub: bool) -> bool {
-    cfg.dub_subscriptions
+    cfg.dub_subscriptions.get()
         && cfg.settings("anilibria").is_some_and(|s| s.enabled.get())
         && (source == "anilibria" || mapped_has_dub)
 }

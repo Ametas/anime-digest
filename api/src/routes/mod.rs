@@ -264,6 +264,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/subscriptions/{id}", delete(admin::revoke))
         .route("/admin/catalog/providers", get(admin::catalog_providers))
+        .route("/admin/features", get(admin::features))
+        .route("/admin/features/{key}", put(admin::feature_switch))
         .route(
             "/admin/catalog/providers/{code}",
             put(admin::catalog_provider_switch),

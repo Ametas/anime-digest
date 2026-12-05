@@ -376,6 +376,62 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/features:
+    get:
+      tags:
+      - admin
+      summary: Функции, которые переключаются из админки, и их состояние.
+      operationId: admin_features
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeaturesList'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/features/{key}:
+    put:
+      tags:
+      - admin
+      summary: Включить или выключить функцию на ходу; `null` возвращает значение из `.env`. Изменение пишется в аудит, API и воркер подхватывают его за секунды.
+      operationId: admin_feature_switch
+      parameters:
+      - name: key
+        in: path
+        description: 'Ключ функции: dub_subscriptions'
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderSwitchBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeaturesList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/me:
     get:
       tags:
@@ -5115,6 +5171,32 @@ components:
           - 'null'
           format: int64
           description: Израсходовано в текущем периоде (только у лимитных).
+    FeatureStatus:
+      type: object
+      description: Состояние функции для админки.
+      required:
+      - key
+      - enabled
+      - default_enabled
+      properties:
+        default_enabled:
+          type: boolean
+          description: 'Значение из `.env`: отличается от `enabled`, если функцию переключили в админке.'
+        enabled:
+          type: boolean
+          description: Включена сейчас.
+        key:
+          type: string
+    FeaturesList:
+      type: object
+      description: Переключаемые функции (замена флагов `.env`).
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureStatus'
     FranchiseChip:
       type: object
       description: Франшиза в строке фильтра.

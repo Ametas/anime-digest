@@ -40,6 +40,11 @@ async fn main() -> Result<()> {
     let limiter = RateLimiter::new(redis.clone(), config.rate.prefix.clone());
     let providers = Registry::build(config.providers.clone(), redis.clone(), &config.rate.prefix)?;
     // Переключатели из админки сильнее `.env`; дальше API перечитывает их каждые несколько секунд (воркер делает то же).
+    if anime_api::services::providers::switches::seed_from_env(&db, providers.config()).await? {
+        tracing::info!(
+            "provider and feature switches were seeded from .env; the variables can be removed now"
+        );
+    }
     anime_api::services::providers::switches::apply(&db, providers.config()).await?;
     tracing::info!(enabled = ?providers.config().enabled_codes(), "catalog providers");
     let port = config.port;

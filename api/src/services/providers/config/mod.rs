@@ -22,8 +22,11 @@ pub struct ProvidersConfig {
     pub default_search_source: Option<String>,
     /// Квота живых запросов к источникам на пользователя в минуту (считаются только промахи кеша).
     pub search_quota_per_min: u32,
-    /// Подписка на выход русской озвучки (`DUB_SUBSCRIPTIONS_ENABLED`, по умолчанию выключена). Нужен допущенный источник расписания озвучки (AniLiberty).
-    pub dub_subscriptions: bool,
+    /// Подписка на выход русской озвучки (по умолчанию выключена). Нужен допущенный источник расписания озвучки (AniLiberty). Переключается в админке
+    /// (`hub.feature_flags`, ключ `dub_subscriptions`); `DUB_SUBSCRIPTIONS_ENABLED` задаёт только стартовое значение.
+    pub dub_subscriptions: Switch,
+    /// Значение `DUB_SUBSCRIPTIONS_ENABLED` из `.env`: к нему возвращается функция, когда переключатель в админке снят.
+    pub dub_default: bool,
 }
 
 impl ProvidersConfig {
@@ -98,6 +101,7 @@ impl ProvidersConfig {
         })?;
         let link_exclude = env.providers("CATALOG_LINK_EXCLUDE", Vec::new)?;
 
+        let dub_default = env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?;
         Ok(Self {
             providers,
             priorities: Priorities::new(default_order, groups),
@@ -109,7 +113,8 @@ impl ProvidersConfig {
                 .var("SEARCH_DEFAULT_SOURCE")
                 .map(|v| v.trim().to_lowercase()),
             search_quota_per_min: env.num("SOURCE_SEARCH_PER_USER_PER_MIN", 6)?.max(1),
-            dub_subscriptions: env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?,
+            dub_subscriptions: Switch::new(dub_default),
+            dub_default,
         })
     }
 }

@@ -270,3 +270,178 @@ async fn requests_are_counted_per_day_separately_for_the_worker_and_for_users(po
     );
     assert_eq!(days[1]["worker"], 0);
 }
+
+async fn feature(app: &TestApp, key: &str) -> Value {
+    let r = app
+        .call_with(
+            Method::GET,
+            "/v1/admin/features",
+            Some(TOK_ADMIN),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["key"] == key)
+        .unwrap_or_else(|| panic!("нет функции {key}"))
+        .clone()
+}
+
+async fn put_feature(app: &TestApp, key: &str, body: Value) -> Resp {
+    app.call_with(
+        Method::PUT,
+        &format!("/v1/admin/features/{key}"),
+        Some(TOK_ADMIN),
+        None,
+        Some(body),
+        &[],
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn a_feature_flag_is_switched_from_the_admin_and_goes_back_to_env(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("DUB_SUBSCRIPTIONS_ENABLED", "false")]).await;
+    let f = feature(&app, "dub_subscriptions").await;
+    assert_eq!(
+        (f["enabled"].as_bool(), f["default_enabled"].as_bool()),
+        (Some(false), Some(false))
+    );
+    assert!(!app.providers.config().dub_subscriptions.get());
+
+    let r = put_feature(&app, "dub_subscriptions", json!({ "enabled": true })).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(app.providers.config().dub_subscriptions.get());
+    let f = feature(&app, "dub_subscriptions").await;
+    assert_eq!(
+        (f["enabled"].as_bool(), f["default_enabled"].as_bool()),
+        (Some(true), Some(false))
+    );
+    assert_eq!(
+        app.count("select count(*) from hub.audit_log where action = 'feature.switch'")
+            .await,
+        1
+    );
+
+    assert_eq!(
+        put_feature(&app, "dub_subscriptions", json!({ "enabled": null }))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert!(!app.providers.config().dub_subscriptions.get());
+    assert_eq!(app.count("select count(*) from hub.feature_flags").await, 0);
+
+    assert_eq!(
+        put_feature(&app, "nothing", json!({ "enabled": true }))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    // бот переключать не может
+    let r = app
+        .call_with(
+            Method::PUT,
+            "/v1/admin/features/dub_subscriptions",
+            Some(TOK_DIARY),
+            None,
+            Some(json!({ "enabled": true })),
+            &[],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(!app.providers.config().dub_subscriptions.get());
+}
+
+#[sqlx::test]
+async fn env_values_are_moved_into_the_admin_once_and_the_variables_can_then_be_removed(
+    pool: PgPool,
+) {
+    use anime_api::services::providers::{ProvidersConfig, switches};
+    let cfg = |vars: &'static [(&'static str, &'static str)]| {
+        ProvidersConfig::from_lookup(&|k| {
+            vars.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
+        })
+        .unwrap()
+    };
+    // старый .env: источники и флаг озвучки заданы переменными
+    let old = cfg(&[
+        ("CATALOG_PROVIDERS", "shikimori,kitsu,yummyanime"),
+        ("DUB_SUBSCRIPTIONS_ENABLED", "true"),
+    ]);
+    assert!(
+        switches::seed_from_env(&pool, &old).await.unwrap(),
+        "первый запуск переносит"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "select count(*) from catalog.provider_switches where enabled and updated_by = 'env'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        3
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "select count(*) from hub.feature_flags where key = 'dub_subscriptions' and enabled"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        1
+    );
+    // повторный запуск ничего не делает, даже если .env изменился
+    assert!(
+        !switches::seed_from_env(&pool, &cfg(&[("CATALOG_PROVIDERS", "shikimori")]))
+            .await
+            .unwrap()
+    );
+
+    // переменные удалены: процесс стартует с умолчаниями, но переключатели из БД возвращают то, что было включено
+    let bare = cfg(&[]);
+    assert_eq!(bare.enabled_codes(), vec!["shikimori"]);
+    assert!(!bare.dub_subscriptions.get());
+    switches::apply(&pool, &bare).await.unwrap();
+    assert_eq!(
+        bare.enabled_codes(),
+        vec!["shikimori", "kitsu", "yummyanime"]
+    );
+    assert!(bare.dub_subscriptions.get());
+}
+
+#[sqlx::test]
+async fn seeding_never_overwrites_a_switch_the_admin_already_set_and_skips_unavailable_sources(
+    pool: PgPool,
+) {
+    use anime_api::services::providers::{ProvidersConfig, switches};
+    sqlx::query("insert into catalog.provider_switches (code, enabled, updated_by) values ('kitsu', false, 'admin:ops')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // anilist в списке, но политика его не допускает: переносить нечего
+    let cfg = ProvidersConfig::from_lookup(&|k| {
+        (k == "CATALOG_PROVIDERS").then(|| "shikimori,kitsu,anilist".to_string())
+    })
+    .unwrap();
+    assert!(switches::seed_from_env(&pool, &cfg).await.unwrap());
+    let rows: Vec<(String, bool)> =
+        sqlx::query_as("select code, enabled from catalog.provider_switches order by code")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("kitsu".to_string(), false),
+            ("shikimori".to_string(), true)
+        ]
+    );
+}

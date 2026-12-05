@@ -174,6 +174,61 @@ pub async fn catalog_provider_switch(
     Ok(Json(catalog_admin::health(&state.providers).await))
 }
 
+/// Переключаемые функции (замена флагов `.env`).
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct FeaturesList {
+    pub items: Vec<crate::services::providers::switches::FeatureStatus>,
+}
+
+/// Функции, которые переключаются из админки, и их состояние.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/features",
+    operation_id = "admin_features",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses((status = 200, body = FeaturesList), (status = 403, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn features(State(state): State<AppState>) -> Json<FeaturesList> {
+    Json(FeaturesList {
+        items: crate::services::providers::switches::features(state.providers.config()),
+    })
+}
+
+/// Включить или выключить функцию на ходу; `null` возвращает значение из `.env`. Изменение пишется в аудит, API и воркер подхватывают его за секунды.
+#[utoipa::path(
+    put,
+    path = "/v1/admin/features/{key}",
+    operation_id = "admin_feature_switch",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("key" = String, Path, description = "Ключ функции: dub_subscriptions")),
+    request_body = ProviderSwitchBody,
+    responses(
+        (status = 200, body = FeaturesList),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn feature_switch(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    Json(body): Json<ProviderSwitchBody>,
+) -> Result<Json<FeaturesList>, ApiError> {
+    crate::services::providers::switches::set_feature(
+        &state.db,
+        state.providers.config(),
+        &principal.name,
+        &key,
+        body.enabled,
+    )
+    .await?;
+    Ok(Json(FeaturesList {
+        items: crate::services::providers::switches::features(state.providers.config()),
+    }))
+}
+
 /// Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.
 #[utoipa::path(
     get,
