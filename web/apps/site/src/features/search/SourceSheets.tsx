@@ -1,0 +1,83 @@
+import { ApiError } from '@anime-hub/api/site';
+import { useTranslation } from '@anime-hub/i18n';
+import { Badge, Button } from '@anime-hub/ui';
+import { Link } from 'react-router';
+import { TitlePreview } from '../diary/TitlePreview';
+import { TitleSheetContent } from '../diary/TitleSheet';
+import { useOpenTitle } from '../diary/useOpenTitle';
+import { HitRow } from './HitRow';
+import { useAddSourceFranchise, useAddToDiary, useSourceCard, useSourceFranchise, useSources } from './hooks';
+import { fromSourceHit, type Hit } from './model';
+import { seedOf } from './model';
+import styles from './SourceSheets.module.css';
+
+/** Текст ошибки загрузки: «слишком много запросов» отличаем от остальных, чтобы человек знал, что подождать достаточно. */
+function useErrorText() {
+  const { t } = useTranslation('site');
+  return (error: unknown) => (error instanceof ApiError && error.status === 429 ? t('search.rateLimited') : t('search.sheet.error'));
+}
+
+/**
+ * Шторка тайтла из результатов поиска. Если тайтл уже есть в каталоге, открывается обычная шторка записи (или карточка каталога);
+ * если нет — карточка источника: описание, жанры, «В дневник» и «Состав франшизы».
+ */
+export function SourceCardContent({ source, externalId }: { source: string; externalId: string }) {
+  const { t } = useTranslation('site');
+  const card = useSourceCard(source, externalId);
+  const add = useAddToDiary();
+  const sources = useSources();
+  const { openSourceFranchise } = useOpenTitle();
+  const errorText = useErrorText();
+  if (card.isPending) return <p role="status">{t('search.sheet.loading')}</p>;
+  if (card.isError) return <p role="alert">{errorText(card.error)}</p>;
+  const data = card.data;
+  if (data.title_id != null) return <TitleSheetContent id={data.title_id} />;
+  const kind = data.kind ? t(`diary.kind.${data.kind}`, { defaultValue: data.kind.toUpperCase() }) : null;
+  const meta = [kind, data.year, data.episodes_total != null ? t('search.episodes', { count: data.episodes_total }) : null].filter(Boolean).join(' · ');
+  const original = data.names.find((n) => n.kind === 'orig')?.name;
+  const hasFranchises = sources.data?.sources.find((s) => s.code === source)?.capabilities?.franchises ?? false;
+  return (
+    <TitlePreview seed={seedOf(`${source}:${externalId}`)} name={data.display_name} original={original} poster={data.image_url} meta={meta} genres={data.genres} description={data.description}>
+      <p className={styles.source}>{t('search.sheet.source', { name: data.source_name })}</p>
+      <div className={styles.actions}>
+        <Button variant="fill" disabled={!data.can_add} loading={add.isPending} onClick={() => add.mutate({ kind: 'source', source, externalId })}>{t('search.add')}</Button>
+        {hasFranchises && <Button onClick={() => openSourceFranchise(source, externalId)}>{t('search.sheet.franchise')}</Button>}
+      </div>
+      {!data.can_add && <p className={styles.source}>{t(`search.cannotAdd.${data.can_add_reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</p>}
+      {add.isError && <p role="alert">{t('search.addError')}</p>}
+    </TitlePreview>
+  );
+}
+
+/** Шторка состава франшизы у источника: сезоны, фильмы и спешлы по порядку; у каждого «В дневник», по названию открывается карточка; сверху — «Добавить всю франшизу». */
+export function SourceFranchiseContent({ source, externalId }: { source: string; externalId: string }) {
+  const { t } = useTranslation('site');
+  const franchise = useSourceFranchise(source, externalId);
+  const add = useAddSourceFranchise();
+  const addTitle = useAddToDiary();
+  const { openSource } = useOpenTitle();
+  const errorText = useErrorText();
+  if (franchise.isPending) return <p role="status">{t('search.sheet.loading')}</p>;
+  if (franchise.isError) return <p role="alert">{errorText(franchise.error)}</p>;
+  const first = franchise.data.pages[0]!;
+  const hits = franchise.data.pages.flatMap((p) => p.items.map(fromSourceHit));
+  const open = (hit: Hit) => { if (hit.source) openSource(hit.source.code, hit.source.externalId); };
+  const result = add.data;
+  return (
+    <div className={styles.members}>
+      <h3 className={styles.title}>{first.name ?? t('diary.sheet.franchiseCard')}</h3>
+      <p className={styles.source}>{t('search.sheet.inDiary', { total: first.total, count: first.in_diary })}</p>
+      <div className={styles.actions}>
+        <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ source, externalId })}>{t('search.group.addAll')}</Button>
+        {result && !result.limit_reached && <Link to="/diary" className={styles.go}>{t('search.goDiary')}</Link>}
+      </div>
+      {result && <p role="status" className={styles.source}>{result.limit_reached ? t('diary.sheet.limit') : t('search.sheet.added', { added: result.added, existing: result.existing })}</p>}
+      {add.isError && <p role="alert">{t('search.addError')}</p>}
+      <ul className={styles.list}>
+        {hits.map((h) => <HitRow key={h.key} hit={h} query="" adding={addTitle.isPending && addTitle.variables?.kind === 'source' && h.source?.externalId === addTitle.variables.externalId} onAdd={(x) => addTitle.mutate(x.target)} onOpen={open} />)}
+      </ul>
+      {franchise.hasNextPage && <Button loading={franchise.isFetchingNextPage} onClick={() => void franchise.fetchNextPage()}>{t('search.more')}</Button>}
+      {first.side_total > 0 && <Badge>{t('search.sheet.side', { count: first.side_total })}</Badge>}
+    </div>
+  );
+}

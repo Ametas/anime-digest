@@ -1,75 +1,101 @@
-import { useTranslation } from '@anime-hub/i18n';
 import { ApiError } from '@anime-hub/api/site';
-import { Button, Chip, EmptyState, SearchField, toast, useDebounce } from '@anime-hub/ui';
+import { useTranslation } from '@anime-hub/i18n';
+import { Chip, SearchField, toast, useDebounce } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
-import { HitRow } from './HitRow';
-import { useAddToDiary, useSearch, useSources } from './hooks';
-import { CATALOG, type Hit, MAX_QUERY, MIN_QUERY } from './model';
+import { useNavigate } from 'react-router';
+import { useOpenTitle } from '../diary/useOpenTitle';
+import { useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
+import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
+import { Results } from './Results';
 import { SearchSkeleton } from './SearchSkeleton';
 import { Suggestions } from './Suggestions';
 import { useRecent } from './useRecent';
 import styles from './SearchScreen.module.css';
 
-/** Экран поиска: строка, чипы источников, подсказки, результаты по страницам, добавление в дневник. Лимиты и допуск источников решает API. */
+/** Пауза после последней нажатой клавиши, по истечении которой запрос уходит. Короче нельзя: каждая буква тратила бы лимит источника. */
+const TYPING_PAUSE_MS = 700;
+
+/** Тексты ошибок добавления: лимит тарифа и «слишком много запросов» отличаем от остальных. */
+function addErrorText(t: (key: string) => string, e: unknown) {
+  if (e instanceof ApiError && e.code === 'limit_exceeded') return t('search.limit');
+  if (e instanceof ApiError && (e.code === 'rate_limited' || e.status === 429)) return t('search.rateLimited');
+  return t('search.addError');
+}
+
+/**
+ * Экран поиска: строка (запрос уходит после паузы в наборе или по Enter), чипы источников и режим «по франшизам», подсказки, результаты,
+ * добавление в дневник и открытие тайтла или франшизы в боковой шторке. Лимиты и допуск источников решает API.
+ */
 export function SearchScreen() {
   const { t } = useTranslation('site');
+  const navigate = useNavigate();
+  const { openTitle, openSource, openSourceFranchise } = useOpenTitle();
   const sources = useSources();
   const [text, setText] = useState('');
+  const [forced, setForced] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const q = useDebounce(text.trim(), 300);
+  const [grouped, setGrouped] = useState(false);
+  const trimmed = text.trim();
+  const paused = useDebounce(trimmed, TYPING_PAUSE_MS);
+  // Enter отправляет запрос сразу; пока текст тот же, пауза не нужна
+  const q = forced === trimmed ? trimmed : paused;
+  const typing = trimmed !== q && trimmed.length >= MIN_QUERY;
   const [recent, remember] = useRecent();
   const list = sources.data?.sources ?? [];
   // без живых источников остаётся свой каталог: сайт не решает, есть ли поиск, это сообщает API
   const source = chosen ?? sources.data?.default_source ?? (sources.isSuccess ? CATALOG : '');
-  const search = useSearch(source, q);
+  const canGroup = source !== CATALOG && (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
+  const search = useSearch(source, q, grouped && canGroup);
   const add = useAddToDiary();
-  const [pending, setPending] = useState<string | null>(null);
+  const addFranchise = useAddSourceFranchise();
+  const [adding, setAdding] = useState<string | null>(null);
 
   const examples = t('search.typer', { returnObjects: true }) as string[];
-  const pages = search.data?.pages ?? [];
-  const hits = pages.flatMap((p) => p.hits);
-  const last = pages.at(-1);
   const ready = q.length >= MIN_QUERY;
-  const attribution = pages[0]?.attribution;
-  const found = ready && last?.status === 'ok' && hits.length > 0;
+  const pages = search.data?.pages ?? [];
+  const found = ready && pages.at(-1)?.status === 'ok' && pages.some((p) => p.hits.length > 0);
   // запрос запоминается, когда по нему что-то нашлось
   useEffect(() => { if (found) remember(q); }, [found, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const toDiary = { action: { label: t('search.goDiary'), onClick: () => void navigate('/diary') } };
   const onAdd = (hit: Hit) => {
-    setPending(hit.key);
+    setAdding(hit.key);
     add.mutate(hit.target, {
-      onSuccess: () => toast(t('search.added', { name: hit.name })),
-      onError: (e) => toast(e instanceof ApiError && e.code === 'limit_exceeded' ? t('search.limit') : e instanceof ApiError && e.code === 'rate_limited' ? t('search.rateLimited') : t('search.addError')),
-      onSettled: () => setPending(null),
+      onSuccess: () => toast(t('search.added', { name: hit.name }), toDiary),
+      onError: (e) => toast(addErrorText(t, e)),
+      onSettled: () => setAdding(null),
     });
+  };
+  const onAddGroup = (g: Group) => {
+    setAdding(g.key);
+    addFranchise.mutate({ source: g.source, externalId: g.externalId }, {
+      onSuccess: (r) => toast(r.limit_reached ? t('diary.sheet.limit') : t('search.group.added', { name: g.name, added: r.added, existing: r.existing }), r.limit_reached ? undefined : toDiary),
+      onError: (e) => toast(addErrorText(t, e)),
+      onSettled: () => setAdding(null),
+    });
+  };
+  const onOpen = (hit: Hit) => {
+    if (hit.titleId != null) openTitle(hit.titleId);
+    else if (hit.source) openSource(hit.source.code, hit.source.externalId);
   };
 
   return (
     <div>
-      <SearchField label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')} />
-      {list.length > 1 && (
+      <SearchField
+        label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
+        onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
+      />
+      {(list.length > 1 || canGroup) && (
         <div className={styles.chips} role="group" aria-label={t('search.sources')}>
-          {list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
+          {list.length > 1 && list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
+          {canGroup && <Chip pressed={grouped} onPressedChange={setGrouped}>{t('search.grouped')}</Chip>}
         </div>
       )}
-      {!ready && <Suggestions recent={recent} onPick={setText} />}
-      {ready && search.isPending && <SearchSkeleton />}
-      {ready && search.isError && <p role="alert" className={styles.note}>{t('search.error')}</p>}
-      {ready && last?.status === 'empty' && <EmptyState title={t('search.emptyTitle')}>{t('search.emptyHint')}</EmptyState>}
-      {ready && (last?.status === 'unavailable' || last?.status === 'rate_limited') && (
-        <p role="alert" className={styles.note}>
-          {t(last.status === 'unavailable' ? 'search.unavailable' : 'search.rateLimited')}
-          {last.retryable && <Button size="sm" onClick={() => search.refetch()}>{t('search.retry')}</Button>}
-        </p>
+      {!ready && !typing && <Suggestions recent={recent} onPick={setText} />}
+      {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
+      {ready && !search.isPending && (
+        <Results search={search} q={q} typing={typing} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup} />
       )}
-      {hits.length > 0 && (
-        <>
-          <p className={styles.count}>{t(search.hasNextPage ? 'search.foundMore' : 'search.found', { count: hits.length })}</p>
-          <ul className={styles.list}>{hits.map((h) => <HitRow key={h.key} hit={h} query={q} adding={pending === h.key} onAdd={onAdd} />)}</ul>
-        </>
-      )}
-      {search.hasNextPage && <Button loading={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>{t('search.more')}</Button>}
-      {attribution && <p className={styles.attribution}>{t('search.attribution', { text: attribution })}</p>}
     </div>
   );
 }

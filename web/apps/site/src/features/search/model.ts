@@ -2,6 +2,7 @@ import type { components } from '@anime-hub/api/site';
 
 type SourceHit = components['schemas']['SourceHit'];
 type SearchItem = components['schemas']['SearchItem'];
+type SourceSearchPage = components['schemas']['SourceSearchPage'];
 export type Status = components['schemas']['Status'];
 
 /** Строка поиска короче этого в API не уходит (контракт: 2..100 символов). */
@@ -28,6 +29,10 @@ export interface Hit {
   /** Причина отказа от источника (`store_on_add_disabled`, `no_creatable_id`). */
   reason: string | null;
   target: AddTarget;
+  /** id тайтла в каталоге, если он там уже есть: по нему открывается шторка записи. */
+  titleId: number | null;
+  /** Код источника и идентификатор у него: по ним открывается карточка источника, когда тайтла в каталоге ещё нет. */
+  source: { code: string; externalId: string } | null;
 }
 
 export function fromSourceHit(hit: SourceHit): Hit {
@@ -44,6 +49,8 @@ export function fromSourceHit(hit: SourceHit): Hit {
     canAdd: hit.can_add,
     reason: hit.can_add_reason ?? null,
     target: { kind: 'source', source: hit.source, externalId: hit.external_id },
+    titleId: hit.title_id ?? null,
+    source: { code: hit.source, externalId: hit.external_id },
   };
 }
 
@@ -60,8 +67,43 @@ export function fromCatalogItem(item: SearchItem): Hit {
     canAdd: true,
     reason: null,
     target: { kind: 'title', id: item.id },
+    titleId: item.id,
+    source: null,
   };
 }
+
+/** Франшиза в результатах поиска: несколько тайтлов выдачи с одним ключом (или состав, который источник отдаёт только по запросу). */
+export interface Group {
+  key: string;
+  name: string;
+  /** Сколько тайтлов страницы вошло в группу. */
+  titles: number;
+  /** Сколько из них уже в дневнике. */
+  inDiary: number;
+  /** Тайтл, по которому у источника открывается состав. */
+  source: string;
+  externalId: string;
+  /** Принадлежность к франшизе неизвестна, пока не запросишь состав. */
+  lookup: boolean;
+  /** Лучший по виду участник группы: по нему рисуется обложка и подпись. */
+  lead: Hit | null;
+}
+
+/** Группы страницы: группа с одним тайтлом и известной принадлежностью — просто тайтл, франшизой её не называем. */
+export function toGroups(page: SourceSearchPage, hits: Hit[]): Group[] {
+  return page.franchises.map((g) => ({
+    key: `${g.source}:${g.group_key ?? g.external_id}`,
+    name: g.name,
+    titles: g.titles,
+    inDiary: g.in_diary,
+    source: g.source,
+    externalId: g.external_id,
+    lookup: g.lookup,
+    lead: hits.find((h) => h.source?.code === g.source && h.source.externalId === g.external_id) ?? null,
+  }));
+}
+
+export const isFranchise = (g: Group) => g.titles > 1 || g.lookup;
 
 /** Число для палитры обложки из строки: у одного результата цвет всегда один. */
 export function seedOf(key: string): number {

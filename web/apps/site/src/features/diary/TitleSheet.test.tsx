@@ -30,6 +30,8 @@ function fakeApi() {
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
       case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
+      case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
+      case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
       case 'DELETE /v1/me/diary/entries/1': return new Response(null, { status: 204 });
       case 'POST /v1/me/diary/entries': return ok(entry);
       case 'POST /v1/me/diary/franchises/7/add-all': return ok({ added: 1, existing: 1, limit_reached: false, skipped: 0, source: 'shikimori' });
@@ -108,5 +110,25 @@ describe('шторка карточки тайтла', () => {
     fakeApi();
     await renderAt('/');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('быстрый выбор серии: «С нуля» и конкретная серия уходят в API абсолютным числом', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Серия 9: Данданн' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'С нуля' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Все серии' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ progress: 9 }, { progress: 0 }, { progress: 12 }]));
+  });
+
+  it('стрелки по франшизе: у первого тайтла «назад» выключена, «вперёд» открывает соседа', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('1 / 2')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Это первый тайтл франшизы' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Следующий тайтл франшизы: Данданн: фильм' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/entries/2')).toBe(true));
   });
 });

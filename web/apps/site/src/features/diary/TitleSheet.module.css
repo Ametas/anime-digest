@@ -58,3 +58,17 @@
 @media (prefers-reduced-motion: reduce) {
   .sheet > *, .swap .heroCover, .swap .heroBot { animation: none; }
 }
+
+/* стрелки по франшизе поверх обложки, слева сверху (справа плавает кнопка закрытия) */
+.nav { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 8px; }
+
+.navAt { padding: 0 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--on-fill); font-size: 0.75rem; font-weight: 700; line-height: 28px; }
+
+/* широкая шторка: обложка слева на всю высоту и не уезжает, управление справа в одну колонку */
+@container sheet (min-width: 46rem) {
+  .sheet:has(> .hero) { display: grid; grid-template-columns: minmax(16rem, 5fr) 7fr; align-items: start; gap: 22px clamp(24px, 3vw, 56px); }
+
+  .sheet:has(> .hero) > .hero { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 0; aspect-ratio: 2 / 3; }
+
+  .sheet:has(> .hero) > :not(.hero) { grid-column: 2; }
+}

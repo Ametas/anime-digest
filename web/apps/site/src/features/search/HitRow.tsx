@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Cover, Highlight, useRise } from '@anime-hub/ui';
+import { Badge, Button, Cover, Highlight, OverlayButton, useRise } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
 import { type Hit, seedOf } from './model';
 import styles from './HitRow.module.css';
@@ -10,10 +10,12 @@ interface Props {
   query: string;
   adding: boolean;
   onAdd: (hit: Hit) => void;
+  /** Открыть тайтл в боковой шторке (по названию и по обложке). */
+  onOpen: (hit: Hit) => void;
 }
 
-/** Строка результата: обложка, название с подсветкой совпадения, оригинал · тип · год; справа — «в дневнике: …» или «В дневник». Отказ источника объясняется текстом, а не молчанием. */
-export function HitRow({ hit, query, adding, onAdd }: Props) {
+/** Строка результата: обложка и название (по ним открывается шторка тайтла), оригинал · тип · год; справа — «в дневнике: …» или «В дневник». Отказ источника объясняется строкой. */
+export function HitRow({ hit, query, adding, onAdd, onOpen }: Props) {
   const { t } = useTranslation('site');
   const rise = useRise();
   const kind = hit.kind ? t(`diary.kind.${hit.kind}`, { defaultValue: hit.kind.toUpperCase() }) : null;
@@ -21,9 +23,13 @@ export function HitRow({ hit, query, adding, onAdd }: Props) {
   const meta = [kind, hit.year, episodes].filter(Boolean).join(' · ');
   return (
     <li {...rise} data-row className={styles.row}>
-      <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
+      <div className={styles.cover}>
+        <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
+        {/* дубль названия для мыши: клавиатуре и скринридеру хватает кнопки-названия */}
+        <OverlayButton aria-label={hit.name} aria-hidden tabIndex={-1} onClick={() => onOpen(hit)} />
+      </div>
       <div className={styles.main}>
-        <span className={styles.name}><Highlight text={hit.name} query={query} /></span>
+        <Button variant="link" className={styles.name} onClick={() => onOpen(hit)}><Highlight text={hit.name} query={query} /></Button>
         <span className={styles.orig}>{[hit.original && <Highlight key="o" text={hit.original} query={query} />, meta].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</span>
         {!hit.canAdd && !hit.inDiary && <span className={styles.orig}>{t(`search.cannotAdd.${hit.reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</span>}
       </div>

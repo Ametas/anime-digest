@@ -170,7 +170,21 @@
       "inDiary": "В дневнике {{count}} из {{total}}",
       "addAll": "Добавить весь состав",
       "limit": "Лимит тарифа исчерпан: остальные тайтлы не добавлены.",
-      "ratio": "{{current}} / {{total}}"
+      "ratio": "{{current}} / {{total}}",
+      "prevTitle": "Предыдущий тайтл франшизы: {{name}}",
+      "nextTitle": "Следующий тайтл франшизы: {{name}}",
+      "noPrev": "Это первый тайтл франшизы",
+      "noNext": "Это последний тайтл франшизы",
+      "position": "{{current}} / {{total}}",
+      "pick": {
+        "group": "Быстрый выбор серии",
+        "zero": "С нуля",
+        "last": "Все серии",
+        "slider": "Серия",
+        "minus10": "−10",
+        "plus10": "+10",
+        "episode": "Серия {{n}}: {{name}}"
+      }
     },
     "strip": {
       "label": "Тайтлы франшизы {{name}}",
@@ -277,7 +291,36 @@
       "Данданн",
       "Steins;Gate",
       "Cowboy Bebop"
-    ]
+    ],
+    "retryIn": "Повтор через {{seconds}} с.",
+    "grouped": "По франшизам",
+    "goDiary": "Перейти в дневник",
+    "group": {
+      "titles_one": "{{count}} тайтл в выдаче",
+      "titles_few": "{{count}} тайтла в выдаче",
+      "titles_many": "{{count}} тайтлов в выдаче",
+      "titles_other": "{{count}} тайтла в выдаче",
+      "lookup": "состав по запросу",
+      "inDiary_one": "{{count}} в дневнике",
+      "inDiary_few": "{{count}} в дневнике",
+      "inDiary_many": "{{count}} в дневнике",
+      "inDiary_other": "{{count}} в дневнике",
+      "allIn": "всё в дневнике",
+      "open": "Состав",
+      "openNamed": "Состав франшизы: {{name}}",
+      "addAll": "Добавить всю франшизу",
+      "addAllNamed": "Добавить в дневник всю франшизу: {{name}}",
+      "added": "Франшиза «{{name}}»: добавлено {{added}}, уже было {{existing}}"
+    },
+    "sheet": {
+      "loading": "Загружаем…",
+      "error": "Не удалось загрузить. Попробуйте ещё раз.",
+      "source": "Источник: {{name}}",
+      "franchise": "Состав франшизы",
+      "inDiary": "Тайтлов: {{total}}, в дневнике: {{count}}",
+      "added": "Добавлено: {{added}}, уже было: {{existing}}",
+      "side": "Побочных историй: {{count}}"
+    }
   },
   "plan": {
     "loading": "Загружаем тариф…",

@@ -1,0 +1,11 @@
+.members { display: flex; flex-direction: column; gap: 14px; }
+
+.title { margin: 0; font-size: 1.25rem; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+
+.source { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.go { color: var(--accent); font-size: 0.875rem; font-weight: 700; }
+
+.list { margin: 0; padding: 0; list-style: none; }

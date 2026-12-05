@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Progress, Segmented } from '@anime-hub/ui';
+import { Button, EpisodePicker, Progress, Segmented } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { CatalogPreview } from './CatalogPreview';
+import { FranchiseNav } from './FranchiseNav';
 import { FranchiseMembers } from './FranchiseMembers';
 import { useEntry, useFranchise, usePatchEntry, useRemoveEntry } from './hooks';
 import { type Entry, maxProgress, percent, STATUSES, type Status } from './model';
@@ -41,6 +42,7 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
     <div className={styles.sheet}>
       <div key={id} {...at(0)} className={swapped ? `${styles.hero} ${styles.swap}` : styles.hero}>
         <TitleCover fill title={entry.title} className={styles.heroCover} />
+        {franchise.data && <FranchiseNav members={franchise.data.titles} currentId={id} />}
         <div className={styles.heroBot} aria-hidden="true">
           <span className={styles.heroTitle}>{entry.title.name}</span>
           {orig && <span className={styles.heroOrig}>{orig}</span>}
@@ -58,6 +60,13 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
           <Button radial className={styles.round} aria-label={t('diary.episodes.plus', { name: entry.title.name })} disabled={entry.progress >= max || patch.isPending} onClick={() => set({ progress: entry.progress + 1 })}>+</Button>
         </div>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
+        <EpisodePicker
+          value={entry.progress}
+          max={max}
+          disabled={patch.isPending}
+          onValueChange={(progress) => set({ progress })}
+          labels={{ zero: t('diary.sheet.pick.zero'), last: t('diary.sheet.pick.last'), group: t('diary.sheet.pick.group'), slider: t('diary.sheet.pick.slider'), minus10: t('diary.sheet.pick.minus10'), plus10: t('diary.sheet.pick.plus10'), episode: (n) => t('diary.sheet.pick.episode', { name: entry.title.name, n }) }}
+        />
         <p className={styles.pc}>{t('diary.sheet.watched', { percent: percent(entry) })}</p>
       </section>
       <section {...at(3)}>
