@@ -15,17 +15,18 @@
 # Единственное внешнее — постеры источников с `*_IMAGES=hotlink`: их хосты перечислены в `IMG_HOSTS` (через пробел, из .env).
 # Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs); других inline-стилей нет.
 (app_csp) {
+	header Cross-Origin-Opener-Policy "same-origin"
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 
-# Заголовки безопасности обоих хостов.
+# Заголовки безопасности обоих хостов. COOP здесь нет: его задают политики страниц (`app_csp`, `login_csp`), потому что общий блок применяется
+# последним (в нём `-Server`) и перезаписал бы значение страницы входа.
 (secure_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
-		Cross-Origin-Opener-Policy same-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		-Server
 	}

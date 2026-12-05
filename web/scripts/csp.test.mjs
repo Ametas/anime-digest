@@ -45,9 +45,10 @@ const snippet = (name) => {
   return m[1];
 };
 
-test('страницы с виджетом Telegram держат окно входа: COOP same-origin-allow-popups, остальные — same-origin', () => {
+test('страницы с виджетом Telegram держат окно входа: COOP same-origin-allow-popups, приложения — same-origin', () => {
   // Окно входа открывается из iframe виджета; при `same-origin` оно теряет связь с iframe и вход молча не срабатывает.
   assert.match(snippet('login_csp'), /Cross-Origin-Opener-Policy "same-origin-allow-popups"/);
-  assert.match(snippet('secure_headers'), /Cross-Origin-Opener-Policy same-origin\b/);
-  assert.doesNotMatch(snippet('app_csp'), /Cross-Origin-Opener-Policy/);
+  assert.match(snippet('app_csp'), /Cross-Origin-Opener-Policy "same-origin"/);
+  // Общий блок применяется последним и перезаписал бы страницу входа: COOP в нём быть не должно.
+  assert.doesNotMatch(snippet('secure_headers'), /Cross-Origin-Opener-Policy/);
 });
