@@ -155,6 +155,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущий администратор: имя в аудите и Telegram id. Страница админки показывает его в шапке. */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/site/appearance": {
         parameters: {
             query?: never;
@@ -224,10 +241,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/admin/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Возврат из виджета Telegram: проверяет метку, подпись, свежесть и членство в чате модерации, заводит админскую сессию.
+         *     Ошибка — `303` на страницу входа с кодом в `?error=`; подробностей наружу нет.
+         */
+        get: operations["callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/admin/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Выход администратора: отзывает сессию и стирает cookie. Без сессии тоже 204. */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/admin/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
+         *     посторонний не должен узнать, что здесь админка. Каждая проверка продлевает простой сессии.
+         */
+        get: operations["verify"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/admin/widget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Настройки виджета админки и метка начатого входа (cookie `__Host-admin-login`). */
+        get: operations["widget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Кто вошёл в админку. */
+        AdminMe: {
+            /** @description Имя принципала: `admin:tg<id>` для сессии админки, `admin:<имя>` для служебного токена. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Telegram id администратора; у служебного токена нет.
+             */
+            telegram_id?: number | null;
+        };
         AdminUserView: {
             /** Format: date-time */
             created_at: string;
@@ -500,6 +601,13 @@ export interface components {
              * @description Тайтл, от которого отвязали; пусто — такого соответствия не было.
              */
             title_id?: number | null;
+        };
+        /** @description Всё, что нужно странице входа, чтобы показать виджет. */
+        WidgetConfig: {
+            /** @description Имя бота (без `@`) для `data-telegram-login`; API берёт его у Telegram (`getMe`). */
+            bot_username: string;
+            /** @description Метка начатого входа: добавляется в `data-auth-url` как `?state=`. Такая же лежит в cookie `__Host-login`. */
+            state: string;
         };
     };
     responses: never;
@@ -872,6 +980,33 @@ export interface operations {
             };
         };
     };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMe"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_get: {
         parameters: {
             query?: never;
@@ -1064,6 +1199,128 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    callback: {
+        parameters: {
+            query: {
+                /** @description Метка из /v1/auth/admin/widget; должна совпасть с cookie `__Host-admin-login` */
+                state: string;
+                /** @description Поля виджета Telegram (id, first_name, username, photo_url, auth_date, hash) передаются как есть */
+                id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успех: cookie `__Host-admin` и страница с переходом на главную. Ошибка: `303` на `/login/?error=<код>`; коды: state, signature, expired, replay, malformed, rate, disabled, internal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сессия отозвана, cookie стёрта */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Действующая админская сессия */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет сессии, она истекла или это не администратор */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    widget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetConfig"];
+                };
+            };
+            /** @description Вход в админку не настроен (нет токена бота модерации или чата модерации) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Telegram не ответил на getMe */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

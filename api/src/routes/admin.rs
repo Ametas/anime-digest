@@ -1,9 +1,11 @@
 //! Заготовка админки (scope `admin`): просмотр, выдача и отзыв подписок с записью в `hub.audit_log`.
 
 use axum::{Extension, Json, extract::State, http::StatusCode};
+use serde::Serialize;
+use utoipa::ToSchema;
 
 use crate::{
-    auth::Principal,
+    auth::{AdminUser, Principal},
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::{
@@ -19,6 +21,33 @@ use crate::{
     },
     state::AppState,
 };
+
+/// Кто вошёл в админку.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AdminMe {
+    /// Имя принципала: `admin:tg<id>` для сессии админки, `admin:<имя>` для служебного токена.
+    pub name: String,
+    /// Telegram id администратора; у служебного токена нет.
+    pub telegram_id: Option<i64>,
+}
+
+/// Текущий администратор: имя в аудите и Telegram id. Страница админки показывает его в шапке.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/me",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses((status = 200, body = AdminMe), (status = 403, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn me(
+    Extension(principal): Extension<Principal>,
+    admin: Option<Extension<AdminUser>>,
+) -> Json<AdminMe> {
+    Json(AdminMe {
+        name: principal.name,
+        telegram_id: admin.map(|Extension(a)| a.telegram_id),
+    })
+}
 
 /// Пользователь по Telegram id: профиль, тариф, подписки, последние платежи.
 #[utoipa::path(

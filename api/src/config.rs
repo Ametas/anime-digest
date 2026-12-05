@@ -54,6 +54,10 @@ pub struct RateConfig {
 pub struct WebConfig {
     /// Токен бота хаба (`BOT_HUB_TOKEN`): им проверяется подпись виджета сайта. Нет токена — вход с сайта выключен.
     pub hub_bot_token: Option<String>,
+    /// Токен бота модерации (`BOT_MODERATION_TOKEN`): им проверяются подпись виджета админки и членство в чате модерации. Нет токена или чата — вход в админку выключен.
+    pub moderation_bot_token: Option<String>,
+    /// Чат модерации (`MODERATION_CHAT_ID`): администратор — создатель или администратор этого чата.
+    pub moderation_chat_id: Option<i64>,
     /// Адрес Bot API (`TELEGRAM_API_URL`); по умолчанию настоящий Telegram, в тестах — мок.
     pub telegram_api_url: String,
     /// Вход-заглушка для разработки (`WEB_DEV_LOGIN_TELEGRAM_ID`): Telegram id, под которым входит `POST /v1/auth/dev-login`.
@@ -189,6 +193,12 @@ impl Config {
             },
             web: WebConfig {
                 hub_bot_token: get("BOT_HUB_TOKEN").filter(|v| !v.is_empty()),
+                moderation_bot_token: get("BOT_MODERATION_TOKEN").filter(|v| !v.is_empty()),
+                moderation_chat_id: get("MODERATION_CHAT_ID")
+                    .filter(|v| !v.is_empty())
+                    .map(|v| v.parse::<i64>())
+                    .transpose()
+                    .context("MODERATION_CHAT_ID must be a Telegram chat id")?,
                 telegram_api_url: get("TELEGRAM_API_URL")
                     .filter(|v| !v.is_empty())
                     .unwrap_or_else(|| "https://api.telegram.org".to_string())

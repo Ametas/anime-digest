@@ -10,6 +10,10 @@ use crate::error::ApiError;
 
 /// Сессия сайта. Префикс `__Host-` требует `Secure`, `Path=/` и запрещает `Domain`: cookie нельзя подсунуть с поддомена.
 pub const SESSION_COOKIE: &str = "__Host-session";
+/// Сессия админки: на хосте админки, `SameSite=Strict`. Хосты сайта и админки разные, поэтому cookie не пересекаются.
+pub const ADMIN_COOKIE: &str = "__Host-admin";
+/// Метка начатого входа в админку (как `__Host-login` у сайта).
+pub const ADMIN_LOGIN_STATE_COOKIE: &str = "__Host-admin-login";
 /// Одноразовая метка начатого входа: привязывает возврат из Telegram к тому же браузеру (защита от login CSRF).
 pub const LOGIN_STATE_COOKIE: &str = "__Host-login";
 /// Заголовок, которого не может поставить чужая страница без CORS-предзапроса (а CORS у нас выключен).
@@ -38,6 +42,15 @@ pub fn set_cookie(name: &str, value: &str, max_age_secs: i64) -> String {
 
 pub fn clear_cookie(name: &str) -> String {
     set_cookie(name, "", 0)
+}
+
+/// `Set-Cookie` админки: `HttpOnly; Secure; SameSite=Strict; Path=/`. Строгий `SameSite`: админская сессия не уходит ни с одного чужого перехода.
+pub fn set_cookie_strict(name: &str, value: &str, max_age_secs: i64) -> String {
+    format!("{name}={value}; Max-Age={max_age_secs}; Path=/; Secure; HttpOnly; SameSite=Strict")
+}
+
+pub fn clear_cookie_strict(name: &str) -> String {
+    set_cookie_strict(name, "", 0)
 }
 
 /// Хост из `Origin` (`https://site.example` → `site.example`); `null` и чужие схемы не принимаем.

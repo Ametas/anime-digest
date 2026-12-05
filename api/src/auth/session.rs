@@ -36,7 +36,15 @@ pub struct Session {
 pub struct SessionStore {
     redis: ConnectionManager,
     prefix: String,
+    /// Пространство ключей: `web` — пользователи сайта, `admin` — администраторы (отдельные сессии с короткими сроками).
+    namespace: &'static str,
+    idle_ttl: i64,
+    absolute_ttl: i64,
 }
+
+/// Админская сессия: простой 30 минут, предел 8 часов (`docs/web-design.md`, §6.4).
+pub const ADMIN_IDLE_TTL_SECS: i64 = 30 * 60;
+pub const ADMIN_ABSOLUTE_TTL_SECS: i64 = 8 * 3600;
 
 /// 32 случайных байта в base64url без паддинга.
 pub fn new_token() -> Result<String, ApiError> {
@@ -66,16 +74,34 @@ fn redis_err(err: redis::RedisError) -> ApiError {
 }
 
 impl SessionStore {
+    /// Сессии пользователей сайта: простой 30 суток, предел 90.
     pub fn new(redis: ConnectionManager, prefix: String) -> Self {
-        Self { redis, prefix }
+        Self {
+            redis,
+            prefix,
+            namespace: "web",
+            idle_ttl: IDLE_TTL_SECS,
+            absolute_ttl: ABSOLUTE_TTL_SECS,
+        }
+    }
+
+    /// Сессии администраторов: свои ключи в Redis и короткие сроки. В `user_id` лежит 0, личность — `telegram_id`.
+    pub fn admin(redis: ConnectionManager, prefix: String) -> Self {
+        Self {
+            redis,
+            prefix,
+            namespace: "admin",
+            idle_ttl: ADMIN_IDLE_TTL_SECS,
+            absolute_ttl: ADMIN_ABSOLUTE_TTL_SECS,
+        }
     }
 
     fn session_key(&self, hash: &str) -> String {
-        format!("{}web:s:{hash}", self.prefix)
+        format!("{}{}:s:{hash}", self.prefix, self.namespace)
     }
 
     fn user_key(&self, user_id: i64) -> String {
-        format!("{}web:u:{user_id}", self.prefix)
+        format!("{}{}:u:{user_id}", self.prefix, self.namespace)
     }
 
     /// Создаёт сессию и возвращает токен для cookie.
@@ -96,7 +122,7 @@ impl SessionStore {
             .arg(self.session_key(&hash))
             .arg(body)
             .arg("EX")
-            .arg(IDLE_TTL_SECS)
+            .arg(self.idle_ttl)
             .ignore()
             .cmd("SADD")
             .arg(&user_key)
@@ -104,7 +130,7 @@ impl SessionStore {
             .ignore()
             .cmd("EXPIRE")
             .arg(&user_key)
-            .arg(ABSOLUTE_TTL_SECS)
+            .arg(self.absolute_ttl)
             .ignore()
             .query_async::<()>(&mut conn)
             .await
@@ -129,7 +155,7 @@ impl SessionStore {
             return Ok(None);
         };
         let age = now_secs() - session.created_at;
-        if age >= ABSOLUTE_TTL_SECS {
+        if age >= self.absolute_ttl {
             let _: () = redis::cmd("DEL")
                 .arg(&key)
                 .query_async(&mut conn)
@@ -137,7 +163,7 @@ impl SessionStore {
                 .map_err(redis_err)?;
             return Ok(None);
         }
-        let ttl = IDLE_TTL_SECS.min(ABSOLUTE_TTL_SECS - age);
+        let ttl = self.idle_ttl.min(self.absolute_ttl - age);
         let _: () = redis::cmd("EXPIRE")
             .arg(&key)
             .arg(ttl)
@@ -191,7 +217,10 @@ impl SessionStore {
     pub async fn mark_login_seen(&self, login_hash: &str) -> Result<bool, ApiError> {
         let mut conn = self.redis.clone();
         let set: Option<String> = redis::cmd("SET")
-            .arg(format!("{}web:login-seen:{login_hash}", self.prefix))
+            .arg(format!(
+                "{}{}:login-seen:{login_hash}",
+                self.prefix, self.namespace
+            ))
             .arg(1)
             .arg("NX")
             .arg("EX")

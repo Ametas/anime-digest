@@ -33,9 +33,9 @@ use crate::{
 };
 
 /// Сколько живёт метка начатого входа (сек): времени на подтверждение в Telegram.
-const LOGIN_STATE_TTL_SECS: i64 = 600;
+pub(super) const LOGIN_STATE_TTL_SECS: i64 = 600;
 /// Лимит входа с одного адреса в минуту (и для выдачи метки, и для callback).
-const LOGIN_PER_MIN: u32 = 30;
+pub(super) const LOGIN_PER_MIN: u32 = 30;
 /// Сколько помним имя бота из `getMe` (сек).
 const BOT_NAME_TTL_SECS: i64 = 3600;
 /// Страница входа и куда вести после успеха: пути сайта, не настраиваются и не берутся из запроса (нет открытого редиректа).
@@ -62,7 +62,7 @@ fn hub_token(state: &AppState) -> Result<&str, ApiError> {
 
 /// Имя бота по токену: из Redis, иначе `getMe`. Токен в адрес запроса попадает по правилам Bot API,
 /// поэтому ошибки `reqwest` чистим от URL, прежде чем писать в журнал.
-async fn bot_username(state: &AppState, token: &str) -> Result<String, ApiError> {
+pub(super) async fn bot_username(state: &AppState, token: &str) -> Result<String, ApiError> {
     let key = format!(
         "{}web:bot-username:{}",
         state.config.rate.prefix,
@@ -203,7 +203,7 @@ async fn sign_in(
         .map_err(|_| "internal")
 }
 
-fn redirect(to: &str, cookies: Vec<String>) -> Response {
+pub(super) fn redirect(to: &str, cookies: Vec<String>) -> Response {
     (
         StatusCode::SEE_OTHER,
         AppendHeaders(
@@ -254,7 +254,7 @@ pub async fn callback(
     }
 }
 
-fn no_content(cookie: String) -> Response {
+pub(super) fn no_content(cookie: String) -> Response {
     (
         StatusCode::NO_CONTENT,
         AppendHeaders([(header::SET_COOKIE, cookie)]),

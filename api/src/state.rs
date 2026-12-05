@@ -23,4 +23,9 @@ impl AppState {
     pub fn sessions(&self) -> SessionStore {
         SessionStore::new(self.redis.clone(), self.config.rate.prefix.clone())
     }
+
+    /// Хранилище админских сессий: свои ключи и короткие сроки.
+    pub fn admin_sessions(&self) -> SessionStore {
+        SessionStore::admin(self.redis.clone(), self.config.rate.prefix.clone())
+    }
 }

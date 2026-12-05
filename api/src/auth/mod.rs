@@ -6,6 +6,7 @@
 //!   cookie `__Host-session`; запрос по cookie получает принципала [`Scope::Web`], остальной код видит тот же [`AuthContext`]
 //!   (`origin = Origin::Web`). Подробности про cookie и CSRF — в [`web`].
 
+mod admin_audit;
 mod context;
 pub mod session;
 pub mod telegram_login;
@@ -22,6 +23,8 @@ use axum::{
 use subtle::ConstantTimeEq;
 
 pub use context::{AuthContext, Origin};
+
+pub use admin_audit::{AuditContext, admin_audit, current as audit_context, with_audit_context};
 
 use crate::{error::ApiError, state::AppState};
 
@@ -141,6 +144,39 @@ pub struct WebUser {
 /// Имя принципала сессии сайта; ботом не является и в реестре ботов не значится.
 pub const WEB_PRINCIPAL: &str = "web";
 
+/// Администратор, найденный по админской сессии (cookie `__Host-admin`). Принципал у него только со scope `admin`:
+/// пользовательские маршруты, платежи и модерация ему недоступны.
+#[derive(Debug, Clone, Copy)]
+pub struct AdminUser {
+    pub telegram_id: i64,
+}
+
+/// Имя принципала админской сессии: `admin:tg<id>` (так же имена админских токенов, что видно в аудите).
+pub fn admin_principal_name(telegram_id: i64) -> String {
+    format!("admin:tg{telegram_id}")
+}
+
+/// Принципал из админской cookie: изменяющие запросы проходят проверку CSRF.
+async fn admin_principal(
+    state: &AppState,
+    req: &mut Request,
+    token: String,
+) -> Result<Principal, ApiError> {
+    web::check_csrf(req.method(), req.headers())?;
+    let session = state
+        .admin_sessions()
+        .resolve(&token)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    req.extensions_mut().insert(AdminUser {
+        telegram_id: session.telegram_id,
+    });
+    Ok(Principal {
+        name: admin_principal_name(session.telegram_id),
+        scopes: vec![Scope::Admin],
+    })
+}
+
 /// Принципал из cookie сессии: `None`, если cookie нет. Изменяющие запросы проходят проверку CSRF.
 async fn web_principal(state: &AppState, req: &mut Request) -> Result<Principal, ApiError> {
     let token = web::cookie_value(req.headers(), web::SESSION_COOKIE)
@@ -189,7 +225,10 @@ pub async fn authenticate(
                 .await?;
             principal
         }
-        None => web_principal(&state, &mut req).await?,
+        None => match web::cookie_value(req.headers(), web::ADMIN_COOKIE).map(str::to_owned) {
+            Some(token) => admin_principal(&state, &mut req, token).await?,
+            None => web_principal(&state, &mut req).await?,
+        },
     };
     tracing::Span::current().record("service", principal.name.as_str());
     req.extensions_mut().insert(principal);

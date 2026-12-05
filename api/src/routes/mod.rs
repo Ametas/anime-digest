@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod auth;
+pub mod auth_admin;
 pub mod catalog;
 pub mod diary;
 pub mod friends;
@@ -234,6 +235,7 @@ pub fn router(state: AppState) -> Router {
             "/admin/site/appearance",
             get(site::admin_get).put(site::admin_put),
         )
+        .route("/admin/me", get(admin::me))
         .route("/admin/users/{telegram_id}", get(admin::view_user))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
@@ -264,7 +266,8 @@ pub fn router(state: AppState) -> Router {
             "/admin/catalog/providers/{code}/purge",
             post(admin::catalog_purge),
         )
-        .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope));
+        .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope))
+        .route_layer(middleware::from_fn(crate::auth::admin_audit));
 
     let v1 = Router::new()
         .merge(bot_only_routes)
@@ -279,6 +282,10 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/telegram/widget", get(auth::widget))
         .route("/auth/telegram/callback", get(auth::callback))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/admin/widget", get(auth_admin::widget))
+        .route("/auth/admin/callback", get(auth_admin::callback))
+        .route("/auth/admin/verify", get(auth_admin::verify))
+        .route("/auth/admin/logout", post(auth_admin::logout))
         .route("/auth/logout-all", post(auth::logout_all))
         .route("/auth/dev-login", post(auth::dev_login));
 

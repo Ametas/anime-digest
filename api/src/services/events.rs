@@ -61,9 +61,10 @@ pub async fn audit(
     before: Option<Value>,
     after: Option<Value>,
 ) -> Result<(), sqlx::Error> {
+    let ctx = crate::auth::audit_context();
     sqlx::query(
-        "insert into hub.audit_log (actor_type, actor_id, action, entity, entity_id, before_data, after_data)
-         values ($1, $2, $3, $4, $5, $6, $7)",
+        "insert into hub.audit_log (actor_type, actor_id, action, entity, entity_id, before_data, after_data, ip, request_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(actor_type)
     .bind(actor_id)
@@ -72,6 +73,8 @@ pub async fn audit(
     .bind(entity_id)
     .bind(before)
     .bind(after)
+    .bind(ctx.as_ref().map(|c| c.ip.clone()))
+    .bind(ctx.and_then(|c| c.request_id))
     .execute(conn)
     .await
     .map(|_| ())
