@@ -15,9 +15,9 @@ export function FranchiseCard({ franchise, selected, onToggle }: { franchise: Fr
     <li {...rise} className={selected ? `${styles.card} ${styles.selected}` : styles.card}>
       <div className={styles.cover}>
         <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} />
-        <OverlayButton aria-label={franchise.name} aria-expanded={selected} onClick={onToggle} />
       </div>
       <p className={styles.name} title={franchise.name}>{franchise.name}</p>
+      <OverlayButton aria-label={franchise.name} aria-expanded={selected} onClick={onToggle} />
       <Progress value={share} aria-label={t('diary.franchise.progress', { name: franchise.name })} />
       <div className={styles.foot}>
         <span>{t('diary.franchise.done', { completed: franchise.completed_count, total: franchise.entries_count })}</span>

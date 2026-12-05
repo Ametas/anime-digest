@@ -1,4 +1,4 @@
-.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 
 .cover { position: relative; width: 56px; border-radius: var(--r-sm); }
 
@@ -10,6 +10,6 @@
 
 .orig { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
-.side { display: flex; justify-content: flex-end; }
+.side { position: relative; z-index: 1; display: flex; justify-content: flex-end; }
 
-.sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sub { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

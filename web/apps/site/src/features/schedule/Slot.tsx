@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, OverlayButton, useRise } from '@anime-hub/ui';
+import { Badge, Button, useRise } from '@anime-hub/ui';
 import { TitleCover, useOpenTitle } from '../diary';
 import { SlotAction } from './SlotAction';
 import { episodeLabel, type ScheduleItem } from './model';
@@ -12,7 +12,7 @@ interface Props {
   out: boolean;
 }
 
-/** Карточка серии в ленте дня: обложка слева; справа время, номер серии, название (по нему и по обложке открывается тайтл), тип и действие. */
+/** Карточка серии в ленте дня: обложка слева; справа время, номер серии, название, тип и действие. Тайтл открывается по любому месту карточки. */
 export function Slot({ item, timeZone, out }: Props) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
@@ -25,8 +25,6 @@ export function Slot({ item, timeZone, out }: Props) {
       <div className={styles.card}>
         <div className={styles.cover}>
           <TitleCover title={title} bare />
-          {/* дубль названия для мыши: скринридеру и клавиатуре хватает кнопки-названия */}
-          <OverlayButton aria-label={title.name} aria-hidden tabIndex={-1} onClick={() => openTitle(title.id)} />
         </div>
         <div className={styles.body}>
           <div className={styles.head}>
@@ -35,7 +33,7 @@ export function Slot({ item, timeZone, out }: Props) {
             {item.kind === 'dub_ru' && <Badge>{t('schedule.dub')}</Badge>}
             {out && <Badge tone="off">{t('schedule.out')}</Badge>}
           </div>
-          <Button variant="link" className={styles.name} title={title.name} onClick={() => openTitle(title.id)}>
+          <Button variant="row" className={styles.name} title={title.name} onClick={() => openTitle(title.id)}>
             <span className={styles.clamp}>{title.name}</span>
           </Button>
           {meta && <div className={styles.meta}>{meta}</div>}

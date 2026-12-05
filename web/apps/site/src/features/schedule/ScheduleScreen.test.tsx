@@ -103,13 +103,12 @@ describe('экран расписания', () => {
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title_id: 2, status: 'planned' }));
   });
 
-  it('по обложке и по названию открывается тайтл; на обложке есть постер, когда он известен', async () => {
+  it('карточка серии: постер на месте, тайтл открывается кнопкой-названием (она растянута на всю карточку)', async () => {
     const api = fakeApi({ items: [item(1, 'Бездомный бог', { status: 'watching', progress: 3, title: { ...brief(1, 'Бездомный бог'), poster_url: 'https://shikimori.io/p.jpg' } })] });
     await renderUi(api, <><ScheduleScreen /><Where /></>);
-    await screen.findByRole('button', { name: 'Бездомный бог' });
-    const cover = document.querySelector('button[aria-hidden="true"]') as HTMLElement; // обложка: дубль названия для мыши
-    expect(cover.parentElement?.querySelector('img')).toHaveAttribute('src', 'https://shikimori.io/p.jpg');
-    await userEvent.click(cover);
+    const name = await screen.findByRole('button', { name: 'Бездомный бог' });
+    expect(name.closest('li')?.querySelector('img')).toHaveAttribute('src', 'https://shikimori.io/p.jpg');
+    await userEvent.click(name);
     expect(screen.getByLabelText('адрес')).toHaveTextContent('?title=1');
   });
 

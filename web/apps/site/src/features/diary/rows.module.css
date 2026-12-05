@@ -1,4 +1,4 @@
-.row { display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 
 .selected { border-top-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 
@@ -8,11 +8,13 @@
 
 .name { font-weight: 700; overflow-wrap: anywhere; }
 
+/* строка открывается целиком: название растянуто на неё (`Button variant="row"`), кнопки серии лежат выше */
+
 .orig { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
 .progress { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.75rem; }
 
-.actions { display: inline-flex; gap: 8px; min-width: 44px; }
+.actions { position: relative; z-index: 1; display: inline-flex; gap: 8px; min-width: 44px; }
 
 @media (max-width: 45rem) {
   .row { grid-template-columns: auto minmax(0, 1fr) auto; }

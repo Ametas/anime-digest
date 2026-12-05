@@ -10,9 +10,9 @@
 
 .selected::after { content: ''; position: absolute; bottom: -21px; left: 50%; z-index: 1; width: 14px; height: 14px; translate: -50% 0; rotate: 45deg; border: solid var(--bd3); border-width: 1px 0 0 1px; background: var(--s1); }
 
-.card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
-/* по наведению или фокусу обложка просто увеличивается */
+/* карточка открывается целиком (невидимая кнопка на весь `li`), по наведению или фокусу обложка просто увеличивается; кнопки серии лежат выше */
 .cover { position: relative; border-radius: var(--r-sm); transition: transform var(--dur) var(--out); }
 
 @media (hover: hover) {

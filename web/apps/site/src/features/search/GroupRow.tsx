@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Cover, OverlayButton, useRise } from '@anime-hub/ui';
+import { Badge, Button, Cover, useRise } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
 import { type Group, seedOf } from './model';
 import styles from './HitRow.module.css';
@@ -23,10 +23,9 @@ export function GroupRow({ group, adding, onOpen, onAddAll }: Props) {
     <li {...rise} data-row className={styles.row}>
       <div className={styles.cover}>
         <Cover className={styles.thumb} src={lead?.image} seed={seedOf(group.key)} glyph={glyphOf(group.name)} meta={t('diary.franchise.label')} />
-        <OverlayButton aria-label={group.name} aria-hidden tabIndex={-1} onClick={() => onOpen(group)} />
       </div>
       <div className={styles.main}>
-        <Button variant="link" className={styles.name} onClick={() => onOpen(group)}>{group.name}</Button>
+        <Button variant="row" className={styles.name} onClick={() => onOpen(group)}>{group.name}</Button>
         <span className={styles.orig}>{[t('diary.franchise.label'), info, group.inDiary > 0 && t('search.group.inDiary', { count: group.inDiary })].filter(Boolean).join(' · ')}</span>
       </div>
       <div className={styles.sub}>

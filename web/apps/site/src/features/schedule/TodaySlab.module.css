@@ -6,14 +6,14 @@
 
 .today { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 
-.today li { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--tline); }
+.today li { position: relative; display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--tline); }
 
 .today time { flex: 0 0 3.5rem; align-self: center; color: var(--accent); font-size: 0.9375rem; font-weight: 700; }
 
 /* маленькая обложка: по ней открывается тайтл */
-.thumb { position: relative; flex: 0 0 auto; width: 52px; border-radius: var(--r-sm); }
+.thumb { flex: 0 0 auto; width: 52px; border-radius: var(--r-sm); }
 
-.link { display: block; min-height: 0; padding: 0; text-align: left; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+.link { display: block; text-align: left; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
 
 .today small { font-size: 0.75rem; opacity: 0.75; }
 

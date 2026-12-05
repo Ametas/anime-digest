@@ -39,13 +39,9 @@
 /* состав франшизы: название подчёркивается по наведению, текущий тайтл — акцентом с точкой */
 .members { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 
-.members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
+.members li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
 
 .go { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 44px; justify-content: center; text-align: left; }
-
-.go b { font-weight: 500; overflow-wrap: anywhere; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 0.3s var(--out); }
-
-.go:hover b, .go:focus-visible b { background-size: 100% 1px; }
 
 .go small { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
 
@@ -81,3 +77,6 @@
 .linkForm { display: flex; flex-direction: column; gap: 10px; }
 
 .linkForm .pc { margin: 0; }
+
+/* справа в строке состава — статус или «В дневник»: выше растянутого названия */
+.members li > :last-child { position: relative; z-index: 1; }

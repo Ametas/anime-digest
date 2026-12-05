@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, OverlayButton, useRise } from '@anime-hub/ui';
+import { Button, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
 import { useSchedule, useToday } from './hooks';
@@ -34,10 +34,9 @@ function Today({ today, timeZone }: { today: string; timeZone: string }) {
                 <time dateTime={item.at}>{item.precision === 'exact' ? time(item.at, timeZone) : t('schedule.allDay')}</time>
                 <div className={styles.thumb}>
                   <TitleCover title={item.title} bare />
-                  <OverlayButton aria-label={item.title.name} aria-hidden tabIndex={-1} onClick={() => openTitle(item.title.id)} />
                 </div>
                 <div>
-                  <Button variant="link" className={styles.link} title={item.title.name} onClick={() => openTitle(item.title.id)}>{item.title.name}</Button>
+                  <Button variant="row" className={styles.link} title={item.title.name} onClick={() => openTitle(item.title.id)}>{item.title.name}</Button>
                   <small>{[t('schedule.episode', { episode: episodeLabel(item.episode) }), item.kind === 'dub_ru' && t('schedule.dub'), item.status && t('schedule.inDiaryShort')].filter(Boolean).join(' · ')}</small>
                 </div>
               </li>

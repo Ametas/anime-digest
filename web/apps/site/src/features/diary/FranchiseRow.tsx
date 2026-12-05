@@ -15,7 +15,7 @@ export function FranchiseRow({ franchise, selected, onToggle }: { franchise: Fra
     <li {...rise} data-row className={selected ? `${styles.row} ${styles.selected}` : styles.row}>
       <Cover className={styles.thumb} src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} />
       <div className={styles.main}>
-        <Button variant="link" className={styles.name} aria-expanded={selected} onClick={onToggle}>{franchise.name}</Button>
+        <Button variant="row" className={styles.name} aria-expanded={selected} onClick={onToggle}>{franchise.name}</Button>
         <span className={styles.orig}>{t('diary.franchise.label')}</span>
       </div>
       <div data-row-fixed className={styles.progress}>

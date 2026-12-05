@@ -16,7 +16,7 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
     <li {...rise} data-row className={styles.row}>
       <TitleCover className={styles.thumb} title={entry.title} />
       <div className={styles.main}>
-        <Button variant="link" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
+        <Button variant="row" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
         <span className={styles.orig}>{entry.title.name_orig}</span>
       </div>
       {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}

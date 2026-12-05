@@ -18,10 +18,10 @@ export function EntryCard({ entry }: { entry: Entry }) {
     <li {...rise} className={styles.card}>
       <div className={styles.cover}>
         <TitleCover title={entry.title} bare />
-        <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />
         {watching && <div className={styles.ctl}><EntryStepper entry={entry} /></div>}
       </div>
       <p className={styles.name} title={entry.title.name}>{entry.title.name}</p>
+      <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />
       <Progress value={share} aria-label={t('diary.progressOf', { name: entry.title.name })} />
       <div className={styles.foot}>
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
