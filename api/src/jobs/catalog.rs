@@ -28,6 +28,9 @@ pub struct CatalogConfig {
     pub details_per_run: usize,
     /// Сколько записей карантина разбираем за прогон.
     pub quarantine_per_run: i64,
+    /// Как часто идёт обход популярного каталога после первого полного круга, секунд. Пока круг не пройден, страница берётся каждый прогон задачи
+    /// (по умолчанию раз в 10 минут), потом обход только обновляет оценки и популярность и такой скорости не требует.
+    pub popular_refresh_secs: f64,
     /// Через сколько секунд запись онгоинга или анонса без массового обхода считается устаревшей и запрашивается у своего источника заново.
     pub refresh_after_secs: f64,
 }
@@ -39,6 +42,7 @@ impl Default for CatalogConfig {
             popular_max_pages: 200,
             details_per_run: 50,
             quarantine_per_run: 100,
+            popular_refresh_secs: 3600.0,
             refresh_after_secs: 6.0 * 3600.0,
         }
     }
@@ -129,7 +133,41 @@ async fn set_cursor(db: &PgPool, key: &str, page: u32) -> Result<()> {
     Ok(())
 }
 
+/// Сколько секунд назад двигался курсор обхода; `None` — курсора ещё нет.
+async fn cursor_age(db: &PgPool, key: &str) -> Result<Option<f64>> {
+    Ok(sqlx::query_scalar(
+        "select extract(epoch from now() - updated_at)::float8 from catalog.sync_state where key = $1",
+    )
+    .bind(key)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// Первый полный круг пройден: с этого момента обход идёт медленнее (`popular_refresh_secs`).
+async fn mark_filled(db: &PgPool, key: &str) -> Result<()> {
+    sqlx::query(
+        "insert into catalog.sync_state (key, value) values ($1, jsonb_build_object('done', true))
+         on conflict (key) do nothing",
+    )
+    .bind(format!("{key}:filled"))
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+async fn is_filled(db: &PgPool, key: &str) -> Result<bool> {
+    Ok(
+        sqlx::query_scalar("select exists (select 1 from catalog.sync_state where key = $1)")
+            .bind(format!("{key}:filled"))
+            .fetch_one(db)
+            .await?,
+    )
+}
+
 /// Одна страница популярного каталога у каждого провайдера, которому разрешён массовый обход.
+///
+/// Пока первый полный круг (до `popular_max_pages` страниц) не пройден, страница берётся каждый прогон. Потом курсор по-прежнему ходит по кругу,
+/// но не чаще раза в `popular_refresh_secs`: эти записи уже в каталоге, обход только освежает оценки и популярность.
 pub async fn sync_popular_page(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let mut total = 0;
     for p in reg.with(|c| c.bulk_crawl) {
@@ -139,16 +177,23 @@ pub async fn sync_popular_page(db: &PgPool, reg: &Registry, cfg: &CatalogConfig)
         } else {
             format!("{}:popular_page", p.code())
         };
+        if is_filled(db, &key).await?
+            && cursor_age(db, &key)
+                .await?
+                .is_some_and(|age| age < cfg.popular_refresh_secs)
+        {
+            continue;
+        }
         let page = cursor(db, &key).await?;
         match p.list_popular(Call::worker(), page).await {
             Ok(list) => {
                 total += ingest_page(db, reg, p.code(), &list).await?;
-                let next = if !list.has_more || page >= cfg.popular_max_pages {
-                    1
-                } else {
-                    page + 1
-                };
+                let wrapped = !list.has_more || page >= cfg.popular_max_pages;
+                let next = if wrapped { 1 } else { page + 1 };
                 set_cursor(db, &key, next).await?;
+                if wrapped {
+                    mark_filled(db, &key).await?;
+                }
             }
             Err(err) => stop(p.code(), "catalog_popular", &err),
         }

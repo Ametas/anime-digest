@@ -1061,6 +1061,7 @@ async fn popular_catalog_is_crawled_in_pages_with_a_persistent_cursor(pool: PgPo
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
     let cfg = CatalogConfig {
         popular_max_pages: 3,
+        popular_refresh_secs: 0.0,
         ..cfg()
     };
 
@@ -1112,6 +1113,68 @@ async fn popular_catalog_is_crawled_in_pages_with_a_persistent_cursor(pool: PgPo
         .await
         .unwrap();
     assert_eq!(app.count("select count(*) from catalog.titles").await, 120);
+}
+
+/// Пока первый круг популярного не пройден, страница берётся каждый прогон; после круга обход идёт не чаще `popular_refresh_secs`.
+#[sqlx::test]
+async fn popular_crawl_slows_down_after_the_first_full_pass(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    for i in 1..=120 {
+        mock.add(
+            Fixture::new(i, &format!("Pop {i}"), &format!("Поп {i}"), "released").members(1000 - i),
+        );
+    }
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let cfg = CatalogConfig {
+        popular_max_pages: 3,
+        popular_refresh_secs: 3600.0,
+        ..cfg()
+    };
+    let run = || async {
+        sync_jobs::sync_popular_page(&app.pool, &app.providers, &cfg)
+            .await
+            .unwrap()
+    };
+
+    // круг не пройден: каждый прогон берёт страницу, паузы нет
+    assert_eq!(run().await, 50);
+    assert_eq!(run().await, 50);
+    assert_eq!(mock.count("/api/graphql"), 2);
+    assert_eq!(
+        app.count("select count(*) from catalog.sync_state where key = 'popular_page:filled'")
+            .await,
+        0,
+        "до конца круга признака нет"
+    );
+    // последняя страница круга: признак ставится, курсор возвращается к началу
+    assert_eq!(run().await, 20);
+    assert_eq!(mock.count("/api/graphql"), 3);
+    assert_eq!(
+        app.count("select count(*) from catalog.sync_state where key = 'popular_page:filled'")
+            .await,
+        1
+    );
+    // круг пройден, час не прошёл: в источник не ходим
+    assert_eq!(run().await, 0);
+    assert_eq!(run().await, 0);
+    assert_eq!(
+        mock.count("/api/graphql"),
+        3,
+        "после полного круга запросов нет, пока не истёк срок"
+    );
+    // срок вышел: страница берётся снова и курсор идёт дальше
+    sqlx::query("update catalog.sync_state set updated_at = now() - interval '2 hours' where key = 'popular_page'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(run().await, 50);
+    assert_eq!(mock.count("/api/graphql"), 4);
+    let cursor: serde_json::Value =
+        sqlx::query_scalar("select value from catalog.sync_state where key = 'popular_page'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(cursor["page"], 2);
 }
 
 /// Остатки прежних записей «из списка» (без деталей) догружаются пачкой по `ids` одним запросом.
