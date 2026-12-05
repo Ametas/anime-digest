@@ -1,6 +1,7 @@
-# Edge-прокси: единственное, что смотрит наружу (профиль `edge`). Домены — только из `SITE_ADDRESS` и `ADMIN_ADDRESS`.
-# Работает и сам (TLS от Caddy), и за внешним прокси: тогда адреса `:80` и `:81` без TLS, TLS снимает внешний (docs/web-design.md, §6.3а).
-# Сайт: статика из образа (/srv/site) и узкий список публичных маршрутов API под /api.
+# Edge-прокси: единственное, что смотрит наружу (профиль `edge`). Домен — только из `SITE_ADDRESS`.
+# Работает и сам (TLS от Caddy), и за внешним прокси: тогда адрес `:80` без TLS, TLS снимает внешний (docs/web-design.md, §6.3а).
+# Сайт и админка на ОДНОМ хосте: сайт — статика из образа (/srv/site) и узкий список публичных маршрутов API под /api;
+# админка — /admin/ (статика /srv/admin) и /api/v1/admin/*, и то и другое только после проверки админской сессии (`admin_gate`).
 # Всё, чего нет в списке, — 404 на уровне Caddy; права дополнительно проверяет сам API (двойной барьер).
 {
 	admin off
@@ -19,8 +20,7 @@
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 
-# Заголовки безопасности обоих хостов. COOP здесь нет: его задают политики страниц (`app_csp`, `login_csp`), потому что общий блок применяется
-# последним (в нём `-Server`) и перезаписал бы значение страницы входа.
+# Заголовки безопасности. COOP здесь нет: его задаёт политика страниц (`app_csp`), потому что общий блок применяется последним (в нём `-Server`).
 (secure_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -32,12 +32,33 @@
 	}
 }
 
-# Страница входа — единственное место со сторонним скриптом (виджет Telegram), поэтому у неё своя политика.
-(login_csp) {
-	# Кнопку виджета рисует iframe oauth.telegram.org и из него же открывается окно входа. При `Cross-Origin-Opener-Policy: same-origin`
-	# (его ставит secure_headers на всё остальное) окно теряет связь с iframe, результат до страницы не доходит и вход молча не срабатывает.
-	header Cross-Origin-Opener-Policy "same-origin-allow-popups"
-	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; frame-src https://oauth.telegram.org; img-src 'self' data: https://telegram.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+# Шлюз админки: пропускает дальше только действующую админскую сессию. Проверка — запрос в API (`/v1/auth/admin/verify`, он же продлевает простой
+# сессии): то же, что делает `forward_auth`, но «нет сессии» разбираем сами. `forward_auth` отдал бы клиенту тело ответа API (JSON с типом ошибки
+# и номером запроса), а нужен пустой 404 — неотличимый от любого несуществующего пути: сайт не подтверждает, что в нём есть админка.
+# Ошибка самой проверки (5xx) — 503, а не пропуск. Подключать только внутри `route`, чтобы порядок директив остался как написан.
+(admin_gate) {
+	reverse_proxy api:8080 {
+		method GET
+		rewrite /v1/auth/admin/verify
+		header_up X-Forwarded-Method {method}
+		header_up X-Forwarded-Uri {uri}
+		header_up -X-Admin-Id
+
+		@good status 2xx
+		handle_response @good {
+			request_header X-Admin-Id {rp.header.X-Admin-Id}
+		}
+
+		@anon status 4xx
+		handle_response @anon {
+			respond 404
+		}
+
+		@broken status 5xx
+		handle_response @broken {
+			respond "unavailable" 503
+		}
+	}
 }
 
 {$SITE_ADDRESS::80} {
@@ -50,9 +71,11 @@
 	}
 
 	# API для браузера. `handle_path` отрезает `/api`: до api доходит `/v1/...`.
-	# Разрешён только перечисленный: админка, платежи, модерация, служебные маршруты ботов и dev-вход сюда не попадают.
+	# Разрешён только перечисленный: платежи, модерация, служебные маршруты ботов и dev-вход сюда не попадают.
 	handle_path /api/* {
-		@public path /v1/me /v1/me/* /v1/catalog/* /v1/plans /v1/site/appearance /v1/auth/telegram/widget /v1/auth/telegram/callback /v1/auth/logout /v1/auth/logout-all
+		# Вход через Telegram, выход, состояние админского доступа и открытие админской сессии (passkey) — для обычной сессии сайта.
+		# `/v1/auth/admin/logout` — выход из админской сессии; `/v1/auth/admin/verify` (проверка шлюза) наружу не выставляем.
+		@public path /v1/me /v1/me/* /v1/catalog/* /v1/plans /v1/site/appearance /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
 		handle @public {
 			reverse_proxy api:8080 {
 				# Служебные заголовки ботов из браузера не принимаем вообще: сайт ходит только по сессии (cookie).
@@ -61,17 +84,46 @@
 				header_up -X-Admin-Id
 			}
 		}
+
+		# Админский API: только с действующей админской сессией, иначе пустой 404 (шлюз). API проверяет сессию ещё раз.
+		@admin_api path /v1/admin /v1/admin/*
+		handle @admin_api {
+			route {
+				import admin_gate
+				reverse_proxy api:8080 {
+					header_up -X-Service-Token
+					header_up -X-On-Behalf-Of
+				}
+			}
+		}
+
 		handle {
 			respond "not found" 404
 		}
 	}
 
-	# Страница входа: полная загрузка, своя политика CSP.
+	# Страница возврата из Telegram: полная загрузка отдельной точки входа.
 	handle /login.html {
-		import login_csp
+		import app_csp
 		header Cache-Control "no-cache"
 		root * /srv/site
 		file_server
+	}
+
+	# Админка: код и ресурсы отдаются только после шлюза. Без админской сессии любой путь под /admin — пустой 404, как будто его нет.
+	# `route` держит порядок как написано: без него `reverse_proxy` шлюза в Caddy стоит после `handle`, и статика отвечала бы раньше него.
+	@admin_app path /admin /admin/*
+	handle @admin_app {
+		route {
+			import admin_gate
+			import app_csp
+			@assets path /admin/assets/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			header Cache-Control "no-cache"
+			root * /srv
+			try_files {path} /admin/index.html
+			file_server
+		}
 	}
 
 	# Приложение (SPA): файлы или index.html для клиентских маршрутов.
@@ -83,92 +135,5 @@
 		root * /srv/site
 		try_files {path} /index.html
 		file_server
-	}
-}
-
-# Админка: отдельный хост (`ADMIN_ADDRESS`, docs/web-design.md §6.3). Без неё (по умолчанию `:81`, порт наружу не публикуется)
-# блок доступен только изнутри сети compose.
-# Файлы админки, включая JS-чанки, отдаются только после проверки сессии (`verify` в API): без неё страница в браузере ведёт на `/login/`,
-# всё остальное получает пустой 404. Без сессии открыта лишь страница входа `/login/` и три маршрута входа/выхода.
-{$ADMIN_ADDRESS::81} {
-	encode zstd gzip
-	import secure_headers
-
-	handle /health {
-		reverse_proxy api:8080
-	}
-
-	# Страница входа: каталог /srv/admin-login/login, без кода админки; своя политика CSP (виджет Telegram).
-	handle /login/* {
-		import login_csp
-		header Cache-Control "no-cache"
-		root * /srv/admin-login
-		file_server
-	}
-	redir /login /login/ 308
-
-	# Вход и выход. Проверка членства в чате модерации и подписи — в API; verify сюда не выставляем.
-	@auth path /api/v1/auth/admin/widget /api/v1/auth/admin/callback /api/v1/auth/admin/logout
-	handle @auth {
-		uri strip_prefix /api
-		reverse_proxy api:8080 {
-			header_up -X-Service-Token
-			header_up -X-On-Behalf-Of
-			header_up -X-Admin-Id
-		}
-	}
-
-	handle {
-		# `route` держит порядок как написано: без него `reverse_proxy` (проверка сессии) в Caddy стоит после `handle`, и статика отвечала бы раньше неё.
-		route {
-			# Проверка сессии: то же, что делает `forward_auth`, но ответ «нет сессии» разбираем сами. `forward_auth` отдал бы клиенту тело ответа API
-			# (JSON с типом ошибки и номером запроса). Здесь: переход со страницы в браузере ведёт на вход, остальное получает пустой 404.
-			reverse_proxy api:8080 {
-				method GET
-				rewrite /v1/auth/admin/verify
-				header_up X-Forwarded-Method {method}
-				header_up X-Forwarded-Uri {uri}
-				header_up -X-Admin-Id
-
-				@good status 2xx
-				handle_response @good {
-					request_header X-Admin-Id {rp.header.X-Admin-Id}
-				}
-
-				@anon status 4xx
-				handle_response @anon {
-					@page {
-						method GET
-						header Accept *text/html*
-					}
-					redir @page /login/ 302
-					respond 404
-				}
-			}
-
-			# Дальше только проверенная сессия (иначе Caddy уже отдал 404 из ответа проверки).
-			@admin_api path /api/v1/admin /api/v1/admin/*
-			handle @admin_api {
-				uri strip_prefix /api
-				reverse_proxy api:8080 {
-					header_up -X-Service-Token
-					header_up -X-On-Behalf-Of
-				}
-			}
-			handle /api/* {
-				respond "not found" 404
-			}
-
-			# Статика отдельным `handle`: `try_files` в Caddy выполняется раньше вложенных `handle` и иначе переписал бы путь API в /index.html.
-			handle {
-				import app_csp
-				@assets path /assets/*
-				header @assets Cache-Control "public, max-age=31536000, immutable"
-				header Cache-Control "no-cache"
-				root * /srv/admin
-				try_files {path} /index.html
-				file_server
-			}
-		}
 	}
 }

@@ -176,57 +176,57 @@ done
 
 echo "== 6. Сайт за proxy (только если поднят профиль edge)"
 if dc ps --format '{{.Service}}' | grep -qx proxy; then
-  # proxy_status <порт> <путь> [заголовок]: статус ответа proxy изнутри его контейнера; edge_status — сайт (80), admin_status — админка (81)
+  # proxy_status <порт> <путь> [заголовок]: статус ответа proxy изнутри его контейнера. Сайт и админка на одном хосте (порт 80):
+  # админка — путь /admin/ и /api/v1/admin/*, оба только после шлюза (админской сессии).
   proxy_status() { dc exec -T proxy sh -c "wget -S -q -O /dev/null ${3:-} http://127.0.0.1:$1$2 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1; }
   edge_status() { proxy_status 80 "$1" "${2:-}"; }
   check "/: отдаётся приложение сайта" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'id=\"root\"'"
-  check "/login.html: CSP разрешает скрипт Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
-  check "/login.html: окно входа Telegram не теряет связь с виджетом (COOP same-origin-allow-popups)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin-allow-popups'"
-  check "/: остальное приложение с COOP same-origin (без allow-popups)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i 'cross-origin-opener-policy' | grep -qvi 'allow-popups'"
-  check_not "/: в CSP приложения нет telegram.org" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -i content-security-policy | grep -q telegram.org"
+  expect_status "/login.html: страница возврата из Telegram отдаётся" 200 "$(edge_status /login.html)"
+  check "/login.html: политика приложения, без скрипта Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q \"script-src 'self';\""
+  check_not "/login.html: в CSP нет telegram.org (вход редиректом, а не виджетом)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q telegram.org"
+  check "/: COOP same-origin (всплывающих окон нет)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin$'"
   check "/: заголовки безопасности (nosniff, no-referrer)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'x-content-type-options: nosniff' && docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'referrer-policy: no-referrer'"
   expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
-  for closed in /api/v1/admin/users/1 /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/auth/admin/widget /api/v1/auth/admin/callback /api/v1/admin/me /api/v1/ping /api/openapi.json; do
+  for closed in /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/openapi.json; do
     expect_status "$closed закрыт на уровне Caddy" 404 "$(edge_status "$closed")"
   done
   check_not "сайт: в статике нет админского кода (/srv/site)" sh -c "docker compose exec -T proxy grep -rqE 'anime-hub-admin-bundle|createAdminClient|__Host-admin' /srv/site"
-  check "админка: код лежит отдельно (/srv/admin)" sh -c "docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin"
+  check "админка: код лежит отдельно (/srv/admin), под путём /admin/" sh -c "docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin && docker compose exec -T proxy grep -q '/admin/assets/' /srv/admin/index.html"
 
-  # Хост админки (по умолчанию :81, изнутри контейнера proxy). Посторонний видит пустой 404 везде, кроме /login/.
-  admin_status() { proxy_status 81 "$1" "${2:-}"; }
-  for closed in / /index.html /assets/anything.js /api/v1/admin/me /api/v1/admin/users/1 /api/v1/auth/admin/verify /api/v1/payments/subscription /api/v1/ping; do
-    expect_status "админка без сессии: $closed → 404" 404 "$(admin_status "$closed")"
+  # Без админской сессии (в том числе у вошедшего на сайт) любой путь админки — пустой 404, как будто его нет.
+  for closed in /admin /admin/ /admin/index.html /admin/assets/anything.js /admin/users /api/v1/admin/me /api/v1/admin/users/1 /api/v1/admin/passkeys; do
+    expect_status "без админской сессии: $closed → 404" 404 "$(edge_status "$closed")"
   done
-  expect_status "админка: /login/ открыт" 200 "$(admin_status /login/)"
-  # Без сессии страница в браузере ведёт на вход (проверка следует за редиректом), остальное — пустой 404 без тела API.
-  check "админка без сессии: переход со страницы (Accept: text/html) приводит на страницу входа" sh -c "docker compose exec -T proxy wget -q -O - --header 'Accept: text/html' http://127.0.0.1:81/ | grep -q 'Вход администратора'"
+  expect_status "страницы сайта по-прежнему открыты: /settings → 200 (приложение)" 200 "$(edge_status /settings)"
   # wget на коде 404 тела не показывает, поэтому сырой запрос через nc: в ответе не должно быть ни JSON API, ни номера запроса.
-  raw=$(dc exec -T proxy sh -c "(printf 'GET /api/v1/admin/me HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'; sleep 1) | nc 127.0.0.1 81")
-  if [[ "$(printf '%s' "$raw" | head -n1)" == *404* ]] && ! grep -qE 'request_id|errors/|not_found' <<<"$raw"; then ok "админка без сессии: 404 без тела API (нет типа ошибки и номера запроса)"; else bad "админка без сессии: ответ раскрывает API ($raw)"; fi
-  expect_status "админка: чужая cookie сайта не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-session=x'")"
-  expect_status "админка: фальшивая админская cookie не открывает файлы" 404 "$(admin_status / "--header 'Cookie: __Host-admin=x'")"
-  expect_status "админка: служебный токен не открывает файлы" 404 "$(admin_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
-  check "админка: /login/ с COOP same-origin-allow-popups" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:81/login/ 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin-allow-popups'"
-  check "админка: /login/ с CSP под виджет Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:81/login/ 2>&1 | grep -i content-security-policy | grep -q 'script-src .self. https://telegram.org'"
-  check "админка: /login/ не содержит админского приложения" sh -c "! docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin-login"
+  raw=$(dc exec -T proxy sh -c "(printf 'GET /api/v1/admin/me HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'; sleep 1) | nc 127.0.0.1 80")
+  if [[ "$(printf '%s' "$raw" | head -n1)" == *404* ]] && ! grep -qE 'request_id|errors/|not_found' <<<"$raw"; then ok "без админской сессии: 404 без тела API (нет типа ошибки и номера запроса)"; else bad "без админской сессии: ответ раскрывает API ($raw)"; fi
+  expect_status "чужая cookie сайта не открывает админку" 404 "$(edge_status /admin/ "--header 'Cookie: __Host-session=x'")"
+  expect_status "фальшивая админская cookie не открывает админку" 404 "$(edge_status /admin/ "--header 'Cookie: __Host-admin=x'")"
+  expect_status "служебный токен не открывает админский API" 404 "$(edge_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
+  # Вход в админку из сайта: состояние и повышение сессии для не вошедшего и не администратора — 404 без подсказок.
+  expect_status "состояние админского доступа без сессии → 404" 404 "$(edge_status /api/v1/auth/access/status)"
+  expect_status "открытие админской сессии без входа на сайт → 404" 404 "$(edge_status /api/v1/auth/access/session "--post-data='' --header 'X-Requested-With: anime-hub'")"
 
-  # Положительный путь: настоящая админская сессия. Вход через Telegram здесь не воспроизвести, поэтому кладём сессию в Redis тем же
-  # форматом и ключом, что и API (`admin:s:<sha256 токена>`, поля u/t/c; префикс ключей пуст, пока не задан RATE_LIMIT_PREFIX).
+  # Положительный путь: настоящая админская сессия. Вход через Telegram и passkey здесь не воспроизвести (они покрыты тестами API), поэтому кладём
+  # сессию в Redis тем же форматом и ключом, что и API (`admin:s:<sha256 токена>`, поля u/t/c; префикс ключей пуст, пока не задан RATE_LIMIT_PREFIX).
   tok=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'); tokhash=$(printf %s "$tok" | sha256sum | cut -d' ' -f1)
   dc exec -T redis redis-cli SET "admin:s:$tokhash" "{\"u\":0,\"t\":42,\"c\":$(date +%s)}" EX 600 >/dev/null
   ck="--header 'Cookie: __Host-admin=$tok'"; xr="--header 'X-Requested-With: anime-hub'"; json="--header 'Content-Type: application/json'"
-  expect_status "с админской сессией: / → 200" 200 "$(admin_status / "$ck")"
-  expect_status "с админской сессией: JS-файл админки → 200" 200 "$(admin_status "/assets/$(dc exec -T proxy sh -c 'ls /srv/admin/assets | grep "^index.*js" | head -1' | tr -d '\r')" "$ck")"
-  check "с админской сессией: /api/v1/admin/me отдаёт JSON, а не страницу" sh -c "docker compose exec -T proxy wget -q -O - $ck http://127.0.0.1:81/api/v1/admin/me | grep -q '\"telegram_id\":42'"
-  expect_status "админская сессия: изменение без X-Requested-With (CSRF) → 403" 403 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $ck")"
-  expect_status "админская сессия: ошибочное подтверждение очистки → 400" 400 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $xr $ck")"
+  expect_status "с админской сессией: /admin/ → 200" 200 "$(edge_status /admin/ "$ck")"
+  expect_status "с админской сессией: клиентский маршрут админки (/admin/users) → 200 (index.html)" 200 "$(edge_status /admin/users "$ck")"
+  expect_status "с админской сессией: JS-файл админки → 200" 200 "$(edge_status "/admin/assets/$(dc exec -T proxy sh -c 'ls /srv/admin/assets | grep "^index.*js" | head -1' | tr -d '\r')" "$ck")"
+  check "с админской сессией: /admin/ с политикой приложения и COOP same-origin" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null $ck http://127.0.0.1:80/admin/ 2>&1 | grep -i content-security-policy | grep -q \"script-src 'self';\""
+  check "с админской сессией: /api/v1/admin/me отдаёт JSON, а не страницу" sh -c "docker compose exec -T proxy wget -q -O - $ck http://127.0.0.1:80/api/v1/admin/me | grep -q '\"telegram_id\":42'"
+  expect_status "админская сессия: изменение без X-Requested-With (CSRF) → 403" 403 "$(edge_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $ck")"
+  expect_status "админская сессия: ошибочное подтверждение очистки → 400 (тело POST доходит через шлюз)" 400 "$(edge_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"x\"}' $json $xr $ck")"
   # Адрес клиента: X-Forwarded-For принимается от доверенного прокси (из контейнера proxy это loopback), в аудит попадает он.
-  expect_status "админская сессия: очистка источника с верным подтверждением → 200" 200 "$(admin_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"mal\"}' $json $xr $ck --header 'X-Forwarded-For: 203.0.113.9'")"
+  expect_status "админская сессия: очистка источника с верным подтверждением → 200" 200 "$(edge_status /api/v1/admin/catalog/providers/mal/purge "--post-data='{\"confirm\":\"mal\"}' $json $xr $ck --header 'X-Forwarded-For: 203.0.113.9'")"
   check "аудит: действие админа записано с адресом клиента и номером запроса" sh -c "docker compose exec -T postgres sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Atc \"select actor_id, ip, request_id is not null from hub.audit_log where action = '\\''catalog.purge_provider'\\'' order by id desc limit 1\"' | grep -qx 'admin:tg42|203.0.113.9|t'"
-  expect_status "админский хост не проксирует пользовательские маршруты: /api/v1/me → 404" 404 "$(admin_status /api/v1/me "$ck")"
-  expect_status "админская cookie не даёт пользовательских прав в API: /v1/me → 403" 403 "$(dc exec -T proxy sh -c "wget -S -q -O /dev/null $ck http://api:8080/v1/me 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)"
-  expect_status "админская сессия: выход → 204" 204 "$(admin_status /api/v1/auth/admin/logout "--post-data='' $xr $ck")"
-  expect_status "после выхода сессия не действует: / → 404" 404 "$(admin_status / "$ck")"
+  expect_status "админская сессия не открывает пользовательские маршруты: /api/v1/me → 401 (нужна сессия сайта)" 401 "$(edge_status /api/v1/me "$ck")"
+  expect_status "админская cookie не даёт пользовательских прав и в самом API: /v1/me → 401" 401 "$(dc exec -T proxy sh -c "wget -S -q -O /dev/null $ck http://api:8080/v1/me 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)"
+  expect_status "админская сессия: выход → 204" 204 "$(edge_status /api/v1/auth/admin/logout "--post-data='' $xr $ck")"
+  expect_status "после выхода сессия не действует: /admin/ → 404" 404 "$(edge_status /admin/ "$ck")"
 else
   echo "  --   proxy не поднят (make up-edge), пропускаем"
 fi
