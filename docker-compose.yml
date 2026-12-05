@@ -5,7 +5,13 @@ name: anime-hub
 #   edge — proxy и api (только он смотрит наружу)
 networks:
   core:
+  # Подсеть edge закреплена: за внешним прокси (свой Caddy на хосте) proxy видит его как шлюз этой сети, и TRUSTED_PROXIES указывает ровно
+  # на него. Если подсеть пересекается с вашими, поменяйте EDGE_SUBNET и EDGE_GATEWAY в .env (шлюз внутри подсети) и TRUSTED_PROXIES.
   edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.30.99.0/24}
+          gateway: ${EDGE_GATEWAY:-172.30.99.1}
 
 volumes:
   pgdata:
