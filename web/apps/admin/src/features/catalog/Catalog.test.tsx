@@ -7,16 +7,47 @@ import { QuarantinePanel } from './QuarantinePanel';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const provider = (over: object) => ({ provider: 'shikimori', enabled: true, blocked_by_policy: false, policy: {}, health: { breaker: 'closed', ok_count: 12, error_count: 1, opened_count: 0, last_error: 'timeout', last_error_at: '2026-12-04T10:00:00Z' }, ...over });
+const days = (today: [number, number], rest: [number, number] = [0, 0]) => Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-0${7 - i}`, worker: i === 0 ? today[0] : rest[0], api: i === 0 ? today[1] : rest[1] }));
+const provider = (over: object) => ({ provider: 'shikimori', enabled: true, default_enabled: true, unavailable: null, blocked_by_policy: false, policy: {}, health: { breaker: 'closed', ok_count: 12, error_count: 1, opened_count: 0, last_error: 'timeout', last_error_at: '2026-12-04T10:00:00Z', calls_by_day: days([5, 2], [1, 0]) }, ...over });
 
 describe('каталог в админке', () => {
-  it('источники: заморожен политикой, предохранитель и последняя ошибка', async () => {
-    stubApi((c) => (c.path === '/v1/admin/catalog/providers' ? { body: { providers: [provider({}), provider({ provider: 'mal', enabled: false, blocked_by_policy: true, health: null })] } } : undefined));
+  it('источники: политика не допускает, предохранитель, последняя ошибка и запросы по дням', async () => {
+    stubApi((c) => (c.path === '/v1/admin/catalog/providers' ? { body: { providers: [provider({}), provider({ provider: 'mal', enabled: false, default_enabled: false, unavailable: 'policy', blocked_by_policy: true, health: null })] } } : undefined));
     await renderApp(<ProvidersPanel />);
     const table = await screen.findByRole('table', { name: 'Источники' });
     const mal = within(table).getByRole('row', { name: /mal/ });
-    expect(within(mal).getByText('заморожен')).toBeInTheDocument();
-    expect(within(table).getByRole('row', { name: /shikimori/ })).toHaveTextContent('timeout');
+    expect(within(mal).getByText('политика не допускает')).toBeInTheDocument();
+    expect(within(mal).getByRole('switch', { name: 'Источник mal' })).toBeDisabled();
+    const shiki = within(table).getByRole('row', { name: /shikimori/ });
+    expect(shiki).toHaveTextContent('timeout');
+    // сегодня воркер 5, пользователи 2; за семь дней воркер 5 + 6×1 = 11, пользователи 2
+    expect(shiki).toHaveTextContent('5 / 2');
+    expect(shiki).toHaveTextContent('11 / 2');
+  });
+
+  it('переключатель источника: выключение уходит в API, ответ обновляет таблицу, «Как в .env» снимает переключатель', async () => {
+    let state = provider({ provider: 'kitsu' }) as Record<string, unknown>;
+    const calls = stubApi((c) => {
+      if (c.path === '/v1/admin/catalog/providers' && c.method === 'GET') return { body: { providers: [state] } };
+      if (c.path === '/v1/admin/catalog/providers/kitsu' && c.method === 'PUT') {
+        const enabled = (c.body as { enabled: boolean | null }).enabled;
+        state = { ...state, enabled: enabled ?? state.default_enabled };
+        return { body: { providers: [state] } };
+      }
+      return undefined;
+    });
+    await renderApp(<ProvidersPanel />);
+    const toggle = await screen.findByRole('switch', { name: 'Источник kitsu' });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: false }));
+    expect(calls.find((c) => c.method === 'PUT')?.headers.get('x-requested-with')).toBe('anime-hub');
+    expect(await screen.findByText('в .env: включён')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Источник kitsu' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Как в .env' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ enabled: null }));
+    await vi.waitFor(() => expect(screen.getByRole('switch', { name: 'Источник kitsu' })).toBeChecked());
+    expect(screen.queryByText('в .env: включён')).toBeNull();
   });
 
   it('карантин: пустой список и закрытие случая', async () => {

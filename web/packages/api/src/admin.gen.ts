@@ -87,6 +87,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/catalog/providers/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Включить или выключить источник каталога на ходу. Переключатель сильнее `CATALOG_PROVIDERS`, но не сильнее политики источников и учётных
+         *     данных: недопущенный или без ключа источник включить нельзя (`409`). API и воркер подхватывают изменение за секунды.
+         */
+        put: operations["admin_provider_switch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog/providers/{code}/purge": {
         parameters: {
             query?: never;
@@ -514,6 +534,21 @@ export interface components {
             search_japanese_only: boolean;
             user_lists: boolean;
         };
+        /** @description Запросы к источнику за один день (UTC). */
+        DayCalls: {
+            /**
+             * Format: int64
+             * @description Запросы, на которые ждёт пользователь (поиск, карточка, франшиза).
+             */
+            api: number;
+            /** @description Дата `YYYY-MM-DD`. */
+            day: string;
+            /**
+             * Format: int64
+             * @description Фоновая синхронизация и импорт.
+             */
+            worker: number;
+        };
         DayCount: {
             /** Format: int64 */
             count: number;
@@ -765,6 +800,8 @@ export interface components {
              * @description Через сколько секунд выключатель перейдёт в пробный режим.
              */
             breaker_open_secs?: number | null;
+            /** @description Отправленные запросы по дням (последние 7, новые первыми): сколько от воркера и сколько от пользователей. Видно, кто и сколько тратит из лимита. */
+            calls_by_day: components["schemas"]["DayCalls"][];
             /** Format: int64 */
             error_count: number;
             /** @description Последняя ошибка (коротко, без адресов и секретов). */
@@ -789,11 +826,20 @@ export interface components {
             /** @description Источник перечислен в `CATALOG_PROVIDERS`, но политика его не допускает: он не синхронизируется и недоступен. */
             blocked_by_policy: boolean;
             capabilities?: components["schemas"]["Capabilities"] | null;
+            /** @description Значение из `.env` (`CATALOG_PROVIDERS`): отличается от `enabled`, если источник переключили в админке. */
+            default_enabled: boolean;
+            /** @description Включён сейчас (с учётом переключения в админке). */
             enabled: boolean;
             health?: components["schemas"]["ProviderHealth"] | null;
             /** @description Статус допуска из политики источников. */
             policy: components["schemas"]["PolicyStatus"];
             provider: string;
+            unavailable?: components["schemas"]["Unavailable"] | null;
+        };
+        /** @description Тело переключения источника. */
+        ProviderSwitchBody: {
+            /** @description `true`/`false` — включить или выключить источник (сильнее `.env`); `null` — снять переключатель и вернуть значение из `.env`. */
+            enabled?: boolean | null;
         };
         ProvidersHealth: {
             /** @description Все известные провайдеры: включённые — с возможностями и состоянием (выключатель, 429, счётчики), выключенные — только признак. */
@@ -896,6 +942,11 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
         };
+        /**
+         * @description Почему источник нельзя включить.
+         * @enum {string}
+         */
+        Unavailable: "policy" | "credentials";
         UnlinkBody: {
             external_id: string;
             provider: string;
@@ -1146,6 +1197,57 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_provider_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderSwitchBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersHealth"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник нельзя включить: политика не допускает или нет учётных данных */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

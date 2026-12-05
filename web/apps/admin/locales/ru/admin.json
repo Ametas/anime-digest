@@ -196,7 +196,20 @@
       "lastError": "Последняя ошибка",
       "frozen": "заморожен",
       "on": "включён",
-      "off": "выключен"
+      "off": "выключен",
+      "hint": "запросы за сутки и за 7 дней: воркер / пользователи",
+      "switch": "Включён",
+      "today": "Сегодня",
+      "week": "7 дней",
+      "split": "{{worker}} / {{api}}",
+      "switchLabel": "Источник {{name}}",
+      "switchFailed": "Не удалось переключить источник.",
+      "overridden": "в .env: {{state}}",
+      "reset": "Как в .env",
+      "unavailable": {
+        "policy": "политика не допускает",
+        "credentials": "нужен ключ"
+      }
     },
     "quarantine": {
       "title": "Карантин",

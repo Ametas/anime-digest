@@ -25,3 +25,12 @@ export function useIgnoreQuarantine() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'quarantine'] }),
   });
 }
+
+/** Включает или выключает источник (сильнее `.env`); `null` снимает переключатель и возвращает значение из `.env`. Ответ — обновлённое здоровье всех источников. */
+export function useSwitchProvider() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ code, enabled }: { code: string; enabled: boolean | null }) => (await adminApi.PUT('/v1/admin/catalog/providers/{code}', { params: { path: { code } }, body: { enabled } })).data!,
+    onSuccess: (data) => qc.setQueryData(['admin', 'providers'], data),
+  });
+}
