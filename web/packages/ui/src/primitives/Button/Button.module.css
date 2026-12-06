@@ -67,7 +67,7 @@
  * по любому месту строки, а не только по тексту. При наведении подсвечивается вся строка, текст не подчёркивается. Вложенные кнопки строки
  * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки.
  */
-.row { --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
+.row { --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; display: block; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
 
 .row::before { display: none; }
 

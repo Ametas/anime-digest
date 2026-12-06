@@ -31,10 +31,13 @@ function fakeApi() {
     switch (`${req.method} ${path}`) {
       case 'GET /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
-      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [] } });
+      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
       case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
+      case 'PUT /v1/me/diary/titles/1/source': return ok({ title_id: 1, source: (calls.at(-1)!.body as { source: string | null }).source, has_data: true, franchise: { id: 7, titles: 1 } });
+      case 'PUT /v1/me/diary/titles/5/source': return ok({ title_id: 5, source: 'kitsu', has_data: true, franchise: null });
+      case 'PUT /v1/me/diary/franchises/7/source': return ok({ updated: 2, missing: 0 });
       case 'GET /v1/me/diary/entries/1/link':
         return link.current ? ok(link.current) : new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
       case 'PUT /v1/me/diary/entries/1/link': {
@@ -104,7 +107,7 @@ describe('шторка карточки тайтла', () => {
     await renderAt('/?franchise=7');
     const dialog = await screen.findByRole('dialog', { name: 'Данданн' });
     expect(await within(dialog).findByText('В дневнике 1 из 2')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить весь состав' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить всю франшизу (1)' }));
     await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
   });
 
@@ -174,5 +177,48 @@ describe('шторка карточки тайтла', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
     expect(await within(dialog).findByText(/не прошёл проверку модераторов/)).toBeInTheDocument();
     expect(within(dialog).getByRole('textbox', { name: 'Ссылка на сайт или страницу' })).toHaveValue('127.0.0.1');
+  });
+
+  it('из шторки записи можно сразу добавить всю франшизу, не открывая состав отдельно', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Добавить всю франшизу (1)' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
+    expect(await within(dialog).findByText(/Добавлено: 1, уже было: 1/)).toBeInTheDocument();
+  });
+
+  it('карточка тайтла вне дневника сразу показывает его франшизу и «Добавить всю франшизу»', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=5');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Данданн: фильм')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить всю франшизу (1)' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
+  });
+
+  it('смена источника данных: выбор уходит в API, предложение «применить ко всей франшизе» — по согласию', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Источник данных' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Kitsu' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/me/diary/titles/1/source')?.body).toEqual({ source: 'kitsu' }));
+    expect(await within(dialog).findByText(/Применить этот источник и к остальным тайтлам франшизы \(1\)\?/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Применить' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/me/diary/franchises/7/source')?.body).toEqual({ source: 'kitsu' }));
+    expect(await within(dialog).findByText(/Источник применён к тайтлам: 2/)).toBeInTheDocument();
+  });
+
+  it('при добавлении из каталога можно выбрать источник данных: сначала запись, затем выбор источника', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=5');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Источник данных' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Kitsu' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'В дневник' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/titles/5/source')?.body).toEqual({ source: 'kitsu' }));
+    const order = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`);
+    expect(order.indexOf('POST /v1/me/diary/entries')).toBeLessThan(order.indexOf('PUT /v1/me/diary/titles/5/source'));
   });
 });

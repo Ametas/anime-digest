@@ -6,6 +6,7 @@ import { TitlePreview } from '../diary/TitlePreview';
 import { TitleSheetContent } from '../diary/TitleSheet';
 import { useOpenTitle } from '../diary/useOpenTitle';
 import { HitRow } from './HitRow';
+import { RateLimitNote } from './RateLimitNote';
 import { useAddSourceFranchise, useAddToDiary, useSourceCard, useSourceFranchise, useSources } from './hooks';
 import { fromSourceHit, type Hit } from './model';
 import { seedOf } from './model';
@@ -35,7 +36,8 @@ export function SourceCardContent({ source, externalId }: { source: string; exte
   const kind = data.kind ? t(`diary.kind.${data.kind}`, { defaultValue: data.kind.toUpperCase() }) : null;
   const meta = [kind, data.year, data.episodes_total != null ? t('search.episodes', { count: data.episodes_total }) : null].filter(Boolean).join(' · ');
   const original = data.names.find((n) => n.kind === 'orig')?.name;
-  const hasFranchises = sources.data?.sources.find((s) => s.code === source)?.capabilities?.franchises ?? false;
+  // состав есть, если источник знает франшизы или тайтл уже назвал свою (`group_key`)
+  const hasFranchises = Boolean(data.group_key) || (sources.data?.sources.find((s) => s.code === source)?.capabilities?.franchises ?? false);
   return (
     <TitlePreview seed={seedOf(`${source}:${externalId}`)} name={data.display_name} original={original} poster={data.image_url} meta={meta} genres={data.genres} description={data.description}>
       <p className={styles.source}>{t('search.sheet.source', { name: data.source_name })}</p>
@@ -60,12 +62,16 @@ export function SourceFranchiseContent({ source, externalId }: { source: string;
   if (franchise.isPending) return <p role="status">{t('search.sheet.loading')}</p>;
   if (franchise.isError) return <p role="alert">{errorText(franchise.error)}</p>;
   const first = franchise.data.pages[0]!;
+  // источник не ответил или не знает франшизу: говорим причину, а не рисуем пустую франшизу
+  if (first.status === 'rate_limited') return <RateLimitNote seconds={first.retry_after_secs ?? null} onRetry={() => void franchise.refetch()} />;
+  if (first.status === 'unavailable') return <p role="alert">{t('search.unavailable')} {first.retryable && <Button size="sm" onClick={() => void franchise.refetch()}>{t('search.retry')}</Button>}</p>;
+  if (first.status === 'empty' || first.items.length === 0) return <p role="status" className={styles.source}>{t('search.sheet.noFranchise')}</p>;
   const hits = franchise.data.pages.flatMap((p) => p.items.map(fromSourceHit));
   const open = (hit: Hit) => { if (hit.source) openSource(hit.source.code, hit.source.externalId); };
   const result = add.data;
   return (
     <div className={styles.members}>
-      <h3 className={styles.title}>{first.name ?? t('diary.sheet.franchiseCard')}</h3>
+      {first.name && <h3 className={styles.title}>{first.name}</h3>}
       <p className={styles.source}>{t('search.sheet.inDiary', { total: first.total, count: first.in_diary })}</p>
       <div className={styles.actions}>
         <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ source, externalId })}>{t('search.group.addAll')}</Button>

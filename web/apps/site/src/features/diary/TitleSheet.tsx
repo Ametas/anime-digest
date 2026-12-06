@@ -3,9 +3,10 @@ import { Button, EpisodePicker, Progress, Segmented } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { CatalogPreview } from './CatalogPreview';
 import { FranchiseNav } from './FranchiseNav';
+import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
-import { FranchiseMembers } from './FranchiseMembers';
-import { useEntry, useFranchise, usePatchEntry, useRemoveEntry } from './hooks';
+import { FranchiseBlock } from './FranchiseBlock';
+import { useEntry, useFranchise, usePatchEntry, useRemoveEntry, useTitleCard } from './hooks';
 import { type Entry, maxProgress, percent, STATUSES, type Status } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
@@ -26,6 +27,7 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
   const remove = useRemoveEntry();
   const { close } = useOpenTitle();
   const franchise = useFranchise(entry.title.franchise_id);
+  const card = useTitleCard(entry.title.id);
   const id = entry.title.id;
   const max = maxProgress(entry);
   const total = entry.title.episodes_total;
@@ -75,13 +77,14 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         <Segmented variant="pills" aria-label={t('diary.sheet.ratingLabel')} value={entry.rating ? String(entry.rating) : ''} onValueChange={(v) => set({ rating: Number(v) })} options={RATINGS.map((r) => ({ value: r, label: r }))} />
       </section>
       <WatchLinkSection titleId={id} {...at(4)} />
-      {sources && <section {...at(5)}><h4>{t('diary.sheet.sources')}</h4><p className={styles.src}>{sources}</p></section>}
-      {franchise.data && franchise.data.titles.length > 1 && (
-        <section {...at(6)}>
-          <h4>{t('diary.sheet.franchise', { name: franchise.data.name })}</h4>
-          <FranchiseMembers members={franchise.data.titles} currentId={id} />
+      {sources && (
+        <section {...at(5)}>
+          <h4>{t('diary.sheet.sources')}</h4>
+          <p className={styles.src}>{sources}</p>
+          {entry.title.sources.length > 1 && <SourcePicker titleId={id} sources={entry.title.sources} chosen={card.data?.title.chosen_source ?? null} />}
         </section>
       )}
+      <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
       <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(7)}>{t('diary.sheet.remove')}</Button>
     </div>
   );

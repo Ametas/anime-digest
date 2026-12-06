@@ -16,7 +16,7 @@ const hit = (id: string, name: string, extra: object = {}) => ({
 
 interface Call { method: string; path: string; body: unknown }
 
-function fakeApi(card: object = {}) {
+function fakeApi(card: object = {}, franchise: object = {}) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -28,7 +28,7 @@ function fakeApi(card: object = {}) {
       case 'GET /v1/catalog/source-titles/shikimori/5':
         return json({ ...hit('5', 'Монстр'), source_name: 'Shikimori', genres: ['Триллер', 'Драма'], description: 'Хирург спасает мальчика.', title_id: null, ...card });
       case 'GET /v1/catalog/source-franchise':
-        return json({ source: 'shikimori', status: 'ok', retryable: false, page: 1, has_more: false, name: 'Монстр', total: 2, in_diary: 1, side_total: 0, kinds: [], main_only: false, items: [hit('5', 'Монстр: сезон 1', { in_diary: 'watching' }), hit('6', 'Монстр: сезон 2')] });
+        return json({ source: 'shikimori', status: 'ok', retryable: false, page: 1, has_more: false, name: 'Монстр', total: 2, in_diary: 1, side_total: 0, kinds: [], main_only: false, items: [hit('5', 'Монстр: сезон 1', { in_diary: 'watching' }), hit('6', 'Монстр: сезон 2')], ...franchise });
       case 'POST /v1/me/diary/entries/from-source': return json({ created: true, entry: {} }, 201);
       case 'POST /v1/me/diary/franchises/from-source': return json({ added: 1, existing: 1, limit_reached: false, skipped: 0, source: 'shikimori' });
       default: return json({ type: 'x', title: 'nf', status: 404, code: 'not_found', detail: 'x' }, 404);
@@ -79,5 +79,22 @@ describe('шторки результатов поиска', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/me/diary/franchises/from-source')?.body).toEqual({ source: 'shikimori', external_id: '5' }));
     expect(await within(dialog).findByText('Добавлено: 1, уже было: 1')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Перейти в дневник' })).toHaveAttribute('href', '/diary');
+  });
+
+  it('источник упёрся в лимит — не пустая франшиза, а отсчёт и повтор', async () => {
+    const calls = fakeApi({}, { status: 'rate_limited', retryable: true, retry_after_secs: 30, items: [], name: null, total: 0, in_diary: 0 });
+    await renderAt('/?sfr=shikimori:5');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/Слишком много запросов/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Повтор через 30 с/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Тайтлов: 0/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Повторить' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === '/v1/catalog/source-franchise').length).toBeGreaterThan(1));
+  });
+
+  it('источник не знает состава — понятное сообщение', async () => {
+    fakeApi({}, { status: 'empty', items: [], name: null, total: 0, in_diary: 0 });
+    await renderAt('/?sfr=shikimori:5');
+    expect(await screen.findByText('У источника нет состава этой франшизы.')).toBeInTheDocument();
   });
 });

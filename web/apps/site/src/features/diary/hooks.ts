@@ -203,3 +203,28 @@ export function useRemoveWatchLink(titleId: number) {
     onSuccess: () => queryClient.setQueryData([...KEY, 'link', titleId], null),
   });
 }
+
+/** Что обновить после смены источника данных: название, обложка и описание тайтла берутся из выбранного источника, поэтому перезапрашиваем записи и карточки. */
+function refreshAfterSource(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => !['settings', 'list-view'].includes(String(q.queryKey[1])) });
+}
+
+/** Выбрать источник данных для одного тайтла (`null` — вернуть общий приоритет). Ответ может предложить применить выбор ко всей франшизе. */
+export function usePutTitleSource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ titleId, source }: { titleId: number; source: string | null }) =>
+      (await createSiteClient().PUT('/v1/me/diary/titles/{title_id}/source', { params: { path: { title_id: titleId } }, body: { source } })).data!,
+    onSuccess: () => refreshAfterSource(queryClient),
+  });
+}
+
+/** Применить источник ко всей франшизе после согласия человека (`null` — сбросить у всех). */
+export function usePutFranchiseSource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, source }: { id: number; source: string | null }) =>
+      (await createSiteClient().PUT('/v1/me/diary/franchises/{id}/source', { params: { path: { id } }, body: { source } })).data!,
+    onSuccess: () => refreshAfterSource(queryClient),
+  });
+}

@@ -1,7 +1,10 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button } from '@anime-hub/ui';
+import { Button, Select } from '@anime-hub/ui';
+import { useState } from 'react';
 import { useAddToDiary } from '../search';
-import { useTitleCard } from './hooks';
+import { FranchiseBlock } from './FranchiseBlock';
+import { usePutTitleSource, useTitleCard } from './hooks';
+import { COMMON_SOURCE } from './SourcePicker';
 import { TitlePreview } from './TitlePreview';
 
 /** Шторка тайтла, которого нет в дневнике (например, открыт из расписания): карточка каталога и «В дневник». После добавления шторка сама переходит к записи. */
@@ -9,6 +12,8 @@ export function CatalogPreview({ id }: { id: number }) {
   const { t } = useTranslation('site');
   const card = useTitleCard(id);
   const add = useAddToDiary();
+  const putSource = usePutTitleSource();
+  const [pick, setPick] = useState(COMMON_SOURCE);
   if (card.isPending) return <p role="status">{t('diary.loading')}</p>;
   if (card.isError) return <p role="alert">{t('diary.error')}</p>;
   const title = card.data.title;
@@ -16,8 +21,18 @@ export function CatalogPreview({ id }: { id: number }) {
   const meta = [kind, title.year, title.episodes_total != null ? t('diary.preview.episodes', { count: title.episodes_total }) : null].filter(Boolean).join(' · ');
   return (
     <TitlePreview seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
-      <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id })}>{t('diary.preview.add')}</Button>
+      {title.sources.length > 1 && (
+        <Select
+          label={t('diary.source.label')}
+          options={[{ value: COMMON_SOURCE, label: t('diary.source.common') }, ...title.sources.map((s) => ({ value: s.code, label: s.name }))]}
+          value={pick}
+          onValueChange={setPick}
+        />
+      )}
+      {/* источник данных выбирается при добавлении: сначала запись, затем выбор источника для неё */}
+      <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id }, { onSuccess: () => { if (pick !== COMMON_SOURCE) putSource.mutate({ titleId: id, source: pick }); } })}>{t('diary.preview.add')}</Button>
       {add.isError && <p role="alert">{t('diary.error')}</p>}
+      <FranchiseBlock id={title.franchise_id} currentId={title.id} />
     </TitlePreview>
   );
 }

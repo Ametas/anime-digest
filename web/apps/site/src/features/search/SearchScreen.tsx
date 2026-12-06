@@ -3,6 +3,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, SearchField, toast, useDebounce } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useAddFranchise } from '../diary/hooks';
 import { useOpenTitle } from '../diary/useOpenTitle';
 import { useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
@@ -31,7 +32,7 @@ function addErrorText(t: (key: string) => string, e: unknown) {
 export function SearchScreen() {
   const { t } = useTranslation('site');
   const navigate = useNavigate();
-  const { openTitle, openSource, openSourceFranchise } = useOpenTitle();
+  const { openTitle, openFranchise, openSource, openSourceFranchise } = useOpenTitle();
   const sources = useSources();
   const [text, setText] = useState('');
   const [forced, setForced] = useState<string | null>(null);
@@ -49,13 +50,15 @@ export function SearchScreen() {
   const [recent, remember] = useRecent();
   const fallbackCode = sources.data?.default_source ?? list[0]?.code ?? null;
   const fallbackName = list.find((s) => s.code === fallbackCode)?.name ?? '';
-  const canGroup = source !== CATALOG && (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
+  // «По франшизам» есть у каталога всегда, у источника — если он знает франшизы
+  const canGroup = source === CATALOG || (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
   const search = useSearch(source, q, grouped && canGroup);
   const catalogEmpty = source === CATALOG && q.length >= MIN_QUERY && !search.isFetching && !search.isPlaceholderData && search.data?.pages.at(-1)?.status === 'empty';
   // в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию (когда набор закончен, а не на каждой букве)
   const fallback = useSearch(catalogEmpty && fallbackCode && settled === q ? fallbackCode : '', q, false);
   const add = useAddToDiary();
   const addFranchise = useAddSourceFranchise();
+  const addCatalogFranchise = useAddFranchise();
   const [adding, setAdding] = useState<string | null>(null);
 
   const examples = t('search.typer', { returnObjects: true }) as string[];
@@ -76,11 +79,18 @@ export function SearchScreen() {
   };
   const onAddGroup = (g: Group) => {
     setAdding(g.key);
-    addFranchise.mutate({ source: g.source, externalId: g.externalId }, {
-      onSuccess: (r) => toast(r.limit_reached ? t('diary.sheet.limit') : t('search.group.added', { name: g.name, added: r.added, existing: r.existing }), r.limit_reached ? undefined : toDiary),
-      onError: (e) => toast(addErrorText(t, e)),
+    const handlers = {
+      onSuccess: (r: { limit_reached: boolean; added: number; existing: number }) => toast(r.limit_reached ? t('diary.sheet.limit') : t('search.group.added', { name: g.name, added: r.added, existing: r.existing }), r.limit_reached ? undefined : toDiary),
+      onError: (e: unknown) => toast(addErrorText(t, e)),
       onSettled: () => setAdding(null),
-    });
+    };
+    // франшиза каталога добавляется по её id, франшиза источника — по тайтлу у источника
+    if (g.franchiseId != null) addCatalogFranchise.mutate(g.franchiseId, handlers);
+    else addFranchise.mutate({ source: g.source, externalId: g.externalId }, handlers);
+  };
+  const onOpenGroup = (g: Group) => {
+    if (g.franchiseId != null) openFranchise(g.franchiseId);
+    else openSourceFranchise(g.source, g.externalId);
   };
   const onOpen = (hit: Hit) => {
     if (hit.titleId != null) openTitle(hit.titleId);
@@ -104,7 +114,7 @@ export function SearchScreen() {
       {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
       {ready && !search.isPending && (
         <Results
-          search={search} q={q} typing={typing} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup}
+          search={search} q={q} typing={typing} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={onOpenGroup} onAddGroup={onAddGroup}
           quietEmpty={source === CATALOG && Boolean(fallbackCode)}
           footer={source === CATALOG && fallbackCode && <div className={styles.deeper}><Button onClick={() => setChosen(fallbackCode)}>{t('search.deeper', { name: fallbackName })}</Button></div>}
         />
@@ -113,7 +123,7 @@ export function SearchScreen() {
         <>
           <p className={styles.note} role="status">{t('search.fallback', { name: fallbackName })}</p>
           {fallback.isPending && fallback.fetchStatus !== 'idle' && <SearchSkeleton />}
-          {!fallback.isPending && <Results search={fallback} q={q} typing={false} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={(g) => openSourceFranchise(g.source, g.externalId)} onAddGroup={onAddGroup} />}
+          {!fallback.isPending && <Results search={fallback} q={q} typing={false} adding={adding} onAdd={onAdd} onOpen={onOpen} onOpenGroup={onOpenGroup} onAddGroup={onAddGroup} />}
         </>
       )}
     </div>

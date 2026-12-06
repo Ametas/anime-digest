@@ -40,6 +40,7 @@ function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; a
       case 'POST /v1/me/diary/entries/from-source':
         if (opts.addStatus) return json({ type: 'x', title: 'x', status: opts.addStatus, code: opts.addCode ?? 'internal', detail: 'x' }, opts.addStatus);
         return json({ created: true, entry: {} }, 201);
+      case 'POST /v1/me/diary/franchises/7/add-all': return json({ added: 3, existing: 0, limit_reached: false, skipped: 0, source: 'catalog' });
       case 'POST /v1/me/diary/franchises/from-source': return json({ added: 2, existing: 1, limit_reached: false, skipped: 0, source: 'shikimori' });
       case 'POST /v1/me/diary/entries': return json({ created: true, entry: {} }, 201);
       default: return json({ type: 'x', title: 'nf', status: 404, code: 'not_found', detail: 'x' }, 404);
@@ -250,5 +251,21 @@ describe('экран поиска', () => {
     await typeSlowly('бог');
     await titleOf('Бог');
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
+  });
+
+  it('«По франшизам» работает и в каталоге: тайтлы одной франшизы одной строкой, состав и «Добавить всю» по франшизе каталога', async () => {
+    const mk = (id: number, name: string, kind: string, franchise: number | null) => ({ id, name, name_orig: name, kind, release_status: 'released', episodes_aired: 12, episodes_total: 12, franchise_id: franchise });
+    const api = fakeApi({ catalog: [mk(1, 'Монстр: фильм', 'movie', 7), mk(2, 'Монстр', 'tv', 7), mk(3, 'Одиночка', 'tv', null), mk(4, 'Монстр: второй сезон', 'tv', 7)] });
+    await renderScreen(api);
+    await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
+    await type('монстр');
+    const add = await screen.findByRole('button', { name: 'Добавить в дневник всю франшизу: Монстр' });
+    expect(screen.getByText(/3 тайтла в выдаче/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Добавить в дневник: Одиночка' })).toBeInTheDocument();
+    await userEvent.click(add);
+    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Состав франшизы: Монстр' }));
+    expect(screen.getByLabelText('адрес')).toHaveTextContent('?franchise=7');
+    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false); // это каталог: источник не трогаем
   });
 });

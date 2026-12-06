@@ -1,6 +1,6 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type AddTarget, CATALOG, fromCatalogItem, fromSourceHit, type Group, type Hit, MIN_QUERY, toGroups } from './model';
+import { type AddTarget, CATALOG, fromCatalogItem, fromSourceHit, groupCatalogHits, type Group, type Hit, MIN_QUERY, toGroups } from './model';
 
 const KEY = ['search'] as const;
 const PAGE = 20;
@@ -28,12 +28,13 @@ export interface SearchResult {
 }
 
 /**
- * Поиск одним хуком: источник `catalog` — свой каталог со сдвигом, остальные — живой поиск по страницам, при `group` — со склейкой по франшизам.
+ * Поиск одним хуком: источник `catalog` — свой каталог со сдвигом, остальные — живой поиск по страницам; при `group` выдача склеивается по франшизам
+ * (у каталога по `franchise_id` результатов, у источника — на стороне API).
  * Прошлый запрос, который ещё идёт, отменяется (сигнал уходит в `fetch`), чтобы устаревшие ответы не тратили лимит впустую.
  */
 export function useSearch(source: string, q: string, group: boolean) {
   const enabled = q.length >= MIN_QUERY && source !== '';
-  const grouped = group && source !== CATALOG;
+  const grouped = group;
   return useInfiniteQuery({
     queryKey: [...KEY, 'results', source, q, grouped],
     enabled,
@@ -44,7 +45,7 @@ export function useSearch(source: string, q: string, group: boolean) {
       if (source === CATALOG) {
         const page = (await client.GET('/v1/catalog/search', { params: { query: { q, limit: PAGE, offset: pageParam - 1 } }, signal })).data!;
         const hits = page.items.map(fromCatalogItem);
-        return { hits, groups: [], status: hits.length || pageParam > 1 ? 'ok' : 'empty', retryable: false, retryAfter: null, attribution: null, hasMore: page.has_more, next: page.next_offset ?? pageParam - 1 + hits.length + 1 };
+        return { hits, groups: grouped ? groupCatalogHits(hits) : [], status: hits.length || pageParam > 1 ? 'ok' : 'empty', retryable: false, retryAfter: null, attribution: null, hasMore: page.has_more, next: page.next_offset ?? pageParam - 1 + hits.length + 1 };
       }
       const page = (await client.GET('/v1/catalog/source-search', { params: { query: { source, q, page: pageParam, limit: PAGE, group: grouped || undefined } }, signal })).data!;
       const hits = page.items.map(fromSourceHit);
@@ -93,7 +94,8 @@ export function useSourceFranchise(source: string, externalId: string) {
     queryFn: async ({ pageParam, signal }) =>
       (await createSiteClient().GET('/v1/catalog/source-franchise', { params: { query: { source, external_id: externalId, page: pageParam, limit: PAGE } }, signal })).data!,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
-    staleTime: 60_000,
+    // ответ «лимит» или «источник не отвечает» не держим как свежий: при повторном открытии спрашиваем заново
+    staleTime: (query) => (query.state.data?.pages[0]?.status === 'ok' ? 60_000 : 0),
   });
 }
 

@@ -33,6 +33,8 @@ export interface Hit {
   titleId: number | null;
   /** Код источника и идентификатор у него: по ним открывается карточка источника, когда тайтла в каталоге ещё нет. */
   source: { code: string; externalId: string } | null;
+  /** Франшиза каталога (в ней не меньше двух тайтлов): по ней склеивается выдача каталога. */
+  franchiseId: number | null;
 }
 
 export function fromSourceHit(hit: SourceHit): Hit {
@@ -51,6 +53,7 @@ export function fromSourceHit(hit: SourceHit): Hit {
     target: { kind: 'source', source: hit.source, externalId: hit.external_id },
     titleId: hit.title_id ?? null,
     source: { code: hit.source, externalId: hit.external_id },
+    franchiseId: null,
   };
 }
 
@@ -69,6 +72,7 @@ export function fromCatalogItem(item: SearchItem): Hit {
     target: { kind: 'title', id: item.id },
     titleId: item.id,
     source: null,
+    franchiseId: item.franchise_id ?? null,
   };
 }
 
@@ -85,6 +89,8 @@ export interface Group {
   externalId: string;
   /** Принадлежность к франшизе неизвестна, пока не запросишь состав. */
   lookup: boolean;
+  /** Франшиза каталога (группа собрана из выдачи каталога): состав открывается по ней, а не у источника. */
+  franchiseId: number | null;
   /** Лучший по виду участник группы: по нему рисуется обложка и подпись. */
   lead: Hit | null;
 }
@@ -99,8 +105,32 @@ export function toGroups(page: SourceSearchPage, hits: Hit[]): Group[] {
     source: g.source,
     externalId: g.external_id,
     lookup: g.lookup,
+    franchiseId: null,
     lead: hits.find((h) => h.source?.code === g.source && h.source.externalId === g.external_id) ?? null,
   }));
+}
+
+/** Тип в порядке «главности»: ТВ-сериал раньше фильма, фильм раньше спешла (как у API при склейке по источнику). */
+const RANK: Record<string, number> = { tv: 0, movie: 1, ona: 2, ova: 3, special: 4 };
+const rankOf = (h: Hit) => RANK[h.kind ?? ''] ?? 9;
+
+/** Выдача каталога по франшизам: тайтлы одной франшизы каталога сливаются в одну строку (по лучшему из них), остальные остаются как есть; порядок — по первому появлению. */
+export function groupCatalogHits(hits: Hit[]): Group[] {
+  const groups: Group[] = [];
+  const byFranchise = new Map<number, Group>();
+  for (const h of hits) {
+    const existing = h.franchiseId != null ? byFranchise.get(h.franchiseId) : undefined;
+    if (existing) {
+      existing.titles += 1;
+      existing.inDiary += h.inDiary ? 1 : 0;
+      if (existing.lead && rankOf(h) < rankOf(existing.lead)) { existing.lead = h; existing.name = h.name; }
+      continue;
+    }
+    const group: Group = { key: h.franchiseId != null ? `catalog:f${h.franchiseId}` : h.key, name: h.name, titles: 1, inDiary: h.inDiary ? 1 : 0, source: '', externalId: '', lookup: false, franchiseId: h.franchiseId, lead: h };
+    groups.push(group);
+    if (h.franchiseId != null) byFranchise.set(h.franchiseId, group);
+  }
+  return groups;
 }
 
 export const isFranchise = (g: Group) => g.titles > 1 || g.lookup;

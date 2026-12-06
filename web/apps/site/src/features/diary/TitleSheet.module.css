@@ -80,3 +80,17 @@
 
 /* справа в строке состава — статус или «В дневник»: выше растянутого названия */
 .members li > :last-child { position: relative; z-index: 1; }
+
+/* «Добавить всю франшизу» под составом: кнопка и итог в столбик */
+.addAll { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+
+.addAll .pc { margin: 0; }
+
+.go2 { color: var(--accent); font-weight: 700; }
+
+/* смена источника данных: выбор и предложение применить его ко всей франшизе */
+.source { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+
+.offer { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--bd); border-radius: var(--r-md); }
+
+.offer .pc { margin: 0; }
