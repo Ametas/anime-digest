@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Segmented, Select } from '@anime-hub/ui';
+import { Chip, Segmented, Select } from '@anime-hub/ui';
 import { useFacets } from './hooks';
 import { ALL, type ListView, SORTS } from './model';
 
@@ -8,7 +8,7 @@ interface Props {
   onChange: (view: ListView) => void;
 }
 
-/** Сортировка и жанр. Жанры и их счётчики считает API с учётом выбранной вкладки; «Все жанры» — вся вкладка. */
+/** «Уведомления» (только тайтлы с включёнными уведомлениями), сортировка и жанр. Жанры и их счётчики считает API с учётом выбранной вкладки; «Все жанры» — вся вкладка. */
 export function Filters({ view, onChange }: Props) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
@@ -25,6 +25,7 @@ export function Filters({ view, onChange }: Props) {
         value={view.genre_id == null ? ALL : String(view.genre_id)}
         onValueChange={(v) => onChange({ ...view, genre_id: v === ALL ? null : Number(v) })}
       />
+      <Chip pressed={view.tracked === true} onPressedChange={(tracked) => onChange({ ...view, tracked })}>{t('diary.tracked')}</Chip>
       <Segmented
         aria-label={t('diary.sort.label')}
         value={view.sort}

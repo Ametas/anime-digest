@@ -185,6 +185,18 @@ describe('экран дневника', () => {
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ genre_id: 3, sort: 'recent', status: null }));
   });
 
+  it('«С уведомлениями»: фильтр сохраняется в виде списка и уходит параметром в запросы списка', async () => {
+    const api = fakeApi();
+    await renderScreen(api);
+    const chip = await screen.findByRole('button', { name: 'С уведомлениями' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(api.calls.filter((c) => c.path === '/v1/me/diary/groups').every((c) => !c.query.has('tracked'))).toBe(true);
+    await userEvent.click(chip);
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/v1/me/diary/list-view')?.body).toMatchObject({ tracked: true, sort: 'recent', status: null }));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/groups' && c.query.get('tracked') === 'true')).toBe(true));
+    expect(await screen.findByRole('button', { name: 'С уведомлениями', pressed: true })).toBeInTheDocument();
+  });
+
   it('франшиза: нажатие отмечает её и раскрывает под ней слайдер тайтлов, повторное сворачивает', async () => {
     const api = fakeApi();
     await renderScreen(api);

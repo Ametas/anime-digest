@@ -65,7 +65,7 @@ export function useRows(view: ListView, grouped: boolean) {
     queryKey: [...KEY, grouped ? 'groups' : 'entries', view],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<{ items: GroupedItem[]; next_cursor?: string | null }> => {
-      const query = { status: view.status ?? undefined, sort: view.sort, genre_id: view.genre_id ?? undefined, rating: view.rating ?? undefined, cursor: pageParam, limit: PAGE_SIZE };
+      const query = { status: view.status ?? undefined, sort: view.sort, genre_id: view.genre_id ?? undefined, rating: view.rating ?? undefined, tracked: view.tracked ? true : undefined, cursor: pageParam, limit: PAGE_SIZE };
       if (grouped) return (await createSiteClient().GET('/v1/me/diary/groups', { params: { query } })).data!;
       const page = (await createSiteClient().GET('/v1/me/diary/entries', { params: { query } })).data!;
       return { items: page.items.map((entry) => ({ entry })), next_cursor: page.next_cursor };

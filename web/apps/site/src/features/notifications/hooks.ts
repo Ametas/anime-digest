@@ -54,6 +54,10 @@ export function useUnsubscribe() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (titleId: number) => { await createSiteClient().DELETE('/v1/me/notify/titles/{title_id}', { params: { path: { title_id: titleId } } }); },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'subscriptions'] }),
+    // снятая подписка меняет и список дневника с фильтром «С уведомлениями»
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: [...KEY, 'subscriptions'] }),
+      queryClient.invalidateQueries({ queryKey: ['diary'], predicate: (q) => q.queryKey[1] === 'groups' || q.queryKey[1] === 'entries' }),
+    ]),
   });
 }
