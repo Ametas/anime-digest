@@ -31,6 +31,7 @@ function fakeApi() {
     switch (`${req.method} ${path}`) {
       case 'GET /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
+      case 'GET /v1/catalog/sources': return ok({ default_source: 'shikimori', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'anilibria', name: 'AniLiberty' }, { code: 'annict', name: 'Annict' }, { code: 'kitsu', name: 'Kitsu' }] });
       case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
@@ -202,7 +203,10 @@ describe('шторка карточки тайтла', () => {
     await renderAt('/?title=1');
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Источник данных' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Kitsu' }));
+    // выбрать можно любой допущенный источник, а не только те, где тайтл уже известен (у него их два)
+    expect(await screen.findByRole('option', { name: 'Annict' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'AniLiberty' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: 'Kitsu' }));
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/me/diary/titles/1/source')?.body).toEqual({ source: 'kitsu' }));
     expect(await within(dialog).findByText(/Применить этот источник и к остальным тайтлам франшизы \(1\)\?/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Применить' }));

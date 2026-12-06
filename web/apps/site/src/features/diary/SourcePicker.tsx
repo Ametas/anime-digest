@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Select } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useSources } from '../search';
 import { usePutFranchiseSource, usePutTitleSource } from './hooks';
 import styles from './TitleSheet.module.css';
 
@@ -9,7 +10,6 @@ export const COMMON_SOURCE = '';
 
 interface Props {
   titleId: number;
-  sources: readonly { code: string; name: string }[];
   /** Выбранный для тайтла источник; `null` — общий приоритет. */
   chosen: string | null;
 }
@@ -17,12 +17,14 @@ interface Props {
 /**
  * Смена источника данных тайтла (как «Изм.» у подписи источников в боте): название, обложка и описание берутся из выбранного источника.
  * После выбора API может предложить применить его ко всей франшизе; применяется только по явному согласию. Если у источника нет данных
- * об этом тайтле, выбор сохраняется, а показаны общие. Источник у тайтла один — выбор виден, но недоступен, с пояснением.
+ * об этом тайтле, выбор сохраняется, а показаны общие.
  */
-export function SourcePicker({ titleId, sources, chosen }: Props) {
+export function SourcePicker({ titleId, chosen }: Props) {
   const { t } = useTranslation('site');
   const put = usePutTitleSource();
   const apply = usePutFranchiseSource();
+  // выбрать можно любой допущенный источник (как в боте), а не только те, где тайтл уже известен: API подтянет его запись у выбранного
+  const sources = useSources().data?.sources ?? [];
   const [dismissed, setDismissed] = useState(false);
   const result = put.data;
   const offer = !dismissed && !apply.data ? result?.franchise : null;
@@ -34,8 +36,7 @@ export function SourcePicker({ titleId, sources, chosen }: Props) {
   };
   return (
     <div className={styles.source}>
-      <Select label={t('diary.source.label')} hideLabel options={options} value={put.isPending ? (put.variables.source ?? COMMON_SOURCE) : (result ? (result.source ?? COMMON_SOURCE) : (chosen ?? COMMON_SOURCE))} disabled={put.isPending || sources.length < 2} onValueChange={choose} />
-      {sources.length < 2 && <p className={styles.pc}>{t('diary.source.single')}</p>}
+      <Select label={t('diary.source.label')} hideLabel options={options} value={put.isPending ? (put.variables.source ?? COMMON_SOURCE) : (result ? (result.source ?? COMMON_SOURCE) : (chosen ?? COMMON_SOURCE))} disabled={put.isPending} onValueChange={choose} />
       {result && result.source != null && !result.has_data && <p role="status" className={styles.pc}>{t('diary.source.noData')}</p>}
       {offer && (
         <div role="group" aria-label={t('diary.source.offerTitle')} className={styles.offer}>

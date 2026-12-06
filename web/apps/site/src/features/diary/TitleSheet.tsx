@@ -78,13 +78,11 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         <Segmented variant="pills" aria-label={t('diary.sheet.ratingLabel')} value={entry.rating ? String(entry.rating) : ''} onValueChange={(v) => set({ rating: Number(v) })} options={RATINGS.map((r) => ({ value: r, label: r }))} />
       </section>
       <WatchLinkSection titleId={id} {...at(4)} />
-      {sources && (
-        <section {...at(5)}>
-          <h4>{t('diary.sheet.sources')}</h4>
-          <p className={styles.src}>{sources}</p>
-          <SourcePicker titleId={id} sources={entry.title.sources} chosen={card.data?.title.chosen_source ?? null} />
-        </section>
-      )}
+      <section {...at(5)}>
+        <h4>{t('diary.sheet.sources')}</h4>
+        {sources && <p className={styles.src}>{sources}</p>}
+        <SourcePicker titleId={id} chosen={card.data?.title.chosen_source ?? null} />
+      </section>
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
       <TitleFriends titleId={id} {...at(7)} />
       <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(8)}>{t('diary.sheet.remove')}</Button>
