@@ -43,6 +43,28 @@ html[data-fest='1'] [data-snow]::after {
 
 html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
 
+/*
+ * Строка списка (`data-row`): по наведению проявляется подложка, а содержимое «отъезжает» от краёв transform-ом (размеры строки не меняются,
+ * текст не переносится заново): обложка и подписи вправо, последняя колонка влево. Колонка, внутри которой лежит кнопка-растяжка
+ * (`data-row-link`, `Button variant="row"`), сама не двигается: transform на предке сжал бы растяжку до этой колонки. Вместо неё сдвигаются
+ * её соседи и подпись внутри кнопки (`data-row-label`). `data-row-fixed` — колонка остаётся на месте.
+ */
+[data-row] { position: relative; isolation: isolate; }
+
+[data-row]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-md); background: var(--s1); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+
+[data-row] > *, [data-row] > :has([data-row-link]) > :not([data-row-link]), [data-row-label] { transition: transform var(--dur) var(--out); }
+
+@media (hover: hover) {
+  [data-row]:hover::before { opacity: 1; }
+
+  [data-row]:hover > :not(:last-child, [data-row-fixed], :has([data-row-link])),
+  [data-row]:hover > :has([data-row-link]) > :not([data-row-link]),
+  [data-row]:hover [data-row-label] { transform: translateX(12px); }
+
+  [data-row]:hover > :last-child { transform: translateX(-12px); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }

@@ -13,14 +13,14 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
   const { openTitle } = useOpenTitle();
   const rise = useRise();
   return (
-    <li {...rise} className={styles.row}>
+    <li {...rise} data-row className={styles.row}>
       <TitleCover className={styles.thumb} title={entry.title} />
       <div className={styles.main}>
         <Button variant="row" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
         <span className={styles.orig}>{entry.title.name_orig}</span>
       </div>
       {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}
-      <div className={styles.progress}>
+      <div data-row-fixed className={styles.progress}>
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
       </div>

@@ -20,7 +20,7 @@ export function GroupRow({ group, adding, onOpen, onAddAll }: Props) {
   const lead = group.lead;
   const info = group.lookup ? t('search.group.lookup') : t('search.group.titles', { count: group.titles });
   return (
-    <li {...rise} className={styles.row}>
+    <li {...rise} data-row className={styles.row}>
       <div className={styles.cover}>
         <Cover className={styles.thumb} src={lead?.image} seed={seedOf(group.key)} glyph={glyphOf(group.name)} meta={t('diary.franchise.label')} />
       </div>

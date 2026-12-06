@@ -22,7 +22,7 @@ export function HitRow({ hit, query, adding, onAdd, onOpen }: Props) {
   const episodes = hit.episodes === null ? null : t('search.episodes', { count: hit.episodes });
   const meta = [kind, hit.year, episodes].filter(Boolean).join(' · ');
   return (
-    <li {...rise} className={styles.row}>
+    <li {...rise} data-row className={styles.row}>
       <div className={styles.cover}>
         <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
       </div>

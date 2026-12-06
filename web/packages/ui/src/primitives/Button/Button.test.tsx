@@ -24,4 +24,17 @@ describe('Button', () => {
     expect(screen.getByRole('link', { name: 'Тариф' })).toHaveAttribute('href', '/pro');
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('кнопка-растяжка строки (row) помечена и держит подпись в своём слое: сдвигается подпись, а не сама кнопка', () => {
+    render(<Button variant="row">Название</Button>);
+    const button = screen.getByRole('button', { name: 'Название' });
+    expect(button).toHaveAttribute('data-row-link');
+    expect(button.querySelector('[data-row-label]')).toHaveTextContent('Название');
+  });
+
+  it('обычная кнопка и row через asChild остаются без обёртки', () => {
+    render(<><Button>Обычная</Button><Button asChild variant="row"><a href="/x">Ссылка</a></Button></>);
+    expect(screen.getByRole('button', { name: 'Обычная' }).querySelector('[data-row-label]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ссылка' })).not.toHaveAttribute('data-row-link');
+  });
 });

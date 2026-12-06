@@ -15,8 +15,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /** Единственная кнопка проекта: заливка по ховеру, нажатие, состояния загрузки и недоступности. */
-export function Button({ variant = 'outline', size = 'md', loading, radial, asChild, className, disabled, type, ...rest }: ButtonProps) {
+export function Button({ variant = 'outline', size = 'md', loading, radial, asChild, className, disabled, type, children, ...rest }: ButtonProps) {
   const Comp = asChild ? Slot : 'button';
+  // Кнопка-растяжка строки (`row`): сама не двигается (её рамка — вся строка), по наведению на строку сдвигается подпись внутри неё (см. `base.css`)
+  const stretched = variant === 'row' && !asChild;
   return (
     <Comp
       className={clsx(styles.btn, styles[variant], variant === 'linkDanger' && styles.link, size === 'sm' && styles.sm, size === 'icon' && styles.icon, radial && styles.radial, className)}
@@ -25,7 +27,10 @@ export function Button({ variant = 'outline', size = 'md', loading, radial, asCh
       aria-busy={loading || undefined}
       aria-disabled={asChild && (disabled || loading) ? true : undefined}
       type={asChild ? undefined : (type ?? 'button')}
+      data-row-link={stretched ? '' : undefined}
       {...rest}
-    />
+    >
+      {stretched ? <span data-row-label className={styles.label}>{children}</span> : children}
+    </Comp>
   );
 }
