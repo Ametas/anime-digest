@@ -49,9 +49,36 @@ pub struct Subscriptions {
     pub remaining: Option<i64>,
 }
 
+/// Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BotReach {
+    /// Пользователь писал боту дневника, блокировки нет: уведомление дойдёт.
+    Ok,
+    /// Бот дневника ещё ни разу не видел пользователя (например, он вошёл на сайт, но бота не открывал).
+    NeverStarted,
+    /// Пользователь заблокировал бота.
+    Blocked,
+    /// Пользователь вышел из чата с ботом.
+    Left,
+}
+
+impl BotReach {
+    fn from_status(status: Option<&str>) -> Self {
+        match status {
+            Some("active") => Self::Ok,
+            Some("blocked") => Self::Blocked,
+            Some("left") => Self::Left,
+            _ => Self::NeverStarted,
+        }
+    }
+}
+
 /// Настройки времени уведомления пользователя.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct NotifySettings {
+    /// Дойдёт ли уведомление: по состоянию пользователя у бота дневника (`hub.user_bots`). Сайт показывает плашку «Откройте бота», если не `ok`.
+    pub bot_reachable: BotReach,
     /// За сколько минут до выхода серии придёт уведомление сейчас (0 — в момент выхода).
     pub lead_minutes: i32,
     /// Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.
@@ -135,8 +162,20 @@ pub async fn effective_lead(db: &PgPool, user_id: i64) -> Result<i32, ApiError> 
     Ok(v.flatten().unwrap_or(DEFAULT_LEAD_MINUTES))
 }
 
+/// Состояние пользователя у бота дневника — то же, что читает воркер при доставке.
+pub async fn bot_reach(db: &PgPool, user_id: i64) -> Result<BotReach, ApiError> {
+    let status: Option<String> = sqlx::query_scalar(
+        "select status from hub.user_bots where user_id = $1 and bot_code = 'diary'",
+    )
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(BotReach::from_status(status.as_deref()))
+}
+
 pub async fn settings(db: &PgPool, user_id: i64) -> Result<NotifySettings, ApiError> {
     Ok(NotifySettings {
+        bot_reachable: bot_reach(db, user_id).await?,
         lead_minutes: effective_lead(db, user_id).await?,
         custom_lead_allowed: custom_lead_allowed(db, user_id).await?,
         default_lead_minutes: DEFAULT_LEAD_MINUTES,

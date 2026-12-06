@@ -37,25 +37,49 @@ func (e AckAction) Valid() bool {
 
 // Defines values for BotEvent.
 const (
-	Blocked   BotEvent = "blocked"
-	Left      BotEvent = "left"
-	Seen      BotEvent = "seen"
-	Start     BotEvent = "start"
-	Unblocked BotEvent = "unblocked"
+	BotEventBlocked   BotEvent = "blocked"
+	BotEventLeft      BotEvent = "left"
+	BotEventSeen      BotEvent = "seen"
+	BotEventStart     BotEvent = "start"
+	BotEventUnblocked BotEvent = "unblocked"
 )
 
 // Valid indicates whether the value is a known member of the BotEvent enum.
 func (e BotEvent) Valid() bool {
 	switch e {
-	case Blocked:
+	case BotEventBlocked:
 		return true
-	case Left:
+	case BotEventLeft:
 		return true
-	case Seen:
+	case BotEventSeen:
 		return true
-	case Start:
+	case BotEventStart:
 		return true
-	case Unblocked:
+	case BotEventUnblocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotReach.
+const (
+	BotReachBlocked      BotReach = "blocked"
+	BotReachLeft         BotReach = "left"
+	BotReachNeverStarted BotReach = "never_started"
+	BotReachOk           BotReach = "ok"
+)
+
+// Valid indicates whether the value is a known member of the BotReach enum.
+func (e BotReach) Valid() bool {
+	switch e {
+	case BotReachBlocked:
+		return true
+	case BotReachLeft:
+		return true
+	case BotReachNeverStarted:
+		return true
+	case BotReachOk:
 		return true
 	default:
 		return false
@@ -220,22 +244,22 @@ func (e ScheduleKind) Valid() bool {
 
 // Defines values for SearchStatus.
 const (
-	Empty       SearchStatus = "empty"
-	Ok          SearchStatus = "ok"
-	RateLimited SearchStatus = "rate_limited"
-	Unavailable SearchStatus = "unavailable"
+	SearchStatusEmpty       SearchStatus = "empty"
+	SearchStatusOk          SearchStatus = "ok"
+	SearchStatusRateLimited SearchStatus = "rate_limited"
+	SearchStatusUnavailable SearchStatus = "unavailable"
 )
 
 // Valid indicates whether the value is a known member of the SearchStatus enum.
 func (e SearchStatus) Valid() bool {
 	switch e {
-	case Empty:
+	case SearchStatusEmpty:
 		return true
-	case Ok:
+	case SearchStatusOk:
 		return true
-	case RateLimited:
+	case SearchStatusRateLimited:
 		return true
-	case Unavailable:
+	case SearchStatusUnavailable:
 		return true
 	default:
 		return false
@@ -514,6 +538,9 @@ type BotInfo struct {
 	// Username Telegram username без @ (бот сообщает его сам при старте); пусто, если ещё не зарегистрировался.
 	Username *string `json:"username"`
 }
+
+// BotReach Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.
+type BotReach string
 
 // BotState defines model for BotState.
 type BotState struct {
@@ -1249,6 +1276,9 @@ type NamesSaved struct {
 
 // NotifySettings Настройки времени уведомления пользователя.
 type NotifySettings struct {
+	// BotReachable Дойдёт ли уведомление: по состоянию пользователя у бота дневника (`hub.user_bots`). Сайт показывает плашку «Откройте бота», если не `ok`.
+	BotReachable BotReach `json:"bot_reachable"`
+
 	// CustomLeadAllowed Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.
 	CustomLeadAllowed  bool  `json:"custom_lead_allowed"`
 	DefaultLeadMinutes int32 `json:"default_lead_minutes"`

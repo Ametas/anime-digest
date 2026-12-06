@@ -115,11 +115,11 @@ func actorOf(u *models.Update) (actor, bool) {
 func blockEvent(m *models.ChatMemberUpdated) apiclient.BotEvent {
 	switch m.NewChatMember.Type {
 	case models.ChatMemberTypeBanned:
-		return apiclient.Blocked
+		return apiclient.BotEventBlocked
 	case models.ChatMemberTypeLeft:
-		return apiclient.Left
+		return apiclient.BotEventLeft
 	default: // member, restricted, administrator, creator
-		return apiclient.Unblocked
+		return apiclient.BotEventUnblocked
 	}
 }
 
@@ -151,7 +151,7 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 		}
 		ctx = apiclient.WithRequestID(apiclient.WithUser(ctx, s.TelegramID), s.RequestID)
 
-		req := apiclient.BotStateRequest{Event: apiclient.Seen}
+		req := apiclient.BotStateRequest{Event: apiclient.BotEventSeen}
 		if a.typ == "private" || a.typ == "" {
 			req.ChatId = &s.ChatID
 		}
@@ -171,7 +171,7 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 		case update.Message != nil:
 			if sp, isStart := ParseStartText(update.Message.Text); isStart {
 				s.IsStart, s.Start = true, sp
-				req.Event = apiclient.Start
+				req.Event = apiclient.BotEventStart
 				if sp.Ref != "" {
 					// Код приглашения идёт в самом первом вызове: API учтёт его, только если этот вызов создаст пользователя.
 					ctx = apiclient.WithReferralCode(ctx, sp.Ref)

@@ -382,3 +382,41 @@ async fn dub_paragraph_needs_the_dub_feature(pool: PgPool) {
     assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
     assert!(r.body.to_string().contains("dub_unavailable"));
 }
+
+#[sqlx::test]
+async fn the_bot_reachability_follows_the_state_the_diary_bot_reported(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let reach = |app: &TestApp| {
+        let app = app.clone_for_tasks();
+        async move {
+            call(&app, Method::GET, "/v1/me/notify/settings", USER, None)
+                .await
+                .body["bot_reachable"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        }
+    };
+    // пользователь создан (вошёл на сайт), но бот дневника его не видел
+    assert_eq!(reach(&app).await, "never_started");
+    for (status, expected) in [("active", "ok"), ("blocked", "blocked"), ("left", "left")] {
+        sqlx::query(
+            "insert into hub.user_bots (user_id, bot_code, chat_id, status)
+             select u.id, 'diary', 5001, $1 from hub.users u
+             join hub.identities i on i.user_id = u.id and i.provider = 'telegram' and i.external_id = $2
+             on conflict (user_id, bot_code) do update set status = excluded.status",
+        )
+        .bind(status)
+        .bind(USER.to_string())
+        .execute(&app.pool)
+        .await
+        .unwrap();
+        assert_eq!(reach(&app).await, expected);
+    }
+    // состояние у другого бота на признак не влияет
+    sqlx::query("update hub.user_bots set bot_code = 'hub'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(reach(&app).await, "never_started");
+}

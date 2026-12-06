@@ -1765,6 +1765,11 @@ export interface components {
             /** @description Telegram username без @ (бот сообщает его сам при старте); пусто, если ещё не зарегистрировался. */
             username?: string | null;
         };
+        /**
+         * @description Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.
+         * @enum {string}
+         */
+        BotReach: "ok" | "never_started" | "blocked" | "left";
         BotState: {
             bot_code: string;
             /** Format: date-time */
@@ -2445,6 +2450,8 @@ export interface components {
         };
         /** @description Настройки времени уведомления пользователя. */
         NotifySettings: {
+            /** @description Дойдёт ли уведомление: по состоянию пользователя у бота дневника (`hub.user_bots`). Сайт показывает плашку «Откройте бота», если не `ok`. */
+            bot_reachable: components["schemas"]["BotReach"];
             /** @description Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`. */
             custom_lead_allowed: boolean;
             /** Format: int32 */

@@ -4652,6 +4652,14 @@ components:
           - string
           - 'null'
           description: Telegram username без @ (бот сообщает его сам при старте); пусто, если ещё не зарегистрировался.
+    BotReach:
+      type: string
+      description: 'Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.'
+      enum:
+      - ok
+      - never_started
+      - blocked
+      - left
     BotState:
       type: object
       required:
@@ -6018,11 +6026,15 @@ components:
       type: object
       description: Настройки времени уведомления пользователя.
       required:
+      - bot_reachable
       - lead_minutes
       - custom_lead_allowed
       - default_lead_minutes
       - max_lead_minutes
       properties:
+        bot_reachable:
+          $ref: '#/components/schemas/BotReach'
+          description: 'Дойдёт ли уведомление: по состоянию пользователя у бота дневника (`hub.user_bots`). Сайт показывает плашку «Откройте бота», если не `ok`.'
         custom_lead_allowed:
           type: boolean
           description: Тариф позволяет выбирать время (Pro). У остальных всегда `default_lead_minutes`.

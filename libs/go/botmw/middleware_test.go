@@ -70,7 +70,7 @@ func TestEveryMessageTouchesTheUserAndPassesRequestIDAndUser(t *testing.T) {
 	if !called || sess == nil {
 		t.Fatal("обработчик не вызван или нет сессии")
 	}
-	if len(api.calls) != 1 || api.calls[0].Event != apiclient.Seen {
+	if len(api.calls) != 1 || api.calls[0].Event != apiclient.BotEventSeen {
 		t.Fatalf("ожидался один seen: %+v", api.calls)
 	}
 	if api.users[0] != 777 || !strings.HasPrefix(api.reqIDs[0], "u100-") {
@@ -90,7 +90,7 @@ func TestEveryMessageTouchesTheUserAndPassesRequestIDAndUser(t *testing.T) {
 func TestStartParsesDeepLinkAndPassesReferralOnTheFirstCall(t *testing.T) {
 	api := &fakeAPI{}
 	sess, _ := run(newMW(api), message(5, "/start ref_0123456789-from_subs-plan_pro"))
-	if api.calls[0].Event != apiclient.Start {
+	if api.calls[0].Event != apiclient.BotEventStart {
 		t.Fatalf("event = %s", api.calls[0].Event)
 	}
 	if api.refs[0] != "0123456789" {
@@ -124,9 +124,9 @@ func chatMember(userID int64, chat models.Chat, status models.ChatMemberType) *m
 
 func TestMyChatMemberMapsToBlockAndUnblockAndStopsThere(t *testing.T) {
 	for status, want := range map[models.ChatMemberType]apiclient.BotEvent{
-		models.ChatMemberTypeBanned: apiclient.Blocked,
-		models.ChatMemberTypeMember: apiclient.Unblocked,
-		models.ChatMemberTypeLeft:   apiclient.Left,
+		models.ChatMemberTypeBanned: apiclient.BotEventBlocked,
+		models.ChatMemberTypeMember: apiclient.BotEventUnblocked,
+		models.ChatMemberTypeLeft:   apiclient.BotEventLeft,
 	} {
 		api := &fakeAPI{}
 		_, called := run(newMW(api), chatMember(8, private(8), status))
