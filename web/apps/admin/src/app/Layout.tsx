@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { PageHeader, Segmented } from '@anime-hub/ui';
+import { Button, PageHeader, Segmented } from '@anime-hub/ui';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { AdminGate, LogoutButton, useAdminMe } from '../features/session';
 import { ADMIN_BUNDLE_MARKER } from '../marker';
@@ -9,7 +9,7 @@ import { pathOf, SECTIONS, sectionOf } from './sections';
 function Header() {
   const { t } = useTranslation('admin');
   const me = useAdminMe();
-  return <PageHeader title={t('title')} caption={me.data ? <>{t('session.as', { name: me.data.name })} <LogoutButton /></> : undefined} />;
+  return <PageHeader title={t('title')} caption={me.data ? <>{t('session.as', { name: me.data.name })} <Button size="sm" onClick={() => window.location.assign('/')}>{t('session.toSite')}</Button> <LogoutButton /></> : undefined} />;
 }
 
 function Nav() {

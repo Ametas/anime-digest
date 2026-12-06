@@ -3,6 +3,7 @@ import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ScheduleIcon, SearchIcon, 
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { NavLink } from 'react-router';
+import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
 import styles from './Rail.module.css';
@@ -40,6 +41,7 @@ export function Rail() {
         {GROUPS.map((group, i) => (
           <div key={i} className={styles.group}>
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}
+            {i === GROUPS.length - 1 && <AdminLink className={styles.link} />}
             {group.map((item) => (
               <NavLink key={item.key} to={item.to} end={item.to === '/'} className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
                 {item.icon}
