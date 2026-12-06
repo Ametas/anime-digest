@@ -234,6 +234,45 @@ struct Due {
     dub_at: Option<DateTime<Utc>>,
 }
 
+/// «До выхода» — пока серия не вышла; иначе «уже вышла» (так бывает у Pro с «в момент выхода» и при задержке воркера).
+fn is_before(d: &Due, now: DateTime<Utc>) -> bool {
+    (d.at - now).num_seconds() > 30
+}
+
+/// Уведомления одного человека о серии одного тайтла в одной фазе уходят одним сообщением: когда вышли сразу две серии (или больше),
+/// три сообщения подряд про один тайтл — это спам.
+fn same_message(first: &Due, d: &Due, now: DateTime<Utc>) -> bool {
+    first.user_id == d.user_id
+        && first.title_id == d.title_id
+        && is_before(first, now) == is_before(d, now)
+}
+
+/// Содержимое события `diary.notify_release` для группы серий одного тайтла: `episode` и `delivery_id` — у самой поздней серии (на неё
+/// ссылаются кнопки и жизненный цикл подписки), `episodes` — все номера по возрастанию, время — самой ранней (по нему считается «через N минут»).
+fn release_payload(group: &[&Due], cfg: &ProvidersConfig, now: DateTime<Utc>) -> serde_json::Value {
+    let mut sorted: Vec<&Due> = group.to_vec();
+    sorted.sort_by(|a, b| a.episode.total_cmp(&b.episode));
+    let last = sorted[sorted.len() - 1];
+    let at = sorted.iter().map(|d| d.at).min().unwrap_or(last.at);
+    let before = is_before(last, now);
+    let secs = (at - now).num_seconds();
+    let dub = last
+        .with_dub
+        .then_some(last.dub_at)
+        .flatten()
+        .filter(|_| dub::is_enabled(cfg));
+    json!({
+        "delivery_id": last.id, "delivery_ids": sorted.iter().map(|d| d.id).collect::<Vec<_>>(),
+        "title_id": last.title_id, "name": last.name, "episode": last.episode,
+        "episodes": sorted.iter().map(|d| d.episode).collect::<Vec<_>>(), "at": at,
+        "phase": if before { "before" } else { "released" },
+        "minutes_before": if before { (secs.max(0) + 59) / 60 } else { 0 },
+        "lead_minutes": last.lead_minutes, "is_final": last.is_final,
+        "dub": dub.map(|at| json!({ "at": at })),
+        "chat_id": last.chat_id, "lang": last.language, "tz": last.timezone,
+    })
+}
+
 /// Отправляет созревшие уведомления (событие `diary.notify_release` в outbox). Возвращает число обработанных строк (отправлено и пропущено).
 pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<usize> {
     let mut tx = db.begin().await?;
@@ -259,6 +298,7 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
     .await?;
     let now = Utc::now();
     let max_age = chrono::Duration::hours(3);
+    let mut ready: Vec<Vec<&Due>> = Vec::new();
     for d in &due {
         let reason = if d.sub_state != "active" {
             Some("unsubscribed")
@@ -279,37 +319,27 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
                     .execute(&mut *tx)
                     .await?;
             }
-            None => {
-                let secs = (d.at - now).num_seconds();
-                // «до выхода» — пока серия не вышла; иначе «уже вышла» (так бывает у Pro с «в момент выхода» и при задержке воркера)
-                let before = secs > 30;
-                let dub = d
-                    .with_dub
-                    .then_some(d.dub_at)
-                    .flatten()
-                    .filter(|_| dub::is_enabled(cfg));
-                events::emit(
-                    &mut tx,
-                    topic::DIARY_NOTIFY_RELEASE,
-                    Some(d.user_id),
-                    json!({
-                        "delivery_id": d.id, "title_id": d.title_id, "name": d.name, "episode": d.episode, "at": d.at,
-                        "phase": if before { "before" } else { "released" },
-                        "minutes_before": if before { (secs + 59) / 60 } else { 0 },
-                        "lead_minutes": d.lead_minutes, "is_final": d.is_final,
-                        "dub": dub.map(|at| json!({ "at": at })),
-                        "chat_id": d.chat_id, "lang": d.language, "tz": d.timezone,
-                    }),
-                )
-                .await?;
-                sqlx::query(
-                    "update notify.deliveries set state = 'sent', sent_at = now() where id = $1",
-                )
-                .bind(d.id)
-                .execute(&mut *tx)
-                .await?;
-            }
+            None => match ready.iter_mut().find(|g| same_message(g[0], d, now)) {
+                Some(group) => group.push(d),
+                None => ready.push(vec![d]),
+            },
         }
+    }
+    for group in &ready {
+        events::emit(
+            &mut tx,
+            topic::DIARY_NOTIFY_RELEASE,
+            Some(group[0].user_id),
+            release_payload(group, cfg, now),
+        )
+        .await?;
+        let ids: Vec<i64> = group.iter().map(|d| d.id).collect();
+        sqlx::query(
+            "update notify.deliveries set state = 'sent', sent_at = now() where id = any($1)",
+        )
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     Ok(due.len())

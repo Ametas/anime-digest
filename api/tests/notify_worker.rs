@@ -571,3 +571,58 @@ async fn finishing_waits_for_the_last_notification_and_frees_the_plan_slot(pool:
     assert_eq!(used().await, Some(0), "место в лимите вернулось");
     let _ = u;
 }
+
+#[sqlx::test]
+async fn episodes_of_one_title_that_come_due_together_go_in_one_message(pool: PgPool) {
+    let m = MockShiki::start().await;
+    let app = app(pool, &m).await;
+    let uid = user(&app, USER).await;
+    let (batch, lone) = (
+        airing(&app, &m, 21_100, 10).await,
+        airing(&app, &m, 21_101, 10).await,
+    );
+    subscribe(&app, uid, batch).await;
+    subscribe(&app, uid, lone).await;
+    // `airing` уже ставит четвёртую серию через 10 минут; у первого тайтла выходит ещё и пятая, у второго больше ничего
+    event(&app, batch, "shikimori", 5, 10).await;
+    let (queued, sent) = enqueue_and_send(&app).await;
+    assert_eq!(
+        (queued, sent),
+        (3, 3),
+        "три уведомления поставлены и обработаны"
+    );
+    assert_eq!(
+        app.events("diary.notify_release").await,
+        2,
+        "но сообщений два: серии одного тайтла склеены, другой тайтл отдельно"
+    );
+    let payloads: Vec<Value> = sqlx::query_scalar(
+        "select payload->'data' from hub.outbox where topic = 'diary.notify_release' order by id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let glued = payloads
+        .iter()
+        .find(|p| p["title_id"] == batch)
+        .expect("сообщение о склеенных сериях");
+    assert_eq!(glued["episodes"], serde_json::json!([4.0, 5.0]), "{glued}");
+    assert_eq!(
+        glued["episode"], 5.0,
+        "кнопки и жизненный цикл ссылаются на последнюю серию"
+    );
+    assert_eq!(
+        glued["delivery_ids"].as_array().unwrap().len(),
+        2,
+        "{glued}"
+    );
+    let single = payloads.iter().find(|p| p["title_id"] == lone).unwrap();
+    assert_eq!(single["episodes"], serde_json::json!([4.0]), "{single}");
+    // все три доставки закрыты как отправленные: повтор ничего не шлёт
+    assert_eq!(
+        app.count("select count(*) from notify.deliveries where state = 'sent'")
+            .await,
+        3
+    );
+    assert_eq!(enqueue_and_send(&app).await, (0, 0));
+}
