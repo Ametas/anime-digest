@@ -6,6 +6,8 @@ export interface RevealProps {
   open: boolean;
   /** Что раскрывается. Остаётся в дереве, пока блок сворачивается. */
   children: ReactNode;
+  /** Раскрытие началось (блок ещё свёрнут): можно заранее прокрутить окно, не дожидаясь конца анимации. */
+  onOpening?: () => void;
   /** Блок раскрыт целиком (после анимации; без анимации — сразу после появления). */
   onOpened?: () => void;
   /** Блок свёрнут и убран из дерева. */
@@ -24,7 +26,7 @@ const FALLBACK_MS = 800;
  * Монтируется свёрнутым и раскрывается на следующем кадре, поэтому анимация играет и при первом появлении; убирается из дерева после
  * сворачивания. Кнопка-открывалка у вызывающего (`aria-expanded`). При «уменьшить движение» фазы меняются без перехода.
  */
-export function Reveal({ open, children, onOpened, onExited, className }: RevealProps) {
+export function Reveal({ open, children, onOpening, onOpened, onExited, className }: RevealProps) {
   const [phase, setPhase] = useState<Phase>(open ? 'entering' : 'closed');
   const [wasOpen, setWasOpen] = useState(open);
   // смена `open` — следующая фаза определяется прямо в рендере (производное состояние), без эффекта
@@ -33,8 +35,8 @@ export function Reveal({ open, children, onOpened, onExited, className }: Reveal
     setPhase(open ? 'entering' : phase === 'closed' || reducedMotion() ? 'closed' : 'leaving');
   }
 
-  const callbacks = useRef({ onOpened, onExited });
-  useEffect(() => { callbacks.current = { onOpened, onExited }; });
+  const callbacks = useRef({ onOpening, onOpened, onExited });
+  useEffect(() => { callbacks.current = { onOpening, onOpened, onExited }; });
 
   // следующий кадр после монтирования свёрнутым: раскрываем
   useEffect(() => {
@@ -56,7 +58,10 @@ export function Reveal({ open, children, onOpened, onExited, className }: Reveal
     const was = before.current;
     before.current = phase;
     if (phase === 'closed' && was !== 'closed') callbacks.current.onExited?.();
-    if (phase === 'open' && was !== 'open' && reducedMotion()) callbacks.current.onOpened?.();
+    if (phase === 'open' && was !== 'open') {
+      callbacks.current.onOpening?.();
+      if (reducedMotion()) callbacks.current.onOpened?.();
+    }
   }, [phase]);
 
   const onTransitionEnd = (e: TransitionEvent<HTMLDivElement>) => {

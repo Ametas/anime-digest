@@ -24,13 +24,17 @@ describe('Reveal', () => {
 
   it('с анимацией: раскрывается на следующем кадре, об открытии и закрытии сообщает по окончании перехода', async () => {
     const reduce = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia);
+    const onOpening = vi.fn();
     const onOpened = vi.fn();
     const onExited = vi.fn();
-    const { container, rerender } = render(<Reveal open onOpened={onOpened} onExited={onExited}>Состав</Reveal>);
+    const { container, rerender } = render(<Reveal open onOpening={onOpening} onOpened={onOpened} onExited={onExited}>Состав</Reveal>);
     const block = container.firstElementChild as HTMLElement;
     expect(block).not.toHaveAttribute('data-open');
+    expect(onOpening).not.toHaveBeenCalled();
     await frame();
     expect(block).toHaveAttribute('data-open');
+    // о начале раскрытия сообщаем сразу, не дожидаясь конца перехода
+    expect(onOpening).toHaveBeenCalledTimes(1);
     expect(onOpened).not.toHaveBeenCalled();
     const end = () => fireEvent.transitionEnd(block, { propertyName: 'grid-template-rows' });
     end();

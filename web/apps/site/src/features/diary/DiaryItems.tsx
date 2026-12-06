@@ -17,7 +17,7 @@ import rows from './DiaryList.module.css';
 export function DiaryItems({ items, view, mode }: { items: GroupedItem[]; view: ListView; mode: ViewMode }) {
   const covers = mode === 'covers';
   const [columns, gridRef] = useGridColumns();
-  const { shown, selected, open, toggle, panelRef, onOpened, onExited } = useFranchisePanel();
+  const { shown, selected, open, toggle, panelRef, onOpening, onOpened, onExited } = useFranchisePanel();
   const at = items.findIndex((item) => item.franchise?.id === shown);
   const after = at < 0 ? -1 : Math.min(items.length, (Math.floor(at / columns) + 1) * columns) - 1;
   const nodes = items.flatMap((item, i) => {
@@ -32,7 +32,7 @@ export function DiaryItems({ items, view, mode }: { items: GroupedItem[]; view: 
     if (i !== after || shown == null) return [node];
     return [node, (
       <li key={`strip-${shown}`} className={cards.panel} ref={panelRef}>
-        <Reveal open={open} onOpened={onOpened} onExited={onExited}>
+        <Reveal open={open} onOpening={onOpening} onOpened={onOpened} onExited={onExited}>
           <FranchiseStrip id={shown} status={view.status ?? null} compact={!covers} />
         </Reveal>
       </li>
