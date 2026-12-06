@@ -1858,6 +1858,12 @@ paths:
         schema:
           type: integer
           format: int32
+      - name: tracked
+        in: query
+        description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все.
+        required: false
+        schema:
+          type: boolean
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -2508,6 +2514,12 @@ paths:
         schema:
           type: integer
           format: int32
+      - name: tracked
+        in: query
+        description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все.
+        required: false
+        schema:
+          type: boolean
       - name: cursor
         in: query
         description: Курсор из `next_cursor` предыдущей страницы.
@@ -5995,6 +6007,9 @@ components:
           - $ref: '#/components/schemas/Status'
             description: 'Вкладка: статус записей; `null` — все.'
           - type: 'null'
+        tracked:
+          type: boolean
+          description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
       additionalProperties: false
     MonthPoint:
       type: object

@@ -42,6 +42,8 @@ pub struct ListParams {
     pub genre_id: Option<i64>,
     /// Фильтр по своей оценке записи, 1..10; отсутствует — любые.
     pub rating: Option<i16>,
+    /// Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все.
+    pub tracked: Option<bool>,
     /// Курсор из `next_cursor` предыдущей страницы.
     pub cursor: Option<String>,
     /// Размер страницы, 1..50 (по умолчанию 8).
@@ -74,6 +76,7 @@ pub async fn list(
             status: p.status,
             genre: p.genre_id,
             rating: p.rating,
+            tracked: p.tracked.unwrap_or(false),
         },
         p.sort.unwrap_or(Sort::Recent),
         p.cursor.as_deref(),

@@ -1257,6 +1257,9 @@ type ListView struct {
 	// Sort Сортировка (по умолчанию `recent`).
 	Sort   Sort    `json:"sort"`
 	Status *Status `json:"status"`
+
+	// Tracked Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
+	Tracked *bool `json:"tracked,omitempty"`
 }
 
 // MonthPoint Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.
@@ -2677,6 +2680,9 @@ type ListDiaryEntriesParams struct {
 	// Rating Фильтр по своей оценке записи, 1..10; отсутствует — любые.
 	Rating *int32 `form:"rating,omitempty" json:"rating,omitempty"`
 
+	// Tracked Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все.
+	Tracked *bool `form:"tracked,omitempty" json:"tracked,omitempty"`
+
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -2719,6 +2725,9 @@ type ListDiaryGroupsParams struct {
 
 	// Rating Фильтр по своей оценке записи, 1..10; отсутствует — любые.
 	Rating *int32 `form:"rating,omitempty" json:"rating,omitempty"`
+
+	// Tracked Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все.
+	Tracked *bool `form:"tracked,omitempty" json:"tracked,omitempty"`
 
 	// Cursor Курсор из `next_cursor` предыдущей страницы.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -9455,6 +9464,18 @@ func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (
 
 		}
 
+		if params.Tracked != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tracked", *params.Tracked, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -10219,6 +10240,18 @@ func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*h
 		if params.Rating != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rating", *params.Rating, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tracked != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tracked", *params.Tracked, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

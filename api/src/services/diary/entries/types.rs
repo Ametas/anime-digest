@@ -116,12 +116,14 @@ pub struct EntryNeighbors {
     pub title_ids: Vec<i64>,
 }
 
-/// Фильтры списков дневника: вкладка (статус), жанр каталога и оценка. Пустые поля — «все».
+/// Фильтры списков дневника: вкладка (статус), жанр каталога, оценка и «только отслеживаемые». Пустые поля — «все».
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListFilter {
     pub status: Option<Status>,
     pub genre: Option<i64>,
     pub rating: Option<i16>,
+    /// Только тайтлы с подпиской на выход серий или озвучки.
+    pub tracked: bool,
 }
 
 impl ListFilter {

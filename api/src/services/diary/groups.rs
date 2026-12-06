@@ -120,7 +120,8 @@ macro_rules! groups_cte {
                coalesce(ft.franchise_id, -e.title_id) as gid,
                ((($2::text is null) or e.status = $2)
                and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = e.title_id and tg.genre_id = $6))
-               and ($7::smallint is null or e.rating = $7)) as matches,
+               and ($7::smallint is null or e.rating = $7)
+               and ", tracked_cond!("e.user_id", "e.title_id", "$8"), ") as matches,
                t.poster_url, coalesce(t.name_ru, t.name_orig) as title_name
         from diary.entries e
         join catalog.titles t on t.id = e.title_id
@@ -197,7 +198,8 @@ pub async fn list(
     limit: Option<i64>,
 ) -> Result<GroupedPage, ApiError> {
     filter.validate()?;
-    let (status, genre, rating) = (filter.status, filter.genre, filter.rating);
+    let (status, genre, rating, tracked) =
+        (filter.status, filter.genre, filter.rating, filter.tracked);
     let limit = limit.unwrap_or(DEFAULT_PAGE);
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
@@ -229,6 +231,7 @@ pub async fn list(
             .bind(limit + 1)
             .bind(genre)
             .bind(rating)
+            .bind(tracked)
             .fetch_all(db)
             .await?
         }
@@ -248,6 +251,7 @@ pub async fn list(
             .bind(limit + 1)
             .bind(genre)
             .bind(rating)
+            .bind(tracked)
             .fetch_all(db)
             .await?
         }

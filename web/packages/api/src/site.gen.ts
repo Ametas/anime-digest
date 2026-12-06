@@ -2431,6 +2431,8 @@ export interface components {
             /** @description Сортировка (по умолчанию `recent`). */
             sort: components["schemas"]["Sort"];
             status?: components["schemas"]["Status"] | null;
+            /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
+            tracked?: boolean;
         };
         /** @description Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника. */
         MonthPoint: {
@@ -4464,6 +4466,8 @@ export interface operations {
                 genre_id?: number;
                 /** @description Фильтр по своей оценке записи, 1..10; отсутствует — любые. */
                 rating?: number;
+                /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все. */
+                tracked?: boolean;
                 /** @description Курсор из `next_cursor` предыдущей страницы. */
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */
@@ -5171,6 +5175,8 @@ export interface operations {
                 genre_id?: number;
                 /** @description Фильтр по своей оценке записи, 1..10; отсутствует — любые. */
                 rating?: number;
+                /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); отсутствует или `false` — все. */
+                tracked?: boolean;
                 /** @description Курсор из `next_cursor` предыдущей страницы. */
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */

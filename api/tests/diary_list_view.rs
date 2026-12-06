@@ -256,3 +256,92 @@ async fn the_rating_filter_is_part_of_the_remembered_view_and_old_clients_may_om
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
     }
 }
+
+#[sqlx::test]
+async fn the_tracked_filter_keeps_titles_with_an_episode_or_dub_subscription_in_both_lists(
+    pool: PgPool,
+) {
+    let app = TestApp::new(pool).await;
+    let genre = [(1, "Action", "Экшен")];
+    let (episodes, dub, plain, cancelled) = (
+        add(&app, show(9101, "Серии", &genre), "watching").await,
+        add(&app, show(9102, "Озвучка", &genre), "watching").await,
+        add(&app, show(9103, "Без подписки", &genre), "watching").await,
+        add(&app, show(9104, "Снятая подписка", &genre), "watching").await,
+    );
+    let uid = app.user_id(USER).await;
+    for (title, state) in [(episodes, "active"), (cancelled, "cancelled")] {
+        sqlx::query(
+            "insert into notify.subscriptions (user_id, title_id, state) values ($1, $2, $3)",
+        )
+        .bind(uid)
+        .bind(title)
+        .bind(state)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("insert into diary.dub_subscriptions (user_id, title_id) values ($1, $2)")
+        .bind(uid)
+        .bind(dub)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let ids = |v: &Value, grouped: bool| -> Vec<i64> {
+        let mut out: Vec<i64> = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| {
+                if grouped {
+                    i["entry"]["title"]["id"].as_i64().unwrap()
+                } else {
+                    i["title"]["id"].as_i64().unwrap()
+                }
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    let mut want = vec![episodes, dub];
+    want.sort();
+    for sort in ["recent", "name"] {
+        let flat = get(
+            &app,
+            &format!("/v1/me/diary/entries?tracked=true&sort={sort}"),
+        )
+        .await;
+        assert_eq!(ids(&flat, false), want, "{sort}: {flat}");
+        let grouped = get(
+            &app,
+            &format!("/v1/me/diary/groups?tracked=true&sort={sort}"),
+        )
+        .await;
+        assert_eq!(ids(&grouped, true), want, "{sort}: {grouped}");
+    }
+    // без фильтра (и с tracked=false) — все четыре
+    for q in ["", "?tracked=false"] {
+        let all = get(&app, &format!("/v1/me/diary/entries{q}")).await;
+        assert_eq!(ids(&all, false).len(), 4, "{q}: {all}");
+    }
+    let _ = plain;
+    // фильтр запоминается вместе с видом; клиент без поля сбрасывает его
+    let put = |body: Value| {
+        let app = &app;
+        async move {
+            app.call(
+                Method::PUT,
+                "/v1/me/diary/list-view",
+                Some(TOK_DIARY),
+                Some(USER),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let r = put(json!({"status": null, "sort": "recent", "genre_id": null, "tracked": true})).await;
+    assert_eq!(r.body["tracked"], true, "{:?}", r.body);
+    assert_eq!(get(&app, "/v1/me/diary/list-view").await["tracked"], true);
+    let r = put(json!({"status": null, "sort": "recent", "genre_id": null})).await;
+    assert_eq!(r.body["tracked"], false, "{:?}", r.body);
+}

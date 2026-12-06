@@ -33,6 +33,27 @@ macro_rules! excluded {
     };
 }
 
+/// SQL-условие фильтра «только отслеживаемые» (отслеживается тайтл, на который у пользователя есть подписка на выход серий или на русскую озвучку).
+/// Аргументы: выражение — идентификатор пользователя, выражение — идентификатор тайтла, параметр-флаг (`$N`; `false` или `null` — условие выключено).
+/// Единственное место правила: подставляется во все списки дневника (записи и группы).
+macro_rules! tracked_cond {
+    ($user:literal, $title:literal, $flag:literal) => {
+        concat!(
+            "(",
+            $flag,
+            "::boolean is not true or exists (select 1 from notify.subscriptions ns where ns.user_id = ",
+            $user,
+            " and ns.title_id = ",
+            $title,
+            " and ns.state in ('active', 'finishing')) or exists (select 1 from diary.dub_subscriptions ds where ds.user_id = ",
+            $user,
+            " and ds.title_id = ",
+            $title,
+            "))"
+        )
+    };
+}
+
 /// Колонки краткой карточки тайтла (`TitleBriefRow`, алиасы `t_*`); аргумент — псевдоним `catalog.titles`. Единственное место,
 /// где решается, какие поля тайтла и как попадают в ответ: все выборки «запись/подписка/рекомендация + тайтл» берут эту строку.
 macro_rules! title_brief_cols {

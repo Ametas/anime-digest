@@ -166,7 +166,8 @@ pub async fn list(
     limit: Option<i64>,
 ) -> Result<EntryPage, ApiError> {
     filter.validate()?;
-    let (status, genre, rating) = (filter.status, filter.genre, filter.rating);
+    let (status, genre, rating, tracked) =
+        (filter.status, filter.genre, filter.rating, filter.tracked);
     let limit = limit.unwrap_or(DEFAULT_PAGE);
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
@@ -189,6 +190,7 @@ pub async fn list(
                 " and ($2::text is null or e.status = $2)
                   and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
                   and ($7::smallint is null or e.rating = $7)
+                  and ", tracked_cond!("e.user_id", "t.id", "$8"), "
                   and ($3::timestamptz is null or (e.updated_at, e.title_id) < ($3, $4))
                 order by e.updated_at desc, e.title_id desc limit $5"
             ))
@@ -199,6 +201,7 @@ pub async fn list(
             .bind(limit + 1)
             .bind(genre)
             .bind(rating)
+            .bind(tracked)
             .fetch_all(db)
             .await?
         }
@@ -209,6 +212,7 @@ pub async fn list(
             " and ($2::text is null or e.status = $2)
               and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
               and ($7::smallint is null or e.rating = $7)
+              and ", tracked_cond!("e.user_id", "t.id", "$8"), "
               and ($3::text is null or (lower(coalesce(t.name_ru, t.name_orig)), e.title_id) > ($3, $4))
             order by lower(coalesce(t.name_ru, t.name_orig)), e.title_id limit $5"
         ))
@@ -219,6 +223,7 @@ pub async fn list(
         .bind(limit + 1)
         .bind(genre)
         .bind(rating)
+        .bind(tracked)
         .fetch_all(db)
         .await?,
     };

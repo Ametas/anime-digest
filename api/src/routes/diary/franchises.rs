@@ -38,6 +38,7 @@ pub async fn list_groups(
                 status: p.status,
                 genre: p.genre_id,
                 rating: p.rating,
+                tracked: p.tracked.unwrap_or(false),
             },
             p.sort.unwrap_or(Sort::Recent),
             p.cursor.as_deref(),

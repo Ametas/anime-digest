@@ -23,6 +23,9 @@ pub struct ListView {
     /// Своя оценка записей, 1..10; `null` или отсутствует — любые.
     #[serde(default)]
     pub rating: Option<i16>,
+    /// Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
+    #[serde(default)]
+    pub tracked: bool,
 }
 
 fn sort_text(s: Sort) -> &'static str {
@@ -38,11 +41,12 @@ struct ViewRow {
     list_sort: String,
     list_genre: Option<i64>,
     list_rating: Option<i16>,
+    list_tracked: bool,
 }
 
 pub async fn get(db: &PgPool, user_id: i64) -> Result<ListView, ApiError> {
     let row: Option<ViewRow> = sqlx::query_as(
-        "select list_status, list_sort, list_genre, list_rating from diary.settings where user_id = $1",
+        "select list_status, list_sort, list_genre, list_rating, list_tracked from diary.settings where user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(db)
@@ -52,11 +56,13 @@ pub async fn get(db: &PgPool, user_id: i64) -> Result<ListView, ApiError> {
         list_sort: sort,
         list_genre: genre_id,
         list_rating: rating,
+        list_tracked: tracked,
     } = row.unwrap_or(ViewRow {
         list_status: None,
         list_sort: "recent".into(),
         list_genre: None,
         list_rating: None,
+        list_tracked: false,
     });
     Ok(ListView {
         status: status.and_then(|s| serde_json::from_value(serde_json::Value::String(s)).ok()),
@@ -67,6 +73,7 @@ pub async fn get(db: &PgPool, user_id: i64) -> Result<ListView, ApiError> {
         },
         genre_id,
         rating,
+        tracked,
     })
 }
 
@@ -86,15 +93,17 @@ pub async fn put(db: &PgPool, user_id: i64, v: ListView) -> Result<ListView, Api
         }
     }
     sqlx::query(
-        "insert into diary.settings (user_id, list_status, list_sort, list_genre, list_rating) values ($1, $2, $3, $4, $5)
+        "insert into diary.settings (user_id, list_status, list_sort, list_genre, list_rating, list_tracked) values ($1, $2, $3, $4, $5, $6)
          on conflict (user_id) do update set list_status = excluded.list_status, list_sort = excluded.list_sort,
-                                             list_genre = excluded.list_genre, list_rating = excluded.list_rating, updated_at = now()",
+                                             list_genre = excluded.list_genre, list_rating = excluded.list_rating,
+                                             list_tracked = excluded.list_tracked, updated_at = now()",
     )
     .bind(user_id)
     .bind(v.status)
     .bind(sort_text(v.sort))
     .bind(v.genre_id)
     .bind(v.rating)
+    .bind(v.tracked)
     .execute(db)
     .await?;
     get(db, user_id).await

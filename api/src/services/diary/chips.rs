@@ -59,6 +59,7 @@ async fn rows(db: &PgPool, user_id: i64, status: Option<Status>) -> Result<Vec<R
     .bind(None::<i64>)
     .bind(None::<i64>)
     .bind(None::<i16>)
+    .bind(false)
     .fetch_all(db)
     .await?)
 }
