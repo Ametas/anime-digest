@@ -130,7 +130,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 		}
 		// Ответа от API нет вовсе (таймаут, обрыв): для человека это «источник сейчас недоступен, можно повторить», а не общая ошибка.
 		b.log.Warn("source search got no answer", "source", active, "request_id", s.RequestID)
-		res = &apiclient.SourceSearchPage{Source: active, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
+		res = &apiclient.SourceSearchPage{Source: active, Status: apiclient.SearchStatusUnavailable, Retryable: true, Page: int64(page)}
 	}
 	// Пока шёл запрос, пользователь мог нажать другой источник, режим или страницу (кнопки на экране ожидания остаются): устаревший ответ
 	// не должен затереть более свежий экран.

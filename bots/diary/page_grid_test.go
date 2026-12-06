@@ -149,7 +149,7 @@ func bigFranchise(total int64) *apiclient.FranchisePage {
 	for i := 0; i < perPage; i++ {
 		items = append(items, hit("shikimori", strconv.Itoa(60000+i), fmt.Sprintf("Сезон %d", i+1)))
 	}
-	return &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: total, HasMore: total > perPage, Items: items}
+	return &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Total: total, HasMore: total > perPage, Items: items}
 }
 
 func sentKeyboard(b *testBot) [][]models.InlineKeyboardButton { return lastKeyboard(b) }

@@ -319,11 +319,11 @@ func searchScreenView(sc searchScreen) View {
 	switch {
 	case sc.Waiting:
 		message = i18n.T(sc.Lang, "diary.search_wait_short")
-	case res == nil || res.Status == apiclient.Empty:
+	case res == nil || res.Status == apiclient.SearchStatusEmpty:
 		message = i18n.T(sc.Lang, "diary.search_empty", "q", head)
-	case res.Status == apiclient.Unavailable:
+	case res.Status == apiclient.SearchStatusUnavailable:
 		message = i18n.T(sc.Lang, "diary.source_unavailable", "source", name)
-	case res.Status == apiclient.RateLimited:
+	case res.Status == apiclient.SearchStatusRateLimited:
 		secs := int64(10)
 		if res.RetryAfterSecs != nil {
 			secs = *res.RetryAfterSecs
@@ -349,7 +349,7 @@ func searchScreenView(sc searchScreen) View {
 	if table == "" {
 		table = resultsTable(head, cells)
 	}
-	if res != nil && !sc.Waiting && res.Status == apiclient.Ok {
+	if res != nil && !sc.Waiting && res.Status == apiclient.SearchStatusOk {
 		pager = pager3(sc.Lang, sc.Page, res.HasMore, func(n int) string { return cbData(actSearchPg, sc.SID, strconv.Itoa(n)) })
 	}
 
@@ -390,7 +390,7 @@ func searchScreenView(sc searchScreen) View {
 	}
 
 	if res != nil && !sc.Waiting {
-		if (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
+		if (res.Status == apiclient.SearchStatusUnavailable || res.Status == apiclient.SearchStatusRateLimited) && res.Retryable {
 			v.Rows = append(v.Rows, row(btn(i18n.T(sc.Lang, "diary.btn_retry"), actSearchPg, sc.SID, strconv.Itoa(sc.Page))))
 		}
 		if res.Attribution != nil && res.Attribution.Url != nil && res.Attribution.Text != nil && *res.Attribution.Url != "" {

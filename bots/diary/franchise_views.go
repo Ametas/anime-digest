@@ -42,11 +42,11 @@ func franchiseView(fs franchiseScreen) View {
 	var grid [][]Button // развёртка номеров страниц
 	back := backFranchise(fs.Source, fs.ExternalID, fs.Page, fs.SearchPage)
 	switch {
-	case res == nil || res.Status == apiclient.Empty:
+	case res == nil || res.Status == apiclient.SearchStatusEmpty:
 		message = i18n.T(fs.Lang, "diary.franchise_empty")
-	case res.Status == apiclient.Unavailable:
+	case res.Status == apiclient.SearchStatusUnavailable:
 		message = i18n.T(fs.Lang, "diary.source_unavailable", "source", fs.SourceName)
-	case res.Status == apiclient.RateLimited:
+	case res.Status == apiclient.SearchStatusRateLimited:
 		secs := int64(10)
 		if res.RetryAfterSecs != nil {
 			secs = *res.RetryAfterSecs
@@ -102,7 +102,7 @@ func franchiseView(fs franchiseScreen) View {
 	if len(pager) > 0 {
 		v.ClassicOnly = append(v.ClassicOnly, pager)
 	}
-	if res != nil && (res.Status == apiclient.Unavailable || res.Status == apiclient.RateLimited) && res.Retryable {
+	if res != nil && (res.Status == apiclient.SearchStatusUnavailable || res.Status == apiclient.SearchStatusRateLimited) && res.Retryable {
 		v.Rows = append(v.Rows, row(btn(i18n.T(fs.Lang, "diary.btn_retry"), actFranchise, fs.Source, fs.ExternalID, strconv.Itoa(fs.Page), strconv.Itoa(fs.SearchPage))))
 	}
 	// «Назад» из состава ведёт на карточку франшизы, откуда его открыли

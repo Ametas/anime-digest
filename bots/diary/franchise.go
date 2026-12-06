@@ -11,8 +11,8 @@ import (
 // openLoneTitle: франшизы нет (источник знает тайтл, но состава не дал) или в ней один тайтл без скрытых побочных историй — экран состава
 // не нужен, открываем сам тайтл. handled=false — показывать экран состава. Единое правило для состава и карточки франшизы.
 func (b *Bot) openLoneTitle(ctx context.Context, s *botmw.Session, cur msgRef, res *apiclient.FranchisePage, source, ext string, page, searchPage int) (toast string, handled bool) {
-	lone := res.Status == apiclient.Ok && page == 1 && !res.HasMore && len(res.Items) == 1 && res.SideTotal == 0
-	if res.Status != apiclient.Empty && !lone {
+	lone := res.Status == apiclient.SearchStatusOk && page == 1 && !res.HasMore && len(res.Items) == 1 && res.SideTotal == 0
+	if res.Status != apiclient.SearchStatusEmpty && !lone {
 		return "", false
 	}
 	back := backSearch(searchPage)
@@ -74,7 +74,7 @@ func (b *Bot) fetchFranchise(ctx context.Context, s *botmw.Session, cur msgRef, 
 			return nil, false
 		}
 		b.log.Warn("source franchise got no answer", "source", source, "request_id", s.RequestID)
-		res = &apiclient.FranchisePage{Source: source, Status: apiclient.Unavailable, Retryable: true, Page: int64(page)}
+		res = &apiclient.FranchisePage{Source: source, Status: apiclient.SearchStatusUnavailable, Retryable: true, Page: int64(page)}
 	}
 	return res, true
 }

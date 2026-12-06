@@ -201,6 +201,10 @@ func TestOtherDomainEventsAndBrokenOnesAreIgnoredAndTransientFailuresAreRetried(
 	if err := b.handleDomainEvent(context.Background(), dubEvent("d", topicDubReleased, dubJSON)); err != nil {
 		t.Errorf("блокировка не повод повторять: %v", err)
 	}
+	// отказ доставки сообщается хабу: сайт и воркер видят, что писать этому пользователю нельзя
+	if got := lastBlocked(b.api); got == nil || got.Event != apiclient.BotEventBlocked {
+		t.Errorf("хаб должен узнать о блокировке: %+v", got)
+	}
 	// временный сбой: событие вернётся в очередь и после восстановления дойдёт ровно один раз
 	b.tg.sendErr = errors.New("dial tcp: i/o timeout")
 	ev := dubEvent("e", topicDubReleased, dubJSON)
@@ -236,4 +240,18 @@ func TestNotificationsAreThrottledBelowTheTelegramLimits(t *testing.T) {
 	if len(b.tg.sent) != 5 {
 		t.Errorf("отправлено %d", len(b.tg.sent))
 	}
+}
+
+// lastBlocked — последнее состояние, которое бот сообщил хабу (нужен собственный тип заглушки API).
+func lastBlocked(api HubAPI) *apiclient.BotStateRequest {
+	f, ok := api.(*fakeAPI)
+	if !ok {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.states) == 0 {
+		return nil
+	}
+	return &f.states[len(f.states)-1]
 }

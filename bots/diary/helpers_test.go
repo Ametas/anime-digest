@@ -35,6 +35,8 @@ var errNet = errors.New("dial tcp 10.0.0.1:8080: connection refused")
 type fakeAPI struct {
 	mu    sync.Mutex
 	calls []string
+	// states — что бот сообщил хабу о состоянии пользователей (`BotState`).
+	states []apiclient.BotStateRequest
 
 	summary    apiclient.Summary
 	summaryErr error
@@ -181,7 +183,10 @@ func (f *fakeAPI) called(name string) int {
 	return n
 }
 
-func (f *fakeAPI) BotState(context.Context, apiclient.BotStateRequest) (*apiclient.BotState, error) {
+func (f *fakeAPI) BotState(_ context.Context, req apiclient.BotStateRequest) (*apiclient.BotState, error) {
+	f.mu.Lock()
+	f.states = append(f.states, req)
+	f.mu.Unlock()
 	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
 }
 func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) { return f.bots, nil }
@@ -227,7 +232,7 @@ func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int6
 	if r := f.sourceRes[source]; r != nil {
 		return r, nil
 	}
-	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.Empty, Page: page}, nil
+	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.SearchStatusEmpty, Page: page}, nil
 }
 func (f *fakeAPI) SourceFranchise(_ context.Context, source, id string, page, _ int64) (*apiclient.FranchisePage, error) {
 	f.rec("SourceFranchise")
@@ -240,7 +245,7 @@ func (f *fakeAPI) SourceFranchise(_ context.Context, source, id string, page, _ 
 	if r := f.franchiseRes[source+":"+id]; r != nil {
 		return r, nil
 	}
-	return &apiclient.FranchisePage{Source: source, Status: apiclient.Empty, Page: page}, nil
+	return &apiclient.FranchisePage{Source: source, Status: apiclient.SearchStatusEmpty, Page: page}, nil
 }
 func (f *fakeAPI) SourceTitle(_ context.Context, source, id string) (*apiclient.SourceCard, error) {
 	f.rec("SourceTitle")

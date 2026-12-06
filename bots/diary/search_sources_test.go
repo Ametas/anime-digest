@@ -20,7 +20,7 @@ func hit(source, id, name string) apiclient.SourceHit {
 }
 
 func okPage(source string, page int64, hasMore bool, hits ...apiclient.SourceHit) *apiclient.SourceSearchPage {
-	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.Ok, Page: page, HasMore: hasMore, Items: hits}
+	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.SearchStatusOk, Page: page, HasMore: hasMore, Items: hits}
 }
 
 // twoSources — бот с двумя допущенными источниками и ответами по каждому.
@@ -262,12 +262,12 @@ func TestSearchScreenStatesAndCallbackLimits(t *testing.T) {
 		retry bool
 		items int
 	}{
-		"results":                   {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Ok, HasMore: true, Page: 1, Items: []apiclient.SourceHit{long}}, "solo", false, 1},
-		"empty":                     {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Empty, Page: 1}, "ничего не нашлось", false, 0},
-		"unavailable":               {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Unavailable, Retryable: true, Page: 1}, "недоступен", true, 0},
-		"unavailable not retryable": {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Unavailable, Page: 1}, "недоступен", false, 0},
-		"rate limited":              {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.RateLimited, Retryable: true, RetryAfterSecs: p(int64(7)), Page: 1}, "через 7 с", true, 0},
-		"attribution":               {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Attribution: attr, Items: []apiclient.SourceHit{long}}, "Data: Shikimori", false, 1},
+		"results":                   {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusOk, HasMore: true, Page: 1, Items: []apiclient.SourceHit{long}}, "solo", false, 1},
+		"empty":                     {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusEmpty, Page: 1}, "ничего не нашлось", false, 0},
+		"unavailable":               {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusUnavailable, Retryable: true, Page: 1}, "недоступен", true, 0},
+		"unavailable not retryable": {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusUnavailable, Page: 1}, "недоступен", false, 0},
+		"rate limited":              {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusRateLimited, Retryable: true, RetryAfterSecs: p(int64(7)), Page: 1}, "через 7 с", true, 0},
+		"attribution":               {&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Attribution: attr, Items: []apiclient.SourceHit{long}}, "Data: Shikimori", false, 1},
 	}
 	for name, c := range cases {
 		v := searchScreenView(screen(c.res))
@@ -491,7 +491,7 @@ func franchiseBot() *testBot {
 	b.api.sourceRes["shikimori"] = res
 	b.api.franchiseRes = map[string]*apiclient.FranchisePage{
 		"shikimori:52299": {
-			Source: "shikimori", Status: apiclient.Ok, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3,
+			Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3,
 			Items: []apiclient.SourceHit{hit("shikimori", "52299", "Сезон 1"), hit("shikimori", "58567", "Сезон 2"), hit("shikimori", "64546", "Фильм")},
 		},
 	}
@@ -766,7 +766,7 @@ func TestLookupGroupsOpenTheFranchiseOnDemandAndASingleMemberOpensTheCard(t *tes
 	b := franchiseBot()
 	b.api.srcCard = sourceCard(true, nil)
 	b.api.franchiseRes["shikimori:5"] = &apiclient.FranchisePage{
-		Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")},
+		Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")},
 	}
 	b.press("fr:shikimori:5:1:1", 50, false)
 	if got := b.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "5"} {
@@ -777,7 +777,7 @@ func TestLookupGroupsOpenTheFranchiseOnDemandAndASingleMemberOpensTheCard(t *tes
 	known.TitleId = p(int64(7))
 	b2 := franchiseBot()
 	b2.api.card = cardFix(7, nil)
-	b2.api.franchiseRes["shikimori:6"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{known}}
+	b2.api.franchiseRes["shikimori:6"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Total: 1, Items: []apiclient.SourceHit{known}}
 	b2.press("fr:shikimori:6:1:1", 50, false)
 	if len(b2.api.srcCardReqs) != 0 || b2.api.called("Title") == 0 {
 		t.Errorf("тайтл из каталога открывается обычной карточкой: %v", b2.api.calls)
@@ -869,7 +869,7 @@ func TestResultsTableHasNameKindAndYearColumnsAndCutsOnlyTheMiddleOfAVeryLongNam
 		t.Errorf("повторы: %s", r)
 	}
 	// состояния без результатов остаются одноколоночными, без шапки колонок
-	empty := searchScreenView(screen(&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.Empty, Page: 1})).Rich
+	empty := searchScreenView(screen(&apiclient.SourceSearchPage{Source: "shikimori", Status: apiclient.SearchStatusEmpty, Page: 1})).Rich
 	if strings.Contains(empty, "<th>Тип</th>") {
 		t.Errorf("пустая выдача без колонок: %s", empty)
 	}

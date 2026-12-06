@@ -220,6 +220,7 @@ func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID stri
 	if err != nil {
 		if isBlocked(err) {
 			b.log.Info("notification not delivered: the user blocked the bot", "id", eventID)
+			b.reportBlocked(ctx, chatID)
 			return nil
 		}
 		if b.dedup != nil {
@@ -228,6 +229,15 @@ func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID stri
 		return err
 	}
 	return nil
+}
+
+// reportBlocked сообщает API, что пользователю написать нельзя: отказ доставки не всегда сопровождается `my_chat_member`, а сайт и воркер
+// опираются на состояние в хабе (`bot_reachable`). В личном чате идентификатор чата равен идентификатору пользователя в Telegram. Сбой не критичен.
+func (b *Bot) reportBlocked(ctx context.Context, chatID int64) {
+	req := apiclient.BotStateRequest{Event: apiclient.BotEventBlocked, ChatId: &chatID}
+	if _, err := b.api.BotState(apiclient.WithUser(ctx, chatID), req); err != nil {
+		b.log.Warn("could not report the blocked bot", "chat", chatID, "err", err)
+	}
 }
 
 // routeNotify выполняет кнопки группы «уведомления о выходе серий»; ok=false — это кнопка другой группы.

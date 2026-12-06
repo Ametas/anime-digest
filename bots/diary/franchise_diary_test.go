@@ -412,7 +412,7 @@ func cardFranchisePage() *apiclient.FranchisePage {
 	y1, y2 := int32(2024), int32(2025)
 	tv, mv := "tv", "movie"
 	return &apiclient.FranchisePage{
-		Source: "shikimori", Status: apiclient.Ok, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3, InDiary: 1, MainOnly: false, SideTotal: 2,
+		Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Name: p("Поднятие уровня в одиночку"), Total: 3, InDiary: 1, MainOnly: false, SideTotal: 2,
 		YearFrom: &y1, YearTo: &y2,
 		Kinds: []apiclient.KindCount{{Kind: &tv, Count: 2}, {Kind: &mv, Count: 1}},
 		Items: []apiclient.SourceHit{hit("shikimori", "52299", "Сезон 1"), hit("shikimori", "58567", "Сезон 2"), hit("shikimori", "64546", "Фильм")},
@@ -461,7 +461,7 @@ func TestFranchiseCardWithMainOnlyShowsHiddenAndKeepsTheCardEvenForASingleTitle(
 func TestFranchiseCardOfASingleTitleOpensTheTitleCardAndEmptyOpensTheSourceCard(t *testing.T) {
 	b := franchiseBot()
 	b.api.srcCard = sourceCard(true, nil)
-	b.api.franchiseRes["shikimori:5"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.Ok, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")}}
+	b.api.franchiseRes["shikimori:5"] = &apiclient.FranchisePage{Source: "shikimori", Status: apiclient.SearchStatusOk, Page: 1, Total: 1, Items: []apiclient.SourceHit{hit("shikimori", "5", "Один")}}
 	b.press("fk:shikimori:5:1", 50, false)
 	if got := b.api.srcCardReqs; len(got) != 1 || got[0] != [2]string{"shikimori", "5"} {
 		t.Errorf("единственный тайтл: %+v", got)
