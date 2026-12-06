@@ -41,6 +41,15 @@
 
 .ctl > :last-child { flex: 1; }
 
+/* «Смотреть» в нижнем углу обложки: по наведению или фокусу; выше кнопки-накладки карточки */
+.watch { position: absolute; z-index: 2; inset: auto 8px 8px auto; opacity: 0; transition: opacity var(--dur-fast); }
+
+.card:hover .watch, .card:focus-within .watch { opacity: 1; }
+
+@media (hover: none) {
+  .watch { opacity: 1; }
+}
+
 .name { display: -webkit-box; overflow: hidden; margin: 0; overflow-wrap: anywhere; font-size: 0.8125rem; font-weight: 600; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 .foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }

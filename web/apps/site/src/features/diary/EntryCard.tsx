@@ -3,6 +3,7 @@ import { OverlayButton, Progress, useRise } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
+import { WatchButton } from './WatchButton';
 import { useOpenTitle } from './useOpenTitle';
 import styles from './cards.module.css';
 
@@ -19,6 +20,7 @@ export function EntryCard({ entry }: { entry: Entry }) {
       <div className={styles.cover}>
         <TitleCover title={entry.title} bare />
         {watching && <div className={styles.ctl}><EntryStepper entry={entry} /></div>}
+        <WatchButton titleId={entry.title.id} name={entry.title.name} className={styles.watch} />
       </div>
       <p className={styles.name} title={entry.title.name}>{entry.title.name}</p>
       <OverlayButton aria-label={entry.title.name} onClick={() => openTitle(entry.title.id)} />

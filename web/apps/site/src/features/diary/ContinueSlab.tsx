@@ -5,6 +5,7 @@ import { useContinue, usePatchEntry } from './hooks';
 import { maxProgress } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
+import { WatchButton } from './WatchButton';
 import styles from './ContinueSlab.module.css';
 
 /**
@@ -49,6 +50,7 @@ export function ContinueSlab() {
         <div className={styles.acts}>
           <Button radial variant="light" disabled={entry.progress >= max || patch.isPending} onClick={() => set(entry.progress + 1)}>{t('diary.continue.mark', { next })}</Button>
           <Button radial variant="onFill" disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>{t('diary.continue.unmark')}</Button>
+          <WatchButton titleId={entry.title.id} name={entry.title.name} variant="onFill" />
         </div>
       </div>
     </section>

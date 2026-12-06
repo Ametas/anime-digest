@@ -186,12 +186,22 @@ export function useWatchLink(titleId: number) {
   });
 }
 
+/** Ссылки всех записей одним запросом: по ним карточки и баннер показывают «Смотреть», не спрашивая каждую запись отдельно. */
+export function useWatchLinkOf(titleId: number) {
+  return useQuery({
+    queryKey: [...KEY, 'links'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/links')).data!.items,
+    select: (items) => items.find((l) => l.title_id === titleId) ?? null,
+    staleTime: 60_000,
+  });
+}
+
 /** Сохранить (заменить) ссылку записи: сохраняется сразу, новый сайт уходит на проверку модераторам. Ответ кладётся прямо в кеш. */
 export function usePutWatchLink(titleId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (url: string) => (await createSiteClient().PUT('/v1/me/diary/entries/{title_id}/link', { params: { path: { title_id: titleId } }, body: { url } })).data!,
-    onSuccess: (link) => queryClient.setQueryData([...KEY, 'link', titleId], link),
+    onSuccess: (link) => { queryClient.setQueryData([...KEY, 'link', titleId], link); void queryClient.invalidateQueries({ queryKey: [...KEY, 'links'] }); },
   });
 }
 
@@ -200,7 +210,7 @@ export function useRemoveWatchLink(titleId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => { await createSiteClient().DELETE('/v1/me/diary/entries/{title_id}/link', { params: { path: { title_id: titleId } } }); },
-    onSuccess: () => queryClient.setQueryData([...KEY, 'link', titleId], null),
+    onSuccess: () => { queryClient.setQueryData([...KEY, 'link', titleId], null); void queryClient.invalidateQueries({ queryKey: [...KEY, 'links'] }); },
   });
 }
 
