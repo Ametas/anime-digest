@@ -65,7 +65,7 @@
 /*
  * Название строки или карточки списка: кнопка растягивается на весь элемент (до ближайшего предка с `position: relative`), поэтому клик работает
  * по любому месту строки, а не только по тексту. При наведении подсвечивается вся строка, текст не подчёркивается. Вложенные кнопки строки
- * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки.
+ * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки. Предкам кнопки между ней и строкой нельзя давать `transform`, `filter`, `contain`, `will-change`: они становятся рамкой растяжения, и подсветка сжимается до них (так было с глобальным сдвигом колонок по наведению, он убран).
  */
 .row { --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; display: block; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
 
