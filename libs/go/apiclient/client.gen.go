@@ -1856,11 +1856,15 @@ type ScheduleKind string
 
 // SearchItem defines model for SearchItem.
 type SearchItem struct {
-	EpisodesAired int32   `json:"episodes_aired"`
-	EpisodesTotal *int32  `json:"episodes_total"`
-	Id            int64   `json:"id"`
-	InDiary       *Status `json:"in_diary"`
-	Kind          *string `json:"kind"`
+	EpisodesAired int32  `json:"episodes_aired"`
+	EpisodesTotal *int32 `json:"episodes_total"`
+
+	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней сайт склеивает выдачу и открывает состав.
+	// Заполняется при выдаче, не в запросе поиска.
+	FranchiseId *int64  `json:"franchise_id"`
+	Id          int64   `json:"id"`
+	InDiary     *Status `json:"in_diary"`
+	Kind        *string `json:"kind"`
 
 	// Name Русское название, а если его нет — оригинальное.
 	Name     string `json:"name"`

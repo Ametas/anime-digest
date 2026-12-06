@@ -61,6 +61,10 @@ pub struct SearchItem {
     pub poster_url: Option<String>,
     /// Статус записи пользователя по этому тайтлу, если она есть.
     pub in_diary: Option<Status>,
+    /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней сайт склеивает выдачу и открывает состав.
+    /// Заполняется при выдаче, не в запросе поиска.
+    #[sqlx(skip)]
+    pub franchise_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -273,6 +277,11 @@ pub async fn search(
     }
     let has_more = items.len() as i64 > limit;
     items.truncate(limit as usize);
+    let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
+    let franchises = personal::franchise_ids(&state.db, &ids).await?;
+    for item in &mut items {
+        item.franchise_id = franchises.get(&item.id).copied();
+    }
     Ok(SearchPage {
         next_offset: has_more.then_some(offset + limit),
         has_more,

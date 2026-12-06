@@ -1595,3 +1595,36 @@ async fn the_franchise_filter_ignores_other_users_hidden_titles_and_bad_status(p
         .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test]
+async fn catalog_search_results_carry_their_franchise_so_the_site_can_group_them(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 4).await;
+    let f = link(&app, "shikimori", "a", &[t[0], t[1], t[2]])
+        .await
+        .unwrap();
+    link(&app, "shikimori", "b", &[t[3]]).await;
+    let r = app
+        .get("/v1/catalog/search?q=Title&limit=20", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 4, "{:?}", r.body);
+    let franchise_of_item = |id: i64| {
+        items
+            .iter()
+            .find(|i| i["id"] == json!(id))
+            .map(|i| i["franchise_id"].clone())
+            .unwrap()
+    };
+    for id in [t[0], t[1], t[2]] {
+        assert_eq!(franchise_of_item(id), json!(f));
+    }
+    assert_eq!(
+        franchise_of_item(t[3]),
+        Value::Null,
+        "франшиза из одного тайтла не считается"
+    );
+}

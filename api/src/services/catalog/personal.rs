@@ -148,7 +148,7 @@ fn overlay(
 }
 
 /// Франшиза каталога для каждого тайтла из списка, если в ней не меньше двух видимых тайтлов: у одиночной франшизы экрана франшизы нет.
-async fn franchise_ids(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, i64>, ApiError> {
+pub(super) async fn franchise_ids(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, i64>, ApiError> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }

@@ -2743,6 +2743,12 @@ export interface components {
             episodes_aired: number;
             /** Format: int32 */
             episodes_total?: number | null;
+            /**
+             * Format: int64
+             * @description Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней сайт склеивает выдачу и открывает состав.
+             *     Заполняется при выдаче, не в запросе поиска.
+             */
+            franchise_id?: number | null;
             /** Format: int64 */
             id: number;
             in_diary?: components["schemas"]["Status"] | null;

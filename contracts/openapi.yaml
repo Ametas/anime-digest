@@ -7202,6 +7202,14 @@ components:
           - integer
           - 'null'
           format: int32
+        franchise_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: |-
+            Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней сайт склеивает выдачу и открывает состав.
+            Заполняется при выдаче, не в запросе поиска.
         id:
           type: integer
           format: int64
