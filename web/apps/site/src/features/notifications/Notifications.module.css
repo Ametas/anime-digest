@@ -1,0 +1,17 @@
+.banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border: 1px solid var(--warn); border-radius: var(--r-md); }
+
+.banner p { margin: 0; font-size: 0.875rem; }
+
+.times { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+
+.note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.8125rem; }
+
+.error { margin: 0; color: var(--bad); font-size: 0.8125rem; }
+
+.subs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.subs li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+
+.subName { overflow-wrap: anywhere; font-size: 0.9375rem; }
+
+.subAct { position: relative; z-index: 1; flex-shrink: 0; }
