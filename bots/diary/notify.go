@@ -197,13 +197,15 @@ func (b *Bot) notifyOff(ctx context.Context, s *botmw.Session, cur msgRef, deliv
 
 // notifyData — данные события diary.notify_release.
 type notifyData struct {
-	DeliveryID    int64   `json:"delivery_id"`
-	TitleID       int64   `json:"title_id"`
-	Name          string  `json:"name"`
-	Episode       float64 `json:"episode"`
-	Phase         string  `json:"phase"` // before — серия ещё не вышла; released — уже вышла
-	MinutesBefore int     `json:"minutes_before"`
-	IsFinal       bool    `json:"is_final"`
+	DeliveryID int64   `json:"delivery_id"`
+	TitleID    int64   `json:"title_id"`
+	Name       string  `json:"name"`
+	Episode    float64 `json:"episode"`
+	// Episodes — все номера серий, которые вышли одним сообщением (одна запись — обычное уведомление).
+	Episodes      []float64 `json:"episodes"`
+	Phase         string    `json:"phase"` // before — серия ещё не вышла; released — уже вышла
+	MinutesBefore int       `json:"minutes_before"`
+	IsFinal       bool      `json:"is_final"`
 	Dub           *struct {
 		At time.Time `json:"at"`
 	} `json:"dub"`

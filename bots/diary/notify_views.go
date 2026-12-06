@@ -4,6 +4,7 @@ package main
 // Логика (API, кнопки, события) — notify.go; здесь только сборка экранов.
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -78,13 +79,42 @@ func clockText(lang string, at time.Time, tz string, now time.Time) string {
 	return i18n.T(lang, "diary.notify_date_at", "date", l.Format("02.01"), "time", l.Format("15:04"))
 }
 
+// seriesText — «серия 8» или, когда вышло сразу несколько серий одного тайтла, «серии 8 и 9» / «серии 8–10» / «серии 8, 10, 11».
+// Склейка делается в API (одно сообщение на тайтл), здесь только запись номеров.
+func seriesText(lang string, d notifyData) string {
+	eps := d.Episodes
+	if len(eps) < 2 {
+		return i18n.T(lang, "diary.notify_series_one", "n", dubEpisode(d.Episode))
+	}
+	sorted := append([]float64(nil), eps...)
+	sort.Float64s(sorted)
+	whole := true
+	for i, e := range sorted {
+		whole = whole && e == float64(int64(e)) && (i == 0 || e == sorted[i-1]+1)
+	}
+	var n string
+	switch {
+	case whole && len(sorted) > 2:
+		n = dubEpisode(sorted[0]) + "–" + dubEpisode(sorted[len(sorted)-1])
+	case len(sorted) == 2:
+		n = dubEpisode(sorted[0]) + " " + i18n.T(lang, "diary.notify_and") + " " + dubEpisode(sorted[1])
+	default:
+		parts := make([]string, len(sorted))
+		for i, e := range sorted {
+			parts[i] = dubEpisode(e)
+		}
+		n = strings.Join(parts, ", ")
+	}
+	return i18n.T(lang, "diary.notify_series_many", "n", n)
+}
+
 func releaseNotifyView(d notifyData, now time.Time) View {
 	lang := d.Lang
 	if lang == "" {
 		lang = "ru"
 	}
 	variant := int(d.DeliveryID % notifyVariants)
-	args := []any{"name", spa.Truncate(d.Name, 80), "episode", dubEpisode(d.Episode), "when", humanMinutes(d.MinutesBefore)}
+	args := []any{"name", spa.Truncate(d.Name, 80), "series", seriesText(lang, d), "when", humanMinutes(d.MinutesBefore)}
 	key := "diary.notify_before_"
 	if d.Phase == "released" {
 		key = "diary.notify_released_"

@@ -482,3 +482,31 @@ func TestNotifyMenuIsATableWithToggleButtonsColoredWhenOn(t *testing.T) {
 		t.Errorf("озвучки нет: %s", plain.Rich)
 	}
 }
+
+func TestSeveralEpisodesOfOneTitleReadAsOneMessage(t *testing.T) {
+	cases := []struct {
+		name     string
+		episodes []float64
+		episode  float64
+		want     string
+	}{
+		{"одна серия", []float64{8}, 8, "серия 8"},
+		{"старое событие без списка", nil, 8, "серия 8"},
+		{"две подряд", []float64{8, 9}, 9, "серии 8 и 9"},
+		{"две подряд вразнобой", []float64{9, 8}, 9, "серии 8 и 9"},
+		{"три подряд", []float64{8, 9, 10}, 10, "серии 8–10"},
+		{"с пропуском", []float64{8, 10, 11}, 11, "серии 8, 10, 11"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := notifyData{DeliveryID: 4, TitleID: 7, Name: "Тайтл", Episode: c.episode, Episodes: c.episodes, Phase: "before", MinutesBefore: 15, Lang: "ru"}
+			v := releaseNotifyView(d, time.Now())
+			if !strings.Contains(v.Text, c.want) {
+				t.Fatalf("в тексте нет %q: %s", c.want, v.Text)
+			}
+			if strings.Contains(v.Text, "{") {
+				t.Fatalf("остался неподставленный шаблон: %s", v.Text)
+			}
+		})
+	}
+}
