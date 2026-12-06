@@ -15,10 +15,10 @@
 
 .trigger[data-state='active'] { color: var(--fg); }
 
-/* подчёркивание перетекает к выбранной вкладке (позицию пишет `useSlider`) */
-.indicator { position: absolute; bottom: -1px; left: var(--sl-x, 0); width: var(--sl-w, 0); height: 3px; background: var(--accent); opacity: var(--sl-o, 0); pointer-events: none; }
+/* подчёркивание перетекает к выбранной вкладке (позицию пишет `useSlider`); ряд может переноситься на несколько строк, поэтому линия стоит под самой вкладкой (`--sl-y` + `--sl-h`), а не у низа списка */
+.indicator { position: absolute; top: calc(var(--sl-y, 0px) + var(--sl-h, 0px) - 2px); left: var(--sl-x, 0); width: var(--sl-w, 0); height: 3px; background: var(--accent); opacity: var(--sl-o, 0); pointer-events: none; }
 
-.list[data-ready] .indicator { transition: left 0.5s var(--out), width 0.5s var(--out), opacity 0.2s; }
+.list[data-ready] .indicator { transition: left 0.5s var(--out), top 0.5s var(--out), width 0.5s var(--out), opacity 0.2s; }
 
 /* вкладка с крупной цифрой: цифра и подпись в одну строку по базовой линии */
 .withCount { display: flex; align-items: baseline; gap: 10px; }
