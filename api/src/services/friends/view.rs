@@ -62,6 +62,90 @@ pub struct FriendHistory {
     pub next_cursor: Option<String>,
 }
 
+/// Друг, у которого есть тайтл: что он разрешил видеть и что у него в дневнике.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TitleFriend {
+    pub link_id: i64,
+    /// Как человек называется у друзей: его alias, иначе имя из хаба.
+    pub name: String,
+    /// Что друг разрешил вам смотреть (здесь всегда `list` или выше: закрытые друзья не показываются).
+    pub access: Level,
+    pub status: Status,
+    pub progress: i32,
+    /// Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<i16>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TitleFriends {
+    pub items: Vec<TitleFriend>,
+}
+
+#[derive(FromRow)]
+struct TitleFriendRow {
+    link_id: i64,
+    name: String,
+    level: String,
+    status: String,
+    progress: i32,
+    rating: Option<i16>,
+}
+
+/// Друзья, у которых этот тайтл есть в дневнике, одним запросом. Права те же, что у [`diary`]: связь не заблокирована, друг выдал уровень `list` и выше
+/// (друзья с уровнем `none` не показываются вовсе, чтобы не выдать, что тайтл у них есть); оценка — с `ratings`; скрытые тайтлы и хентай не показываются.
+pub async fn title_friends(
+    db: &PgPool,
+    viewer: i64,
+    title_id: i64,
+) -> Result<TitleFriends, ApiError> {
+    let rows: Vec<TitleFriendRow> = sqlx::query_as(concat!(
+        "select l.id as link_id, ",
+        person_name!("os.alias", "u.display_name"),
+        " as name, ",
+        effective_level!("g.level", "os.default_level"),
+        " as level, e.status, e.progress, e.rating
+         from friends.links l
+         cross join lateral (select case when l.user_a = $1 then l.user_b else l.user_a end as other_id) o
+         join hub.users u on u.id = o.other_id and u.status = 'active'
+         left join friends.settings os on os.user_id = o.other_id
+         left join friends.grants g on g.owner_id = o.other_id and g.friend_id = $1
+         join diary.entries e on e.user_id = o.other_id and e.title_id = $2
+         join catalog.titles t on t.id = e.title_id
+         where (l.user_a = $1 or l.user_b = $1) and ",
+        visible!("t"),
+        " and not exists (select 1 from friends.blocks b
+                           where (b.blocker_id = $1 and b.blocked_id = o.other_id)
+                              or (b.blocked_id = $1 and b.blocker_id = o.other_id))
+         order by name, l.id limit 200"
+    ))
+    .bind(viewer)
+    .bind(title_id)
+    .fetch_all(db)
+    .await?;
+    Ok(TitleFriends {
+        items: rows
+            .into_iter()
+            .filter_map(|r| {
+                let access = Level::parse(&r.level);
+                (access >= Level::List).then(|| TitleFriend {
+                    link_id: r.link_id,
+                    name: r.name,
+                    access,
+                    status: serde_json::from_value(serde_json::Value::String(r.status))
+                        .unwrap_or(Status::Planned),
+                    progress: r.progress,
+                    rating: if access >= Level::Ratings {
+                        r.rating
+                    } else {
+                        None
+                    },
+                })
+            })
+            .collect(),
+    })
+}
+
 fn decode_cursor(c: &str) -> Result<(DateTime<Utc>, i64), ApiError> {
     let c = Cursor::decode(c)?;
     Ok((c.time()?, c.id))

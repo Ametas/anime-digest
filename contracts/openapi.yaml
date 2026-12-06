@@ -2991,6 +2991,31 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/friends/by-title/{title_id}:
+    get:
+      tags:
+      - friends
+      summary: |-
+        Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+        Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+      operationId: get_title_friends
+      parameters:
+      - name: title_id
+        in: path
+        description: id тайтла
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleFriends'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/friends/invites:
     get:
       tags:
@@ -8244,6 +8269,45 @@ components:
           - integer
           - 'null'
           format: int32
+    TitleFriend:
+      type: object
+      description: 'Друг, у которого есть тайтл: что он разрешил видеть и что у него в дневнике.'
+      required:
+      - link_id
+      - name
+      - access
+      - status
+      - progress
+      properties:
+        access:
+          $ref: '#/components/schemas/Level'
+          description: 'Что друг разрешил вам смотреть (здесь всегда `list` или выше: закрытые друзья не показываются).'
+        link_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          description: 'Как человек называется у друзей: его alias, иначе имя из хаба.'
+        progress:
+          type: integer
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.'
+        status:
+          $ref: '#/components/schemas/Status'
+    TitleFriends:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleFriend'
     TitleLink:
       type: object
       description: Ссылка на тайтл у источника.

@@ -2366,6 +2366,28 @@ type TitleDetails struct {
 	Year *int32  `json:"year"`
 }
 
+// TitleFriend Друг, у которого есть тайтл: что он разрешил видеть и что у него в дневнике.
+type TitleFriend struct {
+	// Access Что друг разрешил вам смотреть (здесь всегда `list` или выше: закрытые друзья не показываются).
+	Access Level `json:"access"`
+	LinkId int64 `json:"link_id"`
+
+	// Name Как человек называется у друзей: его alias, иначе имя из хаба.
+	Name     string `json:"name"`
+	Progress int32  `json:"progress"`
+
+	// Rating Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
+	Rating *int32 `json:"rating"`
+
+	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+	Status Status `json:"status"`
+}
+
+// TitleFriends defines model for TitleFriends.
+type TitleFriends struct {
+	Items []TitleFriend `json:"items"`
+}
+
 // TitleLink Ссылка на тайтл у источника.
 type TitleLink struct {
 	Provider string `json:"provider"`
@@ -3775,6 +3797,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
 	UnblockFriend(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTitleFriends Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+	// Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+	//
+	// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
+	GetTitleFriends(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListFriendInvites Мои приглашения (без кодов).
 	//
@@ -6080,6 +6108,22 @@ func (c *Client) ListFriendBlocks(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
 func (c *Client) UnblockFriend(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUnblockFriendRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTitleFriends Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+// Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+//
+// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
+func (c *Client) GetTitleFriends(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTitleFriendsRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -10787,6 +10831,40 @@ func NewUnblockFriendRequest(server string, id int64) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetTitleFriendsRequest constructs an http.Request for the GetTitleFriends method
+func NewGetTitleFriendsRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/by-title/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListFriendInvitesRequest constructs an http.Request for the ListFriendInvites method
 func NewListFriendInvitesRequest(server string) (*http.Request, error) {
 	var err error
@@ -13310,6 +13388,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /v1/me/friends/blocks/{id} (the `UnblockFriend` operationId).
 	UnblockFriendWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*UnblockFriendResponse, error)
+
+	// GetTitleFriendsWithResponse Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+	// Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
+	GetTitleFriendsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetTitleFriendsResponse, error)
 
 	// ListFriendInvitesWithResponse Мои приглашения (без кодов).
 	//
@@ -18588,6 +18674,47 @@ func (r UnblockFriendResponse) ContentType() string {
 	return ""
 }
 
+type GetTitleFriendsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleFriends
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTitleFriendsResponse) GetJSON200() *TitleFriends {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTitleFriendsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTitleFriendsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTitleFriendsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTitleFriendsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListFriendInvitesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -22288,6 +22415,20 @@ func (c *ClientWithResponses) UnblockFriendWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseUnblockFriendResponse(rsp)
+}
+
+// GetTitleFriendsWithResponse Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+// Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
+func (c *ClientWithResponses) GetTitleFriendsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetTitleFriendsResponse, error) {
+	rsp, err := c.GetTitleFriends(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTitleFriendsResponse(rsp)
 }
 
 // ListFriendInvitesWithResponse Мои приглашения (без кодов).
@@ -26601,6 +26742,32 @@ func ParseUnblockFriendResponse(rsp *http.Response) (*UnblockFriendResponse, err
 	response := &UnblockFriendResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetTitleFriendsResponse parses an HTTP response from a GetTitleFriendsWithResponse call
+func ParseGetTitleFriendsResponse(rsp *http.Response) (*GetTitleFriendsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTitleFriendsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleFriends
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	}
 
 	return response, nil

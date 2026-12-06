@@ -15,7 +15,7 @@ use crate::{
         names::{self, NamesSaved, PutNames, UnnamedFriends},
         settings::{self, FriendSettings, PutFriendSettings},
         shares::{self, IncomingShare, SendResult, ShareAcceptResult as ShareAccepted},
-        view::{self, FriendDiary, FriendHistory},
+        view::{self, FriendDiary, FriendHistory, TitleFriends},
     },
     state::AppState,
 };
@@ -333,4 +333,20 @@ pub async fn put_names(
     ApiJson(body): ApiJson<PutNames>,
 ) -> Result<Json<NamesSaved>, ApiError> {
     Ok(Json(names::fill(&state.db, ctx.user_id, body).await?))
+}
+
+/// Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+/// Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+#[utoipa::path(get, path = "/v1/me/friends/by-title/{title_id}", operation_id = "get_title_friends", tag = "friends",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id тайтла")),
+    responses((status = 200, body = TitleFriends)))]
+pub async fn title_friends(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<Json<TitleFriends>, ApiError> {
+    Ok(Json(
+        view::title_friends(&state.db, ctx.user_id, title_id).await?,
+    ))
 }

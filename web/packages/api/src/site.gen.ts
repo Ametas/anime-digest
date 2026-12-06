@@ -956,6 +956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/friends/by-title/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Друзья, у которых тайтл есть в дневнике: статус, серия и (с уровня `ratings`) оценка. Друзья, закрывшие дневник, не показываются совсем.
+         *     Один запрос на шторку тайтла вместо запроса на каждого друга. Ответ нельзя кешировать на клиенте: отзыв действует сразу.
+         */
+        get: operations["get_title_friends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/friends/invites": {
         parameters: {
             query?: never;
@@ -3229,6 +3249,26 @@ export interface components {
             url?: string | null;
             /** Format: int32 */
             year?: number | null;
+        };
+        /** @description Друг, у которого есть тайтл: что он разрешил видеть и что у него в дневнике. */
+        TitleFriend: {
+            /** @description Что друг разрешил вам смотреть (здесь всегда `list` или выше: закрытые друзья не показываются). */
+            access: components["schemas"]["Level"];
+            /** Format: int64 */
+            link_id: number;
+            /** @description Как человек называется у друзей: его alias, иначе имя из хаба. */
+            name: string;
+            /** Format: int32 */
+            progress: number;
+            /**
+             * Format: int32
+             * @description Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
+             */
+            rating?: number | null;
+            status: components["schemas"]["Status"];
+        };
+        TitleFriends: {
+            items: components["schemas"]["TitleFriend"][];
         };
         /** @description Ссылка на тайтл у источника. */
         TitleLink: {
@@ -5690,6 +5730,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_title_friends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleFriends"];
+                };
             };
         };
     };

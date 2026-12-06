@@ -1875,3 +1875,64 @@ async fn the_bot_heals_unnamed_friends_but_never_overwrites_a_name_or_fills_a_st
     let r = call(&app, Method::GET, "/v1/me/friends/unnamed", A, None).await;
     assert_eq!(r.body["items"], json!([]));
 }
+
+#[sqlx::test]
+async fn friends_by_title_show_only_what_each_friend_opened_and_never_the_closed_or_blocked(
+    pool: PgPool,
+) {
+    let app = TestApp::new(pool).await;
+    let t = title(&app, 71).await;
+    let (open, ratings, closed, blocked) = (A + 10, A + 11, A + 12, A + 13);
+    let mut links = Vec::new();
+    for friend in [open, ratings, closed, blocked] {
+        links.push(befriend(&app, A, friend).await);
+        let r = call(
+            &app,
+            Method::POST,
+            "/v1/me/diary/entries",
+            friend,
+            Some(json!({"title_id": t, "status": "watching", "progress": 3, "rating": 8})),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    }
+    set_level(&app, open, links[0], "list").await;
+    set_level(&app, ratings, links[1], "ratings").await;
+    set_level(&app, closed, links[2], "none").await;
+    let b = call(
+        &app,
+        Method::POST,
+        &format!("/v1/me/friends/{}/block", links[3]),
+        A,
+        None,
+    )
+    .await;
+    assert!(b.status.is_success(), "{:?}", b.body);
+
+    let r = call(
+        &app,
+        Method::GET,
+        &format!("/v1/me/friends/by-title/{t}"),
+        A,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(
+        items.len(),
+        2,
+        "closed and blocked friends are absent: {:?}",
+        r.body
+    );
+    let by_link = |link: i64| items.iter().find(|i| i["link_id"] == link).unwrap();
+    // уровень list: статус и серия, оценки нет
+    assert_eq!(by_link(links[0])["status"], "watching");
+    assert_eq!(by_link(links[0])["progress"], 3);
+    assert!(by_link(links[0]).get("rating").is_none());
+    // уровень ratings: оценка видна
+    assert_eq!(by_link(links[1])["rating"], 8);
+    // у чужого тайтла друзей нет
+    let none = call(&app, Method::GET, "/v1/me/friends/by-title/999999", A, None).await;
+    assert_eq!(none.body["items"].as_array().unwrap().len(), 0);
+}

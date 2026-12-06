@@ -150,6 +150,10 @@ pub fn router(state: AppState) -> Router {
             get(friends::get_settings).put(friends::put_settings),
         )
         .route("/me/friends/unnamed", get(friends::unnamed))
+        .route(
+            "/me/friends/by-title/{title_id}",
+            get(friends::title_friends),
+        )
         .route("/me/friends/names", post(friends::put_names))
         .route("/me/friends/blocks", get(friends::list_blocks))
         .route("/me/friends/blocks/{id}", delete(friends::unblock))
