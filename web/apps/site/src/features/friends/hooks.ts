@@ -1,0 +1,169 @@
+import { type components, createSiteClient } from '@anime-hub/api/site';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+const KEY = ['friends'] as const;
+
+export type Level = components['schemas']['Level'];
+export type PrefLevel = components['schemas']['PrefLevel'];
+export type Status = components['schemas']['Status'];
+
+/** Уровни показа по возрастанию открытости: `none` — ничего, `list` — тайтлы и прогресс, `ratings` — плюс оценки, `history` — плюс лента. */
+export const LEVELS = ['none', 'list', 'ratings', 'history'] as const satisfies readonly Level[];
+
+/**
+ * Друзья, у которых тайтл есть в дневнике (статус, серия, оценка — в пределах открытого). Один запрос на шторку. Ответ не кешируется надолго:
+ * друг мог закрыть дневник, отзыв действует сразу.
+ */
+export function useTitleFriends(titleId: number) {
+  return useQuery({
+    queryKey: [...KEY, 'by-title', titleId],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends/by-title/{title_id}', { params: { path: { title_id: titleId } } })).data!.items,
+    staleTime: 0,
+  });
+}
+
+/** Мои друзья и остаток лимита по тарифу. */
+export function useFriends() {
+  return useQuery({
+    queryKey: [...KEY, 'list'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends')).data!,
+  });
+}
+
+/** Один друг (для шапки страницы его дневника); чужой, удалённый и заблокированный — `404`. */
+export function useFriend(linkId: number) {
+  return useQuery({
+    queryKey: [...KEY, 'one', linkId],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends/{link_id}', { params: { path: { link_id: linkId } } })).data!,
+    retry: false,
+  });
+}
+
+const PAGE = 20;
+
+/** Дневник друга по выданному им уровню: страницы по курсору, фильтр по статусу. Не кешируется: отзыв доступа действует сразу. */
+export function useFriendDiary(linkId: number, status: Status | null) {
+  return useInfiniteQuery({
+    queryKey: [...KEY, 'diary', linkId, status],
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) =>
+      (await createSiteClient().GET('/v1/me/friends/{link_id}/diary', {
+        params: { path: { link_id: linkId }, query: { status: status ?? undefined, cursor: pageParam ?? undefined, limit: PAGE } },
+      })).data!,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+/** Что после изменения связей перезапрашивается: список, друзья по тайтлам и страницы дневников. */
+function useRefreshFriends() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: KEY });
+}
+
+/** Мои настройки видимости для друзей: общий уровень, имя для друзей, приём рекомендаций. */
+export function useFriendSettings() {
+  return useQuery({
+    queryKey: [...KEY, 'settings'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends/settings')).data!,
+  });
+}
+
+export function usePutFriendSettings() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (body: components['schemas']['PutFriendSettings']) => (await createSiteClient().PUT('/v1/me/friends/settings', { body })).data!,
+    onSuccess: refresh,
+  });
+}
+
+/** Личная настройка для одного друга: уровень (или «как у всех») и приём его рекомендаций. */
+export function usePutPrefs(linkId: number) {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (body: components['schemas']['PutPrefs']) => (await createSiteClient().PUT('/v1/me/friends/{link_id}/prefs', { params: { path: { link_id: linkId } }, body })).data!,
+    onSuccess: refresh,
+  });
+}
+
+export function useRemoveFriend() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (linkId: number) => { await createSiteClient().DELETE('/v1/me/friends/{link_id}', { params: { path: { link_id: linkId } } }); },
+    onSuccess: refresh,
+  });
+}
+
+export function useBlockFriend() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (linkId: number) => { await createSiteClient().POST('/v1/me/friends/{link_id}/block', { params: { path: { link_id: linkId } } }); },
+    onSuccess: refresh,
+  });
+}
+
+export function useBlocks() {
+  return useQuery({
+    queryKey: [...KEY, 'blocks'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends/blocks')).data!,
+  });
+}
+
+export function useUnblock() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (id: number) => { await createSiteClient().DELETE('/v1/me/friends/blocks/{id}', { params: { path: { id } } }); },
+    onSuccess: refresh,
+  });
+}
+
+/** Мои приглашения (без кодов: код виден один раз при создании). */
+export function useInvites() {
+  return useQuery({
+    queryKey: [...KEY, 'invites'],
+    queryFn: async () => (await createSiteClient().GET('/v1/me/friends/invites')).data!,
+  });
+}
+
+export function useCreateInvite() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async () => (await createSiteClient().POST('/v1/me/friends/invites', { body: {} })).data!,
+    onSuccess: refresh,
+  });
+}
+
+export function useRevokeInvite() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (id: number) => { await createSiteClient().DELETE('/v1/me/friends/invites/{id}', { params: { path: { id } } }); },
+    onSuccess: refresh,
+  });
+}
+
+/** Кто приглашает (предпросмотр кода перед принятием). Любая причина отказа — один и тот же `404`. */
+export function usePreviewInvite() {
+  return useMutation({
+    mutationFn: async (code: string) => (await createSiteClient().POST('/v1/me/friends/invites/preview', { body: { code } })).data!,
+  });
+}
+
+export function useAcceptInvite() {
+  const refresh = useRefreshFriends();
+  return useMutation({
+    mutationFn: async (code: string) => (await createSiteClient().POST('/v1/me/friends/invites/accept', { body: { code } })).data!,
+    onSuccess: refresh,
+  });
+}
+
+/** Ссылка бота дневника для приглашений (`https://t.me/<бот>?start=inv_<код>`): имя бота берётся из списка ботов; нет ссылки — показываем код. */
+export function useDiaryBotUrl() {
+  return useQuery({
+    queryKey: [...KEY, 'bot-url'],
+    queryFn: async () => (await createSiteClient().GET('/v1/bots')).data!,
+    select: (bots) => bots.find((b) => b.code === 'diary')?.url ?? null,
+    staleTime: Infinity,
+  });
+}

@@ -1,0 +1,111 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { FriendsScreen } from './FriendsScreen';
+import { TitleFriends } from './TitleFriends';
+
+interface Call { method: string; path: string; body: unknown }
+
+/** Подменяет API друзей: ответы по пути и методу, журнал вызовов. */
+function stub(routes: Record<string, unknown>) {
+  const calls: Call[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    const path = new URL(req.url).pathname.replace('/api', '');
+    const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null);
+    calls.push({ method: req.method, path, body });
+    const hit = routes[`${req.method} ${path}`];
+    if (hit === undefined) return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
+    return new Response(JSON.stringify(hit), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  return calls;
+}
+
+async function mount(ui: React.ReactElement) {
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UiProvider><MemoryRouter>{ui}</MemoryRouter></UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const friend = { link_id: 5, name: 'Аня', since: '2026-01-01T00:00:00Z', i_show: 'list', i_show_custom: false, they_show: 'ratings', accept_shares: true };
+const base = {
+  'GET /v1/me/friends': { items: [friend], used: 1, limit: 10 },
+  'GET /v1/me/friends/settings': { accept_shares: true, default_level: 'list', alias: null },
+  'GET /v1/me/friends/invites': [],
+  'GET /v1/me/friends/blocks': [],
+  'GET /v1/bots': [{ code: 'diary', name: 'Дневник', url: 'https://t.me/diary_bot' }],
+};
+
+describe('блок «У друзей» в шторке тайтла', () => {
+  it('показывает друзей со статусом, серией и оценкой, если она открыта', async () => {
+    stub({ 'GET /v1/me/friends/by-title/7': { items: [
+      { link_id: 1, name: 'Аня', access: 'ratings', status: 'watching', progress: 3, rating: 9 },
+      { link_id: 2, name: 'Боря', access: 'list', status: 'planned', progress: 0 },
+    ] } });
+    await mount(<TitleFriends titleId={7} />);
+    expect(await screen.findByRole('heading', { name: 'У друзей (2)' })).toBeInTheDocument();
+    const anya = screen.getByText('Аня').closest('li')!;
+    expect(within(anya).getByText('Смотрю')).toBeInTheDocument();
+    expect(within(anya).getByLabelText('Оценка друга: 9')).toBeInTheDocument();
+    expect(within(screen.getByText('Боря').closest('li')!).queryByLabelText(/Оценка друга/)).toBeNull();
+  });
+
+  it('без друзей с этим тайтлом ничего не рисует', async () => {
+    const calls = stub({ 'GET /v1/me/friends/by-title/7': { items: [] } });
+    await mount(<TitleFriends titleId={7} />);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('экран друзей', () => {
+  it('список: имя ведёт в дневник друга, видно, что он показывает, и счёт по лимиту', async () => {
+    stub(base);
+    await mount(<FriendsScreen />);
+    expect(await screen.findByRole('link', { name: 'Аня' })).toHaveAttribute('href', '/friends/5');
+    expect(screen.getByText('Он показывает: список и оценки')).toBeInTheDocument();
+    expect(screen.getByText('1 из 10')).toBeInTheDocument();
+  });
+
+  it('приглашение по коду: сначала видно, кто зовёт, затем осознанное принятие; ссылка с кодом очищается', async () => {
+    const calls = stub({
+      ...base,
+      'POST /v1/me/friends/invites/preview': { inviter_name: 'Вера' },
+      'POST /v1/me/friends/invites/accept': { link_id: 9, created: true },
+    });
+    await mount(<FriendsScreen />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Код или ссылка от друга'), 'https://t.me/diary_bot?start=inv_abc123');
+    await user.click(screen.getByRole('button', { name: 'Проверить' }));
+    expect(await screen.findByText('Вас приглашает Вера.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/preview'))?.body).toEqual({ code: 'abc123' });
+    expect(calls.some((c) => c.path.endsWith('/accept'))).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Добавить в друзья' }));
+    expect(await screen.findByText('Готово: вы друзья.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/accept'))?.body).toEqual({ code: 'abc123' });
+  });
+
+  it('удаление из друзей требует подтверждения', async () => {
+    const calls = stub({ ...base, 'DELETE /v1/me/friends/5': {} });
+    await mount(<FriendsScreen />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Убрать из друзей' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/me/friends/5')).toBe(true));
+  });
+});

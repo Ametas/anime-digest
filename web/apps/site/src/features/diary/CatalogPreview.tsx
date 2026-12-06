@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useAddToDiary } from '../search';
+import { TitleFriends } from '../friends';
 import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
 import { COMMON_SOURCE } from './SourcePicker';
@@ -33,6 +34,7 @@ export function CatalogPreview({ id }: { id: number }) {
       <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id }, { onSuccess: () => { if (pick !== COMMON_SOURCE) putSource.mutate({ titleId: id, source: pick }); } })}>{t('diary.preview.add')}</Button>
       {add.isError && <p role="alert">{t('diary.error')}</p>}
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />
+      <TitleFriends titleId={id} />
     </TitlePreview>
   );
 }

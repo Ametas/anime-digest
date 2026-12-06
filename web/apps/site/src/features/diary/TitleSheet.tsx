@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, EpisodePicker, Progress, Segmented } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
+import { TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
 import { FranchiseNav } from './FranchiseNav';
 import { SourcePicker } from './SourcePicker';
@@ -85,7 +86,8 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         </section>
       )}
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
-      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(7)}>{t('diary.sheet.remove')}</Button>
+      <TitleFriends titleId={id} {...at(7)} />
+      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(8)}>{t('diary.sheet.remove')}</Button>
     </div>
   );
 }
