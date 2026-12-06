@@ -275,3 +275,30 @@ async fn removing_the_entry_removes_its_link_but_keeps_the_site_verdict(pool: Pg
     assert_eq!(app.count("select count(*) from diary.watch_links").await, 0);
     assert_eq!(app.count("select count(*) from diary.watch_sites").await, 1);
 }
+
+#[sqlx::test]
+async fn the_list_gives_all_own_links_at_once_and_never_anothers(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let (t1, t2, t3) = (
+        title(&app, 1).await,
+        title(&app, 2).await,
+        title(&app, 3).await,
+    );
+    for t in [t1, t2, t3] {
+        add(&app, USER, t).await;
+    }
+    add(&app, OTHER, t1).await;
+    put_link(&app, USER, t1, "https://site.example/a").await;
+    put_link(&app, USER, t3, "https://other.example/b").await;
+    put_link(&app, OTHER, t1, "https://secret.example/x").await;
+    let r = app.get("/v1/me/diary/links", TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{:?}", r.body);
+    assert_eq!(items[0]["title_id"], t1);
+    assert_eq!(items[0]["host"], "site.example");
+    assert_eq!(items[0]["status"], "pending");
+    assert_eq!(items[1]["title_id"], t3);
+    let empty = app.get("/v1/me/diary/links", TOK_DIARY, 8399).await;
+    assert_eq!(empty.body["items"].as_array().unwrap().len(), 0);
+}

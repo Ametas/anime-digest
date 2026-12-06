@@ -80,6 +80,20 @@ pub struct WatchLink {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Ссылка записи вместе с тайтлом: так карточки списка получают все ссылки одним запросом, а не по запросу на карточку.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct TitleWatchLink {
+    pub title_id: i64,
+    pub url: String,
+    pub host: String,
+    pub status: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WatchLinks {
+    pub items: Vec<TitleWatchLink>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PutWatchLink {
     /// Адрес сайта или страницы; схему можно опустить.
@@ -97,6 +111,20 @@ pub async fn get(db: &PgPool, user_id: i64, title_id: i64) -> Result<Option<Watc
     .bind(title_id)
     .fetch_optional(db)
     .await?)
+}
+
+/// Все ссылки пользователя (по одной на запись). Ссылок немного: по одной на тайтл, который человек сам снабдил адресом.
+pub async fn list(db: &PgPool, user_id: i64) -> Result<WatchLinks, ApiError> {
+    let items = sqlx::query_as(
+        "select l.title_id, l.url, s.host, s.status
+         from diary.watch_links l join diary.watch_sites s on s.id = l.site_id
+         where l.user_id = $1
+         order by l.title_id",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(WatchLinks { items })
 }
 
 /// Ответ на ссылку на сайт, отклонённый модерацией. Бот переводит его в понятное пользователю сообщение.

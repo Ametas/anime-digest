@@ -2678,6 +2678,23 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/links:
+    get:
+      tags:
+      - diary
+      summary: |-
+        Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+        Ссылки видны только владельцу.
+      operationId: list_watch_links
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchLinks'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/list-view:
     get:
       tags:
@@ -8309,6 +8326,24 @@ components:
         title_id:
           type: integer
           format: int64
+    TitleWatchLink:
+      type: object
+      description: 'Ссылка записи вместе с тайтлом: так карточки списка получают все ссылки одним запросом, а не по запросу на карточку.'
+      required:
+      - title_id
+      - url
+      - host
+      - status
+      properties:
+        host:
+          type: string
+        status:
+          type: string
+        title_id:
+          type: integer
+          format: int64
+        url:
+          type: string
     UnlinkBody:
       type: object
       required:
@@ -8487,6 +8522,15 @@ components:
           format: date-time
         url:
           type: string
+    WatchLinks:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleWatchLink'
   securitySchemes:
     on_behalf_of:
       type: apiKey

@@ -757,6 +757,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/diary/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+         *     Ссылки видны только владельцу.
+         */
+        get: operations["list_watch_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/list-view": {
         parameters: {
             query?: never;
@@ -3249,6 +3269,14 @@ export interface components {
             /** Format: int64 */
             title_id: number;
         };
+        /** @description Ссылка записи вместе с тайтлом: так карточки списка получают все ссылки одним запросом, а не по запросу на карточку. */
+        TitleWatchLink: {
+            host: string;
+            status: string;
+            /** Format: int64 */
+            title_id: number;
+            url: string;
+        };
         UnnamedFriend: {
             /**
              * Format: int64
@@ -3288,6 +3316,9 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             url: string;
+        };
+        WatchLinks: {
+            items: components["schemas"]["TitleWatchLink"][];
         };
     };
     responses: never;
@@ -5283,6 +5314,25 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_watch_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchLinks"];
                 };
             };
         };

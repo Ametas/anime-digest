@@ -1,5 +1,22 @@
 use super::*;
-use crate::services::diary::watch_link::{self, PutWatchLink, WatchLink};
+use crate::services::diary::watch_link::{self, PutWatchLink, WatchLink, WatchLinks};
+
+/// Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+/// Ссылки видны только владельцу.
+#[utoipa::path(
+    get,
+    path = "/v1/me/diary/links",
+    operation_id = "list_watch_links",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = WatchLinks))
+)]
+pub async fn list_watch_links(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<WatchLinks>, ApiError> {
+    Ok(Json(watch_link::list(&state.db, ctx.user_id).await?))
+}
 
 /// Ссылка «где смотрел» у записи дневника. `404` — записи нет или ссылка не задана. Статус сайта: `pending` (ещё не проверен) или `approved`.
 /// Ссылки на отклонённые модерацией сайты не хранятся: при отклонении сайта они молча удаляются.

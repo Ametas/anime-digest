@@ -2414,6 +2414,14 @@ type TitleSourceResult struct {
 	TitleId int64   `json:"title_id"`
 }
 
+// TitleWatchLink Ссылка записи вместе с тайтлом: так карточки списка получают все ссылки одним запросом, а не по запросу на карточку.
+type TitleWatchLink struct {
+	Host    string `json:"host"`
+	Status  string `json:"status"`
+	TitleId int64  `json:"title_id"`
+	Url     string `json:"url"`
+}
+
 // UnlinkBody defines model for UnlinkBody.
 type UnlinkBody struct {
 	ExternalId string `json:"external_id"`
@@ -2497,6 +2505,11 @@ type WatchLink struct {
 	Status    string    `json:"status"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Url       string    `json:"url"`
+}
+
+// WatchLinks defines model for WatchLinks.
+type WatchLinks struct {
+	Items []TitleWatchLink `json:"items"`
 }
 
 // CatalogQuarantineParams defines parameters for CatalogQuarantine.
@@ -3664,6 +3677,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 	GetDiaryImport(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWatchLinks Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+	// Ссылки видны только владельцу.
+	//
+	// Corresponds with GET /v1/me/diary/links (the `ListWatchLinks` operationId).
+	ListWatchLinks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDiaryListView Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
 	//
@@ -5803,6 +5822,22 @@ func (c *Client) StartDiaryImportFileWithBody(ctx context.Context, params *Start
 // Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 func (c *Client) GetDiaryImport(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDiaryImportRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWatchLinks Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+// Ссылки видны только владельцу.
+//
+// Corresponds with GET /v1/me/diary/links (the `ListWatchLinks` operationId).
+func (c *Client) ListWatchLinks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWatchLinksRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -10314,6 +10349,33 @@ func NewGetDiaryImportRequest(server string, id openapi_types.UUID) (*http.Reque
 	return req, nil
 }
 
+// NewListWatchLinksRequest constructs an http.Request for the ListWatchLinks method
+func NewListWatchLinksRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/links"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetDiaryListViewRequest constructs an http.Request for the GetDiaryListView method
 func NewGetDiaryListViewRequest(server string) (*http.Request, error) {
 	var err error
@@ -13130,6 +13192,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/imports/{id} (the `GetDiaryImport` operationId).
 	GetDiaryImportWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetDiaryImportResponse, error)
+
+	// ListWatchLinksWithResponse Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+	// Ссылки видны только владельцу.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/links (the `ListWatchLinks` operationId).
+	ListWatchLinksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWatchLinksResponse, error)
 
 	// GetDiaryListViewWithResponse Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
 	//
@@ -17901,6 +17971,47 @@ func (r GetDiaryImportResponse) ContentType() string {
 	return ""
 }
 
+type ListWatchLinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WatchLinks
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWatchLinksResponse) GetJSON200() *WatchLinks {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWatchLinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWatchLinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWatchLinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWatchLinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetDiaryListViewResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -21963,6 +22074,20 @@ func (c *ClientWithResponses) GetDiaryImportWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseGetDiaryImportResponse(rsp)
+}
+
+// ListWatchLinksWithResponse Все ссылки «где смотрел» пользователя одним ответом: по ним карточки списка показывают кнопку «Смотреть» без запроса на каждую запись.
+// Ссылки видны только владельцу.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/links (the `ListWatchLinks` operationId).
+func (c *ClientWithResponses) ListWatchLinksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWatchLinksResponse, error) {
+	rsp, err := c.ListWatchLinks(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWatchLinksResponse(rsp)
 }
 
 // GetDiaryListViewWithResponse Вид списка дневника, который помнит API: вкладка (статус), сортировка и жанр. Бот и сайт открывают список в том виде, в каком его оставил пользователь.
@@ -26056,6 +26181,32 @@ func ParseGetDiaryImportResponse(rsp *http.Response) (*GetDiaryImportResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWatchLinksResponse parses an HTTP response from a ListWatchLinksWithResponse call
+func ParseListWatchLinksResponse(rsp *http.Response) (*ListWatchLinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWatchLinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WatchLinks
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	}
 

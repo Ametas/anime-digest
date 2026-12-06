@@ -133,6 +133,7 @@ pub fn router(state: AppState) -> Router {
             "/me/diary/entries/{title_id}/neighbors",
             get(diary::entry_neighbors),
         )
+        .route("/me/diary/links", get(diary::list_watch_links))
         .route(
             "/me/diary/entries/{title_id}/link",
             get(diary::get_watch_link)
