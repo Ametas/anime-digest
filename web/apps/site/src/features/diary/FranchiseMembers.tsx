@@ -19,7 +19,7 @@ export function FranchiseMembers({ members, currentId }: { members: Member[]; cu
         return (
           <li key={m.id} className={m.id === currentId ? styles.current : undefined}>
             <Button variant="row" className={styles.go} aria-current={m.id === currentId ? 'true' : undefined} onClick={() => openTitle(m.id)}>
-              <b>{m.name}</b><small>{meta}</small>
+              <span className={styles.goText}><b>{m.name}</b><small>{meta}</small></span>
             </Button>
             {m.status ? <small>{t(`diary.status.${m.status}`).toLowerCase()}</small>
               : <Button size="sm" aria-label={t('schedule.addNamed', { name: m.name })} loading={add.isPending && add.variables?.kind === 'title' && add.variables.id === m.id} onClick={() => add.mutate({ kind: 'title', id: m.id })}>{t('schedule.add')}</Button>}

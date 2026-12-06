@@ -64,13 +64,14 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
           <Button radial className={styles.round} aria-label={t('diary.episodes.plus', { name: entry.title.name })} disabled={entry.progress >= max || patch.isPending} onClick={() => set({ progress: entry.progress + 1 })}>+</Button>
         </div>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
-        <EpisodePicker
+        <div className={styles.pick}><EpisodePicker
           value={entry.progress}
           max={max}
           disabled={patch.isPending}
           onValueChange={(progress) => set({ progress })}
           labels={{ zero: t('diary.sheet.pick.zero'), last: t('diary.sheet.pick.last'), group: t('diary.sheet.pick.group'), slider: t('diary.sheet.pick.slider'), minus10: t('diary.sheet.pick.minus10'), plus10: t('diary.sheet.pick.plus10'), episode: (n) => t('diary.sheet.pick.episode', { name: entry.title.name, n }) }}
         />
+        </div>
         <p className={styles.pc}>{t('diary.sheet.watched', { percent: percent(entry) })}</p>
       </section>
       <section {...at(3)}>

@@ -24,6 +24,9 @@
 
 .step { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 
+/* быстрый выбор серии отделён от полосы прогресса */
+.pick { margin-top: 16px; }
+
 .step b { min-width: 7rem; text-align: center; font-family: var(--display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.06em; }
 
 .round { width: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; }
@@ -41,7 +44,10 @@
 
 .members li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
 
-.go { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 44px; justify-content: center; text-align: left; }
+.go { min-width: 0; min-height: 44px; text-align: left; }
+
+/* название и подпись тайтла друг под другом (подпись `ТВ · 2021` не липнет к названию) */
+.goText { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 44px; }
 
 .go small { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
 
@@ -56,9 +62,9 @@
 }
 
 /* стрелки по франшизе поверх обложки, слева сверху (справа плавает кнопка закрытия) */
-.nav { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 8px; }
+.nav { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); }
 
-.navAt { padding: 0 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--on-fill); font-size: 0.75rem; font-weight: 700; line-height: 28px; }
+.navAt { padding: 0 8px; color: var(--on-fill); font-size: 0.75rem; font-weight: 700; line-height: 28px; }
 
 /* широкая шторка: обложка слева на всю высоту и не уезжает, управление справа в одну колонку */
 @container sheet (min-width: 46rem) {
