@@ -17,7 +17,7 @@ interface Props {
 /**
  * Смена источника данных тайтла (как «Изм.» у подписи источников в боте): название, обложка и описание берутся из выбранного источника.
  * После выбора API может предложить применить его ко всей франшизе; применяется только по явному согласию. Если у источника нет данных
- * об этом тайтле, выбор сохраняется, а показаны общие.
+ * об этом тайтле, выбор сохраняется, а показаны общие. Источник у тайтла один — выбор виден, но недоступен, с пояснением.
  */
 export function SourcePicker({ titleId, sources, chosen }: Props) {
   const { t } = useTranslation('site');
@@ -34,7 +34,8 @@ export function SourcePicker({ titleId, sources, chosen }: Props) {
   };
   return (
     <div className={styles.source}>
-      <Select label={t('diary.source.label')} hideLabel options={options} value={put.isPending ? (put.variables.source ?? COMMON_SOURCE) : (result ? (result.source ?? COMMON_SOURCE) : (chosen ?? COMMON_SOURCE))} disabled={put.isPending} onValueChange={choose} />
+      <Select label={t('diary.source.label')} hideLabel options={options} value={put.isPending ? (put.variables.source ?? COMMON_SOURCE) : (result ? (result.source ?? COMMON_SOURCE) : (chosen ?? COMMON_SOURCE))} disabled={put.isPending || sources.length < 2} onValueChange={choose} />
+      {sources.length < 2 && <p className={styles.pc}>{t('diary.source.single')}</p>}
       {result && result.source != null && !result.has_data && <p role="status" className={styles.pc}>{t('diary.source.noData')}</p>}
       {offer && (
         <div role="group" aria-label={t('diary.source.offerTitle')} className={styles.offer}>

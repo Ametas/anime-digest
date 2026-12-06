@@ -81,7 +81,7 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         <section {...at(5)}>
           <h4>{t('diary.sheet.sources')}</h4>
           <p className={styles.src}>{sources}</p>
-          {entry.title.sources.length > 1 && <SourcePicker titleId={id} sources={entry.title.sources} chosen={card.data?.title.chosen_source ?? null} />}
+          <SourcePicker titleId={id} sources={entry.title.sources} chosen={card.data?.title.chosen_source ?? null} />
         </section>
       )}
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
