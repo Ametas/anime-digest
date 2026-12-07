@@ -10,7 +10,7 @@ import admin from '../locales/ru/admin.json';
 
 export interface Call { method: string; path: string; query: string; body: unknown; headers: Headers }
 
-type Handler = (call: Call) => { status?: number; body?: unknown } | undefined;
+type Handler = (call: Call) => { status?: number; body?: unknown; delay?: number } | undefined;
 
 /** Подменяет `fetch`: обработчик получает метод, путь без `/api`, тело и заголовки; неизвестное — 404 problem+json. Возвращает журнал вызовов. */
 export function stubApi(handler: Handler): Call[] {
@@ -22,6 +22,7 @@ export function stubApi(handler: Handler): Call[] {
     calls.push(call);
     const out = handler(call);
     if (!out) return new Response(JSON.stringify({ title: 'not found', code: 'not_found' }), { status: 404, headers: { 'content-type': 'application/problem+json' } });
+    if (out.delay) await new Promise((resolve) => setTimeout(resolve, out.delay));
     const status = out.status ?? 200;
     return new Response(status === 204 ? null : JSON.stringify(out.body ?? {}), { status, headers: { 'content-type': status >= 400 ? 'application/problem+json' : 'application/json' } });
   });

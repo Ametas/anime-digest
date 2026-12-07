@@ -1,6 +1,6 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { isPasskeySupported } from '@anime-hub/shell';
-import { Badge, Button, DataTable, EmptyState, Field, FormGrid, Panel, Skeleton, toast } from '@anime-hub/ui';
+import { Badge, Button, DataTable, EmptyState, Field, FormGrid, Panel, SkeletonRows, toast } from '@anime-hub/ui';
 import { type FormEvent, useState } from 'react';
 import { useAddPasskey, usePasskeys, useRemovePasskey } from './usePasskeys';
 
@@ -40,7 +40,7 @@ export function PasskeysPanel() {
   return (
     <Panel title={t('access.title')} aside={<Badge tone={keys.length > 0 ? 'ok' : 'warn'}>{keys.length > 0 ? t('access.protected') : t('access.unprotected')}</Badge>} flow>
       <p>{keys.length > 0 ? t('access.hintKeys') : t('access.hintNoKeys')}</p>
-      {list.isPending && <Skeleton width="100%" height="6rem" />}
+      {list.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}
       {list.isError && <p role="alert">{t('access.error')}</p>}
       {list.data && keys.length === 0 && <EmptyState title={t('access.empty')}>{t('access.emptyHint')}</EmptyState>}
       {keys.length > 0 && (

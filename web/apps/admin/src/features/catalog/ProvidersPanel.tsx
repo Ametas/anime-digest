@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, DataTable, Panel, Skeleton, Switch, toast } from '@anime-hub/ui';
+import { Badge, Button, DataTable, Panel, SkeletonRows, Switch, toast } from '@anime-hub/ui';
 import { Cluster } from '../../shared/Cluster';
 import { useProviders, useSwitchProvider } from './hooks';
 
@@ -20,7 +20,7 @@ export function ProvidersPanel() {
 
   return (
     <Panel title={t('catalog.providers.title')} aside={t('catalog.providers.hint')} flow>
-      {q.isPending && <Skeleton width="100%" height="5rem" />}
+      {q.isPending && <SkeletonRows rows={4} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('catalog.error')}</p>}
       {q.data && (
         <DataTable

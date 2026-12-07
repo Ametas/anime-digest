@@ -52,10 +52,21 @@ describe('каталог в админке', () => {
   });
 
   it('карантин: пустой список и закрытие случая', async () => {
-    const items = [{ id: 3, provider: 'annict', external_id: 'x1', kind: 'ambiguous', detail: 'два кандидата', status: 'open', candidates: [], created_at: '2026-12-04T10:00:00Z' }];
+    const items = [{
+      id: 3, provider: 'annict', external_id: 'x1', kind: 'ambiguous_match', detail: 'два кандидата', status: 'open', candidates: [], created_at: '2026-12-04T10:00:00Z',
+      source: { name: 'Название от источника', name_orig: 'Source record', kind: 'tv', year: 2020, episodes_total: 12, url: 'https://example.org/t/x1', age_rating: null, cross_ids: ['mal:999'] },
+      candidate_titles: [{ title_id: 7, name: 'Известный', name_orig: 'Known', kind: 'tv', year: 2019 }],
+    }];
     const calls = stubApi((c) => (c.path === '/v1/admin/catalog/quarantine' ? { body: { items, open_total: 1 } } : c.path === '/v1/admin/catalog/quarantine/3/ignore' ? { status: 204 } : undefined));
     await renderApp(<QuarantinePanel />);
     expect(await screen.findByText('два кандидата')).toBeInTheDocument();
+    // что пришло от источника и с чем конфликтует
+    expect(screen.getByText('Название от источника')).toBeInTheDocument();
+    expect(screen.getByText('Source record')).toBeInTheDocument();
+    expect(screen.getByText(/tv · 2020 · 12 эп\./)).toBeInTheDocument();
+    expect(screen.getByText('mal:999')).toBeInTheDocument();
+    expect(screen.getByText(/#7 Известный \(2019\)/)).toBeInTheDocument();
+    expect(screen.getByText('неоднозначно')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Игнорировать' }));
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/admin/catalog/quarantine/3/ignore')).toBe(true));
   });

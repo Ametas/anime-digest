@@ -17,10 +17,20 @@ describe('обзор', () => {
   it('показывает плитки пользователей, денег, каталога и графики', async () => {
     stubApi((c) => (c.path === '/v1/admin/overview' ? { body: OVERVIEW } : undefined));
     await renderApp(<OverviewScreen />);
-    expect(await screen.findByText('Деньги')).toBeInTheDocument();
-    expect(screen.getByText('Тайтлов в каталоге')).toBeInTheDocument();
+    // заголовки панелей есть и у заглушки загрузки: ждём настоящую плитку
+    expect(await screen.findByText('Тайтлов в каталоге')).toBeInTheDocument();
+    expect(screen.getByText('Деньги')).toBeInTheDocument();
     expect(screen.getByText('Открыто в карантине')).toBeInTheDocument();
     expect(screen.getAllByText('Регистрации за 14 дней').length).toBeGreaterThan(0);
+  });
+
+  it('пока сводка грузится, на месте плиток заглушки, а не пустота', async () => {
+    stubApi((c) => (c.path === '/v1/admin/overview' ? { body: OVERVIEW, delay: 200 } : undefined));
+    await renderApp(<OverviewScreen />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.getByText('Деньги')).toBeInTheDocument();
+    expect(await screen.findByText('Тайтлов в каталоге')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull();
   });
 
   it('при ошибке API показывает сообщение', async () => {

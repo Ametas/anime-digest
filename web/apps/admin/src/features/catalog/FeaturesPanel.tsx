@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Panel, SettingRow, Skeleton, Switch, toast } from '@anime-hub/ui';
+import { Badge, Button, Panel, SettingRow, SkeletonRows, Switch, toast } from '@anime-hub/ui';
 import { useFeatures, useSwitchFeature } from './hooks';
 
 /** Функции, которые включаются из админки вместо флагов `.env`. Переключённую вручную можно вернуть к значению из `.env`. */
@@ -10,7 +10,7 @@ export function FeaturesPanel() {
   const apply = (key: string, enabled: boolean | null) => change.mutate({ key, enabled }, { onError: () => toast(t('catalog.features.failed')) });
   return (
     <Panel title={t('catalog.features.title')}>
-      {q.isPending && <Skeleton width="100%" height="4rem" />}
+      {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('catalog.error')}</p>}
       {q.data?.items.map((f) => (
         <SettingRow

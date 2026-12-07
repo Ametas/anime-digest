@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, EmptyState, Panel, Skeleton } from '@anime-hub/ui';
+import { Badge, EmptyState, Panel, SkeletonRows } from '@anime-hub/ui';
 import { Facts } from '../../shared/Facts';
 import { BlockPanel } from './BlockPanel';
 import { GrantForm } from './GrantForm';
@@ -13,7 +13,7 @@ export function UserCard({ telegramId }: { telegramId: number }) {
   const { date } = useFormat();
   const user = useUser(telegramId);
 
-  if (user.isPending) return <Skeleton width="100%" height="6rem" />;
+  if (user.isPending) return <SkeletonRows rows={6} aria-label={t('common.loading')} />;
   if (user.isError) return <p role="alert">{t('users.error')}</p>;
   if (user.data === null) return <EmptyState title={t('users.notFound')}>{t('users.notFoundHint')}</EmptyState>;
   const u = user.data;

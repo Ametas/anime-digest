@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Chip, DataTable, EmptyState, Panel, Placeholder, SearchField, Skeleton, Stat, useDebounce } from '@anime-hub/ui';
+import { Badge, Button, Chip, DataTable, EmptyState, Panel, Placeholder, SearchField, SkeletonRows, Stat, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ChipRow } from '../../shared/ChipRow';
 import { Cluster } from '../../shared/Cluster';
 import { Tiles } from '../../shared/Tiles';
@@ -15,6 +16,7 @@ export function PaymentsScreen() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState<PaymentStatus>('all');
   const [anomaly, setAnomaly] = useState(false);
+  const navigate = useNavigate();
   const q = useDebounce(text.trim(), 300);
   const list = usePayments(q, status, anomaly);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -36,7 +38,7 @@ export function PaymentsScreen() {
           ))}
           <Chip pressed={anomaly} onPressedChange={setAnomaly}>{t('payments.filter.anomaly')}</Chip>
         </ChipRow>
-        {list.isPending && <Skeleton width="100%" height="8rem" />}
+        {list.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
         {list.isError && <p role="alert">{t('payments.error')}</p>}
         {list.data && items.length === 0 && <EmptyState title={t('payments.empty')}>{t('payments.emptyHint')}</EmptyState>}
         {items.length > 0 && (
@@ -53,9 +55,12 @@ export function PaymentsScreen() {
             rows={items.map((p) => ({
               key: String(p.id),
               dim: p.status !== 'paid',
+              open: p.telegram_id != null,
               cells: [
                 dateTime(p.created_at),
-                p.username ? `@${p.username}` : (p.telegram_id ?? '—'),
+                p.telegram_id != null ? (
+                  <Button key="u" variant="row" onClick={() => void navigate(`/users?u=${p.telegram_id}`)}>{p.username ? `@${p.username}` : p.telegram_id}</Button>
+                ) : (p.username ? `@${p.username}` : '—'),
                 p.plan_code ?? '—',
                 `${number(p.amount)} ${p.currency}`,
                 <Cluster key="s">

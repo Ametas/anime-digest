@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Chip, DataTable, EmptyState, Panel, SearchField, Skeleton, useDebounce } from '@anime-hub/ui';
+import { Badge, Button, Chip, DataTable, EmptyState, Panel, SearchField, SkeletonRows, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
 import { ChipRow } from '../../shared/ChipRow';
 import { USER_FILTERS, type UserFilter, useUserList } from './useUserList';
@@ -25,7 +25,7 @@ export function UserList({ selected, onSelect }: { selected: number | null; onSe
           <Chip key={f} pressed={filter === f} onPressedChange={() => setFilter(f)} count={counts ? number(counts[f]) : undefined}>{t(`users.filter.${f}`)}</Chip>
         ))}
       </ChipRow>
-      {list.isPending && <Skeleton width="100%" height="8rem" />}
+      {list.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
       {list.isError && <p role="alert">{t('users.list.error')}</p>}
       {list.data && items.length === 0 && <EmptyState title={t('users.list.empty')}>{t('users.list.emptyHint')}</EmptyState>}
       {items.length > 0 && (
@@ -41,8 +41,9 @@ export function UserList({ selected, onSelect }: { selected: number | null; onSe
           rows={items.map((u) => ({
             key: String(u.user_id),
             dim: u.status !== 'active',
+            open: true,
             cells: [
-              <Button key="b" variant="link" aria-current={selected === u.telegram_id ? 'true' : undefined} onClick={() => onSelect(u.telegram_id)}>
+              <Button key="b" variant="row" aria-current={selected === u.telegram_id ? 'true' : undefined} onClick={() => onSelect(u.telegram_id)}>
                 {u.username ? `@${u.username}` : (u.display_name ?? u.telegram_id)}
               </Button>,
               <Badge key="p" tone={u.plan_code === 'free' ? 'neutral' : 'pro'}>{u.plan_name}</Badge>,

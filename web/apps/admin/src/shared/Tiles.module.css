@@ -1,1 +1,3 @@
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 12px; }
+
+.dense { grid-template-columns: repeat(auto-fill, minmax(7.75rem, 1fr)); gap: 10px; }

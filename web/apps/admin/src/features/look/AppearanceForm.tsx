@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, SettingRow, Select, Skeleton, Switch, toast } from '@anime-hub/ui';
+import { Button, SettingRow, Select, SkeletonRows, Switch, toast } from '@anime-hub/ui';
 import { useState } from 'react';
 import { type Appearance, useAppearance, useSaveAppearance } from './hooks';
 
@@ -10,7 +10,7 @@ const SEASONS = ['auto', 'winter', 'spring', 'summer', 'autumn'] as const;
 export function AppearanceForm() {
   const { t } = useTranslation('admin');
   const current = useAppearance();
-  if (current.isPending) return <Skeleton width="100%" height="8rem" />;
+  if (current.isPending) return <SkeletonRows rows={4} aria-label={t('common.loading')} />;
   if (current.isError) return <p role="alert">{t('look.error')}</p>;
   return <Editor key={current.data.updated_at} initial={current.data} />;
 }
