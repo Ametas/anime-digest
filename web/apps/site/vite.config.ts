@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 // Две точки входа: приложение (`index.html`) и страница входа (`login.html`, свой CSP ради виджета Telegram).
 export default defineConfig({
   plugins: [react()],
+  // Номер сборки сайта: входит в адрес подгружаемого модуля админки, поэтому после выкладки браузер и промежуточные кеши не отдают прежний `embed.js`
+  define: { __SITE_BUILD__: JSON.stringify(process.env.VITEST ? 'test' : Date.now().toString(36)) },
   server: {
     host: '127.0.0.1',
     port: 5173,

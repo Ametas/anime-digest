@@ -40,7 +40,7 @@ async function mount(answer: (c: Call) => Response) {
 
 const mountAdmin = vi.fn();
 const unmount = vi.fn();
-vi.mock('/admin/embed.js', () => ({ mountAdmin: (container: HTMLElement) => { mountAdmin(container); return Promise.resolve({ unmount }); } }));
+vi.mock('/admin/embed.js?v=test', () => ({ mountAdmin: (container: HTMLElement) => { mountAdmin(container); return Promise.resolve({ unmount }); } }));
 
 afterEach(() => { vi.unstubAllGlobals(); mountAdmin.mockClear(); unmount.mockClear(); });
 

@@ -119,9 +119,11 @@
 		route {
 			import admin_gate
 			import app_csp
-			@assets path /admin/assets/*
-			header @assets Cache-Control "public, max-age=31536000, immutable"
-			header Cache-Control "no-cache"
+			# `private`: ответ зависит от админской сессии, общие кеши (CDN, внешний прокси) его хранить и раздавать другим не должны.
+			@admin_assets path /admin/assets/*
+			header @admin_assets Cache-Control "private, max-age=31536000, immutable"
+			@admin_entry path /admin/embed.js /admin/admin.css
+			header @admin_entry Cache-Control "private, no-cache"
 			root * /srv
 			file_server
 		}

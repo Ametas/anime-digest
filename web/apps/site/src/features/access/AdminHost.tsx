@@ -7,6 +7,9 @@ import { useAccessStatus, useElevateAdmin } from './useAccess';
 /** Модуль встраиваемой админки: отдаётся шлюзом `admin_gate` вместе со всей админкой (без админской сессии — пустой 404), в бандл сайта не входит. */
 const ADMIN_EMBED = '/admin/embed.js';
 
+/** Адрес несёт номер сборки сайта: у файла фиксированное имя, и без этого вкладка или кеш по дороге отдавали бы модуль прежней выкладки. */
+const embedUrl = () => `${ADMIN_EMBED}?v=${__SITE_BUILD__}`;
+
 interface Embedded {
   mountAdmin: (container: HTMLElement) => Promise<{ unmount: () => void }>;
 }
@@ -32,7 +35,7 @@ export function AdminHost() {
     let unmount: (() => void) | undefined;
     (async () => {
       await elevate.mutateAsync({ status: data, method: 'confirm' });
-      const mod = (await import(/* @vite-ignore */ ADMIN_EMBED)) as Embedded;
+      const mod = (await import(/* @vite-ignore */ embedUrl())) as Embedded;
       if (cancelled || !target.current) return;
       const app = await mod.mountAdmin(target.current);
       if (cancelled) app.unmount();
