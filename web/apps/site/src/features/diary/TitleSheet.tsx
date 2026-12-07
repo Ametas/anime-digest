@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, EpisodePicker, Progress, Segmented } from '@anime-hub/ui';
+import { Button, EpisodePicker, Progress, Segmented, SkeletonRows } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
@@ -95,7 +95,7 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
 export function TitleSheetContent({ id }: { id: number }) {
   const { t } = useTranslation('site');
   const entry = useEntry(id);
-  if (entry.isPending) return <p role="status">{t('diary.loading')}</p>;
+  if (entry.isPending) return <SkeletonRows rows={5} aria-label={t('diary.loading')} />;
   // тайтла нет в дневнике (запись не найдена): показываем его карточку из каталога
   if (entry.isError) return <CatalogPreview id={id} />;
   return <TitleSheetBody entry={entry.data} />;

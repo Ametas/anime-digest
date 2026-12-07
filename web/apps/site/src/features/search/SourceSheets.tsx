@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button } from '@anime-hub/ui';
+import { Badge, Button, SkeletonRows } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { TitlePreview } from '../diary/TitlePreview';
 import { TitleSheetContent } from '../diary/TitleSheet';
@@ -29,7 +29,7 @@ export function SourceCardContent({ source, externalId }: { source: string; exte
   const sources = useSources();
   const { openSourceFranchise } = useOpenTitle();
   const errorText = useErrorText();
-  if (card.isPending) return <p role="status">{t('search.sheet.loading')}</p>;
+  if (card.isPending) return <SkeletonRows rows={5} aria-label={t('search.sheet.loading')} />;
   if (card.isError) return <p role="alert">{errorText(card.error)}</p>;
   const data = card.data;
   if (data.title_id != null) return <TitleSheetContent id={data.title_id} />;
@@ -59,7 +59,7 @@ export function SourceFranchiseContent({ source, externalId }: { source: string;
   const addTitle = useAddToDiary();
   const { openSource } = useOpenTitle();
   const errorText = useErrorText();
-  if (franchise.isPending) return <p role="status">{t('search.sheet.loading')}</p>;
+  if (franchise.isPending) return <SkeletonRows rows={5} aria-label={t('search.sheet.loading')} />;
   if (franchise.isError) return <p role="alert">{errorText(franchise.error)}</p>;
   const first = franchise.data.pages[0]!;
   // источник не ответил или не знает франшизу: говорим причину, а не рисуем пустую франшизу

@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, useRise } from '@anime-hub/ui';
+import { Button, SkeletonRows, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
 import { useSchedule, useToday } from './hooks';
@@ -24,7 +24,7 @@ function Today({ today, timeZone }: { today: string; timeZone: string }) {
   return (
     <section {...rise} data-snow className={styles.slab} aria-label={title}>
       <h3>{title}</h3>
-      {schedule.isPending ? <p role="status">{t('schedule.loading')}</p>
+      {schedule.isPending ? <SkeletonRows rows={5} aria-label={t('schedule.loading')} />
         : schedule.isError ? <p role="alert">{t('schedule.error')}</p>
         : items.length === 0 ? <p>{t('schedule.emptyToday')}</p>
         : (

@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { EmptyState, Section } from '@anime-hub/ui';
+import { EmptyState, Section, SkeletonRows } from '@anime-hub/ui';
 import { BlockedList } from './BlockedList';
 import { FriendRow } from './FriendRow';
 import { useFriends } from './hooks';
@@ -16,7 +16,7 @@ export function FriendsScreen() {
   return (
     <div className={styles.page}>
       <Section title={t('friends.list.title')} aside={friends.data ? (limit == null ? t('friends.list.count', { count: used }) : t('friends.list.countOf', { used, limit })) : undefined}>
-        {friends.isPending && <p role="status">{t('friends.loading')}</p>}
+        {friends.isPending && <SkeletonRows rows={5} aria-label={t('friends.loading')} />}
         {friends.isError && <p role="alert">{t('friends.error')}</p>}
         {friends.data && friends.data.items.length === 0 && <EmptyState title={t('friends.list.emptyTitle')}><p>{t('friends.list.emptyHint')}</p></EmptyState>}
         {friends.data && friends.data.items.length > 0 && (

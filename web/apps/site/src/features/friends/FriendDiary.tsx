@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, EmptyState, Segmented } from '@anime-hub/ui';
+import { Badge, Button, EmptyState, Segmented, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
@@ -33,7 +33,7 @@ export function FriendDiary({ linkId }: { linkId: number }) {
         <Button asChild size="sm"><Link to="/friends">{t('friends.diary.back')}</Link></Button>
         {access && <Badge tone={access === 'none' ? 'off' : 'lav'}>{t('friends.row.theyShow', { level: t(`friends.level.${access}`).toLowerCase() })}</Badge>}
       </p>
-      {diary.isPending && <p role="status">{t('friends.loading')}</p>}
+      {diary.isPending && <SkeletonRows rows={5} aria-label={t('friends.loading')} />}
       {diary.isError && <p role="alert">{t('friends.error')}</p>}
       {access === 'none' && <EmptyState title={t('friends.diary.closedTitle')}><p>{t('friends.diary.closedHint')}</p></EmptyState>}
       {access && access !== 'none' && (

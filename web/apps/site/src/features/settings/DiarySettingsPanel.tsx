@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { SettingRow, Select, Switch } from '@anime-hub/ui';
+import { Select, SettingRow, SkeletonRows, Switch } from '@anime-hub/ui';
 import { useDiarySettings, useSaveDiarySettings } from '../diary';
 import { useSources } from '../search';
 import styles from './DiarySettingsPanel.module.css';
@@ -12,7 +12,7 @@ export function DiarySettingsPanel() {
   const settings = useDiarySettings();
   const save = useSaveDiarySettings();
   const sources = useSources();
-  if (settings.isPending) return <p role="status">{t('settings.loading')}</p>;
+  if (settings.isPending) return <SkeletonRows rows={5} aria-label={t('settings.loading')} />;
   if (settings.isError) return <p role="alert">{t('settings.error')}</p>;
   const s = settings.data;
   const options = [{ value: COMMON, label: t('settings.diary.sourceCommon') }, ...(sources.data?.sources ?? []).map((x) => ({ value: x.code, label: x.name }))];

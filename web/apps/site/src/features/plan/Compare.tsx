@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { CompareTable, Panel } from '@anime-hub/ui';
+import { CompareTable, Panel, SkeletonRows } from '@anime-hub/ui';
 import { FeatureValueText } from './FeatureValueText';
 import { useEntitlements, usePlans } from './hooks';
 import { featureLabel } from './label';
@@ -10,7 +10,7 @@ export function Compare() {
   const { t } = useTranslation('site');
   const plans = usePlans();
   const mine = useEntitlements().data?.plan.code;
-  if (plans.isPending) return <p role="status">{t('plan.loading')}</p>;
+  if (plans.isPending) return <SkeletonRows rows={5} aria-label={t('plan.loading')} />;
   if (plans.isError) return <p role="alert">{t('plan.error')}</p>;
   const sorted = [...plans.data].sort((a, b) => a.rank - b.rank);
   const byKey = new Map<string, PlanFeature>();

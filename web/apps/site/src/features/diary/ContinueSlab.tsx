@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, OverlayButton, useRise } from '@anime-hub/ui';
+import { Button, OverlayButton, Skeleton, useRise } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { useContinue, usePatchEntry } from './hooks';
 import { maxProgress } from './model';
@@ -18,7 +18,8 @@ export function ContinueSlab() {
   const patch = usePatchEntry();
   const rise = useRise();
   const { openTitle } = useOpenTitle();
-  if (latest.isPending) return null;
+  // пока запись не пришла, на месте блока заглушка той же высоты: экран не прыгает, когда блок появится
+  if (latest.isPending) return <Skeleton height="clamp(340px, 16vw, 460px)" />;
   const entry = latest.data;
   if (!entry) {
     return (

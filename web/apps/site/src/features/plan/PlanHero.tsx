@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Panel } from '@anime-hub/ui';
+import { Panel, SkeletonRows } from '@anime-hub/ui';
 import { useEntitlements } from './hooks';
 import styles from './Plan.module.css';
 
@@ -8,7 +8,7 @@ export function PlanHero() {
   const { t } = useTranslation('site');
   const { dateLong } = useFormat();
   const ent = useEntitlements();
-  if (ent.isPending) return <p role="status">{t('plan.loading')}</p>;
+  if (ent.isPending) return <SkeletonRows rows={5} aria-label={t('plan.loading')} />;
   if (ent.isError) return <p role="alert">{t('plan.error')}</p>;
   const { plan } = ent.data;
   const ends = plan.ends_at ? dateLong(plan.ends_at) : null;

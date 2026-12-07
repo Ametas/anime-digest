@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@anime-hub/ui';
 import { useTranslation } from '@anime-hub/i18n';
 import { TodaySlab } from '../schedule';
 import { ContinueSlab } from './ContinueSlab';
@@ -18,7 +19,7 @@ export function DiaryScreen() {
   const settings = useDiarySettings();
   const saveSettings = useSaveDiarySettings();
   const [mode, setMode] = useStoredMode();
-  if (listView.isPending) return <p role="status">{t('diary.loading')}</p>;
+  if (listView.isPending) return <SkeletonRows rows={5} aria-label={t('diary.loading')} />;
   if (listView.isError) return <p role="alert">{t('diary.error')}</p>;
   const view = listView.data;
   const grouped = settings.data?.group_franchises ?? true;

@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, Section, SettingRow, Select, Switch } from '@anime-hub/ui';
+import { Button, Field, Section, SettingRow, Select, SkeletonRows, Switch } from '@anime-hub/ui';
 import { type FormEvent, useState } from 'react';
 import { type Level, LEVELS, useFriendSettings, usePutFriendSettings } from './hooks';
 import styles from './Friends.module.css';
@@ -26,7 +26,7 @@ export function MyVisibility() {
   const { t } = useTranslation('site');
   const settings = useFriendSettings();
   const save = usePutFriendSettings();
-  if (settings.isPending) return null;
+  if (settings.isPending) return <SkeletonRows rows={3} aria-label={t('friends.loading')} />;
   if (settings.isError) return <p role="alert">{t('friends.error')}</p>;
   const s = settings.data;
   const options = LEVELS.map((l) => ({ value: l, label: t(`friends.level.${l}`) }));

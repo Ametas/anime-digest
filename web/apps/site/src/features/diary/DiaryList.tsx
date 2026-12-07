@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, EmptyState } from '@anime-hub/ui';
+import { Button, EmptyState, Skeleton, SkeletonRows } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { DiaryItems } from './DiaryItems';
+import cards from './cards.module.css';
 import { useRows } from './hooks';
 import type { ListView, ViewMode } from './model';
 
@@ -20,11 +21,27 @@ function Empty() {
   );
 }
 
+/** Заглушка списка: те же обложки (или строки), что будут после загрузки, чтобы страница не прыгала. */
+function ListSkeleton({ mode, label }: { mode: ViewMode; label: string }) {
+  if (mode === 'list') return <SkeletonRows rows={6} aria-label={label} />;
+  return (
+    <ul className={cards.grid} role="status" aria-label={label}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i} className={cards.card}>
+          <Skeleton shape="cover" />
+          <Skeleton width="80%" height="14px" />
+          <Skeleton width="100%" height="6px" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Список постранично («Показать ещё» ведёт по курсору API): обложками или строками, с франшизами или без. */
 export function DiaryList({ view, mode, grouped }: Props) {
   const { t } = useTranslation('site');
   const list = useRows(view, grouped);
-  if (list.isPending) return <p role="status">{t('diary.loading')}</p>;
+  if (list.isPending) return <ListSkeleton mode={mode} label={t('diary.loading')} />;
   // сбой фонового обновления не стирает показанный список: ошибка только там, где показать нечего
   if (list.isError && !list.data) return <p role="alert">{t('diary.error')}</p>;
   const items = list.data.pages.flatMap((p) => p.items);

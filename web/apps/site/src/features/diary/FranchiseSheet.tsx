@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@anime-hub/ui';
 import { useTranslation } from '@anime-hub/i18n';
 import { AddAllFranchise } from './AddAllFranchise';
 import { FranchiseMembers } from './FranchiseMembers';
@@ -8,7 +9,7 @@ import styles from './TitleSheet.module.css';
 export function FranchiseSheetContent({ id }: { id: number }) {
   const { t } = useTranslation('site');
   const franchise = useFranchise(id);
-  if (franchise.isPending) return <p role="status">{t('diary.loading')}</p>;
+  if (franchise.isPending) return <SkeletonRows rows={5} aria-label={t('diary.loading')} />;
   if (franchise.isError) return <p role="alert">{t('diary.error')}</p>;
   const view = franchise.data;
   const inDiary = view.titles.filter((m) => m.status).length;
