@@ -1,10 +1,15 @@
-.row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem auto; grid-template-areas: 'thumb main progress actions'; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+
+/* со столбцом статуса (вкладка «Все»): бейдж не растягивается на всю колонку */
+.withStatus { grid-template-columns: auto minmax(0, 1fr) auto 9rem auto; grid-template-areas: 'thumb main status progress actions'; }
+
+.status { grid-area: status; justify-self: start; }
 
 .selected { border-top-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 
-.thumb { width: 56px; padding: 0; }
+.thumb { grid-area: thumb; width: 56px; padding: 0; }
 
-.main { display: flex; flex-direction: column; min-width: 0; }
+.main { grid-area: main; display: flex; flex-direction: column; min-width: 0; }
 
 .name { font-weight: 700; overflow-wrap: anywhere; }
 
@@ -15,11 +20,12 @@
 
 .orig { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
-.progress { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.75rem; }
+.progress { grid-area: progress; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.75rem; }
 
-.actions { position: relative; z-index: 1; display: inline-flex; gap: 8px; min-width: 44px; }
+.actions { grid-area: actions; position: relative; z-index: 1; display: inline-flex; gap: 8px; min-width: 44px; }
 
+/* узкий экран: обложка слева на две строки, справа название, под ним статус и кнопки серии в один ряд */
 @media (max-width: 45rem) {
-  .row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .row, .withStatus { grid-template-columns: 56px auto auto minmax(0, 1fr); grid-template-areas: 'thumb main main main' 'thumb status actions .'; row-gap: 8px; }
   .progress { display: none; }
 }

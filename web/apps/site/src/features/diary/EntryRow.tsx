@@ -14,8 +14,8 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
   const { openTitle } = useOpenTitle();
   const rise = useRise();
   return (
-    <li {...rise} data-row className={styles.row}>
-      <TitleCover className={styles.thumb} title={entry.title} />
+    <li {...rise} data-row className={showStatus ? `${styles.row} ${styles.withStatus}` : styles.row}>
+      <TitleCover className={styles.thumb} title={entry.title} bare compact />
       <div className={styles.main}>
         <Button variant="row" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
         <span className={styles.sub}>
@@ -23,7 +23,7 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
           <RatingBadge value={entry.rating} />
         </span>
       </div>
-      {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}
+      {showStatus && <Badge className={styles.status}>{t(`diary.status.${entry.status}`)}</Badge>}
       <div data-row-fixed className={styles.progress}>
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
