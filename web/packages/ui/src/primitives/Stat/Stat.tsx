@@ -11,13 +11,15 @@ export interface StatProps extends HTMLAttributes<HTMLDivElement> {
   tone?: 'plain' | 'deep' | 'fill';
   /** Огромное число (главная плитка экрана). */
   hero?: boolean;
+  /** Плотная плитка (админка): меньше отступы и число. */
+  compact?: boolean;
 }
 
 /** Плитка метрики: подпись, крупное число, пояснение. */
-export function Stat({ label, value, hint, tone = 'plain', hero, className, ...rest }: StatProps) {
+export function Stat({ label, value, hint, tone = 'plain', hero, compact, className, ...rest }: StatProps) {
   const rise = useRise();
   return (
-    <div {...rise} data-snow className={clsx(styles.stat, tone !== 'plain' && styles[tone], hero && styles.hero, className)} {...rest}>
+    <div {...rise} data-snow className={clsx(styles.stat, tone !== 'plain' && styles[tone], hero && styles.hero, compact && styles.compact, className)} {...rest}>
       <span className={styles.label}>{label}</span>
       <strong className={styles.value}>{value}</strong>
       {hint && <span className={styles.hint}>{hint}</span>}

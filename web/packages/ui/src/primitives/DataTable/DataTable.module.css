@@ -13,3 +13,6 @@
 .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
 .dim td { color: var(--muted); }
+
+/* строка-ссылка: растянутая кнопка (`Button variant="row"`) берёт строку целиком, подсветка — на всю строку */
+.open { position: relative; --row-radius: var(--r-sm); }

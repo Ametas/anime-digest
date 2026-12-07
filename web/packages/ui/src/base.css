@@ -41,6 +41,11 @@ html[data-fest='1'] [data-snow]::after {
 /* вход на экран: блоки с `data-rise` выезжают по очереди (см. `useRise`); `data-enter` у html держится 1.6 с после смены экрана */
 @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
 
+/* блок, появившийся позже входа на экран (данные подгрузились, раскрылся список), проявляется мягко и без задержки очереди */
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+
+[data-rise], [data-appear] { animation: appear 0.4s var(--out) backwards; }
+
 html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
 
 /*

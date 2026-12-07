@@ -17,7 +17,7 @@ export interface ColumnsProps extends Omit<HTMLAttributes<HTMLUListElement>, 'ch
 export function Columns({ items, highlightLast, className, ...rest }: ColumnsProps) {
   const top = Math.max(0, ...items.map((i) => i.value));
   return (
-    <ul className={className ? `${styles.columns} ${className}` : styles.columns} {...rest}>
+    <ul data-appear className={className ? `${styles.columns} ${className}` : styles.columns} {...rest}>
       {items.map((i, n) => (
         <li key={i.key} style={{ '--k': n } as React.CSSProperties} className={highlightLast && n === items.length - 1 ? `${styles.col} ${styles.last}` : styles.col}>
           <span className={styles.value}>{i.value}</span>

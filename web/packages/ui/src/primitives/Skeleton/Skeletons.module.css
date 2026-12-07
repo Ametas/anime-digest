@@ -1,0 +1,9 @@
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 12px; }
+
+.dense { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 10px; }
+
+.tile { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 5.5rem; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
+
+.dense .tile { min-height: 4.25rem; gap: 10px; padding: 12px 14px; }
+
+.rows { display: flex; flex-direction: column; gap: 14px; }

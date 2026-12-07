@@ -15,6 +15,8 @@ export interface DataRow {
   cells: readonly ReactNode[];
   /** Приглушить строку (закрытая, возвращённая, выключенная запись). */
   dim?: boolean;
+  /** Строка открывает запись целиком: в одной из ячеек лежит `Button variant="row"`, он растягивается на всю строку (клик в любом месте строки), строка подсвечивается по наведению. */
+  open?: boolean;
 }
 
 export interface DataTableProps {
@@ -30,7 +32,7 @@ export interface DataTableProps {
 /** Таблица записей: заголовки столбцов, строки с ячейками, прокрутка по горизонтали на узком экране. Для сравнения «возможность × столбцы» есть `CompareTable`. */
 export function DataTable({ columns, rows, minWidth = 520, className, ...rest }: DataTableProps) {
   return (
-    <div className={clsx(styles.wrap, className)}>
+    <div data-appear className={clsx(styles.wrap, className)}>
       <table className={styles.table} style={{ minWidth }} aria-label={rest['aria-label']}>
         <thead>
           <tr>
@@ -39,7 +41,7 @@ export function DataTable({ columns, rows, minWidth = 520, className, ...rest }:
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} className={r.dim ? styles.dim : undefined}>
+            <tr key={r.key} className={clsx(r.dim && styles.dim, r.open && styles.open)}>
               {r.cells.map((cell, i) => <td key={columns[i]?.key ?? i} className={clsx(columns[i]?.numeric && styles.num)}>{cell}</td>)}
             </tr>
           ))}

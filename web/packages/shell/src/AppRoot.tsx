@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { QUERY_DEFAULTS } from './queryDefaults';
 import { RouteError } from './RouteError';
+import { PageFallback, RootShell } from './RouteProgress';
 
 interface ProvidersProps {
   i18n: I18n;
@@ -33,7 +34,7 @@ interface Props {
 
 /** Корень приложения с маршрутами. Один на все приложения. */
 export function AppRoot({ i18n, routes, basename }: Props) {
-  const [router] = useState(() => createBrowserRouter([{ errorElement: <RouteError />, children: routes }], basename ? { basename } : undefined));
+  const [router] = useState(() => createBrowserRouter([{ Component: RootShell, errorElement: <RouteError />, hydrateFallbackElement: <PageFallback />, children: routes }], basename ? { basename } : undefined));
   // встроенное приложение снимается при уходе с экрана: его маршрутизатор перестаёт слушать историю браузера
   useEffect(() => () => router.dispose(), [router]);
   return (

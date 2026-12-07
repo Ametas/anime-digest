@@ -20,7 +20,7 @@ export interface BarsProps extends Omit<HTMLAttributes<HTMLUListElement>, 'child
 export function Bars({ items, max, className, ...rest }: BarsProps) {
   const top = max ?? Math.max(0, ...items.map((i) => i.value));
   return (
-    <ul className={clsx(styles.bars, className)} {...rest}>
+    <ul data-appear className={clsx(styles.bars, className)} {...rest}>
       {items.map((i) => (
         <li key={i.key} className={styles.row}>
           <span className={styles.label}>{i.label}</span>
