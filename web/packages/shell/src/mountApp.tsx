@@ -18,8 +18,11 @@ interface Options {
   container?: HTMLElement;
 }
 
-/** Запуск приложения или отдельной страницы: подготовить язык, затем отрисовать корень. Шрифты и стили каждое приложение импортирует у себя. */
-export async function mountApp({ resources, routes, basename, page, container }: Options) {
+/**
+ * Запуск приложения или отдельной страницы: подготовить язык, затем отрисовать корень. Шрифты и стили каждое приложение импортирует у себя.
+ * Возвращает `unmount`: встроенное приложение (админка внутри оболочки сайта) снимается при уходе с его экрана.
+ */
+export async function mountApp({ resources, routes, basename, page, container }: Options): Promise<{ unmount: () => void }> {
   installChunkRecovery();
   const i18n = await bootI18n(resources);
   const target = container ?? document.getElementById('root');
@@ -27,4 +30,5 @@ export async function mountApp({ resources, routes, basename, page, container }:
   const root = createRoot(target);
   if (page) root.render(<Providers i18n={i18n}>{page}</Providers>);
   else root.render(<AppRoot i18n={i18n} routes={routes ?? []} basename={basename} />);
+  return { unmount: () => root.unmount() };
 }

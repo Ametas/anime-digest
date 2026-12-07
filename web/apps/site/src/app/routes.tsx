@@ -15,6 +15,7 @@ export const routes: RouteObject[] = [
       { path: '/friends', lazy: async () => ({ Component: (await import('../pages/friends')).FriendsPage }) },
       { path: '/friends/:linkId', lazy: async () => ({ Component: (await import('../pages/friends')).FriendPage }) },
       { path: '/settings', lazy: async () => ({ Component: (await import('../pages/settings')).SettingsPage }) },
+      { path: '/admin/*', lazy: async () => ({ Component: (await import('../pages/admin')).AdminPage }) },
       { path: '/pro', lazy: async () => ({ Component: (await import('../pages/pro')).ProPage }) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

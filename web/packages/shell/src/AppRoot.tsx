@@ -1,7 +1,7 @@
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { i18n as I18n } from 'i18next';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { QUERY_DEFAULTS } from './queryDefaults';
@@ -34,6 +34,8 @@ interface Props {
 /** Корень приложения с маршрутами. Один на все приложения. */
 export function AppRoot({ i18n, routes, basename }: Props) {
   const [router] = useState(() => createBrowserRouter([{ errorElement: <RouteError />, children: routes }], basename ? { basename } : undefined));
+  // встроенное приложение снимается при уходе с экрана: его маршрутизатор перестаёт слушать историю браузера
+  useEffect(() => () => router.dispose(), [router]);
   return (
     <Providers i18n={i18n}>
       <RouterProvider router={router} />

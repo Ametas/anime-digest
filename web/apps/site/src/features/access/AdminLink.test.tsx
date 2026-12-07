@@ -1,11 +1,11 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { AdminHost } from './AdminHost';
 import { AdminLink } from './AdminLink';
 
 interface Call { method: string; path: string }
@@ -21,40 +21,61 @@ async function mount(answer: (c: Call) => Response) {
     calls.push(call);
     return answer(call);
   });
-  const assign = vi.fn();
-  vi.stubGlobal('location', { ...window.location, assign });
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter><AdminLink className="link" /></MemoryRouter>
+        <MemoryRouter initialEntries={['/admin']}>
+          <AdminLink className="link" />
+          <Routes>
+            <Route path="/admin/*" element={<AdminHost />} />
+            <Route path="/" element={<p>Главная</p>} />
+          </Routes>
+        </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  return { calls, assign };
+  return { calls };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+const mountAdmin = vi.fn();
+const unmount = vi.fn();
+vi.mock('/admin/embed.js', () => ({ mountAdmin: (container: HTMLElement) => { mountAdmin(container); return Promise.resolve({ unmount }); } }));
 
-describe('пункт «Админка» в боковой панели', () => {
-  it('не администратору (404) пункта нет', async () => {
+afterEach(() => { vi.unstubAllGlobals(); mountAdmin.mockClear(); unmount.mockClear(); });
+
+describe('пункт «Админка» в боковой панели и экран админки в оболочке', () => {
+  it('не администратору (404): пункта нет, экран уводит на главную, код админки не грузится', async () => {
     const { calls } = await mount(() => reply(404, { code: 'not_found', title: 'x' }));
-    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(await screen.findByText('Главная')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Админка' })).toBeNull();
+    expect(calls.some((c) => c.path === '/v1/auth/access/session')).toBe(false);
+    expect(mountAdmin).not.toHaveBeenCalled();
   });
 
-  it('при открытой админской сессии — обычная ссылка на /admin/, сессию не трогает', async () => {
+  it('при открытой админской сессии админка монтируется сразу, без повторного подтверждения и без перехода на другую страницу', async () => {
     const { calls } = await mount(() => reply(200, { passkeys: 0, elevated: true }));
-    const link = await screen.findByRole('link', { name: 'Админка' });
-    expect(link).toHaveAttribute('href', '/admin/');
-    await userEvent.click(link);
+    expect(await screen.findByRole('link', { name: 'Админка' })).toHaveAttribute('href', '/admin');
+    await vi.waitFor(() => expect(mountAdmin).toHaveBeenCalledTimes(1));
     expect(calls.some((c) => c.path === '/v1/auth/access/session')).toBe(false);
   });
 
-  it('без открытой сессии один клик подтверждает её и ведёт в админку', async () => {
-    const { calls, assign } = await mount((c) => (c.path === '/v1/auth/access/status' ? reply(200, { passkeys: 1, elevated: false }) : reply(204)));
-    await userEvent.click(await screen.findByRole('link', { name: 'Админка' }));
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'));
+  it('без открытой сессии сначала подтверждает её (POST), потом монтирует админку', async () => {
+    const { calls } = await mount((c) => (c.path === '/v1/auth/access/status' ? reply(200, { passkeys: 1, elevated: false }) : reply(204)));
+    await vi.waitFor(() => expect(mountAdmin).toHaveBeenCalledTimes(1));
     expect(calls.find((c) => c.path === '/v1/auth/access/session')?.method).toBe('POST');
+  });
+
+  it('уход с экрана снимает админку', async () => {
+    await mount(() => reply(200, { passkeys: 0, elevated: true }));
+    await vi.waitFor(() => expect(mountAdmin).toHaveBeenCalledTimes(1));
+    cleanup();
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it('отказ подтверждения: сообщение и кнопка открыть отдельной страницей, админка не монтируется', async () => {
+    await mount((c) => (c.path === '/v1/auth/access/status' ? reply(200, { passkeys: 0, elevated: false }) : reply(500, { code: 'x', title: 'x' })));
+    expect(await screen.findByRole('button', { name: 'Открыть админку' })).toBeTruthy();
+    expect(mountAdmin).not.toHaveBeenCalled();
   });
 });

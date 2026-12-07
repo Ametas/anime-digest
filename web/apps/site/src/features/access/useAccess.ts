@@ -43,26 +43,35 @@ interface Status {
 /** Способ открыть админскую сессию: подтверждение входом на сайт или passkey (равноправные альтернативы). */
 export type OpenMethod = 'confirm' | 'passkey';
 
-/** Открывает админскую сессию: уже открыта — сразу; иначе выбранным способом. Затем переход в админку. */
-async function openAdmin({ status, method }: { status: Status; method: OpenMethod }): Promise<void> {
+/** Открывает админскую сессию, если она ещё не открыта: выбранным способом (подтверждение входа на сайт или passkey). */
+async function elevateAdmin({ status, method }: { status: Status; method: OpenMethod }): Promise<void> {
+  if (status.elevated) return;
   const api = createSiteClient();
   try {
-    if (!status.elevated) {
-      if (method === 'confirm') {
-        await api.POST('/v1/auth/access/session');
-      } else {
-        if (!isPasskeySupported()) throw new Failure('unsupported');
-        const { data } = await api.POST('/v1/auth/access/passkey/options');
-        const assertion = await getPasskey((data?.options ?? {}) as Record<string, unknown>);
-        if (!assertion) throw new Failure('cancelled');
-        await api.POST('/v1/auth/access/passkey/verify', { body: assertion });
-      }
+    if (method === 'confirm') {
+      await api.POST('/v1/auth/access/session');
+    } else {
+      if (!isPasskeySupported()) throw new Failure('unsupported');
+      const { data } = await api.POST('/v1/auth/access/passkey/options');
+      const assertion = await getPasskey((data?.options ?? {}) as Record<string, unknown>);
+      if (!assertion) throw new Failure('cancelled');
+      await api.POST('/v1/auth/access/passkey/verify', { body: assertion });
     }
   } catch (error) {
     if (error instanceof Failure) throw error;
     throw new Failure(error instanceof ApiError && error.code === 'login_rejected' ? 'rejected' : 'failed');
   }
+}
+
+/** То же и переход в отдельную админку (полная загрузка `/admin/`): для строки в настройках. */
+async function openAdmin(args: { status: Status; method: OpenMethod }): Promise<void> {
+  await elevateAdmin(args);
   window.location.assign(ADMIN_PAGE);
+}
+
+/** Открыть админскую сессию без перехода: админка встраивается в оболочку сайта и грузится сразу после этого. */
+export function useElevateAdmin() {
+  return useMutation<void, Failure, { status: Status; method: OpenMethod }>({ mutationFn: elevateAdmin });
 }
 
 export function useOpenAdmin() {

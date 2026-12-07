@@ -8,6 +8,11 @@
 
 .wrap { display: grid; gap: 18px; max-width: 1180px; margin: 0 auto; }
 
+/* встроенный вид: отступы и ширину задаёт оболочка сайта */
+.embedded { padding: 0; }
+
+.embedded .wrap { max-width: none; }
+
 .nav { overflow-x: auto; }
 
 @media (max-width: 45rem) {
