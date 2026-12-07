@@ -73,9 +73,9 @@ describe('пункт «Админка» в боковой панели и экр
     expect(unmount).toHaveBeenCalledTimes(1);
   });
 
-  it('отказ подтверждения: сообщение и кнопка открыть отдельной страницей, админка не монтируется', async () => {
+  it('отказ подтверждения: сообщение и кнопка «Перезагрузить», админка не монтируется', async () => {
     await mount((c) => (c.path === '/v1/auth/access/status' ? reply(200, { passkeys: 0, elevated: false }) : reply(500, { code: 'x', title: 'x' })));
-    expect(await screen.findByRole('button', { name: 'Открыть админку' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Перезагрузить' })).toBeTruthy();
     expect(mountAdmin).not.toHaveBeenCalled();
   });
 });

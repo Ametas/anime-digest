@@ -6,6 +6,8 @@ export default defineConfig({
   // Админка отдаётся тем же хостом, что и сайт, под `/admin/` (deploy/Caddyfile): ресурсы и маршруты считаются от этого пути.
   base: '/admin/',
   plugins: [react()],
+  // Номер сборки: адрес `admin.css` в встроенном виде меняется с каждой выкладкой (см. `embed.tsx`)
+  define: { __ADMIN_BUILD__: JSON.stringify(Date.now().toString(36)) },
   server: {
     host: '127.0.0.1',
     port: 5174,

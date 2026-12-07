@@ -2,7 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState } from '@anime-hub/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ADMIN_PAGE, useAccessStatus, useElevateAdmin } from './useAccess';
+import { useAccessStatus, useElevateAdmin } from './useAccess';
 
 /** Модуль встраиваемой админки: отдаётся шлюзом `admin_gate` вместе со всей админкой (без админской сессии — пустой 404), в бандл сайта не входит. */
 const ADMIN_EMBED = '/admin/embed.js';
@@ -16,7 +16,7 @@ type Phase = 'opening' | 'ready' | 'failed';
 /**
  * Экран «Админка» внутри оболочки сайта (без перехода на другую страницу): администратору открывается админская сессия (подтверждением входа на сайт,
  * как кнопкой в настройках), затем с сервера подгружается код админки и монтируется сюда. Не администратору (сервер отвечает 404) — возврат на главную.
- * Не удалось подгрузить (старый кеш, сеть) — предлагаем открыть админку отдельной страницей. Права, как и раньше, проверяет только сервер.
+ * Не удалось подгрузить (сеть, устаревшая вкладка) — предлагаем перезагрузить страницу. Права, как и раньше, проверяет только сервер.
  */
 export function AdminHost() {
   const { t } = useTranslation('site');
@@ -47,7 +47,7 @@ export function AdminHost() {
   return (
     <main>
       {phase === 'failed' && (
-        <EmptyState title={t('settings.admin.error.failed')} action={<Button variant="fill" onClick={() => window.location.assign(ADMIN_PAGE)}>{t('settings.admin.button.open')}</Button>}>
+        <EmptyState title={t('settings.admin.error.failed')} action={<Button variant="fill" onClick={() => window.location.reload()}>{t('settings.admin.error.retry')}</Button>}>
           <p><Link to="/settings">{t('nav.settings')}</Link></p>
         </EmptyState>
       )}
