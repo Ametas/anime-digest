@@ -21,7 +21,7 @@ export function EntryCard({ entry }: { entry: Entry }) {
       <div className={styles.cover}>
         <TitleCover title={entry.title} bare />
         {watching && <div className={styles.ctl}><EntryStepper entry={entry} /></div>}
-        <RatingBadge value={entry.rating} />
+        <RatingBadge value={entry.rating} className={styles.rating} />
         <WatchButton titleId={entry.title.id} name={entry.title.name} className={styles.watch} />
       </div>
       <p className={styles.name} title={entry.title.name}>{entry.title.name}</p>

@@ -10,6 +10,9 @@
 
 /* строка открывается целиком: название растянуто на неё (`Button variant="row"`), кнопки серии лежат выше */
 
+/* подпись под названием: оригинальное название и значок оценки в одну строку */
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
 .orig { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
 .progress { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.75rem; }

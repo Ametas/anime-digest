@@ -16,7 +16,7 @@ export function FranchiseCard({ franchise, selected, onToggle }: { franchise: Fr
     <li {...rise} className={selected ? `${styles.card} ${styles.selected}` : styles.card}>
       <div className={styles.cover}>
         <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} />
-        <RatingBadge value={franchise.avg_rating} average />
+        <RatingBadge value={franchise.avg_rating} average className={styles.rating} />
       </div>
       <p className={styles.name} title={franchise.name}>{franchise.name}</p>
       <OverlayButton aria-label={franchise.name} aria-expanded={selected} onClick={onToggle} />

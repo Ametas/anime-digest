@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Progress, useRise } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
+import { RatingBadge } from './RatingBadge';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
@@ -17,7 +18,10 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
       <TitleCover className={styles.thumb} title={entry.title} />
       <div className={styles.main}>
         <Button variant="row" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
-        <span className={styles.orig}>{entry.title.name_orig}</span>
+        <span className={styles.sub}>
+          <span className={styles.orig}>{entry.title.name_orig}</span>
+          <RatingBadge value={entry.rating} />
+        </span>
       </div>
       {showStatus && <Badge>{t(`diary.status.${entry.status}`)}</Badge>}
       <div data-row-fixed className={styles.progress}>
