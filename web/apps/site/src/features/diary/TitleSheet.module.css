@@ -62,9 +62,9 @@
 }
 
 /* стрелки по франшизе поверх обложки, слева сверху (справа плавает кнопка закрытия) */
-.nav { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); }
+.nav { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); }
 
-.navAt { padding: 0 8px; color: var(--on-fill); font-size: 0.75rem; font-weight: 700; line-height: 28px; }
+.navAt { padding: 0 6px; color: var(--on-fill); font-size: 0.75rem; font-weight: 700; line-height: 1; }
 
 /* широкая шторка: обложка слева на всю высоту и не уезжает, управление справа в одну колонку */
 @container sheet (min-width: 46rem) {

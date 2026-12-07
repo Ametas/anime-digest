@@ -41,6 +41,9 @@
 
 .ctl > :last-child { flex: 1; }
 
+/* своя оценка в левом нижнем углу обложки (правый занят «Смотреть») */
+.rating { position: absolute; z-index: 2; inset: auto auto 8px 8px; pointer-events: none; }
+
 /* «Смотреть» в нижнем углу обложки: по наведению или фокусу; выше кнопки-накладки карточки */
 .watch { position: absolute; z-index: 2; inset: auto 8px 8px auto; opacity: 0; transition: opacity var(--dur-fast); }
 

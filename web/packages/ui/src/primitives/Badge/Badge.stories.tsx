@@ -10,4 +10,5 @@ export const Ok: Story = { args: { tone: 'ok' } };
 export const Warn: Story = { args: { tone: 'warn' } };
 export const Bad: Story = { args: { tone: 'bad' } };
 export const Off: Story = { args: { tone: 'off' } };
+export const OnCover: Story = { args: { tone: 'fill', children: '★ 8' } };
 export const Pro: Story = { args: { tone: 'pro', children: 'Pro' } };

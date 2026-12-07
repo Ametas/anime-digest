@@ -99,6 +99,9 @@
 /* круглая кнопка с одной иконкой: подпись задаёт вызывающий через `aria-label` */
 .icon { width: 44px; padding: 0; }
 
+/* плотный вариант для плашек поверх обложки (переключатель тайтлов франшизы) */
+.iconSm { width: 32px; min-height: 32px; padding: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .btn::before, .row::after { transition: none; }
 }

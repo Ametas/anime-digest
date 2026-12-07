@@ -7,6 +7,7 @@ interface Props {
   titleId: number;
   name: string;
   variant?: ComponentProps<typeof Button>['variant'];
+  /** Класс обёртки-позиционера (положение на обложке); сама кнопка стилей снаружи не получает. */
   className?: string;
 }
 
@@ -15,9 +16,11 @@ export function WatchButton({ titleId, name, variant = 'fill', className }: Prop
   const { t } = useTranslation('site');
   const link = useWatchLinkOf(titleId).data;
   if (!link) return null;
-  return (
-    <Button asChild variant={variant} size="sm" className={className}>
+  const button = (
+    <Button asChild variant={variant} size="sm">
       <ExternalLink href={link.url} aria-label={t('diary.link.watchOf', { name, host: link.host })}>{t('diary.link.watchShort')}</ExternalLink>
     </Button>
   );
+  // положение задаёт обёртка: собственные стили кнопки (position, порядок CSS в сборке) его не перебивают
+  return className ? <span className={className}>{button}</span> : button;
 }

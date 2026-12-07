@@ -102,6 +102,14 @@ describe('экран дневника', () => {
     expect(screen.getByRole('link', { name: 'Снять лимиты — Pro' })).toHaveAttribute('href', '/pro');
   });
 
+  it('на обложках видна своя оценка, у франшизы — средняя по оценённым', async () => {
+    const pages = [{ items: [{ entry: { ...entry(1, 'Бездомный бог', 3, 12), rating: 9 } }, { franchise: { id: 5, name: 'Монстр', entries_count: 4, completed_count: 1, avg_rating: 8.5, updated_at: '2026-01-01T00:00:00Z' } }, { entry: entry(2, 'Без оценки', 1, 12) }], next_cursor: null }];
+    await renderScreen(fakeApi({ pages }));
+    expect(await screen.findByLabelText('Ваша оценка: 9')).toHaveTextContent('★ 9');
+    expect(screen.getByLabelText('Средняя оценка по франшизе: 8,5')).toHaveTextContent('★ 8,5');
+    expect(screen.queryAllByLabelText(/оценка/i)).toHaveLength(2);
+  });
+
   it('смена вкладки сохраняется в API и перезапрашивает список с этим статусом', async () => {
     const api = fakeApi();
     await renderScreen(api);

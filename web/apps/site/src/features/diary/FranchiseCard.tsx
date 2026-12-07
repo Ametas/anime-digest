@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Cover, OverlayButton, Progress, useRise } from '@anime-hub/ui';
 import type { components } from '@anime-hub/api/site';
 import { glyphOf } from './model';
+import { RatingBadge } from './RatingBadge';
 import styles from './cards.module.css';
 
 type Franchise = components['schemas']['DiaryFranchise'];
@@ -15,6 +16,7 @@ export function FranchiseCard({ franchise, selected, onToggle }: { franchise: Fr
     <li {...rise} className={selected ? `${styles.card} ${styles.selected}` : styles.card}>
       <div className={styles.cover}>
         <Cover src={franchise.poster_url} seed={franchise.id} glyph={glyphOf(franchise.name)} meta={t('diary.franchise.label')} />
+        <RatingBadge value={franchise.avg_rating} average />
       </div>
       <p className={styles.name} title={franchise.name}>{franchise.name}</p>
       <OverlayButton aria-label={franchise.name} aria-expanded={selected} onClick={onToggle} />

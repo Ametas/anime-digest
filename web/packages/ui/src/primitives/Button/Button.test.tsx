@@ -32,6 +32,11 @@ describe('Button', () => {
     expect(button.querySelector('[data-row-label]')).toHaveTextContent('Название');
   });
 
+  it('плотная иконочная кнопка (iconSm) остаётся кнопкой с подписью', () => {
+    render(<Button size="iconSm" aria-label="Дальше">→</Button>);
+    expect(screen.getByRole('button', { name: 'Дальше' })).toBeInTheDocument();
+  });
+
   it('обычная кнопка и row через asChild остаются без обёртки', () => {
     render(<><Button>Обычная</Button><Button asChild variant="row"><a href="/x">Ссылка</a></Button></>);
     expect(screen.getByRole('button', { name: 'Обычная' }).querySelector('[data-row-label]')).toBeNull();

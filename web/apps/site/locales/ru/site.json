@@ -224,6 +224,11 @@
       "plus": "Серией больше: {{name}}",
       "addOne": "+1 серия"
     },
+    "rating": {
+      "entry": "★ {{value}}",
+      "entryLabel": "Ваша оценка: {{value}}",
+      "franchiseLabel": "Средняя оценка по франшизе: {{value}}"
+    },
     "franchise": {
       "done": "завершено {{completed}} из {{total}}",
       "progress": "Завершено во франшизе {{name}}",

@@ -16,11 +16,11 @@ export function FranchiseNav({ members, currentId }: { members: Member[]; curren
   const next = members[at + 1];
   return (
     <div className={styles.nav}>
-      <Button size="icon" variant="onFill" disabled={!prev} aria-label={prev ? t('diary.sheet.prevTitle', { name: prev.name }) : t('diary.sheet.noPrev')} onClick={() => prev && openTitle(prev.id)}>
+      <Button size="iconSm" variant="onFill" disabled={!prev} aria-label={prev ? t('diary.sheet.prevTitle', { name: prev.name }) : t('diary.sheet.noPrev')} onClick={() => prev && openTitle(prev.id)}>
         <ChevronLeftIcon />
       </Button>
       <span className={styles.navAt} aria-live="polite">{t('diary.sheet.position', { current: at + 1, total: members.length })}</span>
-      <Button size="icon" variant="onFill" disabled={!next} aria-label={next ? t('diary.sheet.nextTitle', { name: next.name }) : t('diary.sheet.noNext')} onClick={() => next && openTitle(next.id)}>
+      <Button size="iconSm" variant="onFill" disabled={!next} aria-label={next ? t('diary.sheet.nextTitle', { name: next.name }) : t('diary.sheet.noNext')} onClick={() => next && openTitle(next.id)}>
         <ChevronRightIcon />
       </Button>
     </div>
