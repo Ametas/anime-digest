@@ -25,4 +25,17 @@ describe('SearchField', () => {
     await userEvent.keyboard('/');
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
+
+  it('компактный вид (compact) работает так же: ввод и очистка', async () => {
+    function Small() {
+      const [value, setValue] = useState('');
+      return <SearchField compact label="Поиск пользователя" clearLabel="Очистить" value={value} onValueChange={setValue} />;
+    }
+    render(<Small />);
+    const input = screen.getByRole('searchbox', { name: 'Поиск пользователя' });
+    await userEvent.type(input, '123');
+    expect(input).toHaveValue('123');
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    expect(input).toHaveValue('');
+  });
 });

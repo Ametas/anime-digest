@@ -13,7 +13,9 @@
 
 .embedded .wrap { max-width: none; }
 
-.nav { overflow-x: auto; }
+.nav { overflow-x: auto; scrollbar-width: none; }
+
+.nav::-webkit-scrollbar { display: none; }
 
 @media (max-width: 45rem) {
   .main { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }

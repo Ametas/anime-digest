@@ -4,5 +4,5 @@ import { AppearanceForm } from '../../features/look';
 
 export function LookPage() {
   const { t } = useTranslation('admin');
-  return <Panel title={t('look.title')}><AppearanceForm /></Panel>;
+  return <Panel title={t('look.title')} flow><AppearanceForm /></Panel>;
 }

@@ -1,6 +1,8 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Chip, DataTable, EmptyState, Panel, Placeholder, SearchField, Skeleton, Stat, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
+import { ChipRow } from '../../shared/ChipRow';
+import { Cluster } from '../../shared/Cluster';
 import { Tiles } from '../../shared/Tiles';
 import { PAYMENT_STATUSES, type PaymentStatus, usePayments } from './usePayments';
 
@@ -26,14 +28,14 @@ export function PaymentsScreen() {
         <Stat label={t('payments.totals.refunded')} value={totals ? number(totals.refunded_stars) : '—'} hint={t('payments.stars')} />
         <Stat label={t('payments.totals.anomalies')} value={totals ? number(totals.anomalies) : '—'} />
       </Tiles>
-      <Panel title={t('payments.list.title')}>
-        <SearchField value={text} onValueChange={setText} label={t('payments.search.label')} clearLabel={t('payments.search.clear')} placeholder={t('payments.search.placeholder')} />
-        <div role="group" aria-label={t('payments.filter.label')}>
+      <Panel title={t('payments.list.title')} flow>
+        <SearchField compact value={text} onValueChange={setText} label={t('payments.search.label')} clearLabel={t('payments.search.clear')} placeholder={t('payments.search.placeholder')} />
+        <ChipRow label={t('payments.filter.label')}>
           {PAYMENT_STATUSES.map((s) => (
             <Chip key={s} pressed={status === s} onPressedChange={() => setStatus(s)}>{t(`payments.filter.${s}`)}</Chip>
           ))}
           <Chip pressed={anomaly} onPressedChange={setAnomaly}>{t('payments.filter.anomaly')}</Chip>
-        </div>
+        </ChipRow>
         {list.isPending && <Skeleton width="100%" height="8rem" />}
         {list.isError && <p role="alert">{t('payments.error')}</p>}
         {list.data && items.length === 0 && <EmptyState title={t('payments.empty')}>{t('payments.emptyHint')}</EmptyState>}
@@ -56,10 +58,10 @@ export function PaymentsScreen() {
                 p.username ? `@${p.username}` : (p.telegram_id ?? '—'),
                 p.plan_code ?? '—',
                 `${number(p.amount)} ${p.currency}`,
-                <span key="s">
+                <Cluster key="s">
                   <Badge tone={STATUS_TONE[p.status as keyof typeof STATUS_TONE] ?? 'neutral'}>{t(`payments.status.${p.status}`, { defaultValue: p.status })}</Badge>
                   {p.anomaly && <Badge tone="bad">{p.anomaly}</Badge>}
-                </span>,
+                </Cluster>,
               ],
             }))}
           />

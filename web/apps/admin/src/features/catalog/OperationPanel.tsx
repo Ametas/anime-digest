@@ -1,11 +1,12 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, Panel, toast } from '@anime-hub/ui';
+import { AccordionItem, Button, Field, FormGrid, toast } from '@anime-hub/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { isFilled, type Operation, type Values } from './operations';
+import styles from './Operations.module.css';
 
-/** Форма одной ручной операции. Опасная просит подтверждения вторым нажатием: правка полей сбрасывает подтверждение. */
+/** Одна ручная операция — пункт списка: заголовок и пояснение видны всегда, форма открывается по нажатию. Опасная просит подтверждения вторым нажатием: правка полей сбрасывает подтверждение. */
 export function OperationPanel({ op }: { op: Operation }) {
   const { t } = useTranslation('admin');
   const qc = useQueryClient();
@@ -33,16 +34,29 @@ export function OperationPanel({ op }: { op: Operation }) {
   };
 
   return (
-    <Panel title={t(`${base}.title`)}>
-      <p>{t(`${base}.hint`)}</p>
-      <form onSubmit={(e) => void submit(e)} aria-label={t(`${base}.title`)}>
+    <AccordionItem
+      value={op.key}
+      title={
+        <span className={styles.head}>
+          <span className={styles.title}>{t(`${base}.title`)}</span>
+          <span className={styles.hint}>{t(`${base}.hint`)}</span>
+        </span>
+      }
+    >
+      <FormGrid
+        className={styles.form}
+        onSubmit={(e) => void submit(e)}
+        aria-label={t(`${base}.title`)}
+        actions={
+          <Button type="submit" variant={op.danger ? 'danger' : 'fill'} disabled={!isFilled(op, values)} loading={busy}>
+            {armed ? t('catalog.ops.confirm') : t(`${base}.submit`)}
+          </Button>
+        }
+      >
         {op.fields.map((f) => (
           <Field key={f.key} label={t(`catalog.ops.field.${f.key}`)} inputMode={f.kind === 'number' ? 'numeric' : undefined} value={values[f.key] ?? ''} onChange={(e) => edit(f.key, e.target.value)} />
         ))}
-        <Button type="submit" variant={op.danger ? 'danger' : 'fill'} disabled={!isFilled(op, values)} loading={busy}>
-          {armed ? t('catalog.ops.confirm') : t(`${base}.submit`)}
-        </Button>
-      </form>
-    </Panel>
+      </FormGrid>
+    </AccordionItem>
   );
 }

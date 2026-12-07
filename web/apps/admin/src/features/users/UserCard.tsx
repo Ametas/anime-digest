@@ -1,5 +1,6 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, EmptyState, Panel, Skeleton } from '@anime-hub/ui';
+import { Facts } from '../../shared/Facts';
 import { BlockPanel } from './BlockPanel';
 import { GrantForm } from './GrantForm';
 import { PaymentsTable } from './PaymentsTable';
@@ -20,13 +21,15 @@ export function UserCard({ telegramId }: { telegramId: number }) {
   return (
     <>
       <Panel title={u.username ? `@${u.username}` : String(u.telegram_id)} aside={<Badge tone={u.plan.code === 'free' ? 'neutral' : 'pro'}>{u.plan.name}</Badge>}>
-        <dl>
-          <dt>{t('users.profile.id')}</dt><dd>{u.telegram_id}</dd>
-          <dt>{t('users.profile.since')}</dt><dd>{date(u.created_at)}</dd>
-          <dt>{t('users.profile.language')}</dt><dd>{u.language}</dd>
-          <dt>{t('users.profile.timezone')}</dt><dd>{u.timezone}</dd>
-          <dt>{t('users.profile.status')}</dt><dd>{t(`users.status.${u.status}`, { defaultValue: u.status })}</dd>
-        </dl>
+        <Facts
+          items={[
+            { label: t('users.profile.id'), value: u.telegram_id },
+            { label: t('users.profile.since'), value: date(u.created_at) },
+            { label: t('users.profile.language'), value: u.language },
+            { label: t('users.profile.timezone'), value: u.timezone },
+            { label: t('users.profile.status'), value: t(`users.status.${u.status}`, { defaultValue: u.status }) },
+          ]}
+        />
       </Panel>
       <Panel title={t('users.subs.title')}>
         {u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.telegram_id} items={u.subscriptions} /> : <p>{t('users.subs.empty')}</p>}

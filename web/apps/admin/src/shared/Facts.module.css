@@ -1,0 +1,13 @@
+.facts { display: grid; gap: 0; margin: 0; }
+
+.row { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); align-items: baseline; gap: 4px 16px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 0.875rem; }
+
+.row:first-child { border-top: 0; padding-top: 0; }
+
+.row dt { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.row dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 30rem) {
+  .row { grid-template-columns: minmax(0, 1fr); }
+}

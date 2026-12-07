@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Chip, DataTable, EmptyState, SearchField, Skeleton, useDebounce } from '@anime-hub/ui';
+import { Badge, Button, Chip, DataTable, EmptyState, Panel, SearchField, Skeleton, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
+import { ChipRow } from '../../shared/ChipRow';
 import { USER_FILTERS, type UserFilter, useUserList } from './useUserList';
 
 const STATUS_TONE = { active: 'ok', blocked: 'bad', deleted: 'off' } as const;
@@ -17,20 +18,20 @@ export function UserList({ selected, onSelect }: { selected: number | null; onSe
   const counts = list.data?.pages[0]?.counts;
 
   return (
-    <section aria-label={t('users.list.title')}>
-      <SearchField value={text} onValueChange={setText} label={t('users.search.label')} clearLabel={t('users.search.clear')} placeholder={t('users.search.placeholder')} />
-      <div role="group" aria-label={t('users.filter.label')}>
+    <Panel aria-label={t('users.list.title')} flow>
+      <SearchField compact value={text} onValueChange={setText} label={t('users.search.label')} clearLabel={t('users.search.clear')} placeholder={t('users.search.placeholder')} />
+      <ChipRow label={t('users.filter.label')}>
         {USER_FILTERS.map((f) => (
           <Chip key={f} pressed={filter === f} onPressedChange={() => setFilter(f)} count={counts ? number(counts[f]) : undefined}>{t(`users.filter.${f}`)}</Chip>
         ))}
-      </div>
+      </ChipRow>
       {list.isPending && <Skeleton width="100%" height="8rem" />}
       {list.isError && <p role="alert">{t('users.list.error')}</p>}
       {list.data && items.length === 0 && <EmptyState title={t('users.list.empty')}>{t('users.list.emptyHint')}</EmptyState>}
       {items.length > 0 && (
         <DataTable
           aria-label={t('users.list.title')}
-          minWidth={560}
+          minWidth={480}
           columns={[
             { key: 'user', label: t('users.list.user') },
             { key: 'plan', label: t('users.list.plan') },
@@ -52,6 +53,6 @@ export function UserList({ selected, onSelect }: { selected: number | null; onSe
         />
       )}
       {list.hasNextPage && <Button loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('users.list.more')}</Button>}
-    </section>
+    </Panel>
   );
 }

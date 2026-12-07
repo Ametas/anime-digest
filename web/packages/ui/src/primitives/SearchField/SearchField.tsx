@@ -15,10 +15,12 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
   typer?: readonly string[];
   /** Клавиша-подсказка справа; нажатие её вне полей ввода переводит фокус сюда. */
   shortcut?: string;
+  /** Компактная строка для списков внутри панелей (по умолчанию — крупная, как на экране поиска). */
+  compact?: boolean;
 }
 
 /** Крупная строка поиска: значок, рамка акцентом, «×» при введённом тексте, подсказка клавиши (`/`) и она же — быстрый переход в поле. */
-export function SearchField({ value, onValueChange, label, clearLabel, shortcut, typer, className, ...rest }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, label, clearLabel, shortcut, typer, compact, className, ...rest }: SearchFieldProps) {
   const rise = useRise();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -35,7 +37,7 @@ export function SearchField({ value, onValueChange, label, clearLabel, shortcut,
     return () => document.removeEventListener('keydown', onKey);
   }, [shortcut]);
   return (
-    <div {...rise} className={className ? `${styles.field} ${className}` : styles.field}>
+    <div {...rise} className={[styles.field, compact && styles.compact, className].filter(Boolean).join(' ')}>
       <Search aria-hidden="true" size={24} className={styles.icon} />
       <label htmlFor={id} className={styles.label}>{label}</label>
       {typer && value === '' && <span className={styles.typer} aria-hidden="true">{typed}<i className={styles.caret} /></span>}

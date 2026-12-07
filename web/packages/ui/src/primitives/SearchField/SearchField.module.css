@@ -34,3 +34,10 @@
 @media (prefers-reduced-motion: reduce) {
   .caret { animation: none; }
 }
+
+/* compact: поле внутри панели списка */
+.compact { min-height: 48px; margin-bottom: 0; padding: 0 16px; border-width: 1px; }
+
+.compact .icon { width: 18px; height: 18px; }
+
+.compact .input { min-height: 44px; font-size: 0.9375rem; }

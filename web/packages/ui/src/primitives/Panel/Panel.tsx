@@ -9,10 +9,12 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   aside?: ReactNode;
   /** Заливка: обычная, глубокая (`deep`) или акцентная (`fill`). */
   tone?: 'plain' | 'deep' | 'fill';
+  /** Содержимое столбцом с ровными промежутками (таблица, фильтры, форма, кнопка не слипаются). Без него дети идут как есть. */
+  flow?: boolean;
 }
 
 /** Панель-секция: рамка, заголовок и подпись. Одна панель на весь проект (в демо это `.pn`, `.st`, `.hd2`). */
-export function Panel({ title, aside, tone = 'plain', className, children, ...rest }: PanelProps) {
+export function Panel({ title, aside, tone = 'plain', flow, className, children, ...rest }: PanelProps) {
   const rise = useRise();
   return (
     <section {...rise} data-snow className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
@@ -22,7 +24,7 @@ export function Panel({ title, aside, tone = 'plain', className, children, ...re
           {aside && <span className={styles.aside}>{aside}</span>}
         </header>
       )}
-      {children}
+      {flow ? <div className={styles.flow}>{children}</div> : children}
     </section>
   );
 }

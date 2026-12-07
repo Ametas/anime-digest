@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Field, Panel, toast } from '@anime-hub/ui';
+import { Badge, Button, Field, FormGrid, Panel, toast } from '@anime-hub/ui';
 import { type FormEvent, useState } from 'react';
 import { useBlock } from './useUser';
 
@@ -32,18 +32,23 @@ export function BlockPanel({ telegramId, blocked, reason, since }: Props) {
   };
 
   return (
-    <Panel title={t('users.block.title')} aside={blocked ? <Badge tone="bad">{t('users.status.blocked')}</Badge> : undefined}>
+    <Panel title={t('users.block.title')} aside={blocked ? <Badge tone="bad">{t('users.status.blocked')}</Badge> : undefined} flow>
       {blocked ? (
         <p>{t('users.block.since', { date: since ? date(since) : '—', reason: reason ?? '—' })}</p>
       ) : (
         <p>{t('users.block.hint')}</p>
       )}
-      <form onSubmit={submit} aria-label={t('users.block.title')}>
+      <FormGrid
+        onSubmit={submit}
+        aria-label={t('users.block.title')}
+        actions={
+          <Button type="submit" variant={blocked ? 'fill' : 'danger'} disabled={clean === ''} loading={mutate.isPending}>
+            {blocked ? t('users.block.unblock') : armed ? t('users.block.confirm') : t('users.block.block')}
+          </Button>
+        }
+      >
         <Field label={t('users.block.reason')} value={text} onChange={(e) => { setText(e.target.value); setArmed(false); }} maxLength={200} required />
-        <Button type="submit" variant={blocked ? 'fill' : 'danger'} disabled={clean === ''} loading={mutate.isPending}>
-          {blocked ? t('users.block.unblock') : armed ? t('users.block.confirm') : t('users.block.block')}
-        </Button>
-      </form>
+      </FormGrid>
     </Panel>
   );
 }

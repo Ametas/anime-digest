@@ -9,10 +9,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const form = (name: string) => screen.getByRole('form', { name });
 
+/** Операции — пункты раскрывающегося списка: форма появляется после нажатия на заголовок. */
+const open = (title: string) => userEvent.click(screen.getByRole('button', { name: new RegExp(title) }));
+
 describe('ручные операции каталога', () => {
   it('кнопка закрыта, пока обязательные поля не заполнены и числа не числа', async () => {
     stubApi(() => undefined);
     await renderApp(<OperationsPanel />);
+    await open('Закрепить соответствие');
     const submit = screen.getByRole('button', { name: 'Закрепить' });
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getAllByLabelText('ID тайтла каталога')[0]!, 'abc');
@@ -22,6 +26,7 @@ describe('ручные операции каталога', () => {
   it('закрепление уходит в API как есть, без подтверждения', async () => {
     const calls = stubApi((c) => (c.path === '/v1/admin/catalog/pins' ? { status: 204 } : undefined));
     await renderApp(<OperationsPanel />);
+    await open('Закрепить соответствие');
     const pin = form('Закрепить соответствие');
     await userEvent.type(pin.querySelector('input[inputmode="numeric"]')!, '12');
     const [provider, external] = Array.from(pin.querySelectorAll('input:not([inputmode])')) as HTMLInputElement[];
@@ -35,6 +40,7 @@ describe('ручные операции каталога', () => {
   it('опасная операция просит подтверждения, правка полей его сбрасывает', async () => {
     const calls = stubApi((c) => (c.path === '/v1/admin/catalog/franchises/detach' ? { body: { blocked: true, title_id: 5 } } : undefined));
     await renderApp(<OperationsPanel />);
+    await open('Вынуть тайтл из франшизы');
     const detach = form('Вынуть тайтл из франшизы');
     const input = detach.querySelector('input')!;
     await userEvent.type(input, '5');
@@ -51,6 +57,7 @@ describe('ручные операции каталога', () => {
   it('очистка источника отправляет повтор кода как confirm', async () => {
     const calls = stubApi((c) => (c.path === '/v1/admin/catalog/providers/mal/purge' ? { body: { rebuilt_titles: 3 } } : undefined));
     await renderApp(<OperationsPanel />);
+    await open('Очистить источник');
     const purge = form('Очистить источник');
     const [code, confirm] = Array.from(purge.querySelectorAll('input')) as HTMLInputElement[];
     await userEvent.type(code!, 'mal');
@@ -63,11 +70,22 @@ describe('ручные операции каталога', () => {
   it('ошибка API показывается в уведомлении, поля остаются', async () => {
     stubApi(() => ({ status: 404, body: { title: 'not found', detail: 'нет такого тайтла', code: 'not_found' } }));
     await renderApp(<OperationsPanel />);
+    await open('Снять запрет привязки к франшизам');
     const allow = form('Снять запрет привязки к франшизам');
     await userEvent.type(allow.querySelector('input')!, '7');
     await userEvent.click(screen.getByRole('button', { name: 'Снять запрет' }));
     expect(await screen.findByText('Не удалось выполнить операцию: нет такого тайтла')).toBeInTheDocument();
     expect(allow.querySelector('input')).toHaveValue('7');
+  });
+
+  it('пункты раскрываются по одному: открытие другого закрывает прежний', async () => {
+    stubApi(() => undefined);
+    await renderApp(<OperationsPanel />);
+    await open('Закрепить соответствие');
+    expect(screen.getByRole('form', { name: 'Закрепить соответствие' })).toBeInTheDocument();
+    await open('Очистить источник');
+    expect(screen.queryByRole('form', { name: 'Закрепить соответствие' })).toBeNull();
+    expect(screen.getByRole('form', { name: 'Очистить источник' })).toBeInTheDocument();
   });
 
   it('isFilled: необязательное поле можно оставить пустым', () => {

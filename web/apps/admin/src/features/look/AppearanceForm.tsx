@@ -22,6 +22,7 @@ function Editor({ initial }: { initial: Appearance }) {
   const dirty = draft.holiday !== initial.holiday || draft.season !== initial.season || draft.fx !== initial.fx;
   return (
     <>
+      <div>
       <SettingRow title={t('look.holiday.title')} hint={t('look.holiday.hint')}>
         <Select label={t('look.holiday.title')} hideLabel value={draft.holiday} options={HOLIDAYS.map((h) => ({ value: h, label: t(`look.holiday.${h}`) }))} onValueChange={(holiday) => setDraft({ ...draft, holiday })} />
       </SettingRow>
@@ -31,6 +32,7 @@ function Editor({ initial }: { initial: Appearance }) {
       <SettingRow title={t('look.fx.title')} hint={t('look.fx.hint')}>
         <Switch aria-label={t('look.fx.title')} checked={draft.fx} onCheckedChange={(fx) => setDraft({ ...draft, fx })} />
       </SettingRow>
+      </div>
       <Button variant="fill" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(draft, { onSuccess: () => toast(t('look.saved')), onError: () => toast(t('look.failed')) })}>{t('look.save')}</Button>
     </>
   );

@@ -1,5 +1,6 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, DataTable, Panel, Skeleton, Switch, toast } from '@anime-hub/ui';
+import { Cluster } from '../../shared/Cluster';
 import { useProviders, useSwitchProvider } from './hooks';
 
 const breakerTone = (state: string) => (state === 'closed' ? 'ok' : state === 'half_open' ? 'warn' : 'bad');
@@ -18,7 +19,7 @@ export function ProvidersPanel() {
     change.mutate({ code, enabled }, { onError: () => toast(t('catalog.providers.switchFailed')) });
 
   return (
-    <Panel title={t('catalog.providers.title')} aside={t('catalog.providers.hint')}>
+    <Panel title={t('catalog.providers.title')} aside={t('catalog.providers.hint')} flow>
       {q.isPending && <Skeleton width="100%" height="5rem" />}
       {q.isError && <p role="alert">{t('catalog.error')}</p>}
       {q.data && (
@@ -44,7 +45,7 @@ export function ProvidersPanel() {
               dim: !p.enabled,
               cells: [
                 p.provider,
-                <span key="s">
+                <Cluster key="s">
                   <Switch
                     aria-label={t('catalog.providers.switchLabel', { name: p.provider })}
                     checked={p.enabled}
@@ -58,7 +59,7 @@ export function ProvidersPanel() {
                       <Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => apply(p.provider, null)}>{t('catalog.providers.reset')}</Button>
                     </>
                   )}
-                </span>,
+                </Cluster>,
                 p.health ? <Badge key="b" tone={breakerTone(p.health.breaker)}>{p.health.breaker}</Badge> : '—',
                 p.health ? t('catalog.providers.split', { worker: number(sum('worker', 0, 1)), api: number(sum('api', 0, 1)) }) : '—',
                 p.health ? t('catalog.providers.split', { worker: number(sum('worker', 0, 7)), api: number(sum('api', 0, 7)) }) : '—',

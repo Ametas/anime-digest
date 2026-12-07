@@ -1,0 +1,4 @@
+/* поля сеткой: колонка не уже 14rem, на узком экране — одна колонка; кнопки — своей строкой на всю ширину сетки */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-items: start; gap: 14px 16px; min-width: 0; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; grid-column: 1 / -1; }

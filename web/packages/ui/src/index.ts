@@ -18,6 +18,7 @@ export * from './primitives/ExternalLink';
 export * from './primitives/DataTable';
 export * from './primitives/Donut';
 export * from './primitives/Field';
+export * from './primitives/FormGrid';
 export * from './primitives/Heatmap';
 export * from './primitives/Highlight';
 export * from './primitives/PageHeader';

@@ -1,6 +1,6 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { isPasskeySupported } from '@anime-hub/shell';
-import { Badge, Button, DataTable, EmptyState, Field, Panel, Skeleton, toast } from '@anime-hub/ui';
+import { Badge, Button, DataTable, EmptyState, Field, FormGrid, Panel, Skeleton, toast } from '@anime-hub/ui';
 import { type FormEvent, useState } from 'react';
 import { useAddPasskey, usePasskeys, useRemovePasskey } from './usePasskeys';
 
@@ -38,7 +38,7 @@ export function PasskeysPanel() {
   };
 
   return (
-    <Panel title={t('access.title')} aside={<Badge tone={keys.length > 0 ? 'ok' : 'warn'}>{keys.length > 0 ? t('access.protected') : t('access.unprotected')}</Badge>}>
+    <Panel title={t('access.title')} aside={<Badge tone={keys.length > 0 ? 'ok' : 'warn'}>{keys.length > 0 ? t('access.protected') : t('access.unprotected')}</Badge>} flow>
       <p>{keys.length > 0 ? t('access.hintKeys') : t('access.hintNoKeys')}</p>
       {list.isPending && <Skeleton width="100%" height="6rem" />}
       {list.isError && <p role="alert">{t('access.error')}</p>}
@@ -67,10 +67,9 @@ export function PasskeysPanel() {
         />
       )}
       {supported ? (
-        <form onSubmit={submit} aria-label={t('access.addTitle')}>
+        <FormGrid onSubmit={submit} aria-label={t('access.addTitle')} actions={<Button type="submit" variant="fill" disabled={name.trim() === ''} loading={add.isPending}>{t('access.add')}</Button>}>
           <Field label={t('access.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required placeholder={t('access.namePlaceholder')} />
-          <Button type="submit" variant="fill" disabled={name.trim() === ''} loading={add.isPending}>{t('access.add')}</Button>
-        </form>
+        </FormGrid>
       ) : (
         <p role="alert">{t('access.unsupported')}</p>
       )}

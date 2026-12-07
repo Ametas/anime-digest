@@ -11,3 +11,11 @@ function Demo() {
 }
 
 export const Default: StoryObj = { render: () => <Demo /> };
+
+function Compact() {
+  const [value, setValue] = useState('');
+  return <SearchField compact label="Поиск пользователя" clearLabel="Очистить" placeholder="Telegram ID, имя или @ник" value={value} onValueChange={setValue} />;
+}
+
+/** `compact` — компактная строка для списков внутри панелей (админка). */
+export const CompactSize: StoryObj = { render: () => <Compact /> };

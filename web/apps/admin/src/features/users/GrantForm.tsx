@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, toast } from '@anime-hub/ui';
+import { Button, Field, FormGrid, toast } from '@anime-hub/ui';
 import { type FormEvent, useState } from 'react';
 import { useGrant } from './useUser';
 
@@ -20,10 +20,9 @@ export function GrantForm({ telegramId }: { telegramId: number }) {
   };
 
   return (
-    <form onSubmit={submit} aria-label={t('users.grant.title')}>
+    <FormGrid onSubmit={submit} aria-label={t('users.grant.title')} actions={<Button type="submit" disabled={!valid} loading={grant.isPending}>{t('users.grant.submit')}</Button>}>
       <Field label={t('users.grant.days')} type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} />
       <Field label={t('users.grant.reason')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required />
-      <Button type="submit" disabled={!valid} loading={grant.isPending}>{t('users.grant.submit')}</Button>
-    </form>
+    </FormGrid>
   );
 }

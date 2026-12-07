@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, PageHeader, Segmented } from '@anime-hub/ui';
+import { useEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { AdminGate, LogoutButton, useAdminMe } from '../features/session';
 import { isEmbedded } from '../embedded';
@@ -17,8 +18,14 @@ function Nav() {
   const { t } = useTranslation('admin');
   const navigate = useNavigate();
   const section = sectionOf(useLocation().pathname);
+  const box = useRef<HTMLDivElement>(null);
+  // на узком экране ряд разделов прокручивается: выбранный раздел всегда виден
+  useEffect(() => {
+    const on = box.current?.querySelector<HTMLElement>('[data-state="on"]');
+    if (on && box.current && box.current.scrollWidth > box.current.clientWidth) box.current.scrollTo({ left: on.offsetLeft - 16, behavior: 'smooth' });
+  }, [section]);
   return (
-    <div className={styles.nav}>
+    <div className={styles.nav} ref={box}>
       <Segmented aria-label={t('nav.label')} value={section} options={SECTIONS.map((s) => ({ value: s, label: t(`nav.${s}`) }))} onValueChange={(s) => void navigate(pathOf(s))} />
     </div>
   );
