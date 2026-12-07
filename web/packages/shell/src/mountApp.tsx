@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RouteObject } from 'react-router';
 import { AppRoot, Providers } from './AppRoot';
+import { installChunkRecovery } from './chunkRecovery';
 
 interface Options {
   resources: Resource;
@@ -19,6 +20,7 @@ interface Options {
 
 /** Запуск приложения или отдельной страницы: подготовить язык, затем отрисовать корень. Шрифты и стили каждое приложение импортирует у себя. */
 export async function mountApp({ resources, routes, basename, page, container }: Options) {
+  installChunkRecovery();
   const i18n = await bootI18n(resources);
   const target = container ?? document.getElementById('root');
   if (!target) throw new Error('mountApp: нет элемента #root');

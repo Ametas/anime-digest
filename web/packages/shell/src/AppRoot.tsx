@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { QUERY_DEFAULTS } from './queryDefaults';
+import { RouteError } from './RouteError';
 
 interface ProvidersProps {
   i18n: I18n;
@@ -32,7 +33,7 @@ interface Props {
 
 /** Корень приложения с маршрутами. Один на все приложения. */
 export function AppRoot({ i18n, routes, basename }: Props) {
-  const [router] = useState(() => createBrowserRouter(routes, basename ? { basename } : undefined));
+  const [router] = useState(() => createBrowserRouter([{ errorElement: <RouteError />, children: routes }], basename ? { basename } : undefined));
   return (
     <Providers i18n={i18n}>
       <RouterProvider router={router} />

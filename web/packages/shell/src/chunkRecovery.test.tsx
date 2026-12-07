@@ -1,0 +1,60 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { render, screen } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isChunkError, reloadOnce } from './chunkRecovery';
+import { RouteError } from './RouteError';
+
+beforeEach(() => window.sessionStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+describe('isChunkError', () => {
+  it.each([
+    'Failed to fetch dynamically imported module: https://x/assets/diary-D.js',
+    'error loading dynamically imported module: https://x/a.js',
+    'Importing a module script failed.',
+    'Failed to load module script: Expected a JavaScript module script',
+    'Unable to preload CSS for /assets/a.css',
+  ])('%s — сбой чанка', (message) => expect(isChunkError(new TypeError(message))).toBe(true));
+
+  it('обычная ошибка кода — не сбой чанка', () => {
+    expect(isChunkError(new Error('x is undefined'))).toBe(false);
+    expect(isChunkError(undefined)).toBe(false);
+  });
+});
+
+describe('reloadOnce', () => {
+  it('перезагружает один раз и не зацикливает: повтор сразу после — отказ, через время — снова можно', () => {
+    const reload = vi.fn();
+    expect(reloadOnce(1_000_000, reload)).toBe(true);
+    expect(reloadOnce(1_005_000, reload)).toBe(false);
+    expect(reloadOnce(1_020_000, reload)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+});
+
+async function renderError(error: Error) {
+  const i18n = await createI18n({ ru: { ...commonResources.ru } });
+  const router = createMemoryRouter([{ path: '/', errorElement: <RouteError />, loader: () => { throw error; }, Component: () => null }]);
+  return render(<I18nextProvider i18n={i18n}><RouterProvider router={router} /></I18nextProvider>);
+}
+
+describe('RouteError', () => {
+  it('сбой чанка: перезагрузка без текста на экране', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const { container } = await renderError(new TypeError('Failed to fetch dynamically imported module: /a.js'));
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(container.textContent).toBe('');
+    vi.unstubAllGlobals();
+  });
+
+  it('повторный сбой сразу после перезагрузки и любая другая ошибка — понятное сообщение с кнопкой, без трассировки', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await renderError(new Error('boom: внутренняя деталь'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Что-то пошло не так');
+    expect(screen.getByRole('button', { name: 'Обновить страницу' })).toBeTruthy();
+    expect(screen.queryByText(/внутренняя деталь/)).toBeNull();
+  });
+});

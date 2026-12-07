@@ -6,5 +6,10 @@
   "episodes_one": "{{count}} серия",
   "episodes_few": "{{count}} серии",
   "episodes_many": "{{count}} серий",
-  "episodes_other": "{{count}} серии"
+  "episodes_other": "{{count}} серии",
+  "errorScreen": {
+    "title": "Что-то пошло не так",
+    "hint": "Страница могла устареть. Обновите её: данные не потеряются.",
+    "reload": "Обновить страницу"
+  }
 }

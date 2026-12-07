@@ -19,5 +19,5 @@ export function AdminGate({ children }: { children: ReactNode }) {
     );
   }
   if (me.isError) return <p role="alert">{t('session.error')}</p>;
-  return <p role="status">{t('session.loading')}</p>;
+  return null;
 }

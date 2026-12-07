@@ -3,7 +3,7 @@ import { type ReactNode, useEffect } from 'react';
 import { LOGIN_PAGE } from './paths';
 import { isUnauthorized, useProfile } from './useProfile';
 
-/** Пускает к экранам только с сессией; без неё — на страницу входа (полная загрузка: у неё своя политика CSP). */
+/** Пускает к экранам только с сессией; пока проверка идёт — пусто; без сессии — на страницу входа (полная загрузка: у неё своя политика CSP). */
 export function SessionGate({ children }: { children: ReactNode }) {
   const { t } = useTranslation('site');
   const profile = useProfile();
@@ -14,5 +14,6 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   if (profile.isSuccess) return <>{children}</>;
   if (profile.isError && !unauthorized) return <p role="alert">{t('session.error')}</p>;
-  return <p role="status">{t('session.loading')}</p>;
+  // пока проверяем вход, на экране ничего: надпись «Проверяем вход…» мигала при каждом открытии и после долгого сна вкладки
+  return null;
 }
