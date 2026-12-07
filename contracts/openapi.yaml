@@ -4926,6 +4926,14 @@ components:
       - completed_count
       - updated_at
       properties:
+        avg_rating:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: |-
+            Средняя оценка пользователя по оценённым записям франшизы (все статусы, не только подходящие под фильтр), одна цифра после запятой;
+            пусто, если ни одна запись не оценена.
         completed_count:
           type: integer
           format: int64

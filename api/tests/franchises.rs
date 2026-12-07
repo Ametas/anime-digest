@@ -324,6 +324,36 @@ fn kinds(b: &Value) -> Vec<String> {
 }
 
 #[sqlx::test]
+async fn a_franchise_row_carries_the_average_of_the_rated_entries_only(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    let user = app.user_id(USER).await;
+    let t = titles(&app, 5).await;
+    link(&app, "shikimori", "a", &[t[0], t[1], t[2]]).await;
+    link(&app, "shikimori", "b", &[t[3], t[4]]).await;
+    for id in [t[0], t[1], t[2], t[3], t[4]] {
+        diary_add(&app, id, "completed").await;
+    }
+    for (title, rating) in [(t[0], 8_i16), (t[1], 9)] {
+        sqlx::query("update diary.entries set rating = $1 where user_id = $2 and title_id = $3")
+            .bind(rating)
+            .bind(user)
+            .bind(title)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let all = groups(&app, "sort=name").await;
+    let avg = |i: usize| all["items"][i]["franchise"]["avg_rating"].as_f64();
+    assert_eq!(
+        avg(0),
+        Some(8.5),
+        "неоценённая запись в среднее не входит: {all}"
+    );
+    assert_eq!(avg(1), None, "ни одной оценки — поля нет: {all}");
+}
+
+#[sqlx::test]
 async fn the_diary_groups_two_or_more_entries_of_a_franchise_and_keeps_the_rest_as_rows(
     pool: PgPool,
 ) {

@@ -671,6 +671,10 @@ type DiaryFacets struct {
 
 // DiaryFranchise Франшиза в списке: несколько записей пользователя одной франшизы каталога.
 type DiaryFranchise struct {
+	// AvgRating Средняя оценка пользователя по оценённым записям франшизы (все статусы, не только подходящие под фильтр), одна цифра после запятой;
+	// пусто, если ни одна запись не оценена.
+	AvgRating *float64 `json:"avg_rating"`
+
 	// CompletedCount Из них завершено.
 	CompletedCount int64 `json:"completed_count"`
 

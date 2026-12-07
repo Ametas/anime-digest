@@ -89,6 +89,7 @@ pub async fn list(
                 name: r.name.clone(),
                 entries_count: r.total,
                 completed_count: 0,
+                avg_rating: None,
                 updated_at: chrono::DateTime::UNIX_EPOCH,
                 poster_url: r.rep_poster.clone(),
                 first_title: r.first_title,

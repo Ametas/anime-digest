@@ -35,6 +35,9 @@ pub struct DiaryFranchise {
     pub entries_count: i64,
     /// Из них завершено.
     pub completed_count: i64,
+    /// Средняя оценка пользователя по оценённым записям франшизы (все статусы, не только подходящие под фильтр), одна цифра после запятой;
+    /// пусто, если ни одна запись не оценена.
+    pub avg_rating: Option<f64>,
     /// Когда менялась последняя из записей, подходящих под фильтр списка.
     pub updated_at: DateTime<Utc>,
     pub poster_url: Option<String>,
@@ -100,6 +103,7 @@ struct GroupRow {
     fid: Option<i64>,
     total: i64,
     completed: i64,
+    avg_rating: Option<f64>,
     #[allow(dead_code)]
     matched: i64,
     last_at: DateTime<Utc>,
@@ -116,7 +120,7 @@ macro_rules! groups_cte {
     () => {
         concat!(
             "with base as (
-        select e.title_id, e.updated_at, e.status, ft.franchise_id,
+        select e.title_id, e.updated_at, e.status, e.rating, ft.franchise_id,
                coalesce(ft.franchise_id, -e.title_id) as gid,
                ((($2::text is null) or e.status = $2)
                and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = e.title_id and tg.genre_id = $6))
@@ -132,6 +136,7 @@ macro_rules! groups_cte {
     ), grp as (
         select gid, max(franchise_id) as fid, count(*) as total,
                count(*) filter (where status = 'completed') as completed,
+               round(avg(rating) filter (where rating is not null)::numeric, 1)::float8 as avg_rating,
                count(*) filter (where matches) as matched,
                max(updated_at) filter (where matches) as last_at,
                (array_agg(title_id order by updated_at desc, title_id desc) filter (where matches))[1] as rep_title,
@@ -218,7 +223,7 @@ pub async fn list(
             sqlx::query_as(concat!(
                 groups_cte!(),
                 "
-                 select gid, fid, total, completed, matched, last_at, rep_title, rep_poster, first_title, name,
+                 select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name,
                         to_char(last_at at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as sort_key
                  from named
                  where ($3::timestamptz is null or (last_at, gid) < ($3, $4))
@@ -239,7 +244,7 @@ pub async fn list(
             sqlx::query_as(concat!(
                 groups_cte!(),
                 "
-                 select gid, fid, total, completed, matched, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
+                 select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
                  from named
                  where ($3::text is null or (lower(name), gid) > ($3, $4))
                  order by lower(name), gid limit $5"
@@ -287,6 +292,7 @@ pub async fn list(
                         name: r.name,
                         entries_count: r.total,
                         completed_count: r.completed,
+                        avg_rating: r.avg_rating,
                         updated_at: r.last_at,
                         poster_url: r.rep_poster,
                         first_title: r.first_title,
