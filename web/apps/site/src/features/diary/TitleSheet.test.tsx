@@ -29,10 +29,11 @@ function fakeApi() {
     calls.push({ method: req.method, path, body: req.method === 'GET' ? null : await req.clone().json().catch(() => null) });
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     switch (`${req.method} ${path}`) {
+      case 'GET /v1/me': return ok({ user_id: 1, timezone: 'UTC' });
       case 'GET /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
       case 'GET /v1/catalog/sources': return ok({ default_source: 'shikimori', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'anilibria', name: 'AniLiberty' }, { code: 'annict', name: 'Annict' }, { code: 'kitsu', name: 'Kitsu' }] });
-      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
+      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', upcoming: [{ episode: 1, at: '2026-12-13T14:30:00Z', estimated: false }, { episode: 2, at: '2026-12-20T14:30:00Z', estimated: true }], sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
       case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
@@ -122,6 +123,16 @@ describe('шторка карточки тайтла', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title_id: 5, status: 'planned' }));
   });
 
+  it('в шторке расписание выходов: ближайшая серия по данным источника, следующие помечены прогнозом', async () => {
+    fakeApi();
+    await renderAt('/?title=5');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Серия 1')).toBeInTheDocument();
+    expect(within(dialog).getByText('Серия 2')).toBeInTheDocument();
+    expect(within(dialog).getByText('прогноз')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Ближайшая серия — по данным Shikimori/)).toBeInTheDocument();
+  });
+
   it('без параметров в адресе шторки нет', async () => {
     fakeApi();
     await renderAt('/');
@@ -134,8 +145,10 @@ describe('шторка карточки тайтла', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Серия 9: Данданн' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'С нуля' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Все серии' }));
-    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ progress: 9 }, { progress: 0 }, { progress: 12 }]));
+    // вышло 9 из 12: невышедшие серии не нажимаются, «все» — это все вышедшие
+    expect(within(dialog).getByRole('button', { name: 'Серия 10: Данданн (ещё не вышла)' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Все вышедшие' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ progress: 9 }, { progress: 0 }, { progress: 9 }]));
   });
 
   it('стрелки по франшизе: у первого тайтла «назад» выключена, «вперёд» открывает соседа', async () => {

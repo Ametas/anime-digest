@@ -34,6 +34,7 @@ export function ContinueSlab() {
     );
   }
   const max = maxProgress(entry);
+  const caughtUp = entry.progress >= max;
   const next = Math.min(entry.progress + 1, max);
   const total = entry.title.episodes_total ?? null;
   const meta = [entry.title.kind ? t(`diary.kind.${entry.title.kind}`, { defaultValue: entry.title.kind.toUpperCase() }) : null, entry.title.year].filter(Boolean).join(', ');
@@ -47,9 +48,9 @@ export function ContinueSlab() {
       <div className={styles.content}>
         <span className={styles.tag}>{t('diary.continue.tag')}</span>
         <h2>{entry.title.name}</h2>
-        <p>{[total === null ? t('diary.continue.nextOpen', { next }) : t('diary.continue.next', { next, total }), meta].filter(Boolean).join(' · ')}</p>
+        <p>{[caughtUp ? (total === null ? t('diary.continue.caughtUpOpen', { progress: entry.progress }) : t('diary.continue.caughtUp', { progress: entry.progress, total })) : total === null ? t('diary.continue.nextOpen', { next }) : t('diary.continue.next', { next, total }), meta].filter(Boolean).join(' · ')}</p>
         <div className={styles.acts}>
-          <Button radial variant="light" disabled={entry.progress >= max || patch.isPending} onClick={() => set(entry.progress + 1)}>{t('diary.continue.mark', { next })}</Button>
+          {!caughtUp && <Button radial variant="light" disabled={patch.isPending} onClick={() => set(entry.progress + 1)}>{t('diary.continue.mark', { next })}</Button>}
           <Button radial variant="onFill" disabled={entry.progress <= 0 || patch.isPending} onClick={() => set(entry.progress - 1)}>{t('diary.continue.unmark')}</Button>
           <WatchButton titleId={entry.title.id} name={entry.title.name} variant="onFill" />
         </div>

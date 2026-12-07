@@ -45,4 +45,17 @@ describe('EpisodePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Серия 5' }));
     expect(onValueChange).not.toHaveBeenCalled();
   });
+
+  it('невышедшие серии показаны, но не нажимаются; «Все серии» ставит последнюю вышедшую', async () => {
+    const onValueChange = vi.fn();
+    render(<EpisodePicker value={3} max={12} available={9} onValueChange={onValueChange} labels={{ ...labels, unaired: (n) => `Серия ${n}: ещё не вышла` }} />);
+    const future = screen.getByRole('button', { name: 'Серия 10: ещё не вышла' });
+    expect(future).toBeDisabled();
+    expect(future).toHaveAttribute('data-unaired');
+    await userEvent.click(future);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Серия 9' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Все серии' }));
+    expect(onValueChange).toHaveBeenLastCalledWith(9);
+  });
 });

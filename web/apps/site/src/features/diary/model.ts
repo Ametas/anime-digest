@@ -19,10 +19,25 @@ export function episodesTotal(entry: Entry): number | null {
   return entry.title.episodes_total ?? null;
 }
 
-/** Серия, до которой можно дойти кнопкой «+1»: не дальше вышедших (или всех, если их число известно). */
+/**
+ * Серия, до которой можно дойти: подсказка для интерфейса, решает API (тот же порядок, что у `TitleFacts::ceiling`). Идущий тайтл (и анонс) —
+ * не дальше вышедших серий, вышедший целиком — общее число серий. Невышедшую серию не посмотреть: такие кнопки не нажимаются.
+ * Прогресс не уменьшается, даже если данные источника отстали.
+ */
 export function maxProgress(entry: Entry): number {
-  const { episodes_aired: aired, episodes_total: total } = entry.title;
-  return Math.max(entry.progress, total ?? aired);
+  const { episodes_aired, episodes_total, release_status: status } = entry.title;
+  const aired = Math.max(0, episodes_aired);
+  const total = episodes_total && episodes_total > 0 ? episodes_total : null;
+  let ceiling: number;
+  if (status === 'anons') ceiling = aired;
+  else if (status === 'ongoing') ceiling = total !== null && aired > 0 ? Math.min(total, aired) : aired;
+  else ceiling = total ?? aired;
+  return Math.max(entry.progress, ceiling);
+}
+
+/** Сколько серий показывать в выборе: все, если число известно, иначе вышедшие. Нажимаются только до `maxProgress`. */
+export function shownEpisodes(entry: Entry): number {
+  return Math.max(maxProgress(entry), entry.title.episodes_total ?? 0);
 }
 
 /** Строка списка: ровно одно из `entry` / `franchise`. */

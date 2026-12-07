@@ -5,6 +5,18 @@
 
 .sheet h4 { margin: 0 0 10px; color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 
+/* левая колонка: обложка и под ней расписание выходов (в узкой шторке они идут подряд) */
+.aside { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+/* расписание выходов: серия, дата и время, «через N дней» или «прогноз»; прогнозные строки приглушены */
+.upcoming { display: flex; flex-direction: column; max-height: 16rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+
+.upcoming li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
+
+.upcoming li[data-estimated] { color: var(--muted); }
+
+.upcoming .pc { margin: 0; text-align: right; }
+
 /* обложка шире, чем в списках: название и оригинальное имя поверх тёмного градиента */
 .hero { position: relative; flex: 0 0 auto; aspect-ratio: 5 / 4; overflow: hidden; border-radius: var(--r-md); isolation: isolate; }
 
@@ -68,11 +80,13 @@
 
 /* широкая шторка: обложка слева на всю высоту и не уезжает, управление справа в одну колонку */
 @container sheet (min-width: 46rem) {
-  .sheet:has(> .hero) { display: grid; grid-template-columns: minmax(16rem, 5fr) 7fr; align-items: start; gap: 22px clamp(24px, 3vw, 56px); }
+  .sheet:has(> .hero), .sheet:has(> .aside) { display: grid; grid-template-columns: minmax(16rem, 5fr) 7fr; align-items: start; gap: 22px clamp(24px, 3vw, 56px); }
 
-  .sheet:has(> .hero) > .hero { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 0; aspect-ratio: 2 / 3; }
+  .sheet:has(> .hero) > .hero, .sheet:has(> .aside) > .aside { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 0; }
 
-  .sheet:has(> .hero) > :not(.hero) { grid-column: 2; }
+  .sheet > .hero, .aside .hero { aspect-ratio: 2 / 3; }
+
+  .sheet:has(> .hero) > :not(.hero), .sheet:has(> .aside) > :not(.aside) { grid-column: 2; }
 }
 
 /* ссылка «где смотрю»: кнопка-ссылка и правка в один ряд, форма с полем и двумя кнопками */

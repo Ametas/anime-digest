@@ -16,6 +16,9 @@
 
 .ep:disabled { cursor: not-allowed; opacity: 0.5; }
 
+/* ещё не вышла: лёгкий красный фон, не нажимается */
+.ep[data-unaired] { border-color: color-mix(in srgb, var(--bad) 30%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); opacity: 0.75; }
+
 .range { width: 100%; height: 28px; margin: 0; accent-color: var(--paper); cursor: pointer; }
 
 .range:disabled { cursor: not-allowed; opacity: 0.5; }

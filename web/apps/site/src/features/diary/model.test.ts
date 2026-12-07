@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Entry, glyphOf, maxProgress, percent, rowKey } from './model';
+import { type Entry, glyphOf, maxProgress, percent, rowKey, shownEpisodes } from './model';
 
 const entry = (progress: number, aired: number, total: number | null): Entry => ({
   status: 'watching', progress, updated_at: '2026-01-01T00:00:00Z', completed_now: false,
@@ -8,7 +8,9 @@ const entry = (progress: number, aired: number, total: number | null): Entry => 
 
 describe('maxProgress', () => {
   it('идущий сериал: вышедшие серии', () => expect(maxProgress(entry(3, 5, null))).toBe(5));
-  it('известно общее число: оно предел', () => expect(maxProgress(entry(3, 5, 12))).toBe(12));
+  it('идущий сериал с известным числом серий: вышедшие, а не все', () => expect(maxProgress(entry(3, 9, 12))).toBe(9));
+  it('вышедший целиком: общее число серий', () => expect(maxProgress({ ...entry(3, 0, 12), title: { ...entry(3, 0, 12).title, release_status: 'released' } })).toBe(12));
+  it('в выборе показываются все серии, нажимаются вышедшие', () => { const e = entry(3, 9, 12); expect([shownEpisodes(e), maxProgress(e)]).toEqual([12, 9]); });
   it('прогресс не уменьшается, даже если данные источника отстали', () => expect(maxProgress(entry(9, 5, null))).toBe(9));
 });
 

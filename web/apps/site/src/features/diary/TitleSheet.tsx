@@ -7,8 +7,9 @@ import { FranchiseNav } from './FranchiseNav';
 import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
 import { FranchiseBlock } from './FranchiseBlock';
+import { UpcomingEpisodes } from './UpcomingEpisodes';
 import { useEntry, useFranchise, usePatchEntry, useRemoveEntry, useTitleCard } from './hooks';
-import { type Entry, maxProgress, percent, STATUSES, type Status } from './model';
+import { type Entry, maxProgress, percent, shownEpisodes, STATUSES, type Status } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
 import styles from './TitleSheet.module.css';
@@ -44,13 +45,16 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
   const orig = entry.title.name_orig && entry.title.name_orig !== entry.title.name ? entry.title.name_orig : null;
   return (
     <div className={styles.sheet}>
-      <div key={id} {...at(0)} className={swapped ? `${styles.hero} ${styles.swap}` : styles.hero}>
-        <TitleCover fill title={entry.title} className={styles.heroCover} />
-        {franchise.data && <FranchiseNav members={franchise.data.titles} currentId={id} />}
-        <div className={styles.heroBot} aria-hidden="true">
-          <span className={styles.heroTitle}>{entry.title.name}</span>
-          {orig && <span className={styles.heroOrig}>{orig}</span>}
+      <div {...at(0)} className={styles.aside}>
+        <div key={id} className={swapped ? `${styles.hero} ${styles.swap}` : styles.hero}>
+          <TitleCover fill title={entry.title} className={styles.heroCover} />
+          {franchise.data && <FranchiseNav members={franchise.data.titles} currentId={id} />}
+          <div className={styles.heroBot} aria-hidden="true">
+            <span className={styles.heroTitle}>{entry.title.name}</span>
+            {orig && <span className={styles.heroOrig}>{orig}</span>}
+          </div>
         </div>
+        <UpcomingEpisodes items={card.data?.title.upcoming ?? []} />
       </div>
       <section {...at(1)}>
         <h4>{t('diary.sheet.status')}</h4>
@@ -66,10 +70,11 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
         <div className={styles.pick}><EpisodePicker
           value={entry.progress}
-          max={max}
+          max={shownEpisodes(entry)}
+          available={max}
           disabled={patch.isPending}
           onValueChange={(progress) => set({ progress })}
-          labels={{ zero: t('diary.sheet.pick.zero'), last: t('diary.sheet.pick.last'), group: t('diary.sheet.pick.group'), slider: t('diary.sheet.pick.slider'), minus10: t('diary.sheet.pick.minus10'), plus10: t('diary.sheet.pick.plus10'), episode: (n) => t('diary.sheet.pick.episode', { name: entry.title.name, n }) }}
+          labels={{ zero: t('diary.sheet.pick.zero'), last: max < shownEpisodes(entry) ? t('diary.sheet.pick.lastAired') : t('diary.sheet.pick.last'), group: t('diary.sheet.pick.group'), slider: t('diary.sheet.pick.slider'), minus10: t('diary.sheet.pick.minus10'), plus10: t('diary.sheet.pick.plus10'), episode: (n) => t('diary.sheet.pick.episode', { name: entry.title.name, n }), unaired: (n) => t('diary.sheet.pick.unaired', { name: entry.title.name, n }) }}
         />
         </div>
         <p className={styles.pc}>{t('diary.sheet.watched', { percent: percent(entry) })}</p>
