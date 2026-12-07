@@ -178,16 +178,23 @@ func attributionText(a *apiclient.Attribution) string {
 	return strings.TrimSpace(*a.Text)
 }
 
-// pager3 — страницы под таблицей: всегда три кнопки «◀ N ▶». Стрелка, в сторону которой идти некуда, заменяется квадратом «■» (текстовый символ) и ничего не делает
+// Стрелки страниц. Только символы, у которых нет эмодзи-вида: «◀» и «▶» Telegram рисует цветными эмодзи, а «◂», «▸» и «■» остаются текстом.
+const (
+	pagePrevArrow = "◂"
+	pageNextArrow = "▸"
+	pageNoArrow   = "■"
+)
+
+// pager3 — страницы под таблицей: всегда три кнопки «◂ N ▸». Стрелка, в сторону которой идти некуда, заменяется квадратом «■» (текстовый символ) и ничего не делает
 // (`nop`): ряд не прыгает между экранами и не меняет число кнопок. Номер в середине — повторный показ этой же страницы (или то, что передано в mid).
 func pager3(lang string, page int, hasNext bool, data func(int) string, mid ...string) []Button {
-	prev := Button{Text: "■", Data: actNop}
+	prev := Button{Text: pageNoArrow, Data: actNop}
 	if page > 1 {
-		prev = Button{Text: "◀", Data: data(page - 1)}
+		prev = Button{Text: pagePrevArrow, Data: data(page - 1)}
 	}
-	next := Button{Text: "■", Data: actNop}
+	next := Button{Text: pageNoArrow, Data: actNop}
 	if hasNext {
-		next = Button{Text: "▶", Data: data(page + 1)}
+		next = Button{Text: pageNextArrow, Data: data(page + 1)}
 	}
 	middle := Button{Text: strconv.Itoa(page), Data: data(page)}
 	if len(mid) > 0 {

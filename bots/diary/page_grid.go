@@ -1,6 +1,6 @@
 package main
 
-// Развёртка номеров страниц: нажатие на номер текущей страницы (середина «◀ N ▶») открывает клавиатуру со всеми номерами, чтобы перейти
+// Развёртка номеров страниц: нажатие на номер текущей страницы (середина «◂ N ▸») открывает клавиатуру со всеми номерами, чтобы перейти
 // сразу на нужную. Размеры ограничены: не больше gridRowButtons кнопок в ряду и gridRows рядов номеров (gridPerBlock страниц); если страниц
 // больше, показывается один блок из gridPerBlock страниц, а внизу ряд из двух стрелок листает блоки (1–50, 51–100 …).
 
@@ -58,12 +58,12 @@ func pageGrid(lang string, total, current, block int, page func(n int) string, b
 		rows = append(rows, cur)
 	}
 	if blocks > 1 {
-		prev := Button{Text: "■", Data: actNop}
+		prev := Button{Text: pageNoArrow, Data: actNop}
 		if block > 0 {
 			from := (block-1)*gridPerBlock + 1
 			prev = Button{Text: ":prev: " + strconv.Itoa(from) + "–" + strconv.Itoa(from+gridPerBlock-1), Data: blockData(block - 1)}
 		}
-		next := Button{Text: "■", Data: actNop}
+		next := Button{Text: pageNoArrow, Data: actNop}
 		if block < blocks-1 {
 			from := (block+1)*gridPerBlock + 1
 			to := min(from+gridPerBlock-1, total)

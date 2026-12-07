@@ -533,7 +533,7 @@ func TestResultsAreATableWithTheQueryInTheHeaderAndButtonsInCellsAndAThreeButton
 	mid := screen(okPage("shikimori", 3, true, hit("shikimori", "1", "X")))
 	mid.Page = 3
 	r := searchScreenView(mid).Rich
-	if !strings.Contains(r, `data="sp:ab12c:2">◀`) || !strings.Contains(r, `data="sp:ab12c:3">3`) || !strings.Contains(r, `data="sp:ab12c:4">▶`) {
+	if !strings.Contains(r, `data="sp:ab12c:2">◂`) || !strings.Contains(r, `data="sp:ab12c:3">3`) || !strings.Contains(r, `data="sp:ab12c:4">▸`) {
 		t.Errorf("стрелки и номер: %s", r)
 	}
 	// без Rich те же варианты и страницы — обычной клавиатурой, источники сверху

@@ -97,13 +97,13 @@ func searchResultsView(lang, query string, p *apiclient.SearchPage, pageNo int) 
 func pagerRow(lang string, page int, hasNext bool, data func(int) string) []Button {
 	var nav []Button
 	if page > 1 {
-		nav = append(nav, Button{Text: "◀", Data: data(page - 1)})
+		nav = append(nav, Button{Text: pagePrevArrow, Data: data(page - 1)})
 	}
 	if page > 1 || hasNext {
 		nav = append(nav, Button{Text: i18n.T(lang, "diary.page_of", "page", page), Data: data(page)})
 	}
 	if hasNext {
-		nav = append(nav, Button{Text: "▶", Data: data(page + 1)})
+		nav = append(nav, Button{Text: pageNextArrow, Data: data(page + 1)})
 	}
 	return nav
 }

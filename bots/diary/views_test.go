@@ -302,7 +302,7 @@ func TestListScreenHasEightRowsTabsSortAndPager(t *testing.T) {
 		t.Errorf("страницы без стрелок: %s", first.Rich)
 	}
 	for _, b := range allButtons(first) {
-		if b.Text == "◀" || b.Text == "▶" {
+		if b.Text == pagePrevArrow || b.Text == pageNextArrow {
 			t.Errorf("единственная страница без стрелок: %v", b)
 		}
 	}

@@ -47,7 +47,7 @@ func TestNoLiteralEmojiFromTheDictionaryRemainsInTheBotCode(t *testing.T) {
 		}
 		src, _ := os.ReadFile(f)
 		for name, char := range emoji.Names {
-			// стрелки ◀ ▶ в подписях страниц остаются текстом (кнопка без текста недопустима), поэтому они не проверяются
+			// стрелки ◂ ▸ в подписях страниц остаются текстом (кнопка без текста недопустима), поэтому они не проверяются
 			if name == "prev" || name == "next" {
 				continue
 			}

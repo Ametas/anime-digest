@@ -140,7 +140,7 @@ func TestListTableHasTwoColumnsNameAndKindAndItsPagerNeverDisappears(t *testing.
 	}
 	// страницы под таблицей: на второй странице «назад» живая, «вперёд» — квадрат
 	after := v.Rich[strings.Index(v.Rich, "</table>"):]
-	if !strings.Contains(after, `data="ls:a:r:1">◀`) || !strings.Contains(after, `data="nop">■`) || strings.Contains(after, "▶") {
+	if !strings.Contains(after, `data="ls:a:r:1">◂`) || !strings.Contains(after, `data="nop">■`) || strings.Contains(after, "▸") {
 		t.Errorf("страницы: %s", after)
 	}
 }
