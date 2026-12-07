@@ -2433,6 +2433,9 @@ type TitleDetails struct {
 	// Sources Допущенные источники, давшие данные тайтла (в порядке приоритета).
 	Sources []TitleSource `json:"sources"`
 
+	// Upcoming Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет.
+	Upcoming []UpcomingEpisode `json:"upcoming"`
+
 	// Url Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены.
 	Url  *string `json:"url"`
 	Year *int32  `json:"year"`
@@ -2537,6 +2540,18 @@ type UnnamedFriend struct {
 // UnnamedFriends defines model for UnnamedFriends.
 type UnnamedFriends struct {
 	Items []UnnamedFriend `json:"items"`
+}
+
+// UpcomingEpisode Серия, которая ещё не вышла.
+type UpcomingEpisode struct {
+	// At Когда выйдет (UTC). Для ближайшей серии — дата источника, для остальных — прогноз.
+	At time.Time `json:"at"`
+
+	// Episode Номер серии.
+	Episode int32 `json:"episode"`
+
+	// Estimated `true` — прогноз по еженедельному выходу, `false` — дата от источника.
+	Estimated bool `json:"estimated"`
 }
 
 // UsageRequest defines model for UsageRequest.

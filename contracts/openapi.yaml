@@ -8293,6 +8293,7 @@ components:
       - name_orig
       - release_status
       - episodes_aired
+      - upcoming
       - genres
       - links
       - sources
@@ -8380,6 +8381,11 @@ components:
           items:
             $ref: '#/components/schemas/TitleSource'
           description: Допущенные источники, давшие данные тайтла (в порядке приоритета).
+        upcoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/UpcomingEpisode'
+          description: 'Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет.'
         url:
           type:
           - string
@@ -8567,6 +8573,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UnnamedFriend'
+    UpcomingEpisode:
+      type: object
+      description: Серия, которая ещё не вышла.
+      required:
+      - episode
+      - at
+      - estimated
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: Когда выйдет (UTC). Для ближайшей серии — дата источника, для остальных — прогноз.
+        episode:
+          type: integer
+          format: int32
+          description: Номер серии.
+        estimated:
+          type: boolean
+          description: '`true` — прогноз по еженедельному выходу, `false` — дата от источника.'
     UsageRequest:
       type: object
       properties:

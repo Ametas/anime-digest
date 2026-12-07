@@ -16,6 +16,7 @@ pub mod personal;
 pub mod source_add;
 pub mod source_search;
 pub mod title_source;
+pub mod upcoming;
 pub mod visibility;
 
 use std::time::Duration;
@@ -311,6 +312,8 @@ pub struct TitleDetails {
     pub aired_on: Option<NaiveDate>,
     /// Когда выйдет следующая серия (только у идущих).
     pub next_episode_at: Option<DateTime<Utc>>,
+    /// Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет.
+    pub upcoming: Vec<upcoming::UpcomingEpisode>,
     pub genres: Vec<String>,
     /// Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
     pub links: Vec<TitleLink>,
@@ -453,6 +456,7 @@ pub async fn card(
             age_rating: r.age_rating,
             aired_on: r.aired_on,
             next_episode_at: r.next_episode_at,
+            upcoming: Vec::new(),
             genres: r.genres,
             links,
             url,
@@ -465,5 +469,12 @@ pub async fn card(
         dub_subscribed,
     };
     personal::decorate_card(db, providers, user_id, &mut card.title).await?;
+    let t = &card.title;
+    card.title.upcoming = upcoming::upcoming(
+        &t.release_status,
+        t.episodes_aired,
+        t.episodes_total,
+        t.next_episode_at,
+    );
     Ok(card)
 }

@@ -400,6 +400,36 @@ async fn r_plus_is_visible_by_default_and_hidden_by_flag(pool: PgPool) {
 // ---------- карточка ----------
 
 #[sqlx::test]
+async fn the_title_card_lists_the_next_episode_exactly_and_the_rest_by_week(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let id = app
+        .seed(&Fixture::new(9, "Ongoing", "Идущий", "ongoing").episodes(12, 9))
+        .await;
+    sqlx::query("update catalog.titles set next_episode_at = timestamptz '2026-12-13 14:30:00+00' where id = $1")
+        .bind(id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let r = app
+        .get(&format!("/v1/catalog/titles/{id}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let list = r.body["title"]["upcoming"].as_array().unwrap();
+    let shape: Vec<(i64, bool)> = list
+        .iter()
+        .map(|e| {
+            (
+                e["episode"].as_i64().unwrap(),
+                e["estimated"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(shape, [(10, false), (11, true), (12, true)], "{list:?}");
+    assert_eq!(list[1]["at"], "2026-12-20T14:30:00Z");
+}
+
+#[sqlx::test]
 async fn card_returns_the_title_and_the_users_entry_in_one_response(pool: PgPool) {
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool.clone(), &mock).await;

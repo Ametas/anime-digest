@@ -3260,6 +3260,8 @@ export interface components {
             score?: number | null;
             /** @description Допущенные источники, давшие данные тайтла (в порядке приоритета). */
             sources: components["schemas"]["TitleSource"][];
+            /** @description Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет. */
+            upcoming: components["schemas"]["UpcomingEpisode"][];
             /** @description Предпочтительная ссылка для сообщений пользователю; `null`, если ссылок нет или все источники исключены. */
             url?: string | null;
             /** Format: int32 */
@@ -3341,6 +3343,21 @@ export interface components {
         };
         UnnamedFriends: {
             items: components["schemas"]["UnnamedFriend"][];
+        };
+        /** @description Серия, которая ещё не вышла. */
+        UpcomingEpisode: {
+            /**
+             * Format: date-time
+             * @description Когда выйдет (UTC). Для ближайшей серии — дата источника, для остальных — прогноз.
+             */
+            at: string;
+            /**
+             * Format: int32
+             * @description Номер серии.
+             */
+            episode: number;
+            /** @description `true` — прогноз по еженедельному выходу, `false` — дата от источника. */
+            estimated: boolean;
         };
         UsageRequest: {
             /**

@@ -66,7 +66,7 @@ use crate::{
         catalog::source_add::SourceCard, catalog::source_add::AddFromSource, catalog::personal::TitleSource, catalog::title_source::PutTitleSource, catalog::title_source::TitleSourceResult, catalog::title_source::FranchiseOffer, catalog::title_source::FranchiseSourceResult, catalog::franchise_add::AddAll, catalog::franchise_add::AddAllResult, catalog::franchise_add::AddFromSourceFranchise, catalog::franchise::KindCount,
         catalog::source_search::SourceHit, catalog::source_search::HitName, catalog::source_search::FranchiseGroup, catalog::franchise::FranchisePage, catalog::source_search::SearchStatus,
         crate::services::providers::config::PolicyStatus, crate::services::providers::config::Attribution,
-        catalog::SearchItem, catalog::SearchPage, catalog::TitleCard, catalog::TitleDetails, diary::Status, diary::EntryData,
+        catalog::SearchItem, catalog::SearchPage, catalog::TitleCard, catalog::TitleDetails, catalog::upcoming::UpcomingEpisode, diary::Status, diary::EntryData,
         catalog::brief::TitleBrief, diary::entries::Entry, diary::entries::CreateResult, diary::entries::CreateEntry,
         diary::entries::PatchEntry, diary::groups::GroupedPage, diary::groups::GroupedItem, diary::groups::DiaryFranchise, diary::activity::Activity, diary::activity::ActivityDay, diary::activity::Streak, diary::chips::FranchiseChip, diary::chips::FranchiseChips, diary::groups::FranchiseView, diary::groups::FranchiseTitle, diary::entries::StatusCounts, diary::entries::Summary, diary::entries::EntryPage,
         diary::entries::Sort, diary::stats::Period, diary::stats::GenreCount, diary::stats::Stats,
