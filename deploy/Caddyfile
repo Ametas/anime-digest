@@ -1,7 +1,7 @@
 # Edge-прокси: единственное, что смотрит наружу (профиль `edge`). Домен — только из `SITE_ADDRESS`.
 # Работает и сам (TLS от Caddy), и за внешним прокси: тогда адрес `:80` без TLS, TLS снимает внешний (docs/web-design.md, §6.3а).
 # Сайт и админка на ОДНОМ хосте: сайт — статика из образа (/srv/site) и узкий список публичных маршрутов API под /api;
-# админка — /admin/ (статика /srv/admin) и /api/v1/admin/*, и то и другое только после проверки админской сессии (`admin_gate`).
+# админка — код `/admin/{embed.js,admin.css,assets/*}` (статика /srv/admin) и /api/v1/admin/*, только после проверки админской сессии (`admin_gate`); страницы `/admin/*` — оболочка сайта.
 # Всё, чего нет в списке, — 404 на уровне Caddy; права дополнительно проверяет сам API (двойной барьер).
 {
 	admin off
@@ -110,10 +110,12 @@
 		file_server
 	}
 
-	# Админка: код и ресурсы отдаются только после шлюза. Без админской сессии любой путь под /admin — пустой 404, как будто его нет.
+	# Админка. Код админки (`embed.js`, `admin.css`, `assets/*` в /srv/admin) отдаётся только после шлюза: без админской сессии пустой 404.
+	# Сами страницы `/admin` и `/admin/*` (прямая ссылка, перезагрузка) — это маршрут сайта: отдаётся оболочка сайта (она же боковая панель),
+	# а админку в неё подгружает `AdminHost` после открытия админской сессии; не администратора он возвращает на главную. В оболочке админского кода нет.
 	# `route` держит порядок как написано: без него `reverse_proxy` шлюза в Caddy стоит после `handle`, и статика отвечала бы раньше него.
-	@admin_app path /admin /admin/*
-	handle @admin_app {
+	@admin_files path /admin/embed.js /admin/admin.css /admin/assets/*
+	handle @admin_files {
 		route {
 			import admin_gate
 			import app_csp
@@ -121,7 +123,6 @@
 			header @assets Cache-Control "public, max-age=31536000, immutable"
 			header Cache-Control "no-cache"
 			root * /srv
-			try_files {path} /admin/index.html
 			file_server
 		}
 	}

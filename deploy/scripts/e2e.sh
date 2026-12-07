@@ -193,16 +193,21 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   check_not "сайт: в статике нет админского кода (/srv/site)" sh -c "docker compose exec -T proxy grep -rqE 'anime-hub-admin-bundle|createAdminClient|__Host-admin' /srv/site"
   check "админка: код лежит отдельно (/srv/admin), под путём /admin/" sh -c "docker compose exec -T proxy grep -rq 'anime-hub-admin-bundle' /srv/admin && docker compose exec -T proxy grep -q '/admin/assets/' /srv/admin/index.html"
 
-  # Без админской сессии (в том числе у вошедшего на сайт) любой путь админки — пустой 404, как будто его нет.
-  for closed in /admin /admin/ /admin/index.html /admin/assets/anything.js /admin/users /api/v1/admin/me /api/v1/admin/users/1 /api/v1/admin/passkeys; do
+  # Без админской сессии (в том числе у вошедшего на сайт) код админки и её API — пустой 404, как будто их нет.
+  for closed in /admin/embed.js /admin/admin.css /admin/assets/anything.js /api/v1/admin/me /api/v1/admin/users/1 /api/v1/admin/passkeys; do
     expect_status "без админской сессии: $closed → 404" 404 "$(edge_status "$closed")"
   done
+  # Страницы /admin и /admin/* — маршрут сайта: отдаётся оболочка сайта (без админского кода), админку в неё подгружает AdminHost.
+  for shell in /admin /admin/ /admin/users /admin/index.html; do
+    expect_status "страница $shell → оболочка сайта (200)" 200 "$(edge_status "$shell")"
+  done
+  check_not "страница /admin/ без сессии не содержит админского кода" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/admin/ | grep -qE 'anime-hub-admin-bundle|createAdminClient'"
   expect_status "страницы сайта по-прежнему открыты: /settings → 200 (приложение)" 200 "$(edge_status /settings)"
   # wget на коде 404 тела не показывает, поэтому сырой запрос через nc: в ответе не должно быть ни JSON API, ни номера запроса.
   raw=$(dc exec -T proxy sh -c "(printf 'GET /api/v1/admin/me HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'; sleep 1) | nc 127.0.0.1 80")
   if [[ "$(printf '%s' "$raw" | head -n1)" == *404* ]] && ! grep -qE 'request_id|errors/|not_found' <<<"$raw"; then ok "без админской сессии: 404 без тела API (нет типа ошибки и номера запроса)"; else bad "без админской сессии: ответ раскрывает API ($raw)"; fi
-  expect_status "чужая cookie сайта не открывает админку" 404 "$(edge_status /admin/ "--header 'Cookie: __Host-session=x'")"
-  expect_status "фальшивая админская cookie не открывает админку" 404 "$(edge_status /admin/ "--header 'Cookie: __Host-admin=x'")"
+  expect_status "чужая cookie сайта не открывает код админки" 404 "$(edge_status /admin/embed.js "--header 'Cookie: __Host-session=x'")"
+  expect_status "фальшивая админская cookie не открывает код админки" 404 "$(edge_status /admin/embed.js "--header 'Cookie: __Host-admin=x'")"
   expect_status "служебный токен не открывает админский API" 404 "$(edge_status /api/v1/admin/me "--header 'X-Service-Token: x'")"
   # Вход в админку из сайта: состояние и повышение сессии для не вошедшего и не администратора — 404 без подсказок.
   expect_status "состояние админского доступа без сессии → 404" 404 "$(edge_status /api/v1/auth/access/status)"
@@ -213,8 +218,10 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   tok=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'); tokhash=$(printf %s "$tok" | sha256sum | cut -d' ' -f1)
   dc exec -T redis redis-cli SET "admin:s:$tokhash" "{\"u\":0,\"t\":42,\"c\":$(date +%s)}" EX 600 >/dev/null
   ck="--header 'Cookie: __Host-admin=$tok'"; xr="--header 'X-Requested-With: anime-hub'"; json="--header 'Content-Type: application/json'"
-  expect_status "с админской сессией: /admin/ → 200" 200 "$(edge_status /admin/ "$ck")"
-  expect_status "с админской сессией: клиентский маршрут админки (/admin/users) → 200 (index.html)" 200 "$(edge_status /admin/users "$ck")"
+  expect_status "с админской сессией: /admin/ → 200 (оболочка сайта)" 200 "$(edge_status /admin/ "$ck")"
+  expect_status "с админской сессией: модуль админки /admin/embed.js → 200" 200 "$(edge_status /admin/embed.js "$ck")"
+  expect_status "с админской сессией: стили админки /admin/admin.css → 200" 200 "$(edge_status /admin/admin.css "$ck")"
+  expect_status "с админской сессией: клиентский маршрут админки (/admin/users) → 200 (оболочка)" 200 "$(edge_status /admin/users "$ck")"
   expect_status "с админской сессией: JS-файл админки → 200" 200 "$(edge_status "/admin/assets/$(dc exec -T proxy sh -c 'ls /srv/admin/assets | grep "^index.*js" | head -1' | tr -d '\r')" "$ck")"
   check "с админской сессией: /admin/ с политикой приложения и COOP same-origin" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null $ck http://127.0.0.1:80/admin/ 2>&1 | grep -i content-security-policy | grep -q \"script-src 'self';\""
   check "с админской сессией: /api/v1/admin/me отдаёт JSON, а не страницу" sh -c "docker compose exec -T proxy wget -q -O - $ck http://127.0.0.1:80/api/v1/admin/me | grep -q '\"telegram_id\":42'"
@@ -226,7 +233,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   expect_status "админская сессия не открывает пользовательские маршруты: /api/v1/me → 401 (нужна сессия сайта)" 401 "$(edge_status /api/v1/me "$ck")"
   expect_status "админская cookie не даёт пользовательских прав и в самом API: /v1/me → 401" 401 "$(dc exec -T proxy sh -c "wget -S -q -O /dev/null $ck http://api:8080/v1/me 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)"
   expect_status "админская сессия: выход → 204" 204 "$(edge_status /api/v1/auth/admin/logout "--post-data='' $xr $ck")"
-  expect_status "после выхода сессия не действует: /admin/ → 404" 404 "$(edge_status /admin/ "$ck")"
+  expect_status "после выхода сессия не действует: /admin/embed.js → 404" 404 "$(edge_status /admin/embed.js "$ck")"
 else
   echo "  --   proxy не поднят (make up-edge), пропускаем"
 fi

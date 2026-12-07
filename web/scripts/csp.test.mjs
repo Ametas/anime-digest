@@ -62,10 +62,13 @@ test('админка и её API идут только через шлюз admin
   const adminApi = caddyfile.match(/@admin_api path[^\n]*\n\s*handle @admin_api \{([\s\S]*?)\n\t\t\}/);
   assert.ok(adminApi, 'в Caddyfile нет блока админского API');
   assert.match(adminApi[1], /import admin_gate/);
-  const adminApp = caddyfile.match(/@admin_app path[^\n]*\n\thandle @admin_app \{([\s\S]*?)\n\t\}/);
-  assert.ok(adminApp, 'в Caddyfile нет блока админки');
-  assert.match(adminApp[1], /import admin_gate/);
-  assert.ok(adminApp[1].indexOf('import admin_gate') < adminApp[1].indexOf('file_server'), 'шлюз должен стоять раньше отдачи файлов');
+  // Код админки (модуль, стили, ресурсы) — только после шлюза; страницы /admin/* отдаёт оболочка сайта (см. `AdminHost`).
+  const adminFiles = caddyfile.match(/@admin_files path ([^\n]*)\n\thandle @admin_files \{([\s\S]*?)\n\t\}/);
+  assert.ok(adminFiles, 'в Caddyfile нет блока файлов админки');
+  for (const path of ['/admin/embed.js', '/admin/admin.css', '/admin/assets/*']) assert.ok(adminFiles[1].includes(path), `шлюз должен закрывать ${path}`);
+  assert.match(adminFiles[2], /import admin_gate/);
+  assert.ok(adminFiles[2].indexOf('import admin_gate') < adminFiles[2].indexOf('file_server'), 'шлюз должен стоять раньше отдачи файлов');
+  assert.doesNotMatch(caddyfile, /@admin_app/, 'страницы /admin/* не имеют своего блока: их отдаёт оболочка сайта');
   // Проверка шлюза (`/v1/auth/admin/verify`) наружу не выставляется: её нет в публичном списке API.
   assert.doesNotMatch(caddyfile.match(/@public path[^\n]*/)[0], /auth\/admin\/verify/);
 });
