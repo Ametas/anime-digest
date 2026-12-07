@@ -6983,6 +6983,32 @@ components:
         url:
           type: string
           description: Адрес сайта или страницы; схему можно опустить.
+    QuarantineCandidate:
+      type: object
+      description: Тайтл каталога, с которым запись конфликтует или который похож на неё.
+      required:
+      - title_id
+      properties:
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        name_orig:
+          type:
+          - string
+          - 'null'
+        title_id:
+          type: integer
+          format: int64
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     QuarantineItem:
       type: object
       required:
@@ -6993,7 +7019,13 @@ components:
       - candidates
       - status
       - created_at
+      - candidate_titles
       properties:
+        candidate_titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuarantineCandidate'
+          description: Тайтлы каталога из `candidates` с названиями.
         candidates:
           description: Кандидаты на сопоставление (id тайтлов и причина), если они были.
         created_at:
@@ -7018,6 +7050,11 @@ components:
           - string
           - 'null'
           format: date-time
+        source:
+          oneOf:
+          - $ref: '#/components/schemas/QuarantineSource'
+            description: 'Запись источника: название, вид, год и перекрёстные id (нет у записей, которые не удалось разобрать).'
+          - type: 'null'
         status:
           type: string
           description: '`open`, `resolved`, `ignored`.'
@@ -7035,6 +7072,55 @@ components:
           type: integer
           format: int64
           description: Сколько открытых записей всего (по фильтру провайдера).
+    QuarantineSource:
+      type: object
+      description: 'Что за запись пришла от источника (из сохранённого при карантине ответа источника): по ней видно, что именно не удалось сопоставить.'
+      required:
+      - cross_ids
+      properties:
+        age_rating:
+          type:
+          - string
+          - 'null'
+          description: Возрастной рейтинг как у источника.
+        cross_ids:
+          type: array
+          items:
+            type: string
+          description: 'Перекрёстные идентификаторы записи («источник:id»): по ним искали соответствие.'
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+          description: Основное название у источника.
+        name_orig:
+          type:
+          - string
+          - 'null'
+          description: Оригинальное название.
+        poster_url:
+          type:
+          - string
+          - 'null'
+        url:
+          type:
+          - string
+          - 'null'
+          description: Страница тайтла у источника.
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     Ready:
       type: object
       required:

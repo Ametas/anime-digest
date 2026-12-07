@@ -31,6 +31,35 @@ pub async fn health(registry: &Registry) -> ProvidersHealth {
     }
 }
 
+/// Что за запись пришла от источника (из сохранённого при карантине ответа источника): по ней видно, что именно не удалось сопоставить.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct QuarantineSource {
+    /// Основное название у источника.
+    pub name: Option<String>,
+    /// Оригинальное название.
+    pub name_orig: Option<String>,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+    pub episodes_total: Option<i32>,
+    /// Страница тайтла у источника.
+    pub url: Option<String>,
+    pub poster_url: Option<String>,
+    /// Возрастной рейтинг как у источника.
+    pub age_rating: Option<String>,
+    /// Перекрёстные идентификаторы записи («источник:id»): по ним искали соответствие.
+    pub cross_ids: Vec<String>,
+}
+
+/// Тайтл каталога, с которым запись конфликтует или который похож на неё.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct QuarantineCandidate {
+    pub title_id: i64,
+    pub name: Option<String>,
+    pub name_orig: Option<String>,
+    pub kind: Option<String>,
+    pub year: Option<i32>,
+}
+
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct QuarantineItem {
     pub id: i64,
@@ -45,6 +74,66 @@ pub struct QuarantineItem {
     pub status: String,
     pub created_at: DateTime<Utc>,
     pub resolved_at: Option<DateTime<Utc>>,
+    /// Запись источника: название, вид, год и перекрёстные id (нет у записей, которые не удалось разобрать).
+    #[sqlx(skip)]
+    pub source: Option<QuarantineSource>,
+    /// Тайтлы каталога из `candidates` с названиями.
+    #[sqlx(skip)]
+    pub candidate_titles: Vec<QuarantineCandidate>,
+    #[sqlx(default)]
+    #[serde(skip)]
+    #[schema(ignore)]
+    payload: Option<Value>,
+}
+
+/// Разбор сохранённой записи источника для показа.
+fn source_of(payload: &Value) -> Option<QuarantineSource> {
+    let names = payload.get("names").and_then(Value::as_array);
+    let name_of = |kind: &str| {
+        names.and_then(|n| {
+            n.iter()
+                .find(|e| e.get("kind").and_then(Value::as_str) == Some(kind))
+                .and_then(|e| e.get("name").and_then(Value::as_str))
+                .map(str::to_string)
+        })
+    };
+    let text = |k: &str| payload.get(k).and_then(Value::as_str).map(str::to_string);
+    let int = |k: &str| {
+        payload
+            .get(k)
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+    };
+    let name = name_of("main").or_else(|| name_of("orig"));
+    let cross_ids: Vec<String> = payload
+        .get("cross_ids")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|c| {
+                    Some(format!(
+                        "{}:{}",
+                        c.get("provider")?.as_str()?,
+                        c.get("id")?.as_str()?
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if name.is_none() && text("kind").is_none() && cross_ids.is_empty() {
+        return None;
+    }
+    Some(QuarantineSource {
+        name,
+        name_orig: name_of("orig"),
+        kind: text("kind"),
+        year: int("year"),
+        episodes_total: int("episodes_total"),
+        url: text("url"),
+        poster_url: text("poster_url"),
+        age_rating: text("age_rating"),
+        cross_ids,
+    })
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -72,8 +161,8 @@ pub async fn quarantine(db: &PgPool, q: &QuarantineQuery) -> Result<QuarantineLi
         ));
     }
     let limit = q.limit.unwrap_or(50).clamp(1, MAX_QUARANTINE_PAGE);
-    let items: Vec<QuarantineItem> = sqlx::query_as(
-        "select id, provider, external_id, kind, detail, candidates, status, created_at, resolved_at
+    let mut items: Vec<QuarantineItem> = sqlx::query_as(
+        "select id, provider, external_id, kind, detail, candidates, status, created_at, resolved_at, payload
          from catalog.quarantine
          where status = $1 and ($2::text is null or provider = $2)
          order by id desc limit $3",
@@ -83,6 +172,28 @@ pub async fn quarantine(db: &PgPool, q: &QuarantineQuery) -> Result<QuarantineLi
     .bind(limit)
     .fetch_all(db)
     .await?;
+    for item in &mut items {
+        item.source = item.payload.as_ref().and_then(source_of);
+        let ids: Vec<i64> = item
+            .candidates
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| c.get("title_id").and_then(Value::as_i64))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !ids.is_empty() {
+            item.candidate_titles = sqlx::query_as(
+                "select id as title_id, name_ru as name, name_orig, kind, extract(year from aired_on)::int as year
+                 from catalog.titles where id = any($1) order by id",
+            )
+            .bind(&ids)
+            .fetch_all(db)
+            .await?;
+        }
+        item.payload = None;
+    }
     let open_total: i64 = sqlx::query_scalar(
         "select count(*) from catalog.quarantine where status = 'open' and ($1::text is null or provider = $1)",
     )

@@ -87,6 +87,60 @@ async fn health_shows_every_provider_and_needs_the_admin_scope(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn quarantine_shows_the_source_record_and_the_titles_it_conflicts_with(pool: PgPool) {
+    let app = TestApp::with_vars(pool, PROVIDERS).await;
+    let title: i64 = sqlx::query_scalar(
+        "insert into catalog.titles (shikimori_id, name_orig, name_ru, kind, release_status, aired_on, synced_at)
+         values (5001, 'Known', 'Известный', 'tv', 'released', date '2019-04-01', now()) returning id",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    let payload = json!({
+        "names": [{"name": "Запись источника", "kind": "main"}, {"name": "Source record", "kind": "orig"}],
+        "kind": "tv", "year": 2020, "episodes_total": 12, "url": "https://example.org/t/1",
+        "age_rating": "R16_PLUS", "cross_ids": [{"provider": "mal", "id": "999"}]
+    });
+    sqlx::query(
+        "insert into catalog.quarantine (provider, media_type, external_id, kind, detail, candidates, payload)
+         values ('anilibria', 'anime', '1807', 'id_conflict', 'cross ids point to different titles', $1, $2)",
+    )
+    .bind(json!([{"title_id": title}]))
+    .bind(payload)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let list = admin(&app, Method::GET, "/v1/admin/catalog/quarantine", None).await;
+    assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);
+    let item = &list.body["items"][0];
+    let source = &item["source"];
+    assert_eq!(source["name"], "Запись источника", "{source}");
+    assert_eq!(source["name_orig"], "Source record");
+    assert_eq!(
+        (
+            source["kind"].as_str(),
+            source["year"].as_i64(),
+            source["episodes_total"].as_i64()
+        ),
+        (Some("tv"), Some(2020), Some(12))
+    );
+    assert_eq!(source["cross_ids"], json!(["mal:999"]));
+    let cand = &item["candidate_titles"][0];
+    assert_eq!(
+        (
+            cand["title_id"].as_i64(),
+            cand["name"].as_str(),
+            cand["year"].as_i64()
+        ),
+        (Some(title), Some("Известный"), Some(2019))
+    );
+    assert!(
+        item.get("payload").is_none(),
+        "сырой ответ источника наружу не отдаётся"
+    );
+}
+
+#[sqlx::test]
 async fn quarantine_is_listed_and_can_be_ignored_with_audit(pool: PgPool) {
     let app = TestApp::with_vars(pool, PROVIDERS).await;
     ingest::ingest_bad(

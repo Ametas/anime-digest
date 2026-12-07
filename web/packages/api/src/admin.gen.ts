@@ -909,7 +909,19 @@ export interface components {
             holiday: string;
             season: string;
         };
+        /** @description Тайтл каталога, с которым запись конфликтует или который похож на неё. */
+        QuarantineCandidate: {
+            kind?: string | null;
+            name?: string | null;
+            name_orig?: string | null;
+            /** Format: int64 */
+            title_id: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
         QuarantineItem: {
+            /** @description Тайтлы каталога из `candidates` с названиями. */
+            candidate_titles: components["schemas"]["QuarantineCandidate"][];
             /** @description Кандидаты на сопоставление (id тайтлов и причина), если они были. */
             candidates: unknown;
             /** Format: date-time */
@@ -923,6 +935,7 @@ export interface components {
             provider: string;
             /** Format: date-time */
             resolved_at?: string | null;
+            source?: components["schemas"]["QuarantineSource"] | null;
             /** @description `open`, `resolved`, `ignored`. */
             status: string;
         };
@@ -933,6 +946,25 @@ export interface components {
              * @description Сколько открытых записей всего (по фильтру провайдера).
              */
             open_total: number;
+        };
+        /** @description Что за запись пришла от источника (из сохранённого при карантине ответа источника): по ней видно, что именно не удалось сопоставить. */
+        QuarantineSource: {
+            /** @description Возрастной рейтинг как у источника. */
+            age_rating?: string | null;
+            /** @description Перекрёстные идентификаторы записи («источник:id»): по ним искали соответствие. */
+            cross_ids: string[];
+            /** Format: int32 */
+            episodes_total?: number | null;
+            kind?: string | null;
+            /** @description Основное название у источника. */
+            name?: string | null;
+            /** @description Оригинальное название. */
+            name_orig?: string | null;
+            poster_url?: string | null;
+            /** @description Страница тайтла у источника. */
+            url?: string | null;
+            /** Format: int32 */
+            year?: number | null;
         };
         ReasonBody: {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */

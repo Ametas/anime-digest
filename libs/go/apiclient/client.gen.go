@@ -1737,8 +1737,20 @@ type PutWatchLink struct {
 	Url string `json:"url"`
 }
 
+// QuarantineCandidate Тайтл каталога, с которым запись конфликтует или который похож на неё.
+type QuarantineCandidate struct {
+	Kind     *string `json:"kind"`
+	Name     *string `json:"name"`
+	NameOrig *string `json:"name_orig"`
+	TitleId  int64   `json:"title_id"`
+	Year     *int32  `json:"year"`
+}
+
 // QuarantineItem defines model for QuarantineItem.
 type QuarantineItem struct {
+	// CandidateTitles Тайтлы каталога из `candidates` с названиями.
+	CandidateTitles []QuarantineCandidate `json:"candidate_titles"`
+
 	// Candidates Кандидаты на сопоставление (id тайтлов и причина), если они были.
 	Candidates any       `json:"candidates"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -1747,9 +1759,10 @@ type QuarantineItem struct {
 	Id         int64     `json:"id"`
 
 	// Kind `unknown_entity`, `ambiguous_match`, `id_conflict`, `parse_error`.
-	Kind       string     `json:"kind"`
-	Provider   string     `json:"provider"`
-	ResolvedAt *time.Time `json:"resolved_at"`
+	Kind       string            `json:"kind"`
+	Provider   string            `json:"provider"`
+	ResolvedAt *time.Time        `json:"resolved_at"`
+	Source     *QuarantineSource `json:"source"`
 
 	// Status `open`, `resolved`, `ignored`.
 	Status string `json:"status"`
@@ -1761,6 +1774,28 @@ type QuarantineList struct {
 
 	// OpenTotal Сколько открытых записей всего (по фильтру провайдера).
 	OpenTotal int64 `json:"open_total"`
+}
+
+// QuarantineSource Что за запись пришла от источника (из сохранённого при карантине ответа источника): по ней видно, что именно не удалось сопоставить.
+type QuarantineSource struct {
+	// AgeRating Возрастной рейтинг как у источника.
+	AgeRating *string `json:"age_rating"`
+
+	// CrossIds Перекрёстные идентификаторы записи («источник:id»): по ним искали соответствие.
+	CrossIds      []string `json:"cross_ids"`
+	EpisodesTotal *int32   `json:"episodes_total"`
+	Kind          *string  `json:"kind"`
+
+	// Name Основное название у источника.
+	Name *string `json:"name"`
+
+	// NameOrig Оригинальное название.
+	NameOrig  *string `json:"name_orig"`
+	PosterUrl *string `json:"poster_url"`
+
+	// Url Страница тайтла у источника.
+	Url  *string `json:"url"`
+	Year *int32  `json:"year"`
 }
 
 // Ready defines model for Ready.

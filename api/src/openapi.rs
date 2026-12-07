@@ -84,7 +84,7 @@ use crate::{
         diary::watch_link::WatchLink, diary::watch_link::WatchLinks, diary::watch_link::TitleWatchLink, diary::watch_link::PutWatchLink, diary::watch_link::PutVerdict, diary::watch_link::Verdict, diary::watch_link::SiteReview,
         diary::imports::StartImport, diary::imports::ImportJob, diary::imports::ActiveImport,
         admin_svc::GrantRequest, admin_svc::RevokeResult, admin_svc::AdminUserView, admin_svc::PaymentBrief,
-        catalog::admin::ProvidersHealth, catalog::admin::QuarantineItem, catalog::admin::QuarantineList,
+        catalog::admin::ProvidersHealth, catalog::admin::QuarantineItem, catalog::admin::QuarantineSource, catalog::admin::QuarantineCandidate, catalog::admin::QuarantineList,
         catalog::admin::PinBody, catalog::admin::UnlinkBody, catalog::admin::UnlinkResult, catalog::admin::DetachBody, catalog::franchise_link::DetachResult, catalog::franchise_link::DissolveResult,
         catalog::admin::PurgeBody, catalog::admin::PurgeResult,
         crate::services::providers::ProviderStatus, crate::services::providers::Capabilities,
