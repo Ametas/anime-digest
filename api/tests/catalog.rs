@@ -918,6 +918,38 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_lagging_aired_counter_never_leaves_two_upcoming_events_for_one_air_slot(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    // дата следующей серии уже сдвинулась, а число вышедших у источника ещё прежнее (8): серия посчитается как 9
+    mock.add(
+        Fixture::new(1, "Frieren", "Фрирен", "ongoing")
+            .episodes(12, 8)
+            .members(900)
+            .next_episode("2099-12-13T20:00:00.000+03:00"),
+    );
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let episodes = |pool: PgPool| async move {
+        sqlx::query_scalar::<_, f64>(
+            "select episode::float8 from catalog.schedule_events where kind = 'air_jp' and at > now() order by episode",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    sync_jobs::sync_ongoing(&app.pool, &app.providers, &cfg())
+        .await
+        .unwrap();
+    assert_eq!(episodes(pool.clone()).await, [9.0]);
+
+    // счётчик догнал: та же дата теперь у серии 10, а ошибочная «9» из расписания уходит
+    mock.update(1, |f| f.episodes_aired = 9);
+    sync_jobs::sync_ongoing(&app.pool, &app.providers, &cfg())
+        .await
+        .unwrap();
+    assert_eq!(episodes(pool).await, [10.0]);
+}
+
+#[sqlx::test]
 async fn sync_marks_adult_titles_by_rating_and_genre_and_keeps_them_invisible(pool: PgPool) {
     let mock = MockShiki::start().await;
     // мок отдаёт 18+ только если спросить без censored; воркер спрашивает с censored=true, поэтому кладём через список ожидающих

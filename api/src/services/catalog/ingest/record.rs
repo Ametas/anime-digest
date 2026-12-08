@@ -234,7 +234,9 @@ async fn store_source_record(
     Ok((hash, prev))
 }
 
-/// Ближайший эфир японского телевидения попадает в расписание.
+/// Ближайший эфир японского телевидения попадает в расписание. Источник знает только одну ближайшую серию, а её номер считается как вышедшие + 1:
+/// пока у источника счётчик вышедших отстаёт от даты (дата уже сдвинулась, число серий ещё нет), номер получается на единицу меньше. Поэтому
+/// прежние будущие события этого тайтла и источника с другим номером удаляются: иначе одна серия стояла бы в расписании дважды.
 async fn schedule_next_episode(
     tx: &mut PgConnection,
     rec: &SourceTitle,
@@ -257,6 +259,15 @@ async fn schedule_next_episode(
             TimePrecision::Exact,
         )],
     )
+    .await?;
+    sqlx::query(
+        "delete from catalog.schedule_events
+         where title_id = $1 and provider = $2 and kind = 'air_jp' and episode <> $3 and at > now()",
+    )
+    .bind(title_id)
+    .bind(&rec.provider)
+    .bind(f64::from(episode))
+    .execute(&mut *tx)
     .await?;
     Ok(())
 }
