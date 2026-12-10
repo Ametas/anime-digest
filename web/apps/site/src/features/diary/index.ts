@@ -1,3 +1,4 @@
+export { ContinuationsBlock } from './ContinuationsBlock';
 export { ContinueSlab } from './ContinueSlab';
 export { TitleCover } from './TitleCover';
 export { TitleSheetHost } from './TitleSheetHost';

@@ -599,6 +599,30 @@ type CodeBody struct {
 	Code string `json:"code"`
 }
 
+// Continuation Продолжение тайтла из дневника.
+type Continuation struct {
+	// After Тайтл дневника, продолжением которого он является.
+	After TitleBrief `json:"after"`
+
+	// Approximate Решение опирается на догадку по виду тайтла: у части франшизы признака «побочная история» ещё нет.
+	Approximate bool `json:"approximate"`
+
+	// InProgress Предыдущая часть ещё смотрится или отложена (иначе досмотрена).
+	InProgress bool `json:"in_progress"`
+
+	// NextEpisodeAt Когда выйдет следующая серия (только у идущих).
+	NextEpisodeAt *time.Time `json:"next_episode_at"`
+
+	// Title Предлагаемый тайтл (следующая часть основной истории).
+	Title TitleBrief `json:"title"`
+}
+
+// Continuations defines model for Continuations.
+type Continuations struct {
+	// Items Свежие сверху: по последнему действию пользователя с предыдущей частью.
+	Items []Continuation `json:"items"`
+}
+
 // CreateEntry defines model for CreateEntry.
 type CreateEntry struct {
 	Note     *string `json:"note"`
@@ -2820,6 +2844,12 @@ type GetFriendHistoryParams struct {
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetContinuationsParams defines parameters for GetContinuations.
+type GetContinuationsParams struct {
+	// Limit Сколько продолжений вернуть, 1–50 (по умолчанию 20).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetScheduleParams defines parameters for GetSchedule.
 type GetScheduleParams struct {
 	// From Первый день окна (`YYYY-MM-DD`, в часовом поясе пользователя); по умолчанию сегодня.
@@ -4116,6 +4146,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+	//
+	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
+	GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetReferrals Мой код приглашения и статистика приглашённых.
 	//
@@ -6797,6 +6833,22 @@ func (c *Client) SubscribeTitleNotifyWithBody(ctx context.Context, titleId int64
 // Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubscribeTitleNotifyRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+//
+// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
+func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetContinuationsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12002,6 +12054,60 @@ func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, conten
 	return req, nil
 }
 
+// NewGetContinuationsRequest constructs an http.Request for the GetContinuations method
+func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/continuations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetReferralsRequest constructs an http.Request for the GetReferrals method
 func NewGetReferralsRequest(server string) (*http.Request, error) {
 	var err error
@@ -13767,6 +13873,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error)
+
+	// GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
+	GetContinuationsWithResponse(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*GetContinuationsResponse, error)
 
 	// GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
 	//
@@ -20066,6 +20180,61 @@ func (r SubscribeTitleNotifyResponse) ContentType() string {
 	return ""
 }
 
+type GetContinuationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Continuations
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetContinuationsResponse) GetJSON200() *Continuations {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetContinuationsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetContinuationsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetContinuationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetContinuationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetContinuationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetContinuationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetReferralsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -23016,6 +23185,20 @@ func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseSubscribeTitleNotifyResponse(rsp)
+}
+
+// GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
+func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*GetContinuationsResponse, error) {
+	rsp, err := c.GetContinuations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetContinuationsResponse(rsp)
 }
 
 // GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
@@ -27737,6 +27920,46 @@ func ParseSubscribeTitleNotifyResponse(rsp *http.Response) (*SubscribeTitleNotif
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetContinuationsResponse parses an HTTP response from a GetContinuationsWithResponse call
+func ParseGetContinuationsResponse(rsp *http.Response) (*GetContinuationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetContinuationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Continuations
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

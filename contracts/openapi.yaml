@@ -404,7 +404,7 @@ paths:
       parameters:
       - name: key
         in: path
-        description: 'Ключ функции: dub_subscriptions'
+        description: 'Ключ функции: dub_subscriptions, recommendations'
         required: true
         schema:
           type: string
@@ -3761,6 +3761,42 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/continuations:
+    get:
+      tags:
+      - recommendations
+      summary: |-
+        Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+        являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+      operationId: get_continuations
+      parameters:
+      - name: limit
+        in: query
+        description: Сколько продолжений вернуть, 1–50 (по умолчанию 20).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Continuations'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/referrals:
     get:
       tags:
@@ -4780,6 +4816,43 @@ components:
         code:
           type: string
       additionalProperties: false
+    Continuation:
+      type: object
+      description: Продолжение тайтла из дневника.
+      required:
+      - title
+      - after
+      - in_progress
+      - approximate
+      properties:
+        after:
+          $ref: '#/components/schemas/TitleBrief'
+          description: Тайтл дневника, продолжением которого он является.
+        approximate:
+          type: boolean
+          description: 'Решение опирается на догадку по виду тайтла: у части франшизы признака «побочная история» ещё нет.'
+        in_progress:
+          type: boolean
+          description: Предыдущая часть ещё смотрится или отложена (иначе досмотрена).
+        next_episode_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Когда выйдет следующая серия (только у идущих).
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+          description: Предлагаемый тайтл (следующая часть основной истории).
+    Continuations:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Continuation'
+          description: 'Свежие сверху: по последнему действию пользователя с предыдущей частью.'
     CreateEntry:
       type: object
       required:
@@ -8773,6 +8846,8 @@ tags:
   description: 'Друзья: связи по приглашению, блокировка, видимость, отправка тайтла'
 - name: schedule
   description: Расписание выхода серий по дневнику и подпискам
+- name: recommendations
+  description: Персональные рекомендации (за флагом `recommendations`)
 - name: site
   description: 'Внешний вид сайта: праздник, сезон, эффекты (выбор администратора)'
 - name: notify

@@ -1,6 +1,7 @@
 import { SkeletonRows } from '@anime-hub/ui';
 import { useTranslation } from '@anime-hub/i18n';
 import { TodaySlab } from '../schedule';
+import { ContinuationsBlock } from './ContinuationsBlock';
 import { ContinueSlab } from './ContinueSlab';
 import { DiaryList } from './DiaryList';
 import { Filters } from './Filters';
@@ -30,6 +31,7 @@ export function DiaryScreen() {
         <ContinueSlab />
         <TodaySlab />
       </div>
+      <ContinuationsBlock />
       <StatusTabs
         view={view}
         onStatus={(status) => save.mutate({ ...view, status })}
