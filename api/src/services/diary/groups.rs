@@ -370,9 +370,7 @@ impl FranchiseView {
         self.approximate = self.titles.iter().any(|t| t.side.is_none());
         self.titles.retain(|t| {
             t.status.is_some()
-                || !t.side.unwrap_or_else(|| {
-                    !crate::services::providers::story::is_main_kind(t.kind.as_deref())
-                })
+                || !crate::services::providers::story::is_side(t.side, t.kind.as_deref())
         });
         self.hidden = (before - self.titles.len()) as i64;
         self.titles_total = self.titles.len() as i64;

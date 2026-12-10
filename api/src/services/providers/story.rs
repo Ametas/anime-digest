@@ -25,6 +25,12 @@ pub fn is_main_kind(kind: Option<&str>) -> bool {
     kind.is_some_and(|k| k.eq_ignore_ascii_case("tv") || k.eq_ignore_ascii_case("movie"))
 }
 
+/// Побочный ли тайтл франшизы: признак из каталога (`catalog.franchise_titles.side_story`), а когда его нет (источник со связями ещё не отвечал) —
+/// запасное правило по виду: не ТВ-сериал и не фильм. Единое место запасного правила для списков, экрана франшизы и рекомендаций.
+pub fn is_side(side: Option<bool>, kind: Option<&str>) -> bool {
+    side.unwrap_or_else(|| !is_main_kind(kind))
+}
+
 /// Идентификаторы основной истории в порядке выхода (`order`: все участники в порядке выхода). `None` — основной тайтл не определился
 /// (нет ни ТВ-сериала, ни фильма среди известных), тогда вызывающий применяет правило по виду.
 pub fn main_story(nodes: &[StoryNode], order: &[String]) -> Option<Vec<String>> {
