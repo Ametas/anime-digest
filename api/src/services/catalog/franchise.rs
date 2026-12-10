@@ -370,23 +370,11 @@ fn has_story_relations(source: &str) -> bool {
 
 /// Запомнить в каталоге, какие тайтлы франшизы побочные (только известные каталогу участники; ошибка записи не мешает ответу).
 async fn store_side_flags(state: &AppState, hits: &[SourceHit]) {
-    let (ids, flags): (Vec<i64>, Vec<bool>) = hits
+    let flags: Vec<(i64, bool)> = hits
         .iter()
         .filter_map(|h| h.title_id.map(|id| (id, h.side_story)))
-        .unzip();
-    if ids.is_empty() {
-        return;
-    }
-    if let Err(err) = sqlx::query(
-        "update catalog.franchise_titles ft set side_story = v.side
-         from unnest($1::bigint[], $2::boolean[]) as v(title_id, side)
-         where ft.title_id = v.title_id and ft.side_story is distinct from v.side",
-    )
-    .bind(&ids)
-    .bind(&flags)
-    .execute(&state.db)
-    .await
-    {
+        .collect();
+    if let Err(err) = super::side_flags::store(&state.db, &flags).await {
         tracing::warn!(error = %err, "story flags were not stored");
     }
 }

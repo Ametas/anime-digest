@@ -12,6 +12,7 @@ pub mod config;
 pub mod deletion;
 pub mod dub;
 pub mod expire;
+pub mod franchise_flags;
 pub mod friends;
 pub mod import;
 pub mod notify;
@@ -301,6 +302,16 @@ pub async fn run(
             cfg.catalog_details_interval,
             &stats.catalog,
             || j.with_sources(catalog::sync_unbulked_titles(db, registry, &cfg.catalog))
+        ),
+        j.every(
+            "catalog_franchise_flags",
+            cfg.catalog_details_interval,
+            &stats.catalog,
+            || j.with_sources(franchise_flags::run(
+                db,
+                registry,
+                cfg.franchise_flags_per_run
+            ))
         ),
         j.every(
             "catalog_schedule",
