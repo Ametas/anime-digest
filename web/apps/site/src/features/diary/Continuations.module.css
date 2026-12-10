@@ -1,0 +1,15 @@
+.block { display: flex; flex-direction: column; gap: 14px; margin-bottom: 48px; }
+
+.title { margin: 0; font-size: 1.25rem; }
+
+/* вложенная кнопка лежит выше растянутой кнопки-накладки карточки */
+.add { position: relative; z-index: 1; align-self: flex-start; margin-top: auto; }
+
+/* кнопки «В дневник» стоят на одной линии, как бы ни различались подписи карточек */
+.slide { align-self: stretch; }
+
+.after { margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.35; overflow-wrap: anywhere; }
+
+.state { margin: 0; font-size: 0.75rem; }
+
+.note { margin: 0; color: var(--muted); font-size: 0.75rem; }

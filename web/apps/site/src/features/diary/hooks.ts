@@ -6,7 +6,7 @@ import type { DiarySettings, GroupedItem, ListView, Status } from './model';
 const KEY = ['diary'] as const;
 
 /** Что на экране зависит от записей: список, счётчики, «Продолжить», шторки. Настройки, вид списка и карточки каталога не перезапрашиваем. */
-const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'entry', 'franchise'];
+const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'entry', 'franchise', 'continuations'];
 
 /**
  * После изменения записей перезапрашивается только зависимое от них (а не весь дневник): одно нажатие «±1 серия» не должно
@@ -80,6 +80,23 @@ export function useContinue() {
   return useQuery({
     queryKey: [...KEY, 'continue'],
     queryFn: async () => (await createSiteClient().GET('/v1/me/diary/entries', { params: { query: { status: 'watching', sort: 'recent', limit: 1 } } })).data!.items[0] ?? null,
+  });
+}
+
+/**
+ * Продолжения того, что пользователь смотрит или досмотрел (рекомендации без нейросети). Пока функция выключена, API отвечает `404`: запрос
+ * не повторяется, а блок просто не показывается.
+ */
+export function useContinuations() {
+  return useQuery({
+    queryKey: [...KEY, 'continuations'],
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/continuations');
+      if (!data) throw error ?? new Error('continuations');
+      return data;
+    },
   });
 }
 
