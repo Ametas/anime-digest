@@ -31,6 +31,8 @@ pub struct WorkerConfig {
     pub catalog: catalog::CatalogConfig,
     /// `CATALOG_SYNC_ENABLED=false` выключает обращения воркера к Shikimori (оффлайн-стенд, тесты).
     pub catalog_sync_enabled: bool,
+    /// Сколько франшиз за прогон задача добора признака «побочная история» проверяет у Shikimori (по два запроса на франшизу).
+    pub franchise_flags_per_run: usize,
     pub catalog_ongoing_interval: Duration,
     pub catalog_popular_interval: Duration,
     pub catalog_details_interval: Duration,
@@ -88,6 +90,10 @@ impl WorkerConfig {
                 popular_refresh_secs: num("CATALOG_POPULAR_REFRESH_SECS", 3600)? as f64,
                 refresh_after_secs: num("CATALOG_REFRESH_AFTER_SECS", 6 * 3600)? as f64,
             },
+            franchise_flags_per_run: num(
+                "CATALOG_FRANCHISE_FLAGS_PER_RUN",
+                super::franchise_flags::DEFAULT_PER_RUN as u64,
+            )? as usize,
             catalog_sync_enabled: !matches!(
                 get("CATALOG_SYNC_ENABLED").as_deref(),
                 Some("false" | "0")
