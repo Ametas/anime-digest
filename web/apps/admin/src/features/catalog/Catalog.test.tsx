@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
+import { CoveragePanel } from './CoveragePanel';
 import { FeaturesPanel } from './FeaturesPanel';
 import { ProvidersPanel } from './ProvidersPanel';
 import { QuarantinePanel } from './QuarantinePanel';
@@ -97,5 +98,17 @@ describe('каталог в админке', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Как в .env' }));
     await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ enabled: null }));
     await vi.waitFor(() => expect(screen.getByRole('switch', { name: 'Подписка на русскую озвучку' })).not.toBeChecked());
+  });
+
+  it('охват франшиз: числа, доли и таблица по источникам', async () => {
+    stubApi((c) => (c.path === '/v1/admin/catalog/franchise-coverage'
+      ? { body: { titles: 200, with_franchise: 150, alone: 50, alone_tv: 20, franchises: 60, multi: 40, multi_titles: 130, flag_main: 80, flag_side: 20, flag_unknown: 30, multi_with_unknown: 12, by_provider: [{ provider: 'shikimori', titles: 190, franchise_keys: 55 }, { provider: 'anilibria', titles: 40, franchise_keys: 5 }] } }
+      : undefined));
+    await renderApp(<CoveragePanel />);
+    expect(await screen.findByText('75% от видимых')).toBeInTheDocument();
+    expect(screen.getByText('Без франшизы')).toBeInTheDocument();
+    expect(screen.getByText(/из них ТВ-сериалы: 20/)).toBeInTheDocument();
+    expect(screen.getByText(/Франшиз с неизвестным признаком: 12/)).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'shikimori' })).toBeInTheDocument();
   });
 });
