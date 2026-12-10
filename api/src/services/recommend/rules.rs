@@ -1,0 +1,456 @@
+//! Правила «кандидат × дневник»: показывать ли тайтл в рекомендациях и с какой пометкой. Одно место для бесплатного подбора, «Продолжений»
+//! и ИИ-чата; бесплатный подбор и чат отличаются тем, КТО предложил кандидата, а не тем, что с ним делать.
+//!
+//! | Кандидат | Решение |
+//! |---|---|
+//! | уже в дневнике (смотрю, просмотрено, отложено, брошено) | скрыть |
+//! | в «планах» | показать с пометкой «в планах» (настройка `include_planned`) |
+//! | побочная история | скрыть (настройка `include_side`: показать с пометкой) |
+//! | следующая часть основной истории после просмотренной, которая не разонравилась | показать «продолжение: вы смотрели …» |
+//! | следующая часть, а предыдущая брошена или не понравилась | скрыть |
+//! | следующая часть, а предыдущую смотрят прямо сейчас (или отложили) | скрыть |
+//! | часть, до которой не досмотрены более ранние (между просмотренной и кандидатом есть непросмотренная) | скрыть: предложится та, что идёт следующей |
+//! | более ранняя часть основной истории, чем уже просмотренная (приквел, пропущенный сезон) | показать с бейджем «приквел» (настройка `include_prequels`) |
+//! | франшиза без записей в дневнике или тайтл без франшизы | показать как новое |
+//!
+//! Основная и побочная история — по признаку каталога, а без него по виду тайтла (`providers::story::is_side`); тогда ответ помечается `approximate`.
+//! Чем меньше известно о франшизе, тем охотнее показываем: лишняя карточка лучше скрытой нужной.
+
+use std::collections::HashMap;
+
+use sqlx::{FromRow, PgPool};
+
+use super::super::{diary::Status, providers::story::is_side};
+use super::taste::{self, Affinity};
+use crate::error::ApiError;
+
+/// Настройки рекомендаций (переключатели на странице).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// Показывать побочные истории (спешлы, пересказы, спин-оффы). Умолчание берётся из настройки дневника «только основная история».
+    pub include_side: bool,
+    /// Показывать более ранние части основной истории с бейджем «приквел».
+    pub include_prequels: bool,
+    /// Показывать тайтлы из «планов» с пометкой.
+    pub include_planned: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            include_side: false,
+            include_prequels: true,
+            include_planned: true,
+        }
+    }
+}
+
+/// Запись пользователя о тайтле франшизы.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub status: Status,
+    /// Отношение по профилю вкуса; нет сигнала (например, «в планах») — `None`.
+    pub affinity: Option<Affinity>,
+}
+
+/// Тайтл франшизы. Список передаётся в порядке выхода.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sibling {
+    pub title_id: i64,
+    /// Признак «побочная история» из каталога; `None` — ещё неизвестно.
+    pub side: Option<bool>,
+    pub kind: Option<String>,
+    pub diary: Option<Seen>,
+}
+
+/// Пометка показанного кандидата.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Label {
+    /// Новое для пользователя.
+    Fresh,
+    /// Уже в «планах».
+    Planned,
+    /// Продолжение просмотренного тайтла `after`.
+    Sequel { after: i64 },
+    /// Более ранняя часть основной истории.
+    Prequel,
+    /// Побочная история.
+    SideStory,
+}
+
+/// Почему кандидат скрыт.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HideReason {
+    InDiary,
+    PlannedHidden,
+    SideStory,
+    PrequelsHidden,
+    PreviousDisliked,
+    PreviousInProgress,
+    /// Раньше идёт часть, которую пользователь ещё не смотрел: предлагается она.
+    NotNext,
+    /// Тайтла нет в каталоге или он невидим.
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Show(Label),
+    Hide(HideReason),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Decision {
+    pub verdict: Verdict,
+    /// Решение опиралось на догадку по виду тайтла: у части франшизы признака «побочная» ещё нет.
+    pub approximate: bool,
+}
+
+/// Решает судьбу кандидата. `franchise` — вся франшиза в порядке выхода, кандидат среди её тайтлов; тайтл без франшизы — список из него одного.
+pub fn decide(candidate: i64, franchise: &[Sibling], opts: &Options) -> Decision {
+    let approximate = franchise.len() > 1 && franchise.iter().any(|s| s.side.is_none());
+    let done = |verdict| Decision {
+        verdict,
+        approximate,
+    };
+    let Some(at) = franchise.iter().position(|s| s.title_id == candidate) else {
+        return Decision {
+            verdict: Verdict::Hide(HideReason::Unavailable),
+            approximate: false,
+        };
+    };
+    let me = &franchise[at];
+    if let Some(seen) = me.diary {
+        return done(match (seen.status, opts.include_planned) {
+            (Status::Planned, true) => Verdict::Show(Label::Planned),
+            (Status::Planned, false) => Verdict::Hide(HideReason::PlannedHidden),
+            _ => Verdict::Hide(HideReason::InDiary),
+        });
+    }
+    let side_of = |s: &Sibling| is_side(s.side, s.kind.as_deref());
+    if side_of(me) {
+        return done(if opts.include_side {
+            Verdict::Show(Label::SideStory)
+        } else {
+            Verdict::Hide(HideReason::SideStory)
+        });
+    }
+    // начатые и просмотренные части основной истории (в «планах» — ещё не смотрел)
+    let watched_main = |i: usize| {
+        let s = &franchise[i];
+        !side_of(s) && s.diary.is_some_and(|d| d.status != Status::Planned)
+    };
+    if (at + 1..franchise.len()).any(watched_main) {
+        // уже смотрит более поздние части: кандидат — приквел (или пропущенный сезон)
+        return done(if opts.include_prequels {
+            Verdict::Show(Label::Prequel)
+        } else {
+            Verdict::Hide(HideReason::PrequelsHidden)
+        });
+    }
+    let Some(last) = (0..at).rev().find(|i| watched_main(*i)) else {
+        return done(Verdict::Show(Label::Fresh));
+    };
+    // между последней просмотренной частью и кандидатом есть непросмотренная часть основной истории: сначала она
+    let skipped = (last + 1..at).any(|i| {
+        let s = &franchise[i];
+        !side_of(s) && s.diary.is_none_or(|d| d.status == Status::Planned)
+    });
+    if skipped {
+        return done(Verdict::Hide(HideReason::NotNext));
+    }
+    let prev = &franchise[last];
+    let seen = prev.diary.expect("watched_main гарантирует запись");
+    done(match seen.status {
+        Status::Dropped => Verdict::Hide(HideReason::PreviousDisliked),
+        Status::Watching | Status::OnHold => Verdict::Hide(HideReason::PreviousInProgress),
+        _ if seen.affinity == Some(Affinity::Disliked) => {
+            Verdict::Hide(HideReason::PreviousDisliked)
+        }
+        _ => Verdict::Show(Label::Sequel {
+            after: prev.title_id,
+        }),
+    })
+}
+
+#[derive(FromRow)]
+struct Row {
+    candidate: i64,
+    title_id: i64,
+    side_story: Option<bool>,
+    kind: Option<String>,
+    status: Option<Status>,
+}
+
+/// Решения по кандидатам для пользователя. Видимость и 18+ — единый предикат `visible!`: невидимый или неизвестный тайтл получает
+/// `Hide(Unavailable)`. Порядок результата повторяет порядок `candidates`.
+pub async fn evaluate(
+    db: &PgPool,
+    user_id: i64,
+    candidates: &[i64],
+    opts: &Options,
+) -> Result<Vec<(i64, Decision)>, ApiError> {
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    let profile = taste::load(db, user_id).await?;
+    let affinity: HashMap<i64, Affinity> = profile
+        .titles
+        .iter()
+        .map(|t| (t.title_id, t.affinity))
+        .collect();
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "select c.id as candidate, t.id as title_id, ft.side_story, t.kind, e.status
+         from unnest($2::bigint[]) as c(id)
+         left join catalog.franchise_titles cf on cf.title_id = c.id
+         join lateral (
+             select f.title_id from catalog.franchise_titles f where f.franchise_id = cf.franchise_id
+             union
+             select c.id
+         ) s(title_id) on true
+         join catalog.titles t on t.id = s.title_id and ",
+        visible!("t"),
+        "
+         left join catalog.franchise_titles ft on ft.title_id = t.id
+         left join diary.entries e on e.user_id = $1 and e.title_id = t.id
+         order by c.id, t.aired_on nulls last, t.id"
+    ))
+    .bind(user_id)
+    .bind(candidates)
+    .fetch_all(db)
+    .await?;
+    let mut by_candidate: HashMap<i64, Vec<Sibling>> = HashMap::new();
+    for r in rows {
+        by_candidate.entry(r.candidate).or_default().push(Sibling {
+            title_id: r.title_id,
+            side: r.side_story,
+            kind: r.kind,
+            diary: r.status.map(|status| Seen {
+                status,
+                affinity: affinity.get(&r.title_id).copied(),
+            }),
+        });
+    }
+    Ok(candidates
+        .iter()
+        .map(|id| {
+            let franchise = by_candidate.get(id).map(Vec::as_slice).unwrap_or(&[]);
+            (*id, decide(*id, franchise, opts))
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(id: i64, side: Option<bool>, status: Option<Status>, aff: Option<Affinity>) -> Sibling {
+        Sibling {
+            title_id: id,
+            side,
+            kind: Some("tv".into()),
+            diary: status.map(|status| Seen {
+                status,
+                affinity: aff,
+            }),
+        }
+    }
+
+    fn main_title(id: i64, status: Option<Status>, aff: Option<Affinity>) -> Sibling {
+        s(id, Some(false), status, aff)
+    }
+
+    fn verdict(candidate: i64, f: &[Sibling]) -> Verdict {
+        decide(candidate, f, &Options::default()).verdict
+    }
+
+    const LIKED: Option<Affinity> = Some(Affinity::Liked);
+
+    #[test]
+    fn a_title_in_the_diary_is_hidden_and_a_planned_one_is_marked() {
+        for status in [
+            Status::Watching,
+            Status::Completed,
+            Status::OnHold,
+            Status::Dropped,
+        ] {
+            let f = [main_title(1, Some(status), None)];
+            assert_eq!(verdict(1, &f), Verdict::Hide(HideReason::InDiary));
+        }
+        let planned = [main_title(1, Some(Status::Planned), None)];
+        assert_eq!(verdict(1, &planned), Verdict::Show(Label::Planned));
+        let off = Options {
+            include_planned: false,
+            ..Options::default()
+        };
+        assert_eq!(
+            decide(1, &planned, &off).verdict,
+            Verdict::Hide(HideReason::PlannedHidden)
+        );
+    }
+
+    #[test]
+    fn a_title_without_a_franchise_or_a_diary_trace_is_fresh() {
+        assert_eq!(
+            verdict(1, &[main_title(1, None, None)]),
+            Verdict::Show(Label::Fresh)
+        );
+        // во франшизе, где пользователь ничего не смотрел
+        let f = [main_title(1, None, None), main_title(2, None, None)];
+        assert_eq!(verdict(2, &f), Verdict::Show(Label::Fresh));
+    }
+
+    #[test]
+    fn the_second_season_of_a_watched_show_is_a_sequel() {
+        // сценарий владельца: посмотрел первый сезон, о втором не знал
+        let f = [
+            main_title(1, Some(Status::Completed), LIKED),
+            main_title(2, None, None),
+        ];
+        assert_eq!(verdict(2, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        // просмотрено без оценки (сигнала нет) — тоже продолжение
+        let unrated = [
+            main_title(1, Some(Status::Completed), None),
+            main_title(2, None, None),
+        ];
+        assert_eq!(
+            verdict(2, &unrated),
+            Verdict::Show(Label::Sequel { after: 1 })
+        );
+        // нейтральная оценка не отбивает продолжение
+        let neutral = [
+            main_title(1, Some(Status::Completed), Some(Affinity::Neutral)),
+            main_title(2, None, None),
+        ];
+        assert_eq!(
+            verdict(2, &neutral),
+            Verdict::Show(Label::Sequel { after: 1 })
+        );
+    }
+
+    #[test]
+    fn no_sequel_after_a_disliked_dropped_or_unfinished_part() {
+        let after = |status, aff| [main_title(1, Some(status), aff), main_title(2, None, None)];
+        assert_eq!(
+            verdict(2, &after(Status::Completed, Some(Affinity::Disliked))),
+            Verdict::Hide(HideReason::PreviousDisliked)
+        );
+        assert_eq!(
+            verdict(2, &after(Status::Dropped, None)),
+            Verdict::Hide(HideReason::PreviousDisliked)
+        );
+        assert_eq!(
+            verdict(2, &after(Status::Watching, None)),
+            Verdict::Hide(HideReason::PreviousInProgress)
+        );
+        assert_eq!(
+            verdict(2, &after(Status::OnHold, None)),
+            Verdict::Hide(HideReason::PreviousInProgress)
+        );
+    }
+
+    #[test]
+    fn only_the_next_part_is_offered_not_the_one_after_it() {
+        let f = [
+            main_title(1, Some(Status::Completed), LIKED),
+            main_title(2, None, None),
+            main_title(3, None, None),
+        ];
+        assert_eq!(verdict(2, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        assert_eq!(verdict(3, &f), Verdict::Hide(HideReason::NotNext));
+        // второй сезон в «планах» — он и есть следующий, третий не предлагаем
+        let planned_second = [
+            main_title(1, Some(Status::Completed), LIKED),
+            main_title(2, Some(Status::Planned), None),
+            main_title(3, None, None),
+        ];
+        assert_eq!(
+            verdict(3, &planned_second),
+            Verdict::Hide(HideReason::NotNext)
+        );
+    }
+
+    #[test]
+    fn an_earlier_part_than_the_watched_one_is_a_prequel_with_a_toggle() {
+        let f = [
+            main_title(1, None, None),
+            main_title(2, Some(Status::Completed), LIKED),
+        ];
+        assert_eq!(verdict(1, &f), Verdict::Show(Label::Prequel));
+        let off = Options {
+            include_prequels: false,
+            ..Options::default()
+        };
+        assert_eq!(
+            decide(1, &f, &off).verdict,
+            Verdict::Hide(HideReason::PrequelsHidden)
+        );
+        // пропущенный сезон между двумя просмотренными — тоже «ранняя часть», а не продолжение
+        let gap = [
+            main_title(1, Some(Status::Completed), LIKED),
+            main_title(2, None, None),
+            main_title(3, Some(Status::Completed), LIKED),
+        ];
+        assert_eq!(verdict(2, &gap), Verdict::Show(Label::Prequel));
+    }
+
+    #[test]
+    fn side_stories_follow_the_toggle_and_do_not_anchor_a_sequel() {
+        let special = s(2, Some(true), None, None);
+        let f = [
+            main_title(1, Some(Status::Completed), LIKED),
+            special.clone(),
+            main_title(3, None, None),
+        ];
+        assert_eq!(verdict(2, &f), Verdict::Hide(HideReason::SideStory));
+        let with_side = Options {
+            include_side: true,
+            ..Options::default()
+        };
+        assert_eq!(
+            decide(2, &f, &with_side).verdict,
+            Verdict::Show(Label::SideStory)
+        );
+        // спешл между сезонами не мешает продолжению
+        assert_eq!(verdict(3, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        // просмотренный спешл не делает следующий сезон «продолжением»: якорь — основная история
+        let watched_special = [
+            s(1, Some(true), Some(Status::Completed), LIKED),
+            main_title(2, None, None),
+        ];
+        assert_eq!(verdict(2, &watched_special), Verdict::Show(Label::Fresh));
+    }
+
+    #[test]
+    fn without_the_side_flag_the_kind_decides_and_the_answer_is_approximate() {
+        let ova = Sibling {
+            title_id: 2,
+            side: None,
+            kind: Some("ova".into()),
+            diary: None,
+        };
+        let f = [main_title(1, Some(Status::Completed), LIKED), ova];
+        let d = decide(2, &f, &Options::default());
+        assert_eq!(d.verdict, Verdict::Hide(HideReason::SideStory));
+        assert!(d.approximate);
+        // тайтл без франшизы признака не требует
+        let lone = [Sibling {
+            title_id: 5,
+            side: None,
+            kind: Some("tv".into()),
+            diary: None,
+        }];
+        let d = decide(5, &lone, &Options::default());
+        assert_eq!(d.verdict, Verdict::Show(Label::Fresh));
+        assert!(!d.approximate);
+    }
+
+    #[test]
+    fn an_unknown_candidate_is_unavailable() {
+        assert_eq!(
+            verdict(9, &[main_title(1, None, None)]),
+            Verdict::Hide(HideReason::Unavailable)
+        );
+        assert_eq!(verdict(9, &[]), Verdict::Hide(HideReason::Unavailable));
+    }
+}
