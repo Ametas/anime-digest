@@ -4,7 +4,10 @@
 mod common;
 
 use anime_api::services::{
-    catalog::ingest::{self, Outcome, QuarantineKind},
+    catalog::{
+        franchise_link,
+        ingest::{self, Outcome, QuarantineKind},
+    },
     providers::{BadRecord, CrossId, NameEntry, NameKind, ReleaseStatus, SourceTitle},
 };
 use axum::http::{Method, StatusCode};
@@ -320,4 +323,88 @@ async fn pin_unlink_and_purge_work_through_http(pool: PgPool) {
             .unwrap();
         assert_eq!(n, 1, "{action} пишется в аудит");
     }
+}
+
+#[sqlx::test]
+async fn franchise_coverage_counts_visible_titles_flags_and_needs_the_admin_scope(pool: PgPool) {
+    let app = TestApp::with_vars(pool, PROVIDERS).await;
+    let mut ids = Vec::new();
+    for (i, kind) in ["tv", "tv", "ova", "tv"].into_iter().enumerate() {
+        let id = app
+            .seed(&Fixture::new(9000 + i as i64, "T", "Т", "released"))
+            .await;
+        sqlx::query("update catalog.titles set kind = $2 where id = $1")
+            .bind(id)
+            .bind(kind)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    // франшиза из трёх тайтлов (у одного признак побочной истории неизвестен) и один одиночный ТВ-сериал
+    let mut tx = app.pool.begin().await.unwrap();
+    franchise_link::link(&mut tx, "shikimori", "cov", &ids[..3])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("update catalog.franchise_titles set side_story = (title_id = $1) where title_id = any($2) and title_id <> $3")
+        .bind(ids[2])
+        .bind(&ids[..3])
+        .bind(ids[1])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
+    let denied = app
+        .call(
+            Method::GET,
+            "/v1/admin/catalog/franchise-coverage",
+            Some(TOK_DIARY),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    let r = admin(
+        &app,
+        Method::GET,
+        "/v1/admin/catalog/franchise-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body;
+    assert_eq!(
+        [
+            &b["titles"],
+            &b["with_franchise"],
+            &b["alone"],
+            &b["alone_tv"],
+            &b["franchises"],
+            &b["multi"],
+            &b["multi_titles"],
+        ]
+        .map(|v| v.as_i64().unwrap()),
+        [4, 3, 1, 1, 1, 1, 3],
+        "{b}"
+    );
+    assert_eq!(
+        [
+            &b["flag_main"],
+            &b["flag_side"],
+            &b["flag_unknown"],
+            &b["multi_with_unknown"]
+        ]
+        .map(|v| v.as_i64().unwrap()),
+        [1, 1, 1, 1],
+        "{b}"
+    );
+    let shiki = b["by_provider"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["provider"] == "shikimori")
+        .unwrap();
+    assert_eq!(shiki["titles"], 4);
+    assert_eq!(shiki["franchise_keys"], 1);
 }

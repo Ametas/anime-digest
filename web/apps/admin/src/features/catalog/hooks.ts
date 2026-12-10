@@ -35,6 +35,15 @@ export function useSwitchProvider() {
   });
 }
 
+/** Охват франшиз среди видимых тайтлов: от него зависят «Продолжения» и приквелы в рекомендациях. */
+export function useFranchiseCoverage() {
+  return useQuery({
+    queryKey: ['admin', 'franchise-coverage'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/catalog/franchise-coverage')).data!,
+    staleTime: 60_000,
+  });
+}
+
 /** Функции, которые переключаются из админки (замена флагов `.env`), и их состояние. */
 export function useFeatures() {
   return useQuery({

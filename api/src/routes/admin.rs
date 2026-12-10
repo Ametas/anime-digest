@@ -16,6 +16,7 @@ use crate::{
                 self as catalog_admin, DetachBody, PinBody, ProvidersHealth, PurgeBody,
                 PurgeResult, QuarantineList, QuarantineQuery, UnlinkBody, UnlinkResult,
             },
+            admin_coverage::{self, FranchiseCoverage},
             franchise_link::{DetachResult, DissolveResult},
         },
     },
@@ -227,6 +228,21 @@ pub async fn feature_switch(
     Ok(Json(FeaturesList {
         items: crate::services::providers::switches::features(state.providers.config()),
     }))
+}
+
+/// Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/catalog/franchise-coverage",
+    operation_id = "admin_franchise_coverage",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses((status = 200, body = FranchiseCoverage), (status = 403, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn franchise_coverage(
+    State(state): State<AppState>,
+) -> Result<Json<FranchiseCoverage>, ApiError> {
+    Ok(Json(admin_coverage::franchise_coverage(&state.db).await?))
 }
 
 /// Карантин каталога: записи, которые нельзя было принять или сопоставить автоматически.

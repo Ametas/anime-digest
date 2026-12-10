@@ -282,6 +282,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/catalog/quarantine", get(admin::catalog_quarantine))
         .route(
+            "/admin/catalog/franchise-coverage",
+            get(admin::franchise_coverage),
+        )
+        .route(
             "/admin/catalog/quarantine/{id}/ignore",
             post(admin::catalog_quarantine_ignore),
         )
