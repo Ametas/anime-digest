@@ -202,7 +202,7 @@ pub async fn features(State(state): State<AppState>) -> Json<FeaturesList> {
     operation_id = "admin_feature_switch",
     tag = "admin",
     security(("service_token" = [])),
-    params(("key" = String, Path, description = "Ключ функции: dub_subscriptions")),
+    params(("key" = String, Path, description = "Ключ функции: dub_subscriptions, recommendations")),
     request_body = ProviderSwitchBody,
     responses(
         (status = 200, body = FeaturesList),

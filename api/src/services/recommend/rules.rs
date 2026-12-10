@@ -7,8 +7,8 @@
 //! | в «планах» | показать с пометкой «в планах» (настройка `include_planned`) |
 //! | побочная история | скрыть (настройка `include_side`: показать с пометкой) |
 //! | следующая часть основной истории после просмотренной, которая не разонравилась | показать «продолжение: вы смотрели …» |
+//! | следующая часть, а предыдущую смотрят прямо сейчас или отложили (решение владельца 10.12.2026) | показать «продолжение: вы смотрите …» |
 //! | следующая часть, а предыдущая брошена или не понравилась | скрыть |
-//! | следующая часть, а предыдущую смотрят прямо сейчас (или отложили) | скрыть |
 //! | часть, до которой не досмотрены более ранние (между просмотренной и кандидатом есть непросмотренная) | скрыть: предложится та, что идёт следующей |
 //! | более ранняя часть основной истории, чем уже просмотренная (приквел, пропущенный сезон) | показать с бейджем «приквел» (настройка `include_prequels`) |
 //! | франшиза без записей в дневнике или тайтл без франшизы | показать как новое |
@@ -70,8 +70,8 @@ pub enum Label {
     Fresh,
     /// Уже в «планах».
     Planned,
-    /// Продолжение просмотренного тайтла `after`.
-    Sequel { after: i64 },
+    /// Продолжение тайтла `after`, который пользователь досмотрел (`in_progress: false`) или смотрит или отложил (`true`).
+    Sequel { after: i64, in_progress: bool },
     /// Более ранняя часть основной истории.
     Prequel,
     /// Побочная история.
@@ -86,7 +86,6 @@ pub enum HideReason {
     SideStory,
     PrequelsHidden,
     PreviousDisliked,
-    PreviousInProgress,
     /// Раньше идёт часть, которую пользователь ещё не смотрел: предлагается она.
     NotNext,
     /// Тайтла нет в каталоге или он невидим.
@@ -163,12 +162,13 @@ pub fn decide(candidate: i64, franchise: &[Sibling], opts: &Options) -> Decision
     let seen = prev.diary.expect("watched_main гарантирует запись");
     done(match seen.status {
         Status::Dropped => Verdict::Hide(HideReason::PreviousDisliked),
-        Status::Watching | Status::OnHold => Verdict::Hide(HideReason::PreviousInProgress),
+        // начатое и отложенное продолжением тоже считается, пока не брошено; оценка тут может быть уже поставлена («не понравилось» отбивает)
         _ if seen.affinity == Some(Affinity::Disliked) => {
             Verdict::Hide(HideReason::PreviousDisliked)
         }
-        _ => Verdict::Show(Label::Sequel {
+        status => Verdict::Show(Label::Sequel {
             after: prev.title_id,
+            in_progress: matches!(status, Status::Watching | Status::OnHold),
         }),
     })
 }
@@ -307,7 +307,13 @@ mod tests {
             main_title(1, Some(Status::Completed), LIKED),
             main_title(2, None, None),
         ];
-        assert_eq!(verdict(2, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        assert_eq!(
+            verdict(2, &f),
+            Verdict::Show(Label::Sequel {
+                after: 1,
+                in_progress: false
+            })
+        );
         // просмотрено без оценки (сигнала нет) — тоже продолжение
         let unrated = [
             main_title(1, Some(Status::Completed), None),
@@ -315,7 +321,10 @@ mod tests {
         ];
         assert_eq!(
             verdict(2, &unrated),
-            Verdict::Show(Label::Sequel { after: 1 })
+            Verdict::Show(Label::Sequel {
+                after: 1,
+                in_progress: false
+            })
         );
         // нейтральная оценка не отбивает продолжение
         let neutral = [
@@ -324,12 +333,15 @@ mod tests {
         ];
         assert_eq!(
             verdict(2, &neutral),
-            Verdict::Show(Label::Sequel { after: 1 })
+            Verdict::Show(Label::Sequel {
+                after: 1,
+                in_progress: false
+            })
         );
     }
 
     #[test]
-    fn no_sequel_after_a_disliked_dropped_or_unfinished_part() {
+    fn no_sequel_after_a_disliked_or_dropped_part() {
         let after = |status, aff| [main_title(1, Some(status), aff), main_title(2, None, None)];
         assert_eq!(
             verdict(2, &after(Status::Completed, Some(Affinity::Disliked))),
@@ -339,14 +351,21 @@ mod tests {
             verdict(2, &after(Status::Dropped, None)),
             Verdict::Hide(HideReason::PreviousDisliked)
         );
-        assert_eq!(
-            verdict(2, &after(Status::Watching, None)),
-            Verdict::Hide(HideReason::PreviousInProgress)
-        );
-        assert_eq!(
-            verdict(2, &after(Status::OnHold, None)),
-            Verdict::Hide(HideReason::PreviousInProgress)
-        );
+    }
+
+    #[test]
+    fn a_sequel_of_a_title_being_watched_or_on_hold_is_shown_as_in_progress() {
+        // решение владельца 10.12.2026: если предыдущая часть не брошена, продолжение показываем
+        let after = |status| [main_title(1, Some(status), None), main_title(2, None, None)];
+        for status in [Status::Watching, Status::OnHold] {
+            assert_eq!(
+                verdict(2, &after(status)),
+                Verdict::Show(Label::Sequel {
+                    after: 1,
+                    in_progress: true
+                })
+            );
+        }
     }
 
     #[test]
@@ -356,7 +375,13 @@ mod tests {
             main_title(2, None, None),
             main_title(3, None, None),
         ];
-        assert_eq!(verdict(2, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        assert_eq!(
+            verdict(2, &f),
+            Verdict::Show(Label::Sequel {
+                after: 1,
+                in_progress: false
+            })
+        );
         assert_eq!(verdict(3, &f), Verdict::Hide(HideReason::NotNext));
         // второй сезон в «планах» — он и есть следующий, третий не предлагаем
         let planned_second = [
@@ -412,7 +437,13 @@ mod tests {
             Verdict::Show(Label::SideStory)
         );
         // спешл между сезонами не мешает продолжению
-        assert_eq!(verdict(3, &f), Verdict::Show(Label::Sequel { after: 1 }));
+        assert_eq!(
+            verdict(3, &f),
+            Verdict::Show(Label::Sequel {
+                after: 1,
+                in_progress: false
+            })
+        );
         // просмотренный спешл не делает следующий сезон «продолжением»: якорь — основная история
         let watched_special = [
             s(1, Some(true), Some(Status::Completed), LIKED),

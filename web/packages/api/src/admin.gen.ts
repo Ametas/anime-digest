@@ -1526,7 +1526,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Ключ функции: dub_subscriptions */
+                /** @description Ключ функции: dub_subscriptions, recommendations */
                 key: string;
             };
             cookie?: never;

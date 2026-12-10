@@ -97,7 +97,10 @@ async fn a_watched_first_season_makes_the_second_one_a_sequel_and_hides_the_thir
         v,
         [
             Verdict::Hide(HideReason::InDiary),
-            Verdict::Show(Label::Sequel { after: w.s1 }),
+            Verdict::Show(Label::Sequel {
+                after: w.s1,
+                in_progress: false
+            }),
             Verdict::Hide(HideReason::SideStory),
             Verdict::Hide(HideReason::NotNext),
             Verdict::Show(Label::Fresh),

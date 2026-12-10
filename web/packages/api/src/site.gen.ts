@@ -1333,6 +1333,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/continuations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
+         *     являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
+         */
+        get: operations["get_continuations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/referrals": {
         parameters: {
             query?: never;
@@ -1815,6 +1835,26 @@ export interface components {
         };
         CodeBody: {
             code: string;
+        };
+        /** @description Продолжение тайтла из дневника. */
+        Continuation: {
+            /** @description Тайтл дневника, продолжением которого он является. */
+            after: components["schemas"]["TitleBrief"];
+            /** @description Решение опирается на догадку по виду тайтла: у части франшизы признака «побочная история» ещё нет. */
+            approximate: boolean;
+            /** @description Предыдущая часть ещё смотрится или отложена (иначе досмотрена). */
+            in_progress: boolean;
+            /**
+             * Format: date-time
+             * @description Когда выйдет следующая серия (только у идущих).
+             */
+            next_episode_at?: string | null;
+            /** @description Предлагаемый тайтл (следующая часть основной истории). */
+            title: components["schemas"]["TitleBrief"];
+        };
+        Continuations: {
+            /** @description Свежие сверху: по последнему действию пользователя с предыдущей частью. */
+            items: components["schemas"]["Continuation"][];
         };
         CreateEntry: {
             note?: string | null;
@@ -6601,6 +6641,45 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_continuations: {
+        parameters: {
+            query?: {
+                /** @description Сколько продолжений вернуть, 1–50 (по умолчанию 20). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Continuations"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

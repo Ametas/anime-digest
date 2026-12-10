@@ -31,6 +31,10 @@ pub struct ProvidersConfig {
     pub dub_subscriptions: Switch,
     /// Значение `DUB_SUBSCRIPTIONS_ENABLED` из `.env`: к нему возвращается функция, когда переключатель в админке снят.
     pub dub_default: bool,
+    /// Персональные рекомендации (по умолчанию выключены: до выкатки их видит только владелец, включив в админке). Ключ функции `recommendations`.
+    pub recommendations: Switch,
+    /// Значение `RECOMMENDATIONS_ENABLED` из `.env`.
+    pub recommendations_default: bool,
 }
 
 impl ProvidersConfig {
@@ -106,6 +110,7 @@ impl ProvidersConfig {
         let link_exclude = env.providers("CATALOG_LINK_EXCLUDE", Vec::new)?;
 
         let dub_default = env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?;
+        let recommendations_default = env.flag("RECOMMENDATIONS_ENABLED", false)?;
         Ok(Self {
             providers,
             priorities: Priorities::new(default_order, groups),
@@ -120,6 +125,8 @@ impl ProvidersConfig {
             lookup_quota_per_min: env.num("SOURCE_LOOKUP_PER_USER_PER_MIN", 40)?.max(1),
             dub_subscriptions: Switch::new(dub_default),
             dub_default,
+            recommendations: Switch::new(recommendations_default),
+            recommendations_default,
         })
     }
 }
