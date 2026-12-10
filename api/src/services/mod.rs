@@ -210,6 +210,7 @@ pub mod friends;
 pub mod notify;
 pub mod payload;
 pub mod providers;
+pub mod recommend;
 pub mod referrals;
 pub mod schedule;
 pub mod site;
