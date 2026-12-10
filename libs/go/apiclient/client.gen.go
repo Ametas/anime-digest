@@ -901,6 +901,45 @@ type FranchiseChips struct {
 	Items []FranchiseChip `json:"items"`
 }
 
+// FranchiseCoverage Охват франшиз среди видимых тайтлов (единый предикат `visible!`: 18+, скрытые и непроверенные не считаются).
+type FranchiseCoverage struct {
+	// Alone Тайтлы без франшизы.
+	Alone int64 `json:"alone"`
+
+	// AloneTv Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.
+	AloneTv int64 `json:"alone_tv"`
+
+	// ByProvider По источникам.
+	ByProvider []ProviderCoverage `json:"by_provider"`
+
+	// FlagMain Из них: основная история (`side_story = false`).
+	FlagMain int64 `json:"flag_main"`
+
+	// FlagSide Из них: побочная история (`side_story = true`).
+	FlagSide int64 `json:"flag_side"`
+
+	// FlagUnknown Из них: признак ещё неизвестен (решается по виду тайтла, ответы помечаются `approximate`).
+	FlagUnknown int64 `json:"flag_unknown"`
+
+	// Franchises Франшиз, в которых есть видимые тайтлы.
+	Franchises int64 `json:"franchises"`
+
+	// Multi Франшиз из двух и более видимых тайтлов: только в них возможны продолжения и приквелы.
+	Multi int64 `json:"multi"`
+
+	// MultiTitles Тайтлов в таких франшизах.
+	MultiTitles int64 `json:"multi_titles"`
+
+	// MultiWithUnknown Франшиз из двух и более тайтлов, где признак неизвестен хотя бы у одного.
+	MultiWithUnknown int64 `json:"multi_with_unknown"`
+
+	// Titles Видимых тайтлов всего.
+	Titles int64 `json:"titles"`
+
+	// WithFranchise Из них лежат в какой-нибудь франшизе (возможно, из одного тайтла).
+	WithFranchise int64 `json:"with_franchise"`
+}
+
 // FranchiseGroup Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
 // тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
 type FranchiseGroup struct {
@@ -1610,6 +1649,16 @@ type Profile struct {
 	// Timezone Название IANA, например `Europe/Moscow`.
 	Timezone string `json:"timezone"`
 	UserId   int64  `json:"user_id"`
+}
+
+// ProviderCoverage defines model for ProviderCoverage.
+type ProviderCoverage struct {
+	// FranchiseKeys Франшиз, ключ которых дал этот источник.
+	FranchiseKeys int64  `json:"franchise_keys"`
+	Provider      string `json:"provider"`
+
+	// Titles Видимых тайтлов, у которых есть запись этого источника.
+	Titles int64 `json:"titles"`
 }
 
 // ProviderHealth Видимое состояние источника: для эндпоинта админки и строк лога.
@@ -3174,6 +3223,11 @@ type ClientInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminFranchiseCoverage Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
+	//
+	// Corresponds with GET /v1/admin/catalog/franchise-coverage (the `AdminFranchiseCoverage` operationId).
+	AdminFranchiseCoverage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// FranchiseAllow Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
 	//
 	// Corresponds with DELETE /v1/admin/catalog/franchises/blocks/{title_id} (the `FranchiseAllow` operationId).
@@ -4330,6 +4384,21 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminFranchiseCoverage Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
+//
+// Corresponds with GET /v1/admin/catalog/franchise-coverage (the `AdminFranchiseCoverage` operationId).
+func (c *Client) AdminFranchiseCoverage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminFranchiseCoverageRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7282,6 +7351,33 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/ready"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminFranchiseCoverageRequest constructs an http.Request for the AdminFranchiseCoverage method
+func NewAdminFranchiseCoverageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/franchise-coverage"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -12747,6 +12843,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/catalog/franchise-coverage (the `AdminFranchiseCoverage` operationId).
+	AdminFranchiseCoverageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminFranchiseCoverageResponse, error)
+
 	// FranchiseAllowWithResponse Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -14136,6 +14239,54 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminFranchiseCoverageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FranchiseCoverage
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminFranchiseCoverageResponse) GetJSON200() *FranchiseCoverage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminFranchiseCoverageResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminFranchiseCoverageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminFranchiseCoverageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminFranchiseCoverageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminFranchiseCoverageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21142,6 +21293,19 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/catalog/franchise-coverage (the `AdminFranchiseCoverage` operationId).
+func (c *ClientWithResponses) AdminFranchiseCoverageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminFranchiseCoverageResponse, error) {
+	rsp, err := c.AdminFranchiseCoverage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminFranchiseCoverageResponse(rsp)
+}
+
 // FranchiseAllowWithResponse Снять запрет автоматической привязки тайтла к франшизам. Идемпотентно.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -23562,6 +23726,39 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminFranchiseCoverageResponse parses an HTTP response from a AdminFranchiseCoverageWithResponse call
+func ParseAdminFranchiseCoverageResponse(rsp *http.Response) (*AdminFranchiseCoverageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminFranchiseCoverageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FranchiseCoverage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 

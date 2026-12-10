@@ -2,6 +2,23 @@
 // Файл создаёт `make gen` (web/packages/api/scripts/gen.mjs). Руками не правим.
 
 export interface paths {
+    "/v1/admin/catalog/franchise-coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность. */
+        get: operations["admin_franchise_coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog/franchises/blocks/{title_id}": {
         parameters: {
             query?: never;
@@ -637,6 +654,66 @@ export interface components {
         FeaturesList: {
             items: components["schemas"]["FeatureStatus"][];
         };
+        /** @description Охват франшиз среди видимых тайтлов (единый предикат `visible!`: 18+, скрытые и непроверенные не считаются). */
+        FranchiseCoverage: {
+            /**
+             * Format: int64
+             * @description Тайтлы без франшизы.
+             */
+            alone: number;
+            /**
+             * Format: int64
+             * @description Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.
+             */
+            alone_tv: number;
+            /** @description По источникам. */
+            by_provider: components["schemas"]["ProviderCoverage"][];
+            /**
+             * Format: int64
+             * @description Из них: основная история (`side_story = false`).
+             */
+            flag_main: number;
+            /**
+             * Format: int64
+             * @description Из них: побочная история (`side_story = true`).
+             */
+            flag_side: number;
+            /**
+             * Format: int64
+             * @description Из них: признак ещё неизвестен (решается по виду тайтла, ответы помечаются `approximate`).
+             */
+            flag_unknown: number;
+            /**
+             * Format: int64
+             * @description Франшиз, в которых есть видимые тайтлы.
+             */
+            franchises: number;
+            /**
+             * Format: int64
+             * @description Франшиз из двух и более видимых тайтлов: только в них возможны продолжения и приквелы.
+             */
+            multi: number;
+            /**
+             * Format: int64
+             * @description Тайтлов в таких франшизах.
+             */
+            multi_titles: number;
+            /**
+             * Format: int64
+             * @description Франшиз из двух и более тайтлов, где признак неизвестен хотя бы у одного.
+             */
+            multi_with_unknown: number;
+            /**
+             * Format: int64
+             * @description Видимых тайтлов всего.
+             */
+            titles: number;
+            /**
+             * Format: int64
+             * @description Из них лежат в какой-нибудь франшизе (возможно, из одного тайтла).
+             */
+            with_franchise: number;
+        };
         GrantRequest: {
             /**
              * Format: int64
@@ -837,6 +914,19 @@ export interface components {
             title: string;
             /** @description Ссылка-идентификатор типа ошибки. */
             type: string;
+        };
+        ProviderCoverage: {
+            /**
+             * Format: int64
+             * @description Франшиз, ключ которых дал этот источник.
+             */
+            franchise_keys: number;
+            provider: string;
+            /**
+             * Format: int64
+             * @description Видимых тайтлов, у которых есть запись этого источника.
+             */
+            titles: number;
         };
         /** @description Видимое состояние источника: для эндпоинта админки и строк лога. */
         ProviderHealth: {
@@ -1081,6 +1171,33 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_franchise_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FranchiseCoverage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     franchise_allow: {
         parameters: {
             query?: never;

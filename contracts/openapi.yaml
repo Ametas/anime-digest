@@ -40,6 +40,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /v1/admin/catalog/franchise-coverage:
+    get:
+      tags:
+      - admin
+      summary: 'Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.'
+      operationId: admin_franchise_coverage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FranchiseCoverage'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/catalog/franchises/blocks/{title_id}:
     delete:
       tags:
@@ -5373,6 +5392,72 @@ components:
           items:
             $ref: '#/components/schemas/FranchiseChip'
           description: По названию, без учёта регистра.
+    FranchiseCoverage:
+      type: object
+      description: 'Охват франшиз среди видимых тайтлов (единый предикат `visible!`: 18+, скрытые и непроверенные не считаются).'
+      required:
+      - titles
+      - with_franchise
+      - alone
+      - alone_tv
+      - franchises
+      - multi
+      - multi_titles
+      - flag_main
+      - flag_side
+      - flag_unknown
+      - multi_with_unknown
+      - by_provider
+      properties:
+        alone:
+          type: integer
+          format: int64
+          description: Тайтлы без франшизы.
+        alone_tv:
+          type: integer
+          format: int64
+          description: 'Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.'
+        by_provider:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderCoverage'
+          description: По источникам.
+        flag_main:
+          type: integer
+          format: int64
+          description: 'Из них: основная история (`side_story = false`).'
+        flag_side:
+          type: integer
+          format: int64
+          description: 'Из них: побочная история (`side_story = true`).'
+        flag_unknown:
+          type: integer
+          format: int64
+          description: 'Из них: признак ещё неизвестен (решается по виду тайтла, ответы помечаются `approximate`).'
+        franchises:
+          type: integer
+          format: int64
+          description: Франшиз, в которых есть видимые тайтлы.
+        multi:
+          type: integer
+          format: int64
+          description: 'Франшиз из двух и более видимых тайтлов: только в них возможны продолжения и приквелы.'
+        multi_titles:
+          type: integer
+          format: int64
+          description: Тайтлов в таких франшизах.
+        multi_with_unknown:
+          type: integer
+          format: int64
+          description: Франшиз из двух и более тайтлов, где признак неизвестен хотя бы у одного.
+        titles:
+          type: integer
+          format: int64
+          description: Видимых тайтлов всего.
+        with_franchise:
+          type: integer
+          format: int64
+          description: Из них лежат в какой-нибудь франшизе (возможно, из одного тайтла).
     FranchiseGroup:
       type: object
       description: |-
@@ -6769,6 +6854,23 @@ components:
         user_id:
           type: integer
           format: int64
+    ProviderCoverage:
+      type: object
+      required:
+      - provider
+      - titles
+      - franchise_keys
+      properties:
+        franchise_keys:
+          type: integer
+          format: int64
+          description: Франшиз, ключ которых дал этот источник.
+        provider:
+          type: string
+        titles:
+          type: integer
+          format: int64
+          description: Видимых тайтлов, у которых есть запись этого источника.
     ProviderHealth:
       type: object
       description: 'Видимое состояние источника: для эндпоинта админки и строк лога.'
