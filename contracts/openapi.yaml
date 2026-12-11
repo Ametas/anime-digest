@@ -5028,6 +5028,7 @@ components:
       type: object
       required:
       - model
+      - prompt_version
       - battles
       - wins
       - losses
@@ -5074,6 +5075,9 @@ components:
           format: int64
         model:
           type: string
+        prompt_version:
+          type: string
+          description: Версия системного промпта, на которой сыграны эти диалоги.
         ties:
           type: integer
           format: int64

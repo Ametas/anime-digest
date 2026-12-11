@@ -75,9 +75,10 @@ function StatsPanel() {
       {models.length > 0 && (
         <DataTable
           aria-label={t('arena.stats.title')}
-          minWidth={760}
+          minWidth={820}
           columns={[
             { key: 'model', label: t('arena.stats.model') },
+            { key: 'prompt', label: t('arena.stats.prompt') },
             { key: 'battles', label: t('arena.stats.battles'), numeric: true },
             { key: 'wins', label: t('arena.stats.wins'), numeric: true },
             { key: 'losses', label: t('arena.stats.losses'), numeric: true },
@@ -89,9 +90,10 @@ function StatsPanel() {
             { key: 'errors', label: t('arena.stats.errors'), numeric: true },
           ]}
           rows={models.map((m) => ({
-            key: m.model,
+            key: `${m.prompt_version}/${m.model}`,
             cells: [
               m.model,
+              m.prompt_version,
               number(m.battles),
               number(m.wins),
               number(m.losses),

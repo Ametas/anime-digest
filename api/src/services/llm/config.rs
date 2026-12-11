@@ -45,6 +45,8 @@ pub struct ModelSpec {
 pub struct LlmConfig {
     pub anthropic_key: Option<String>,
     pub anthropic_url: String,
+    /// Уровень усилия Claude (`low`…`max`): чем ниже, тем быстрее и дешевле ответ (меньше размышлений). Нет значения — умолчание модели.
+    pub anthropic_effort: Option<String>,
     pub gemini_key: Option<String>,
     pub gemini_url: String,
     /// Модели арены, для которых есть ключ.
@@ -95,6 +97,13 @@ impl LlmConfig {
                     .ok_or_else(|| anyhow::anyhow!("{key} must be a positive integer")),
             }
         };
+        let anthropic_effort = match text("ARENA_ANTHROPIC_EFFORT") {
+            None => None,
+            Some(e) if ["low", "medium", "high", "xhigh", "max"].contains(&e.as_str()) => Some(e),
+            Some(e) => {
+                bail!("ARENA_ANTHROPIC_EFFORT must be low, medium, high, xhigh or max, got {e}")
+            }
+        };
         let anthropic_key = text("ANTHROPIC_API_KEY");
         let gemini_key = text("GEMINI_API_KEY");
         let mut models = Vec::new();
@@ -141,6 +150,7 @@ impl LlmConfig {
         Ok(LlmConfig {
             anthropic_key,
             anthropic_url: url("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+            anthropic_effort,
             gemini_key,
             gemini_url: url(
                 "GEMINI_BASE_URL",
@@ -229,6 +239,14 @@ mod tests {
     #[test]
     fn bad_values_are_refused() {
         assert!(cfg(&[("ARENA_DAILY_TURNS", "0")]).is_err());
+        assert!(cfg(&[("ARENA_ANTHROPIC_EFFORT", "turbo")]).is_err());
+        assert_eq!(
+            cfg(&[("ARENA_ANTHROPIC_EFFORT", "low")])
+                .unwrap()
+                .anthropic_effort
+                .as_deref(),
+            Some("low")
+        );
         assert!(
             cfg(&[
                 ("ANTHROPIC_API_KEY", "k"),

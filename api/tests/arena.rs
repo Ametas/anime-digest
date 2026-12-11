@@ -206,6 +206,13 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
     assert_eq!(system.len(), 2);
     assert!(system[0].get("cache_control").is_none());
     assert_eq!(system[1]["cache_control"]["type"], "ephemeral");
+    assert!(
+        system[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("девушка-маскот"),
+        "образ-маскот в первом блоке"
+    );
     let profile = system[1]["text"].as_str().unwrap();
     assert!(
         profile.contains("Врата Штейна")
@@ -504,6 +511,7 @@ async fn the_list_hides_models_until_the_vote_and_stats_count_only_rated_battles
         );
     }
     let sonnet = row(SONNET);
+    assert_eq!(sonnet["prompt_version"], arena::context::PROMPT_VERSION);
     assert!((sonnet["avg_cost"].as_f64().unwrap() - 0.0073).abs() < 1e-9);
     // 3000 из 4000 входных токенов прочитаны из кэша
     assert!((sonnet["cache_share"].as_f64().unwrap() - 0.75).abs() < 1e-9);

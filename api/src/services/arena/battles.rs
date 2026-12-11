@@ -352,11 +352,12 @@ pub async fn start(
     let system = context::build(db, owner_id)
         .await?
         .join(context::BLOCK_SEPARATOR);
-    let id: i64 = sqlx::query_scalar("insert into arena.battles (owner_id, model_a, model_b, system_text) values ($1, $2, $3, $4) returning id")
+    let id: i64 = sqlx::query_scalar("insert into arena.battles (owner_id, model_a, model_b, system_text, prompt_version) values ($1, $2, $3, $4, $5) returning id")
         .bind(owner_id)
         .bind(&a.id)
         .bind(&b.id)
         .bind(&system)
+        .bind(context::PROMPT_VERSION)
         .fetch_one(db)
         .await?;
     let battle = load_battle(db, owner_id, id).await?;
