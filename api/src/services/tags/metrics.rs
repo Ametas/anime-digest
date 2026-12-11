@@ -68,6 +68,11 @@ pub struct TagRunMetrics {
     pub memory_share: Option<f64>,
     pub cost: f64,
     pub cost_per_title: Option<f64>,
+    /// Доля входных токенов, прочитанных из кэша: ноль на втором и дальше тайтлах значит, что кэш не сработал (префикс короче минимума модели или портится).
+    pub cache_share: Option<f64>,
+    /// Среднее токенов на тайтл: входных (без кэша) и выходных (с размышлениями модели).
+    pub avg_input_tokens: Option<f64>,
+    pub avg_output_tokens: Option<f64>,
     pub reviewed_titles: i64,
     pub tags_reviewed: i64,
     /// Доля верных среди проверенных тегов.
@@ -138,6 +143,10 @@ struct Totals {
     failed: i64,
     unknown: i64,
     cost: f64,
+    input: i64,
+    output: i64,
+    cache_read: i64,
+    cache_write: i64,
 }
 
 async fn agreement(db: &PgPool, run_id: i64, other: i64) -> Result<TagAgreement, ApiError> {
@@ -272,7 +281,9 @@ pub async fn run_metrics(
 ) -> Result<TagRunMetrics, ApiError> {
     let totals: Totals = sqlx::query_as(
         "select count(*) filter (where error is null) as titles, count(*) filter (where error is not null) as failed,
-                count(*) filter (where unknown) as unknown, coalesce(sum(cost), 0)::float8 as cost
+                count(*) filter (where unknown) as unknown, coalesce(sum(cost), 0)::float8 as cost,
+                coalesce(sum((usage->>'input')::bigint), 0)::bigint as input, coalesce(sum((usage->>'output')::bigint), 0)::bigint as output,
+                coalesce(sum((usage->>'cache_read')::bigint), 0)::bigint as cache_read, coalesce(sum((usage->>'cache_write')::bigint), 0)::bigint as cache_write
          from catalog.tag_run_titles where run_id = $1",
     )
     .bind(run_id)
@@ -329,6 +340,12 @@ pub async fn run_metrics(
         cost: totals.cost,
         cost_per_title: (totals.titles + totals.failed > 0)
             .then(|| totals.cost / (totals.titles + totals.failed) as f64),
+        cache_share: {
+            let all_input = totals.input + totals.cache_read + totals.cache_write;
+            (all_input > 0).then(|| totals.cache_read as f64 / all_input as f64)
+        },
+        avg_input_tokens: (totals.titles > 0).then(|| totals.input as f64 / totals.titles as f64),
+        avg_output_tokens: (totals.titles > 0).then(|| totals.output as f64 / totals.titles as f64),
         reviewed_titles,
         tags_reviewed: ok + wrong,
         precision: (ok + wrong > 0).then(|| ok as f64 / (ok + wrong) as f64),
