@@ -138,6 +138,7 @@ mod tests {
                 },
             ],
             max_tokens: 50,
+            effort: None,
         });
         assert_eq!(b["systemInstruction"]["parts"][0]["text"], "роль");
         assert_eq!(b["contents"][1]["role"], "model");

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use config::{LlmConfig, ModelSpec, Price, Provider};
+pub use config::{EFFORTS, LlmConfig, ModelSpec, Price, Provider};
 
 /// Реплика диалога.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +36,8 @@ pub struct ChatRequest {
     /// Диалог: начинается и заканчивается репликой пользователя.
     pub turns: Vec<Turn>,
     pub max_tokens: u32,
+    /// Усилие Claude (`low`…`max`); `None` — умолчание модели. У других поставщиков не используется.
+    pub effort: Option<String>,
 }
 
 /// Расход токенов одного ответа.

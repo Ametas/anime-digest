@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, context};
+use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, context, settings};
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Reply, Role, Turn, Usage},
@@ -45,6 +45,9 @@ pub struct ArenaTurn {
 pub struct ArenaReveal {
     pub model_a: String,
     pub model_b: String,
+    /// Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки).
+    pub effort_a: Option<String>,
+    pub effort_b: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -80,6 +83,8 @@ struct BattleRow {
     id: i64,
     model_a: String,
     model_b: String,
+    effort_a: Option<String>,
+    effort_b: Option<String>,
     system_text: String,
     vote: Option<String>,
     created_at: DateTime<Utc>,
@@ -195,6 +200,7 @@ async fn run_side(
     llm: &Llm,
     model: &ModelSpec,
     system: &[String],
+    effort: Option<&str>,
     turns: Result<Vec<Turn>, String>,
 ) -> Result<Reply, String> {
     let turns = turns?;
@@ -202,6 +208,7 @@ async fn run_side(
         system: system.to_vec(),
         turns,
         max_tokens: llm.config().max_output_tokens,
+        effort: effort.map(str::to_string),
     };
     llm.chat(model, &req)
         .await
@@ -229,8 +236,20 @@ async fn play_turn(
         .map(str::to_string)
         .collect();
     let (ra, rb) = tokio::join!(
-        run_side(llm, ma, &blocks, history(past, true, prompt)),
-        run_side(llm, mb, &blocks, history(past, false, prompt)),
+        run_side(
+            llm,
+            ma,
+            &blocks,
+            battle.effort_a.as_deref(),
+            history(past, true, prompt)
+        ),
+        run_side(
+            llm,
+            mb,
+            &blocks,
+            battle.effort_b.as_deref(),
+            history(past, false, prompt)
+        ),
     );
     let part = |r: &Result<Reply, String>, model: &ModelSpec| match r {
         Ok(reply) => (
@@ -267,7 +286,7 @@ async fn play_turn(
 }
 
 async fn load_battle(db: &PgPool, owner_id: i64, id: i64) -> Result<BattleRow, ApiError> {
-    sqlx::query_as::<_, BattleRow>("select id, model_a, model_b, system_text, vote, created_at from arena.battles where id = $1 and owner_id = $2")
+    sqlx::query_as::<_, BattleRow>("select id, model_a, model_b, effort_a, effort_b, system_text, vote, created_at from arena.battles where id = $1 and owner_id = $2")
         .bind(id)
         .bind(owner_id)
         .fetch_optional(db)
@@ -303,6 +322,8 @@ fn view(b: &BattleRow, turns: Vec<TurnRow>) -> ArenaBattle {
         reveal: revealed.then(|| ArenaReveal {
             model_a: b.model_a.clone(),
             model_b: b.model_b.clone(),
+            effort_a: b.effort_a.clone(),
+            effort_b: b.effort_b.clone(),
         }),
         can_continue,
         turns: turns
@@ -352,10 +373,23 @@ pub async fn start(
     let system = context::build(db, owner_id)
         .await?
         .join(context::BLOCK_SEPARATOR);
-    let id: i64 = sqlx::query_scalar("insert into arena.battles (owner_id, model_a, model_b, system_text, prompt_version) values ($1, $2, $3, $4, $5) returning id")
+    // усилие обеих сторон фиксируется на диалог: оценка относится именно к нему, и кэш поставщика не сбивается между ходами
+    let effort_a = if a.provider.supports_effort() {
+        settings::effort_of(db, &a.id).await?
+    } else {
+        None
+    };
+    let effort_b = if b.provider.supports_effort() {
+        settings::effort_of(db, &b.id).await?
+    } else {
+        None
+    };
+    let id: i64 = sqlx::query_scalar("insert into arena.battles (owner_id, model_a, model_b, effort_a, effort_b, system_text, prompt_version) values ($1, $2, $3, $4, $5, $6, $7) returning id")
         .bind(owner_id)
         .bind(&a.id)
         .bind(&b.id)
+        .bind(effort_a)
+        .bind(effort_b)
         .bind(&system)
         .bind(context::PROMPT_VERSION)
         .fetch_one(db)

@@ -254,6 +254,10 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/me", get(admin::me))
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
+        .route(
+            "/admin/arena/settings",
+            get(arena::settings).put(arena::put_setting),
+        )
         .route("/admin/arena/battles", get(arena::list).post(arena::start))
         .route("/admin/arena/battles/{id}", get(arena::get))
         .route("/admin/arena/battles/{id}/turns", post(arena::turn))

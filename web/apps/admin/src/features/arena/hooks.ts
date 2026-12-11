@@ -78,3 +78,20 @@ export function useBattleVote(id: number) {
     onSuccess: (data) => refresh(id, data),
   });
 }
+
+/** Настройки арены: усилие Claude по моделям. */
+export function useArenaSettings() {
+  return useQuery({
+    queryKey: [...KEY, 'settings'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/arena/settings')).data!,
+  });
+}
+
+/** Задаёт усилие модели (`null` — умолчание). Действует на новые диалоги; ответ — обновлённые настройки. */
+export function useSetEffort() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ model, effort }: { model: string; effort: string | null }) => ok(await adminApi.PUT('/v1/admin/arena/settings', { body: { model, effort } })),
+    onSuccess: (data) => qc.setQueryData([...KEY, 'settings'], data),
+  });
+}

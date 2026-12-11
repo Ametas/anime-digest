@@ -11,7 +11,7 @@ use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, cli
 const VERSION: &str = "2023-06-01";
 const NAME: &str = "anthropic";
 
-pub fn body(model: &ModelSpec, req: &ChatRequest, effort: Option<&str>) -> Value {
+pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
     let last = req.system.len().saturating_sub(1);
     let system: Vec<Value> = req
         .system
@@ -41,7 +41,7 @@ pub fn body(model: &ModelSpec, req: &ChatRequest, effort: Option<&str>) -> Value
         body["system"] = Value::Array(system);
     }
     // усилие — главный рычаг скорости и цены у новых моделей: меньше размышлений, быстрее и дешевле ответ
-    if let Some(effort) = effort {
+    if let Some(effort) = &req.effort {
         body["output_config"] = json!({ "effort": effort });
     }
     body
@@ -96,7 +96,7 @@ pub async fn chat(
         .post(format!("{}/v1/messages", cfg.anthropic_url))
         .header("x-api-key", key)
         .header("anthropic-version", VERSION)
-        .json(&body(model, req, cfg.anthropic_effort.as_deref()))
+        .json(&body(model, req))
         .send()
         .await
         .map_err(|e| LlmError::Transport {
@@ -155,10 +155,17 @@ mod tests {
                 },
             ],
             max_tokens: 100,
+            effort: None,
         };
-        let b = body(&spec(), &req, None);
+        let b = body(&spec(), &req);
         assert!(b.get("output_config").is_none());
-        let low = body(&spec(), &req, Some("low"));
+        let low = body(
+            &spec(),
+            &ChatRequest {
+                effort: Some("low".into()),
+                ..req.clone()
+            },
+        );
         assert_eq!(low["output_config"]["effort"], "low");
         assert_eq!(b["model"], "claude-sonnet-5-5");
         assert!(b["system"][0].get("cache_control").is_none());

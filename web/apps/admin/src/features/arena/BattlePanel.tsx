@@ -26,13 +26,14 @@ function Costs({ cost, model }: { cost: SideCost | null | undefined; model: stri
   );
 }
 
-function Side({ label, side, model, cost }: { label: string; side: Turn['a']; model?: string; cost: SideCost | null | undefined }) {
+function Side({ label, side, model, effort, cost }: { label: string; side: Turn['a']; model?: string; effort?: string | null; cost: SideCost | null | undefined }) {
   const { t } = useTranslation('admin');
   return (
     <section className={styles.side} aria-label={label}>
       <header className={styles.sideHead}>
         <Badge tone="lav">{label}</Badge>
         {model && <Badge tone="ok">{model}</Badge>}
+        {model && effort && <Badge>{t(`arena.settings.effort.${effort}`)}</Badge>}
       </header>
       {side.text !== null && side.text !== undefined
         ? <p className={styles.reply}>{side.text}</p>
@@ -76,8 +77,8 @@ export function BattlePanel({ id }: { id: number }) {
         <div key={turn.idx} className={styles.turn}>
           <p className={styles.prompt}><b>{t('arena.you')}</b> {turn.prompt}</p>
           <div className={styles.sides}>
-            <Side label="A" side={turn.a} model={b.reveal?.model_a} cost={turn.cost_a} />
-            <Side label="B" side={turn.b} model={b.reveal?.model_b} cost={turn.cost_b} />
+            <Side label="A" side={turn.a} model={b.reveal?.model_a} effort={b.reveal?.effort_a} cost={turn.cost_a} />
+            <Side label="B" side={turn.b} model={b.reveal?.model_b} effort={b.reveal?.effort_b} cost={turn.cost_b} />
           </div>
         </div>
       ))}

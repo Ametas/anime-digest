@@ -88,6 +88,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Настройки арены: усилие Claude по моделям. */
+        get: operations["arena_settings"];
+        /** Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется. */
+        put: operations["arena_put_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/stats": {
         parameters: {
             query?: never;
@@ -680,6 +698,14 @@ export interface components {
             turns: number;
             vote?: string | null;
         };
+        ArenaModelSetting: {
+            /** @description `low`, `medium`, `high`, `xhigh`, `max`; `null` — умолчание модели. */
+            effort?: string | null;
+            model: string;
+            provider: string;
+            /** @description У поставщика есть настройка усилия (у Gemini нет). */
+            supports_effort: boolean;
+        };
         ArenaModelStats: {
             /**
              * Format: double
@@ -705,6 +731,8 @@ export interface components {
              * @description Доля входных токенов, прочитанных из кэша: ноль на повторных запросах значит, что кэширование не работает.
              */
             cache_share?: number | null;
+            /** @description Усилие Claude у этой модели в этих диалогах (`null` — умолчание модели или настройки нет). */
+            effort?: string | null;
             /**
              * Format: int64
              * @description Ходов, где модель не ответила (ошибка поставщика).
@@ -722,8 +750,14 @@ export interface components {
         };
         /** @description Названия моделей: только после оценки. */
         ArenaReveal: {
+            /** @description Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки). */
+            effort_a?: string | null;
+            effort_b?: string | null;
             model_a: string;
             model_b: string;
+        };
+        ArenaSettings: {
+            models: components["schemas"]["ArenaModelSetting"][];
         };
         /** @description Ответ одной стороны. */
         ArenaSide: {
@@ -1242,6 +1276,11 @@ export interface components {
             holiday: string;
             season: string;
         };
+        PutArenaSetting: {
+            /** @description `null` возвращает умолчание модели. */
+            effort?: string | null;
+            model: string;
+        };
         /** @description Тайтл каталога, с которым запись конфликтует или который похож на неё. */
         QuarantineCandidate: {
             kind?: string | null;
@@ -1671,6 +1710,73 @@ export interface operations {
             };
             /** @description Диалог уже оценён */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    arena_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    arena_put_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutArenaSetting"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет в настройках */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

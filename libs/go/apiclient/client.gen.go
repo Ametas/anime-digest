@@ -546,6 +546,17 @@ type ArenaBattleListItem struct {
 	Vote        *string   `json:"vote"`
 }
 
+// ArenaModelSetting defines model for ArenaModelSetting.
+type ArenaModelSetting struct {
+	// Effort `low`, `medium`, `high`, `xhigh`, `max`; `null` — умолчание модели.
+	Effort   *string `json:"effort"`
+	Model    string  `json:"model"`
+	Provider string  `json:"provider"`
+
+	// SupportsEffort У поставщика есть настройка усилия (у Gemini нет).
+	SupportsEffort bool `json:"supports_effort"`
+}
+
 // ArenaModelStats defines model for ArenaModelStats.
 type ArenaModelStats struct {
 	// AvgCost Средняя стоимость хода, доллары; `null` — цена неизвестна.
@@ -562,6 +573,9 @@ type ArenaModelStats struct {
 	// CacheShare Доля входных токенов, прочитанных из кэша: ноль на повторных запросах значит, что кэширование не работает.
 	CacheShare *float64 `json:"cache_share"`
 
+	// Effort Усилие Claude у этой модели в этих диалогах (`null` — умолчание модели или настройки нет).
+	Effort *string `json:"effort"`
+
 	// Errors Ходов, где модель не ответила (ошибка поставщика).
 	Errors int64  `json:"errors"`
 	Losses int64  `json:"losses"`
@@ -575,8 +589,16 @@ type ArenaModelStats struct {
 
 // ArenaReveal Названия моделей: только после оценки.
 type ArenaReveal struct {
-	ModelA string `json:"model_a"`
-	ModelB string `json:"model_b"`
+	// EffortA Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки).
+	EffortA *string `json:"effort_a"`
+	EffortB *string `json:"effort_b"`
+	ModelA  string  `json:"model_a"`
+	ModelB  string  `json:"model_b"`
+}
+
+// ArenaSettings defines model for ArenaSettings.
+type ArenaSettings struct {
+	Models []ArenaModelSetting `json:"models"`
 }
 
 // ArenaSide Ответ одной стороны.
@@ -1912,6 +1934,13 @@ type PutAppearance struct {
 	Season  string `json:"season"`
 }
 
+// PutArenaSetting defines model for PutArenaSetting.
+type PutArenaSetting struct {
+	// Effort `null` возвращает умолчание модели.
+	Effort *string `json:"effort"`
+	Model  string  `json:"model"`
+}
+
 // PutDiarySettings defines model for PutDiarySettings.
 type PutDiarySettings struct {
 	// GroupFranchises Отсутствует — не меняется.
@@ -3184,6 +3213,9 @@ type ArenaBattleTurnJSONRequestBody = ArenaTextBody
 // ArenaBattleVoteJSONRequestBody defines body for ArenaBattleVote for application/json ContentType.
 type ArenaBattleVoteJSONRequestBody = ArenaVoteBody
 
+// ArenaPutSettingJSONRequestBody defines body for ArenaPutSetting for application/json ContentType.
+type ArenaPutSettingJSONRequestBody = PutArenaSetting
+
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
 type FranchiseDetachJSONRequestBody = DetachBody
 
@@ -3552,6 +3584,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 	ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaSettings Настройки арены: усилие Claude по моделям.
+	//
+	// Corresponds with GET /v1/admin/arena/settings (the `ArenaSettings` operationId).
+	ArenaSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSettingWithBody Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+	ArenaPutSettingWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSetting Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+	ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaStats Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
 	//
@@ -4877,6 +4928,55 @@ func (c *Client) ArenaBattleVoteWithBody(ctx context.Context, id int64, contentT
 // Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 func (c *Client) ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArenaBattleVoteRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaSettings Настройки арены: усилие Claude по моделям.
+//
+// Corresponds with GET /v1/admin/arena/settings (the `ArenaSettings` operationId).
+func (c *Client) ArenaSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSettingWithBody Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+func (c *Client) ArenaPutSettingWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSettingRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSetting Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+func (c *Client) ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSettingRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8120,6 +8220,73 @@ func NewArenaBattleVoteRequestWithBody(server string, id int64, contentType stri
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaSettingsRequest constructs an http.Request for the ArenaSettings method
+func NewArenaSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewArenaPutSettingRequest calls the generic ArenaPutSetting builder with application/json body
+func NewArenaPutSettingRequest(server string, body ArenaPutSettingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaPutSettingRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewArenaPutSettingRequestWithBody constructs an http.Request for the ArenaPutSetting method, with any body, and a specified content type
+func NewArenaPutSettingRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -13871,6 +14038,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 	ArenaBattleVoteWithResponse(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error)
 
+	// ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/settings (the `ArenaSettings` operationId).
+	ArenaSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaSettingsResponse, error)
+
+	// ArenaPutSettingWithBodyWithResponse Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+	ArenaPutSettingWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error)
+
+	// ArenaPutSettingWithResponse Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+	ArenaPutSettingWithResponse(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error)
+
 	// ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -15626,6 +15814,109 @@ func (r ArenaBattleVoteResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArenaBattleVoteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArenaSettings
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaSettingsResponse) GetJSON200() *ArenaSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaSettingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaPutSettingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArenaSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaPutSettingResponse) GetJSON200() *ArenaSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ArenaPutSettingResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ArenaPutSettingResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaPutSettingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaPutSettingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaPutSettingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaPutSettingResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -22948,6 +23239,45 @@ func (c *ClientWithResponses) ArenaBattleVoteWithResponse(ctx context.Context, i
 	return ParseArenaBattleVoteResponse(rsp)
 }
 
+// ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/settings (the `ArenaSettings` operationId).
+func (c *ClientWithResponses) ArenaSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaSettingsResponse, error) {
+	rsp, err := c.ArenaSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaSettingsResponse(rsp)
+}
+
+// ArenaPutSettingWithBodyWithResponse Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+func (c *ClientWithResponses) ArenaPutSettingWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error) {
+	rsp, err := c.ArenaPutSettingWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSettingResponse(rsp)
+}
+
+// ArenaPutSettingWithResponse Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
+func (c *ClientWithResponses) ArenaPutSettingWithResponse(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error) {
+	rsp, err := c.ArenaPutSetting(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSettingResponse(rsp)
+}
+
 // ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -25668,6 +25998,79 @@ func ParseArenaBattleVoteResponse(rsp *http.Response) (*ArenaBattleVoteResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaSettingsResponse parses an HTTP response from a ArenaSettingsWithResponse call
+func ParseArenaSettingsResponse(rsp *http.Response) (*ArenaSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArenaSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaPutSettingResponse parses an HTTP response from a ArenaPutSettingWithResponse call
+func ParseArenaPutSettingResponse(rsp *http.Response) (*ArenaPutSettingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaPutSettingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArenaSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
