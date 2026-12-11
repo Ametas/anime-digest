@@ -472,9 +472,12 @@ async fn an_unknown_garbled_or_missing_session_is_unauthorized(pool: PgPool) {
 #[sqlx::test]
 async fn logout_revokes_one_session_and_logout_all_revokes_every_one_of_the_user(pool: PgPool) {
     let (app, _tg) = app_with_telegram(pool).await;
-    let a = app.sign_in(4250, now()).await;
-    let b = app.sign_in(4250, now() - 1).await;
-    let other_user = app.sign_in(4251, now()).await;
+    // одно время на все входы: у двух входов одного пользователя разный auth_date (иначе при смене секунды между вызовами второй вход
+    // совпал бы с первым и защита от повтора его отклонила бы)
+    let t = now();
+    let a = app.sign_in(4250, t).await;
+    let b = app.sign_in(4250, t - 1).await;
+    let other_user = app.sign_in(4251, t).await;
 
     // выход без метки CSRF не принимается
     let r = app
