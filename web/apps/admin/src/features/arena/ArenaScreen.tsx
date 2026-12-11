@@ -1,0 +1,128 @@
+import { useFormat, useTranslation } from '@anime-hub/i18n';
+import { Button, DataTable, EmptyState, Field, Panel, SkeletonRows } from '@anime-hub/ui';
+import { useState } from 'react';
+import { BattlePanel } from './BattlePanel';
+import { useArenaFormat } from './format';
+import { type ArenaError, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
+import styles from './Arena.module.css';
+
+function StartPanel({ onStarted, turnsLeft }: { onStarted: (id: number) => void; turnsLeft: number }) {
+  const { t } = useTranslation('admin');
+  const [text, setText] = useState('');
+  const start = useStartBattle();
+  const error = start.error as ArenaError | null;
+  return (
+    <Panel title={t('arena.new')} aside={t('arena.turnsLeft', { count: turnsLeft })} flow>
+      <form
+        className={styles.composer}
+        onSubmit={(e) => {
+          e.preventDefault();
+          start.mutate(text, { onSuccess: (b) => { setText(''); onStarted(b.id); } });
+        }}
+      >
+        <Field multiline label={t('arena.prompt')} placeholder={t('arena.placeholder')} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} error={error ? t('arena.error', { detail: error.message }) : undefined} />
+        <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{t('arena.ask')}</Button>
+        {start.isPending && <p className={styles.hint} role="status">{t('arena.thinking')}</p>}
+      </form>
+    </Panel>
+  );
+}
+
+function History({ selected, onOpen }: { selected: number | null; onOpen: (id: number) => void }) {
+  const { t } = useTranslation('admin');
+  const { dateTime } = useFormat();
+  const q = useBattles();
+  const items = q.data?.items ?? [];
+  return (
+    <Panel title={t('arena.history')} flow>
+      {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}
+      {q.data && items.length === 0 && <EmptyState title={t('arena.noBattles')} />}
+      {items.length > 0 && (
+        <DataTable
+          aria-label={t('arena.history')}
+          minWidth={420}
+          columns={[
+            { key: 'prompt', label: t('arena.prompt') },
+            { key: 'when', label: t('arena.when') },
+            { key: 'state', label: t('arena.state') },
+          ]}
+          rows={items.map((i) => ({
+            key: String(i.id),
+            open: true,
+            dim: i.id !== selected && selected !== null,
+            cells: [
+              <Button key="b" variant="row" onClick={() => onOpen(i.id)}>{i.first_prompt}</Button>,
+              dateTime(i.created_at),
+              i.vote ? t(`arena.verdict.${i.vote}`) : t('arena.blind'),
+            ],
+          }))}
+        />
+      )}
+    </Panel>
+  );
+}
+
+function StatsPanel() {
+  const { t } = useTranslation('admin');
+  const { number } = useFormat();
+  const { money, seconds, percent } = useArenaFormat();
+  const q = useArenaStats();
+  const models = q.data?.models ?? [];
+  return (
+    <Panel title={t('arena.stats.title')} aside={t('arena.stats.aside')} flow>
+      {q.isPending && <SkeletonRows rows={2} aria-label={t('common.loading')} />}
+      {q.data && models.length === 0 && <EmptyState title={t('arena.stats.empty')} />}
+      {models.length > 0 && (
+        <DataTable
+          aria-label={t('arena.stats.title')}
+          minWidth={760}
+          columns={[
+            { key: 'model', label: t('arena.stats.model') },
+            { key: 'battles', label: t('arena.stats.battles'), numeric: true },
+            { key: 'wins', label: t('arena.stats.wins'), numeric: true },
+            { key: 'losses', label: t('arena.stats.losses'), numeric: true },
+            { key: 'ties', label: t('arena.stats.ties'), numeric: true },
+            { key: 'bad', label: t('arena.stats.bad'), numeric: true },
+            { key: 'cost', label: t('arena.stats.cost'), numeric: true },
+            { key: 'latency', label: t('arena.stats.latency'), numeric: true },
+            { key: 'cache', label: t('arena.stats.cache'), numeric: true },
+            { key: 'errors', label: t('arena.stats.errors'), numeric: true },
+          ]}
+          rows={models.map((m) => ({
+            key: m.model,
+            cells: [
+              m.model,
+              number(m.battles),
+              number(m.wins),
+              number(m.losses),
+              number(m.ties),
+              number(m.bad),
+              money(m.avg_cost),
+              seconds(m.avg_latency_ms),
+              percent(m.cache_share),
+              number(m.errors),
+            ],
+          }))}
+        />
+      )}
+    </Panel>
+  );
+}
+
+/** Арена моделей: слепое сравнение ответов двух моделей на запросах владельца (его дневник — в контексте), оценка, сводка по моделям. Только для админской сессии. */
+export function ArenaScreen() {
+  const { t } = useTranslation('admin');
+  const status = useArenaStatus();
+  const [selected, setSelected] = useState<number | null>(null);
+  if (status.isPending) return <Panel title={t('arena.title')}><SkeletonRows rows={3} aria-label={t('common.loading')} /></Panel>;
+  if (status.isError || !status.data) return <Panel title={t('arena.title')}><p role="alert">{t('arena.needSession')}</p></Panel>;
+  if (!status.data.ready) return <Panel title={t('arena.title')}><EmptyState title={t('arena.notReady.title')}>{t('arena.notReady.hint')}</EmptyState></Panel>;
+  return (
+    <>
+      <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} />
+      {selected !== null && <BattlePanel key={selected} id={selected} />}
+      <StatsPanel />
+      <History selected={selected} onOpen={setSelected} />
+    </>
+  );
+}

@@ -1,0 +1,167 @@
+//! Клиенты языковых моделей по HTTP (у Rust нет официального SDK Anthropic). Одна поверхность для арены, будущего чата рекомендаций (R7)
+//! и разметки каталога (R10): стабильная часть промпта идёт отдельными блоками и кэшируется у поставщика (R11), меняющаяся — после неё.
+//!
+//! Токены считаем в четырёх видах (вход без кэша, чтение кэша, запись в кэш, выход): от попаданий в кэш зависит стоимость, и по ним
+//! видно, работает ли кэширование (`cache_read` = 0 на повторных запросах значит, что префикс где-то меняется).
+
+pub mod anthropic;
+pub mod config;
+pub mod gemini;
+
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+pub use config::{LlmConfig, ModelSpec, Price, Provider};
+
+/// Реплика диалога.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turn {
+    pub role: Role,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    User,
+    Assistant,
+}
+
+/// Запрос к модели.
+#[derive(Debug, Clone)]
+pub struct ChatRequest {
+    /// Стабильные блоки системной части (роль, профиль пользователя): кэшируются, поэтому не должны меняться между запросами.
+    pub system: Vec<String>,
+    /// Диалог: начинается и заканчивается репликой пользователя.
+    pub turns: Vec<Turn>,
+    pub max_tokens: u32,
+}
+
+/// Расход токенов одного ответа.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Usage {
+    /// Вход, не взятый из кэша.
+    pub input: i64,
+    /// Выход, включая размышления модели.
+    pub output: i64,
+    /// Вход, прочитанный из кэша.
+    pub cache_read: i64,
+    /// Вход, записанный в кэш.
+    pub cache_write: i64,
+}
+
+impl Usage {
+    /// Стоимость в долларах; `None`, если цена модели неизвестна.
+    pub fn cost(&self, price: Option<Price>) -> Option<f64> {
+        let p = price?;
+        let per = |tokens: i64, rate: f64| tokens as f64 * rate / 1_000_000.0;
+        Some(
+            per(self.input, p.input)
+                + per(self.output, p.output)
+                + per(self.cache_read, p.cache_read)
+                + per(self.cache_write, p.cache_write),
+        )
+    }
+}
+
+/// Ответ модели.
+#[derive(Debug, Clone)]
+pub struct Reply {
+    pub text: String,
+    pub usage: Usage,
+    /// Причина остановки у поставщика (`end_turn`, `max_tokens`, `refusal`, `STOP`…).
+    pub stop: Option<String>,
+    pub latency_ms: i64,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LlmError {
+    #[error("no api key for {0}")]
+    NoKey(&'static str),
+    #[error("{provider} answered {status}: {body}")]
+    Api {
+        provider: &'static str,
+        status: u16,
+        body: String,
+    },
+    #[error("{provider} request failed: {message}")]
+    Transport {
+        provider: &'static str,
+        message: String,
+    },
+    #[error("{provider} returned no text ({reason})")]
+    Empty {
+        provider: &'static str,
+        reason: String,
+    },
+}
+
+/// Клиент всех поставщиков: общий пул соединений, ключи и адреса из конфига.
+#[derive(Clone)]
+pub struct Llm {
+    http: reqwest::Client,
+    config: std::sync::Arc<LlmConfig>,
+}
+
+/// Общий таймаут запроса: ответы с размышлениями длиннее обычных.
+const TIMEOUT: Duration = Duration::from_secs(180);
+
+impl Llm {
+    pub fn new(config: LlmConfig) -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(TIMEOUT)
+            .user_agent("anime-hub")
+            .build()
+            .expect("http client");
+        Llm {
+            http,
+            config: std::sync::Arc::new(config),
+        }
+    }
+
+    pub fn config(&self) -> &LlmConfig {
+        &self.config
+    }
+
+    /// Один запрос к модели.
+    pub async fn chat(&self, model: &ModelSpec, req: &ChatRequest) -> Result<Reply, LlmError> {
+        let started = Instant::now();
+        let mut reply = match model.provider {
+            Provider::Anthropic => anthropic::chat(&self.http, &self.config, model, req).await?,
+            Provider::Gemini => gemini::chat(&self.http, &self.config, model, req).await?,
+        };
+        reply.latency_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+        Ok(reply)
+    }
+}
+
+/// Текст ошибки поставщика для журнала и интерфейса: обрезаем длинные тела.
+pub(crate) fn clip(body: &str) -> String {
+    body.chars().take(400).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cost_sums_the_four_token_kinds_and_needs_a_price() {
+        let price = Price {
+            input: 2.0,
+            output: 10.0,
+            cache_read: 0.1,
+            cache_write: 2.5,
+        };
+        let usage = Usage {
+            input: 1_000,
+            output: 500,
+            cache_read: 4_000,
+            cache_write: 2_000,
+        };
+        let cost = usage.cost(Some(price)).unwrap();
+        // 0.002 + 0.005 + 0.0004 + 0.005
+        assert!((cost - 0.0124).abs() < 1e-9, "{cost}");
+        assert_eq!(usage.cost(None), None);
+    }
+}

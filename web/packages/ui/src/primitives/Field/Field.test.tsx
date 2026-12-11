@@ -12,4 +12,13 @@ describe('Field', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Слишком коротко');
     expect(screen.getByRole('textbox')).toHaveAccessibleDescription('Слишком коротко');
   });
+
+  it('в режиме multiline это многострочное поле с той же подписью и ошибкой', async () => {
+    render(<Field multiline label="Запрос" error="Слишком длинно" rows={3} />);
+    const area = screen.getByRole('textbox', { name: 'Запрос' });
+    expect(area.tagName).toBe('TEXTAREA');
+    await userEvent.type(area, 'раз{Enter}два');
+    expect(area).toHaveValue('раз\nдва');
+    expect(area).toHaveAccessibleDescription('Слишком длинно');
+  });
 });

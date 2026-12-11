@@ -3,160 +3,18 @@
 
 mod common;
 
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{Method, StatusCode};
+use common::admin_session::*;
 use common::authenticator::Authenticator;
 use common::mock::{Mock, Reply};
 use common::*;
-use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
-const HUB_TOKEN: &str = "777:HUB-test-token";
-const MOD_TOKEN: &str = "888:MOD-test-token";
-const CHAT: &str = "-1001234567890";
-const HOST: &str = "site.example";
-const ORIGIN: &str = "https://site.example";
 const ADMIN_TG: i64 = 4242;
 const USER_TG: i64 = 100;
 
-/// Поля входа, подписанные токеном бота хаба (как их возвращает Telegram).
-fn signed_fields(tg_id: i64) -> Value {
-    let auth_date = chrono::Utc::now().timestamp();
-    let mut fields = [
-        ("auth_date".to_string(), auth_date.to_string()),
-        ("first_name".to_string(), "Аня".to_string()),
-        ("id".to_string(), tg_id.to_string()),
-    ];
-    fields.sort();
-    let check = fields
-        .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut mac = Hmac::<Sha256>::new_from_slice(&Sha256::digest(HUB_TOKEN.as_bytes())).unwrap();
-    mac.update(check.as_bytes());
-    let hash: String = mac
-        .finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    json!({ "auth_date": auth_date, "first_name": "Аня", "id": tg_id, "hash": hash })
-}
-
-fn set_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .find(|c| c.starts_with(&format!("{name}=")))
-}
-
-fn cookie_token(headers: &HeaderMap, name: &str) -> Option<String> {
-    set_cookie(headers, name)
-        .and_then(|c| c.split(';').next())
-        .and_then(|kv| kv.split_once('='))
-        .map(|(_, v)| v.to_string())
-        .filter(|v| !v.is_empty())
-}
-
-fn member(status: &str) -> Reply {
-    Reply::json(&format!(
-        r#"{{"ok":true,"result":{{"status":"{status}"}}}}"#
-    ))
-}
-
-/// Приложение с входом на сайт и проверкой чата модерации; `status` — что `getChatMember` отвечает про всех.
-async fn app_with_telegram(pool: PgPool, status: &str) -> (TestApp, Mock) {
-    let tg = Mock::start().await;
-    tg.on(
-        &format!("/bot{MOD_TOKEN}/getChatMember"),
-        vec![member(status)],
-    );
-    let app = TestApp::with_vars(
-        pool,
-        &[
-            ("BOT_HUB_TOKEN", HUB_TOKEN),
-            ("BOT_MODERATION_TOKEN", MOD_TOKEN),
-            ("MODERATION_CHAT_ID", CHAT),
-            ("TELEGRAM_API_URL", &tg.url),
-        ],
-    )
-    .await;
-    (app, tg)
-}
-
-fn marker() -> [(&'static str, &'static str); 3] {
-    [
-        ("x-requested-with", "anime-hub"),
-        ("origin", ORIGIN),
-        ("host", HOST),
-    ]
-}
-
 impl TestApp {
-    async fn web(
-        &self,
-        method: Method,
-        path: &str,
-        cookie: Option<&str>,
-        extra: &[(&str, &str)],
-        body: Option<Value>,
-    ) -> Resp {
-        let mut headers: Vec<(&str, &str)> = extra.to_vec();
-        let cookie_line;
-        if let Some(c) = cookie {
-            cookie_line = c.to_string();
-            headers.push(("cookie", &cookie_line));
-        }
-        self.call_with(method, path, None, None, body, &headers)
-            .await
-    }
-
-    /// Вход на сайт: cookie `__Host-session=<токен>`.
-    async fn site_sign_in(&self, tg_id: i64) -> String {
-        let config = self
-            .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
-            .await;
-        let state = config.body["state"].as_str().unwrap().to_string();
-        let r = self
-            .web(
-                Method::POST,
-                "/v1/auth/telegram/login",
-                Some(&format!("__Host-login={state}")),
-                &marker(),
-                Some(json!({ "state": state, "fields": signed_fields(tg_id) })),
-            )
-            .await;
-        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-        format!(
-            "__Host-session={}",
-            cookie_token(&r.headers, "__Host-session").unwrap()
-        )
-    }
-
-    async fn send(&self, path: &str, cookie: &str, body: Option<Value>) -> Resp {
-        self.web(Method::POST, path, Some(cookie), &marker(), body)
-            .await
-    }
-
-    /// Повышение без ключей: cookie `__Host-admin=<токен>`.
-    async fn elevate(&self, site: &str) -> String {
-        let r = self.send("/v1/auth/access/session", site, None).await;
-        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-        format!(
-            "__Host-admin={}",
-            cookie_token(&r.headers, "__Host-admin").expect("админская сессия выдана")
-        )
-    }
-
-    async fn verify(&self, cookie: Option<&str>) -> StatusCode {
-        self.web(Method::GET, "/v1/auth/admin/verify", cookie, &[], None)
-            .await
-            .status
-    }
-
     /// Админ добавляет ключ `auth` под админской сессией `admin`.
     async fn add_passkey(&self, admin: &str, auth: &Authenticator, name: &str) -> Resp {
         let options = self.send("/v1/admin/passkeys/options", admin, None).await;
@@ -185,13 +43,13 @@ async fn status_is_404_for_everyone_but_a_signed_in_chat_administrator(pool: PgP
     let (app, _tg) = app_with_telegram(pool.clone(), "administrator").await;
     // не вошёл
     let r = app
-        .web(Method::GET, "/v1/auth/access/status", None, &[], None)
+        .session_call(Method::GET, "/v1/auth/access/status", None, &[], None)
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     // вошёл администратор
     let site = app.site_sign_in(ADMIN_TG).await;
     let r = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&site),
@@ -214,7 +72,7 @@ async fn status_is_404_for_everyone_but_a_signed_in_chat_administrator(pool: PgP
         let (app, _tg) = app_with_telegram(pool.clone(), status).await;
         let site = app.site_sign_in(USER_TG).await;
         let r = app
-            .web(
+            .session_call(
                 Method::GET,
                 "/v1/auth/access/status",
                 Some(&site),
@@ -239,7 +97,7 @@ async fn admin_access_is_off_without_the_moderation_bot_or_a_failing_telegram_me
     let app = TestApp::with_vars(pool.clone(), &[("BOT_HUB_TOKEN", HUB_TOKEN)]).await;
     let site = app.site_sign_in(ADMIN_TG).await;
     let r = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&site),
@@ -308,7 +166,7 @@ async fn without_passkeys_an_administrator_opens_a_strict_short_session_and_veri
         cookie_token(&r.headers, "__Host-admin").unwrap()
     );
     let v = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/admin/verify",
             Some(&admin),
@@ -321,7 +179,7 @@ async fn without_passkeys_an_administrator_opens_a_strict_short_session_and_veri
     // состояние показывает повышение, не продлевая сессию
     let both = format!("{site}; {admin}");
     let st = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&both),
@@ -351,7 +209,7 @@ async fn elevation_needs_a_site_session_the_csrf_marker_and_a_live_admin_check(p
     let site = app.site_sign_in(ADMIN_TG).await;
     // без метки сайта
     let r = app
-        .web(
+        .session_call(
             Method::POST,
             "/v1/auth/access/session",
             Some(&site),
@@ -362,7 +220,7 @@ async fn elevation_needs_a_site_session_the_csrf_marker_and_a_live_admin_check(p
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     // без сессии сайта
     let r = app
-        .web(
+        .session_call(
             Method::POST,
             "/v1/auth/access/session",
             None,
@@ -390,7 +248,7 @@ async fn elevation_needs_a_site_session_the_csrf_marker_and_a_live_admin_check(p
     .await;
     let site = app.site_sign_in(ADMIN_TG).await;
     let st = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&site),
@@ -400,7 +258,7 @@ async fn elevation_needs_a_site_session_the_csrf_marker_and_a_live_admin_check(p
         .await;
     assert_eq!(st.status, StatusCode::OK, "первый ответ — администратор");
     let st2 = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&site),
@@ -450,11 +308,13 @@ async fn both_cookies_travel_together_and_the_path_picks_the_session(pool: PgPoo
     let both = format!("{site}; {admin}");
 
     // обычные пользовательские маршруты работают по сессии сайта, админская cookie им не мешает
-    let me = app.web(Method::GET, "/v1/me", Some(&both), &[], None).await;
+    let me = app
+        .session_call(Method::GET, "/v1/me", Some(&both), &[], None)
+        .await;
     assert_eq!(me.status, StatusCode::OK, "{:?}", me.body);
     // админские — по админской сессии
     let admin_me = app
-        .web(Method::GET, "/v1/admin/me", Some(&both), &[], None)
+        .session_call(Method::GET, "/v1/admin/me", Some(&both), &[], None)
         .await;
     assert_eq!(admin_me.status, StatusCode::OK, "{:?}", admin_me.body);
     assert_eq!(
@@ -463,7 +323,7 @@ async fn both_cookies_travel_together_and_the_path_picks_the_session(pool: PgPoo
     );
     // одна сессия сайта админские маршруты не открывает, одна админская — пользовательские
     assert_eq!(
-        app.web(Method::GET, "/v1/admin/me", Some(&site), &[], None)
+        app.session_call(Method::GET, "/v1/admin/me", Some(&site), &[], None)
             .await
             .status,
         StatusCode::UNAUTHORIZED
@@ -473,7 +333,9 @@ async fn both_cookies_travel_together_and_the_path_picks_the_session(pool: PgPoo
         "/v1/me/diary/entries",
         "/v1/payments/subscription",
     ] {
-        let r = app.web(Method::GET, path, Some(&admin), &[], None).await;
+        let r = app
+            .session_call(Method::GET, path, Some(&admin), &[], None)
+            .await;
         assert!(
             r.status == StatusCode::UNAUTHORIZED || r.status == StatusCode::FORBIDDEN,
             "{path}: {:?}",
@@ -491,7 +353,7 @@ async fn unsafe_admin_requests_need_the_csrf_marker_and_a_matching_origin(pool: 
     let put = |extra: Vec<(&'static str, &'static str)>| {
         let (app, admin, body) = (&app, admin.clone(), body.clone());
         async move {
-            app.web(
+            app.session_call(
                 Method::PUT,
                 "/v1/admin/site/appearance",
                 Some(&admin),
@@ -528,7 +390,7 @@ async fn an_admin_action_is_audited_with_who_where_and_the_request_id(pool: PgPo
     extra.push(("x-forwarded-for", "198.51.100.9"));
     extra.push(("x-request-id", "req-admin-1"));
     let r = app
-        .web(
+        .session_call(
             Method::PUT,
             "/v1/admin/site/appearance",
             Some(&admin),
@@ -554,7 +416,7 @@ async fn a_service_token_still_wins_over_an_admin_cookie(pool: PgPool) {
     let site = app.site_sign_in(ADMIN_TG).await;
     let admin = app.elevate(&site).await;
     let r = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/admin/me",
             Some(&admin),
@@ -609,7 +471,7 @@ async fn admin_logout_revokes_the_admin_session_and_needs_the_csrf_marker(pool: 
     let site = app.site_sign_in(ADMIN_TG).await;
     let admin = app.elevate(&site).await;
     let blocked = app
-        .web(
+        .session_call(
             Method::POST,
             "/v1/auth/admin/logout",
             Some(&admin),
@@ -627,7 +489,9 @@ async fn admin_logout_revokes_the_admin_session_and_needs_the_csrf_marker(pool: 
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert_eq!(app.verify(Some(&admin)).await, StatusCode::NOT_FOUND);
     // сессия сайта осталась: выход из админки не выход с сайта
-    let me = app.web(Method::GET, "/v1/me", Some(&site), &[], None).await;
+    let me = app
+        .session_call(Method::GET, "/v1/me", Some(&site), &[], None)
+        .await;
     assert_eq!(me.status, StatusCode::OK);
 }
 
@@ -666,7 +530,7 @@ async fn a_passkey_is_registered_listed_and_stays_an_alternative_to_the_session_
     assert_eq!(r.body["last_used_at"], Value::Null);
 
     let list = app
-        .web(Method::GET, "/v1/admin/passkeys", Some(&admin), &[], None)
+        .session_call(Method::GET, "/v1/admin/passkeys", Some(&admin), &[], None)
         .await;
     assert_eq!(list.status, StatusCode::OK);
     assert_eq!(list.body.as_array().unwrap().len(), 1);
@@ -680,7 +544,7 @@ async fn a_passkey_is_registered_listed_and_stays_an_alternative_to_the_session_
 
     // ключ — альтернатива: подтверждение сайтовой сессией по-прежнему открывает админку, и вход по ключу тоже
     let st = app
-        .web(
+        .session_call(
             Method::GET,
             "/v1/auth/access/status",
             Some(&site),
@@ -846,7 +710,7 @@ async fn passkey_endpoints_hide_from_non_admins_and_need_a_same_origin_https_req
     // http на настоящем домене: WebAuthn не работает, сервер отказывает заранее
     let admin = app.elevate(&site).await;
     let r = app
-        .web(
+        .session_call(
             Method::POST,
             "/v1/admin/passkeys/options",
             Some(&admin),
@@ -960,7 +824,7 @@ async fn removing_a_passkey_is_audited_and_the_session_confirmation_keeps_workin
 
     // чужого и несуществующего ключа нет
     let r = app
-        .web(
+        .session_call(
             Method::DELETE,
             "/v1/admin/passkeys/99999",
             Some(&admin),
@@ -970,7 +834,7 @@ async fn removing_a_passkey_is_audited_and_the_session_confirmation_keeps_workin
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = app
-        .web(
+        .session_call(
             Method::DELETE,
             &format!("/v1/admin/passkeys/{id}"),
             Some(&admin),
@@ -1001,11 +865,11 @@ async fn passkeys_of_one_admin_are_invisible_to_another(pool: PgPool) {
     let site_b = app.site_sign_in(ADMIN_TG + 1).await;
     let admin_b = app.elevate(&site_b).await;
     let list = app
-        .web(Method::GET, "/v1/admin/passkeys", Some(&admin_b), &[], None)
+        .session_call(Method::GET, "/v1/admin/passkeys", Some(&admin_b), &[], None)
         .await;
     assert_eq!(list.body, json!([]));
     let r = app
-        .web(
+        .session_call(
             Method::DELETE,
             &format!("/v1/admin/passkeys/{id}"),
             Some(&admin_b),

@@ -40,6 +40,219 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /v1/admin/arena:
+    get:
+      tags:
+      - admin
+      summary: 'Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.'
+      operationId: arena_status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaStatus'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/battles:
+    get:
+      tags:
+      - admin
+      summary: Последние диалоги; названия моделей только у оценённых.
+      operationId: arena_list_battles
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaBattleList'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      summary: 'Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.'
+      operationId: arena_start_battle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArenaTextBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaBattle'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Нет двух подключённых моделей
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Исчерпан дневной лимит ходов
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/battles/{id}:
+    get:
+      tags:
+      - admin
+      summary: Диалог целиком; расходы и названия моделей показываются после оценки.
+      operationId: arena_get_battle
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор диалога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaBattle'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/battles/{id}/turns:
+    post:
+      tags:
+      - admin
+      summary: 'Следующий ход: каждая модель продолжает свой собственный разговор.'
+      operationId: arena_battle_turn
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор диалога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArenaTextBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaBattle'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Диалог уже оценён или ходов больше нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/battles/{id}/vote:
+    post:
+      tags:
+      - admin
+      summary: 'Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.'
+      operationId: arena_battle_vote
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор диалога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArenaVoteBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaBattle'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Диалог уже оценён
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/stats:
+    get:
+      tags:
+      - admin
+      summary: 'Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.'
+      operationId: arena_stats
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaStats'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/catalog/franchise-coverage:
     get:
       tags:
@@ -4741,6 +4954,255 @@ components:
         updated_at:
           type: string
           format: date-time
+    ArenaBattle:
+      type: object
+      required:
+      - id
+      - created_at
+      - turns
+      - can_continue
+      properties:
+        can_continue:
+          type: boolean
+          description: 'Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.'
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        reveal:
+          oneOf:
+          - $ref: '#/components/schemas/ArenaReveal'
+          - type: 'null'
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArenaTurn'
+        vote:
+          type:
+          - string
+          - 'null'
+          description: '`a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.'
+    ArenaBattleList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArenaBattleListItem'
+    ArenaBattleListItem:
+      type: object
+      required:
+      - id
+      - created_at
+      - first_prompt
+      - turns
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        first_prompt:
+          type: string
+        id:
+          type: integer
+          format: int64
+        model_a:
+          type:
+          - string
+          - 'null'
+        model_b:
+          type:
+          - string
+          - 'null'
+        turns:
+          type: integer
+          format: int64
+        vote:
+          type:
+          - string
+          - 'null'
+    ArenaModelStats:
+      type: object
+      required:
+      - model
+      - battles
+      - wins
+      - losses
+      - ties
+      - bad
+      - errors
+      properties:
+        avg_cost:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Средняя стоимость хода, доллары; `null` — цена неизвестна.
+        avg_latency_ms:
+          type:
+          - number
+          - 'null'
+          format: double
+        avg_output_tokens:
+          type:
+          - number
+          - 'null'
+          format: double
+        bad:
+          type: integer
+          format: int64
+          description: Диалоги, где обе модели плохи.
+        battles:
+          type: integer
+          format: int64
+          description: Оценённых диалогов с этой моделью.
+        cache_share:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: 'Доля входных токенов, прочитанных из кэша: ноль на повторных запросах значит, что кэширование не работает.'
+        errors:
+          type: integer
+          format: int64
+          description: Ходов, где модель не ответила (ошибка поставщика).
+        losses:
+          type: integer
+          format: int64
+        model:
+          type: string
+        ties:
+          type: integer
+          format: int64
+        wins:
+          type: integer
+          format: int64
+    ArenaReveal:
+      type: object
+      description: 'Названия моделей: только после оценки.'
+      required:
+      - model_a
+      - model_b
+      properties:
+        model_a:
+          type: string
+        model_b:
+          type: string
+    ArenaSide:
+      type: object
+      description: Ответ одной стороны.
+      properties:
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет.'
+        text:
+          type:
+          - string
+          - 'null'
+    ArenaSideCost:
+      type: object
+      description: Расходы стороны за один ход (раскрываются после оценки).
+      properties:
+        cost:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доллары; `null` — цена модели неизвестна.
+        latency_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        usage:
+          oneOf:
+          - $ref: '#/components/schemas/Usage'
+          - type: 'null'
+    ArenaStats:
+      type: object
+      required:
+      - models
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArenaModelStats'
+    ArenaStatus:
+      type: object
+      description: Состояние арены.
+      required:
+      - ready
+      - models
+      - turns_left_today
+      - max_turns_per_battle
+      properties:
+        max_turns_per_battle:
+          type: integer
+          format: int64
+        models:
+          type: integer
+          description: 'Сколько моделей подключено (названия не раскрываются: это ломает слепой тест).'
+          minimum: 0
+        ready:
+          type: boolean
+          description: Хватает ли моделей для сравнения (нужно две).
+        turns_left_today:
+          type: integer
+          format: int64
+          description: Сколько ходов осталось на сегодня.
+    ArenaTextBody:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          description: Запрос владельца, до 4000 знаков.
+      additionalProperties: false
+    ArenaTurn:
+      type: object
+      required:
+      - idx
+      - prompt
+      - a
+      - b
+      - created_at
+      properties:
+        a:
+          $ref: '#/components/schemas/ArenaSide'
+        b:
+          $ref: '#/components/schemas/ArenaSide'
+        cost_a:
+          oneOf:
+          - $ref: '#/components/schemas/ArenaSideCost'
+            description: Расходы по сторонам; только у оценённого диалога.
+          - type: 'null'
+        cost_b:
+          oneOf:
+          - $ref: '#/components/schemas/ArenaSideCost'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        idx:
+          type: integer
+          format: int32
+        prompt:
+          type: string
+    ArenaVoteBody:
+      type: object
+      required:
+      - vote
+      properties:
+        vote:
+          type: string
+          description: '`a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).'
+      additionalProperties: false
     Attribution:
       type: object
       description: 'Атрибуция, обязательная по условиям источника: данные для слоя отображения.'
@@ -9003,6 +9465,31 @@ components:
         estimated:
           type: boolean
           description: '`true` — прогноз по еженедельному выходу, `false` — дата от источника.'
+    Usage:
+      type: object
+      description: Расход токенов одного ответа.
+      required:
+      - input
+      - output
+      - cache_read
+      - cache_write
+      properties:
+        cache_read:
+          type: integer
+          format: int64
+          description: Вход, прочитанный из кэша.
+        cache_write:
+          type: integer
+          format: int64
+          description: Вход, записанный в кэш.
+        input:
+          type: integer
+          format: int64
+          description: Вход, не взятый из кэша.
+        output:
+          type: integer
+          format: int64
+          description: Выход, включая размышления модели.
     UsageRequest:
       type: object
       properties:

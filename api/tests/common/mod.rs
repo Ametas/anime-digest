@@ -25,6 +25,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+pub mod admin_session;
 pub mod authenticator;
 pub mod mock;
 pub mod shiki;
@@ -155,6 +156,7 @@ impl TestApp {
             config: config.clone(),
             limiter,
             providers: providers.clone(),
+            llm: anime_api::services::llm::Llm::new(config.llm.clone()),
         };
         Self {
             router: routes::router(state),
