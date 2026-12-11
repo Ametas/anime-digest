@@ -11,17 +11,21 @@ const turn = (idx: number, extra: object = {}) => ({ idx, prompt: idx === 1 ? '�
 const battle = (extra: object = {}) => ({ id: 7, created_at: '2026-12-11T10:00:00Z', turns: [turn(1)], vote: null, reveal: null, can_continue: true, ...extra });
 const rated = battle({
   vote: 'a',
-  reveal: { model_a: 'claude-sonnet-5-5', model_b: 'gemini:g-test' },
+  reveal: { model_a: 'claude-sonnet-5-5', model_b: 'gemini:g-test', effort_a: 'low', effort_b: null },
   can_continue: false,
   turns: [turn(1, { cost_a: { cost: 0.0073, latency_ms: 4200, usage: { input: 1000, output: 500, cache_read: 3000, cache_write: 0 } }, cost_b: { cost: null, latency_ms: 2100, usage: { input: 200, output: 50, cache_read: 0, cache_write: 0 } } })],
 });
 
 function api(over: { status?: object; battleView?: object; startError?: boolean } = {}) {
   let view: object = over.battleView ?? battle();
+  let effort: string | null = null;
+  const settings = () => ({ models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
   return stubApi((c) => {
+    if (c.path === '/v1/admin/arena/settings' && c.method === 'GET') return { body: settings() };
+    if (c.path === '/v1/admin/arena/settings' && c.method === 'PUT') { effort = (c.body as { effort: string | null }).effort; return { body: settings() }; }
     if (c.path === '/v1/admin/arena') return { body: over.status ?? STATUS };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'GET') return { body: { items: [{ id: 7, created_at: '2026-12-11T10:00:00Z', first_prompt: 'что-то вроде Врат Штейна', turns: 1, vote: null, model_a: null, model_b: null }] } };
-    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v2-mascot', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
+    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v3-mascot', effort: 'low', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'POST') return over.startError ? { status: 429, body: { detail: 'too many requests' } } : { status: 201, body: view };
     if (c.path === '/v1/admin/arena/battles/7' && c.method === 'GET') return { body: view };
     if (c.path === '/v1/admin/arena/battles/7/vote') { view = rated; return { body: rated }; }
@@ -58,6 +62,8 @@ describe('арена моделей', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/battles/7/vote')?.body).toEqual({ vote: 'a' }));
     expect(await within(await screen.findByRole('region', { name: 'A' })).findByText('claude-sonnet-5-5')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'B' })).getByText('gemini:g-test')).toBeInTheDocument();
+    // усилие раскрывается вместе с моделью: у Claude low, у Gemini такой настройки нет
+    expect(within(screen.getByRole('region', { name: 'A' })).getByText('low (быстро)')).toBeInTheDocument();
     expect(screen.getByTestId('cost-A')).toHaveTextContent(/0,0073/);
     expect(screen.getByTestId('cost-A')).toHaveTextContent('4,2 с');
     expect(screen.getByTestId('cost-A')).toHaveTextContent(/из кэша 3\s000/);
@@ -102,8 +108,23 @@ describe('арена моделей', () => {
     await renderApp(<ArenaScreen />);
     const stats = await screen.findByRole('table', { name: 'Сводка по моделям' });
     expect(within(stats).getByRole('row', { name: /claude-sonnet-5-5/ })).toHaveTextContent(/75\s?%/);
-    expect(within(stats).getByRole('row', { name: /claude-sonnet-5-5/ })).toHaveTextContent('v2-mascot');
+    expect(within(stats).getByRole('row', { name: /claude-sonnet-5-5/ })).toHaveTextContent('v3-mascot');
     const history = await screen.findByRole('table', { name: 'История' });
     expect(within(history).getByRole('row', { name: /Врат Штейна/ })).toHaveTextContent('вслепую');
+  });
+
+  it('усилие Claude выбирается в настройках: у Gemini выбора нет, сохранение уходит в API, «По умолчанию» снимает его', async () => {
+    const calls = api();
+    await renderApp(<ArenaScreen />);
+    const select = await screen.findByRole('combobox', { name: 'Усилие claude-sonnet-5-5' });
+    // для Gemini настройки нет
+    expect(screen.queryByRole('combobox', { name: /gemini/ })).toBeNull();
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole('option', { name: 'low (быстро)' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/v1/admin/arena/settings')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low' }));
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Усилие claude-sonnet-5-5' })).toHaveTextContent('low'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Усилие claude-sonnet-5-5' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'По умолчанию' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ model: 'claude-sonnet-5-5', effort: null }));
   });
 });

@@ -2,6 +2,7 @@ import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, DataTable, EmptyState, Field, Panel, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { BattlePanel } from './BattlePanel';
+import { SettingsPanel } from './SettingsPanel';
 import { useArenaFormat } from './format';
 import { type ArenaError, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
 import styles from './Arena.module.css';
@@ -75,10 +76,11 @@ function StatsPanel() {
       {models.length > 0 && (
         <DataTable
           aria-label={t('arena.stats.title')}
-          minWidth={820}
+          minWidth={900}
           columns={[
             { key: 'model', label: t('arena.stats.model') },
             { key: 'prompt', label: t('arena.stats.prompt') },
+            { key: 'effort', label: t('arena.stats.effort') },
             { key: 'battles', label: t('arena.stats.battles'), numeric: true },
             { key: 'wins', label: t('arena.stats.wins'), numeric: true },
             { key: 'losses', label: t('arena.stats.losses'), numeric: true },
@@ -90,10 +92,11 @@ function StatsPanel() {
             { key: 'errors', label: t('arena.stats.errors'), numeric: true },
           ]}
           rows={models.map((m) => ({
-            key: `${m.prompt_version}/${m.model}`,
+            key: `${m.prompt_version}/${m.model}/${m.effort ?? ''}`,
             cells: [
               m.model,
               m.prompt_version,
+              m.effort ? t(`arena.settings.effort.${m.effort}`) : t('arena.settings.default'),
               number(m.battles),
               number(m.wins),
               number(m.losses),
@@ -121,6 +124,7 @@ export function ArenaScreen() {
   if (!status.data.ready) return <Panel title={t('arena.title')}><EmptyState title={t('arena.notReady.title')}>{t('arena.notReady.hint')}</EmptyState></Panel>;
   return (
     <>
+      <SettingsPanel />
       <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} />
       {selected !== null && <BattlePanel key={selected} id={selected} />}
       <StatsPanel />

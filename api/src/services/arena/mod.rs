@@ -4,9 +4,11 @@
 
 mod battles;
 pub mod context;
+pub mod settings;
 mod stats;
 
 pub use battles::{ArenaBattle, ArenaBattleList, continue_battle, get, list, start, status, vote};
+pub use settings::{ArenaModelSetting, ArenaSettings, PutArenaSetting};
 pub use stats::{ArenaModelStats, ArenaStats, stats};
 
 use serde::Serialize;

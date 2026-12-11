@@ -86,6 +86,18 @@ impl Rig {
     async fn post(&self, path: &str, body: Value) -> common::Resp {
         self.app.send(path, &self.cookie, Some(body)).await
     }
+    async fn put_setting(&self, body: Value) -> common::Resp {
+        let marker = common::admin_session::marker();
+        self.app
+            .session_call(
+                Method::PUT,
+                "/v1/admin/arena/settings",
+                Some(&self.cookie),
+                &marker,
+                Some(body),
+            )
+            .await
+    }
     async fn get(&self, path: &str) -> common::Resp {
         self.app
             .session_call(Method::GET, path, Some(&self.cookie), &[], None)
@@ -532,4 +544,126 @@ async fn another_owners_battle_is_not_found(pool: PgPool) {
         arena::vote(&rig.app.pool, stranger, id, "a").await,
         Err(anime_api::error::ApiError::NotFound(_))
     ));
+}
+
+#[sqlx::test]
+async fn effort_is_a_setting_per_model_fixed_per_battle_and_shown_after_the_vote(pool: PgPool) {
+    let rig = rig(pool, &[]).await;
+    rig.script(vec![anthropic("Claude", USAGE())], vec![gemini("Gemini")]);
+
+    // список: у Claude есть усилие, у Gemini нет; по умолчанию не задано
+    let s = rig.get("/v1/admin/arena/settings").await;
+    assert_eq!(s.status, StatusCode::OK, "{:?}", s.body);
+    let row = |m: &str| {
+        s.body["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["model"] == m)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (
+            row(SONNET)["supports_effort"].clone(),
+            row(SONNET)["effort"].clone()
+        ),
+        (json!(true), json!(null))
+    );
+    assert_eq!(row(GEMINI)["supports_effort"], false);
+
+    // у Gemini усилия нет, неизвестная модель и неверное значение — ошибки
+    for (body, status) in [
+        (
+            json!({"model": GEMINI, "effort": "low"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({"model": "nope", "effort": "low"}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            json!({"model": SONNET, "effort": "turbo"}),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let r = rig.put_setting(body.clone()).await;
+        assert_eq!(r.status, status, "{body}: {:?}", r.body);
+    }
+
+    let put = |effort: Value| rig.put_setting(json!({"model": SONNET, "effort": effort}));
+    let r = put(json!("low")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // новый диалог берёт усилие из настроек и посылает его Claude (Gemini ничего не получает)
+    let id = rig.start("запрос").await["id"].as_i64().unwrap();
+    assert_eq!(
+        rig.requests("/v1/messages")[0]["output_config"]["effort"],
+        "low"
+    );
+    assert!(
+        rig.requests("generateContent")[0]
+            .get("output_config")
+            .is_none()
+    );
+
+    // смена настройки не трогает начатый диалог: следующий ход идёт с тем же усилием, иначе сбился бы кэш и оценка относилась бы к другому режиму
+    assert_eq!(put(json!("high")).await.status, StatusCode::OK);
+    assert_eq!(
+        rig.post(
+            &format!("/v1/admin/arena/battles/{id}/turns"),
+            json!({"text": "ещё"})
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        rig.requests("/v1/messages")[1]["output_config"]["effort"],
+        "low"
+    );
+    // а новый диалог уже с новым
+    rig.start("другой запрос").await;
+    assert_eq!(
+        rig.requests("/v1/messages")[2]["output_config"]["effort"],
+        "high"
+    );
+
+    // оценка раскрывает усилие, сводка группирует по нему
+    let voted = rig
+        .post(
+            &format!("/v1/admin/arena/battles/{id}/vote"),
+            json!({"vote": "tie"}),
+        )
+        .await;
+    let reveal = &voted.body["reveal"];
+    let claude_effort = if reveal["model_a"] == SONNET {
+        &reveal["effort_a"]
+    } else {
+        &reveal["effort_b"]
+    };
+    assert_eq!(claude_effort, "low");
+    let stats = rig.get("/v1/admin/arena/stats").await;
+    let rows = stats.body["models"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|r| r["model"] == SONNET && r["effort"] == "low"),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|r| r["model"] == GEMINI && r["effort"].is_null()),
+        "{rows:?}"
+    );
+
+    // вернуть умолчание
+    assert_eq!(put(json!(null)).await.status, StatusCode::OK);
+    let s = rig.get("/v1/admin/arena/settings").await;
+    assert!(
+        s.body["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["effort"].is_null())
+    );
 }

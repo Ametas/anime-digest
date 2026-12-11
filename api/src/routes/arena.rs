@@ -9,7 +9,9 @@ use crate::{
     auth::AdminUser,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath},
-    services::arena::{self, ArenaBattle, ArenaBattleList, ArenaStats, ArenaStatus},
+    services::arena::{
+        self, ArenaBattle, ArenaBattleList, ArenaSettings, ArenaStats, ArenaStatus, PutArenaSetting,
+    },
     state::AppState,
 };
 
@@ -149,4 +151,34 @@ pub async fn stats(
 ) -> Result<Json<ArenaStats>, ApiError> {
     let owner = owner(&state, admin).await?;
     Ok(Json(arena::stats(&state.db, owner).await?))
+}
+
+/// Настройки арены: усилие Claude по моделям.
+#[utoipa::path(get, path = "/v1/admin/arena/settings", operation_id = "arena_settings", tag = "admin", security(("service_token" = [])),
+    responses((status = 200, body = ArenaSettings), (status = 403, body = Problem, content_type = "application/problem+json")))]
+pub async fn settings(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+) -> Result<Json<ArenaSettings>, ApiError> {
+    owner(&state, admin).await?;
+    Ok(Json(arena::settings::get(&state.db, &state.llm).await?))
+}
+
+/// Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
+#[utoipa::path(put, path = "/v1/admin/arena/settings", operation_id = "arena_put_setting", tag = "admin", security(("service_token" = [])),
+    request_body = PutArenaSetting,
+    responses(
+        (status = 200, body = ArenaSettings),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Такой модели нет в настройках", body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn put_setting(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<PutArenaSetting>,
+) -> Result<Json<ArenaSettings>, ApiError> {
+    let owner = owner(&state, admin).await?;
+    Ok(Json(
+        arena::settings::put(&state.db, &state.llm, owner, &body).await?,
+    ))
 }
