@@ -18,6 +18,7 @@ export function CoveragePanel() {
         <Stat compact label={t('catalog.coverage.titles')} value={number(c.titles)} />
         <Stat compact label={t('catalog.coverage.withFranchise')} value={number(c.with_franchise)} hint={t('catalog.coverage.share', { percent: pct(c.with_franchise, c.titles) })} />
         <Stat compact label={t('catalog.coverage.alone')} value={number(c.alone)} hint={`${t('catalog.coverage.aloneTv')}: ${number(c.alone_tv)}`} />
+        <Stat compact label={t('catalog.coverage.lost')} value={number(c.alone_with_slug)} hint={`${t('catalog.coverage.aloneTv')}: ${number(c.alone_with_slug_tv)} · ${t('catalog.coverage.lostKnown')}: ${number(c.alone_slug_known)}`} />
         <Stat compact label={t('catalog.coverage.franchises')} value={number(c.franchises)} />
         <Stat compact label={t('catalog.coverage.multi')} value={number(c.multi)} />
         <Stat compact label={t('catalog.coverage.multiTitles')} value={number(c.multi_titles)} hint={t('catalog.coverage.shareMulti', { percent: pct(c.multi_titles, c.titles) })} />

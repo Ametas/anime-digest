@@ -18,6 +18,12 @@ pub struct FranchiseCoverage {
     pub alone: i64,
     /// Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.
     pub alone_tv: i64,
+    /// Из «без франшизы»: в сохранённой записи Shikimori назван слаг франшизы, то есть привязка потеряна (ранний импорт), а не отсутствует.
+    pub alone_with_slug: i64,
+    /// Из них ТВ-сериалы.
+    pub alone_with_slug_tv: i64,
+    /// Из них слаг уже известен каталогу (`franchise_keys`): тайтл присоединится к существующей франшизе.
+    pub alone_slug_known: i64,
     /// Франшиз, в которых есть видимые тайтлы.
     pub franchises: i64,
     /// Франшиз из двух и более видимых тайтлов: только в них возможны продолжения и приквелы.
@@ -51,6 +57,9 @@ struct Totals {
     with_franchise: i64,
     alone: i64,
     alone_tv: i64,
+    alone_with_slug: i64,
+    alone_with_slug_tv: i64,
+    alone_slug_known: i64,
     franchises: i64,
     multi: i64,
     multi_titles: i64,
@@ -74,6 +83,10 @@ pub async fn franchise_coverage(db: &PgPool) -> Result<FranchiseCoverage, ApiErr
                 count(*) filter (where ft.title_id is not null) as with_franchise,
                 count(*) filter (where ft.title_id is null) as alone,
                 count(*) filter (where ft.title_id is null and t.kind = 'tv') as alone_tv,
+                count(*) filter (where ft.title_id is null and sr.slug is not null) as alone_with_slug,
+                count(*) filter (where ft.title_id is null and sr.slug is not null and t.kind = 'tv') as alone_with_slug_tv,
+                count(*) filter (where ft.title_id is null and sr.slug is not null and exists (
+                    select 1 from catalog.franchise_keys k where k.provider = 'shikimori' and k.key = sr.slug)) as alone_slug_known,
                 (select count(*) from size) as franchises,
                 (select count(*) from size where n >= 2) as multi,
                 count(*) filter (where s.n >= 2) as multi_titles,
@@ -84,6 +97,12 @@ pub async fn franchise_coverage(db: &PgPool) -> Result<FranchiseCoverage, ApiErr
          from catalog.titles t
          left join catalog.franchise_titles ft on ft.title_id = t.id
          left join size s on s.franchise_id = ft.franchise_id
+         left join lateral (
+             select nullif(r.payload ->> 'franchise', '') as slug
+             from catalog.source_records r
+             where r.provider = 'shikimori' and r.media_type = 'anime' and r.title_id = t.id
+             limit 1
+         ) sr on true
          where ",
         visible!("t")
     ))
@@ -107,6 +126,9 @@ pub async fn franchise_coverage(db: &PgPool) -> Result<FranchiseCoverage, ApiErr
         with_franchise: t.with_franchise,
         alone: t.alone,
         alone_tv: t.alone_tv,
+        alone_with_slug: t.alone_with_slug,
+        alone_with_slug_tv: t.alone_with_slug_tv,
+        alone_slug_known: t.alone_slug_known,
         franchises: t.franchises,
         multi: t.multi,
         multi_titles: t.multi_titles,

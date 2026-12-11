@@ -944,8 +944,17 @@ type FranchiseCoverage struct {
 	// Alone Тайтлы без франшизы.
 	Alone int64 `json:"alone"`
 
+	// AloneSlugKnown Из них слаг уже известен каталогу (`franchise_keys`): тайтл присоединится к существующей франшизе.
+	AloneSlugKnown int64 `json:"alone_slug_known"`
+
 	// AloneTv Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.
 	AloneTv int64 `json:"alone_tv"`
+
+	// AloneWithSlug Из «без франшизы»: в сохранённой записи Shikimori назван слаг франшизы, то есть привязка потеряна (ранний импорт), а не отсутствует.
+	AloneWithSlug int64 `json:"alone_with_slug"`
+
+	// AloneWithSlugTv Из них ТВ-сериалы.
+	AloneWithSlugTv int64 `json:"alone_with_slug_tv"`
 
 	// ByProvider По источникам.
 	ByProvider []ProviderCoverage `json:"by_provider"`

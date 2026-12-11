@@ -663,9 +663,24 @@ export interface components {
             alone: number;
             /**
              * Format: int64
+             * @description Из них слаг уже известен каталогу (`franchise_keys`): тайтл присоединится к существующей франшизе.
+             */
+            alone_slug_known: number;
+            /**
+             * Format: int64
              * @description Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.
              */
             alone_tv: number;
+            /**
+             * Format: int64
+             * @description Из «без франшизы»: в сохранённой записи Shikimori назван слаг франшизы, то есть привязка потеряна (ранний импорт), а не отсутствует.
+             */
+            alone_with_slug: number;
+            /**
+             * Format: int64
+             * @description Из них ТВ-сериалы.
+             */
+            alone_with_slug_tv: number;
             /** @description По источникам. */
             by_provider: components["schemas"]["ProviderCoverage"][];
             /**
