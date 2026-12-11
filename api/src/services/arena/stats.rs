@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use crate::error::ApiError;
 
 #[derive(Debug, Serialize, ToSchema, FromRow)]
-pub struct ModelStats {
+pub struct ArenaModelStats {
     pub model: String,
     /// Оценённых диалогов с этой моделью.
     pub battles: i64,
@@ -27,12 +27,12 @@ pub struct ModelStats {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Stats {
-    pub models: Vec<ModelStats>,
+pub struct ArenaStats {
+    pub models: Vec<ArenaModelStats>,
 }
 
-pub async fn stats(db: &PgPool, owner_id: i64) -> Result<Stats, ApiError> {
-    let models: Vec<ModelStats> = sqlx::query_as(
+pub async fn stats(db: &PgPool, owner_id: i64) -> Result<ArenaStats, ApiError> {
+    let models: Vec<ArenaModelStats> = sqlx::query_as(
         "with sides as (
              select b.id, b.model_a as model, 'a' as side, b.vote, t.cost_a::float8 as cost, t.latency_a_ms as latency, t.usage_a as usage, t.error_a as error
              from arena.battles b join arena.turns t on t.battle_id = b.id where b.owner_id = $1 and b.vote is not null
@@ -58,5 +58,5 @@ pub async fn stats(db: &PgPool, owner_id: i64) -> Result<Stats, ApiError> {
     .bind(owner_id)
     .fetch_all(db)
     .await?;
-    Ok(Stats { models })
+    Ok(ArenaStats { models })
 }

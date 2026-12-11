@@ -6,8 +6,8 @@ mod battles;
 pub mod context;
 mod stats;
 
-pub use battles::{BattleList, BattleView, continue_battle, get, list, start, status, vote};
-pub use stats::{ModelStats, Stats, stats};
+pub use battles::{ArenaBattle, ArenaBattleList, continue_battle, get, list, start, status, vote};
+pub use stats::{ArenaModelStats, ArenaStats, stats};
 
 use serde::Serialize;
 use utoipa::ToSchema;

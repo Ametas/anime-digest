@@ -1,0 +1,80 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { adminApi } from '../../api';
+
+const KEY = ['admin', 'arena'] as const;
+
+/** Хватает ли моделей и сколько ходов осталось на сегодня. */
+export function useArenaStatus() {
+  return useQuery({
+    queryKey: [...KEY, 'status'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/arena')).data!,
+  });
+}
+
+export function useBattles() {
+  return useQuery({
+    queryKey: [...KEY, 'battles'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/arena/battles')).data!,
+  });
+}
+
+export function useBattle(id: number | null) {
+  return useQuery({
+    queryKey: [...KEY, 'battle', id],
+    enabled: id !== null,
+    queryFn: async () => (await adminApi.GET('/v1/admin/arena/battles/{id}', { params: { path: { id: id! } } })).data!,
+  });
+}
+
+export function useArenaStats() {
+  return useQuery({
+    queryKey: [...KEY, 'stats'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/arena/stats')).data!,
+  });
+}
+
+/** После любого хода или оценки обновляем состояние, список и сводку; сам диалог кладём в кеш из ответа. */
+function useRefresh() {
+  const qc = useQueryClient();
+  return (battleId?: number, data?: unknown) => {
+    if (battleId !== undefined && data) qc.setQueryData([...KEY, 'battle', battleId], data);
+    void qc.invalidateQueries({ queryKey: [...KEY, 'status'] });
+    void qc.invalidateQueries({ queryKey: [...KEY, 'battles'] });
+    void qc.invalidateQueries({ queryKey: [...KEY, 'stats'] });
+  };
+}
+
+/** Ошибка API с текстом `detail` для показа. */
+export class ArenaError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Promise<T> {
+  if (res.data !== undefined) return res.data;
+  const detail = (res.error as { detail?: string } | undefined)?.detail;
+  throw new ArenaError(res.response.status, detail ?? String(res.response.status));
+}
+
+export function useStartBattle() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (text: string) => ok(await adminApi.POST('/v1/admin/arena/battles', { body: { text } })),
+    onSuccess: (data) => refresh(data.id, data),
+  });
+}
+
+export function useBattleTurn(id: number) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (text: string) => ok(await adminApi.POST('/v1/admin/arena/battles/{id}/turns', { params: { path: { id } }, body: { text } })),
+    onSuccess: (data) => refresh(id, data),
+  });
+}
+
+export function useBattleVote(id: number) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (vote: 'a' | 'b' | 'tie' | 'bad') => ok(await adminApi.POST('/v1/admin/arena/battles/{id}/vote', { params: { path: { id } }, body: { vote } })),
+    onSuccess: (data) => refresh(id, data),
+  });
+}

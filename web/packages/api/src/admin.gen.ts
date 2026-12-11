@@ -653,6 +653,96 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ArenaBattle: {
+            /** @description Диалог можно продолжить: оценки нет и лимит ходов не исчерпан. */
+            can_continue: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            reveal?: components["schemas"]["ArenaReveal"] | null;
+            turns: components["schemas"]["ArenaTurn"][];
+            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет. */
+            vote?: string | null;
+        };
+        ArenaBattleList: {
+            items: components["schemas"]["ArenaBattleListItem"][];
+        };
+        ArenaBattleListItem: {
+            /** Format: date-time */
+            created_at: string;
+            first_prompt: string;
+            /** Format: int64 */
+            id: number;
+            model_a?: string | null;
+            model_b?: string | null;
+            /** Format: int64 */
+            turns: number;
+            vote?: string | null;
+        };
+        ArenaModelStats: {
+            /**
+             * Format: double
+             * @description Средняя стоимость хода, доллары; `null` — цена неизвестна.
+             */
+            avg_cost?: number | null;
+            /** Format: double */
+            avg_latency_ms?: number | null;
+            /** Format: double */
+            avg_output_tokens?: number | null;
+            /**
+             * Format: int64
+             * @description Диалоги, где обе модели плохи.
+             */
+            bad: number;
+            /**
+             * Format: int64
+             * @description Оценённых диалогов с этой моделью.
+             */
+            battles: number;
+            /**
+             * Format: double
+             * @description Доля входных токенов, прочитанных из кэша: ноль на повторных запросах значит, что кэширование не работает.
+             */
+            cache_share?: number | null;
+            /**
+             * Format: int64
+             * @description Ходов, где модель не ответила (ошибка поставщика).
+             */
+            errors: number;
+            /** Format: int64 */
+            losses: number;
+            model: string;
+            /** Format: int64 */
+            ties: number;
+            /** Format: int64 */
+            wins: number;
+        };
+        /** @description Названия моделей: только после оценки. */
+        ArenaReveal: {
+            model_a: string;
+            model_b: string;
+        };
+        /** @description Ответ одной стороны. */
+        ArenaSide: {
+            /** @description Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет. */
+            error?: string | null;
+            text?: string | null;
+        };
+        /** @description Расходы стороны за один ход (раскрываются после оценки). */
+        ArenaSideCost: {
+            /**
+             * Format: double
+             * @description Доллары; `null` — цена модели неизвестна.
+             */
+            cost?: number | null;
+            /** Format: int32 */
+            latency_ms?: number | null;
+            usage?: components["schemas"]["Usage"] | null;
+        };
+        ArenaStats: {
+            models: components["schemas"]["ArenaModelStats"][];
+        };
         /** @description Состояние арены. */
         ArenaStatus: {
             /** Format: int64 */
@@ -667,32 +757,24 @@ export interface components {
              */
             turns_left_today: number;
         };
-        BattleList: {
-            items: components["schemas"]["BattleListItem"][];
+        ArenaTextBody: {
+            /** @description Запрос владельца, до 4000 знаков. */
+            text: string;
         };
-        BattleListItem: {
+        ArenaTurn: {
+            a: components["schemas"]["ArenaSide"];
+            b: components["schemas"]["ArenaSide"];
+            cost_a?: components["schemas"]["ArenaSideCost"] | null;
+            cost_b?: components["schemas"]["ArenaSideCost"] | null;
             /** Format: date-time */
             created_at: string;
-            first_prompt: string;
-            /** Format: int64 */
-            id: number;
-            model_a?: string | null;
-            model_b?: string | null;
-            /** Format: int64 */
-            turns: number;
-            vote?: string | null;
+            /** Format: int32 */
+            idx: number;
+            prompt: string;
         };
-        BattleView: {
-            /** @description Диалог можно продолжить: оценки нет и лимит ходов не исчерпан. */
-            can_continue: boolean;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: int64 */
-            id: number;
-            reveal?: components["schemas"]["Reveal"] | null;
-            turns: components["schemas"]["TurnView"][];
-            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет. */
-            vote?: string | null;
+        ArenaVoteBody: {
+            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие). */
+            vote: string;
         };
         BlockResult: {
             /** @description Операция что-то изменила; повтор на уже заблокированном (или уже обычном) пользователе — `false`. */
@@ -873,16 +955,6 @@ export interface components {
              */
             with_franchise: number;
         };
-        GenreCount: {
-            /** Format: int64 */
-            count: number;
-            /**
-             * Format: int64
-             * @description Идентификатор жанра каталога: по нему открывается список дневника с фильтром `genre_id`.
-             */
-            id: number;
-            name: string;
-        };
         GrantRequest: {
             /**
              * Format: int64
@@ -892,15 +964,6 @@ export interface components {
             plan_code: string;
             /** @description Причина: попадает в аудит. */
             reason: string;
-        };
-        /** @description Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника. */
-        MonthPoint: {
-            /** Format: int64 */
-            completed: number;
-            /** Format: int64 */
-            episodes: number;
-            /** @description `YYYY-MM`. */
-            month: string;
         };
         Overview: {
             money: components["schemas"]["OverviewMoney"];
@@ -1045,8 +1108,6 @@ export interface components {
              */
             refunded_stars: number;
         };
-        /** @enum {string} */
-        Period: "all" | "year" | "month";
         PinBody: {
             /** @description Идентификатор тайтла у провайдера. */
             external_id: string;
@@ -1240,11 +1301,6 @@ export interface components {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
         };
-        /** @description Названия моделей: только после оценки. */
-        Reveal: {
-            model_a: string;
-            model_b: string;
-        };
         RevokeResult: {
             subscription: components["schemas"]["SubscriptionInfo"];
             /**
@@ -1252,67 +1308,6 @@ export interface components {
              *     (`editUserStarSubscription`) или вернуть платёж, иначе следующее продление выдаст доступ заново.
              */
             telegram_cancel_required: boolean;
-        };
-        /** @description Ответ одной стороны. */
-        Side: {
-            /** @description Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет. */
-            error?: string | null;
-            text?: string | null;
-        };
-        /** @description Расходы стороны за один ход (раскрываются после оценки). */
-        SideCost: {
-            /**
-             * Format: double
-             * @description Доллары; `null` — цена модели неизвестна.
-             */
-            cost?: number | null;
-            /** Format: int32 */
-            latency_ms?: number | null;
-            usage?: components["schemas"]["Usage"] | null;
-        };
-        Stats: {
-            /**
-             * Format: double
-             * @description Средняя оценка; пусто, если оценок нет.
-             */
-            avg_rating?: number | null;
-            /** @description Динамика по месяцам (от старого к новому, месяцы без событий — нули): с месяца создания аккаунта, не больше последних 12; не зависит от выбранного периода. */
-            by_month: components["schemas"]["MonthPoint"][];
-            by_status: components["schemas"]["StatusCounts"];
-            /**
-             * Format: int64
-             * @description Просмотрено серий.
-             */
-            episodes: number;
-            /**
-             * Format: int64
-             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
-             */
-            minutes: number;
-            /** @description Всегда `true`: время считается приблизительно. */
-            minutes_is_estimate: boolean;
-            period: components["schemas"]["Period"];
-            /** @description Сколько оценок 1..10: десять чисел, индекс 0 — оценка 1. */
-            rating_distribution: number[];
-            /** @description Любимые жанры: чаще всего среди начатых тайтлов (без `planned`), не больше пяти. */
-            top_genres: components["schemas"]["GenreCount"][];
-            /**
-             * Format: int64
-             * @description Тайтлов в выборке периода.
-             */
-            total: number;
-        };
-        StatusCounts: {
-            /** Format: int64 */
-            completed: number;
-            /** Format: int64 */
-            dropped: number;
-            /** Format: int64 */
-            on_hold: number;
-            /** Format: int64 */
-            planned: number;
-            /** Format: int64 */
-            watching: number;
         };
         SubscriptionInfo: {
             auto_renew: boolean;
@@ -1360,21 +1355,6 @@ export interface components {
             rows: number;
             /** Format: int64 */
             size_bytes: number;
-        };
-        TextBody: {
-            /** @description Запрос владельца, до 4000 знаков. */
-            text: string;
-        };
-        TurnView: {
-            a: components["schemas"]["Side"];
-            b: components["schemas"]["Side"];
-            cost_a?: components["schemas"]["SideCost"] | null;
-            cost_b?: components["schemas"]["SideCost"] | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: int32 */
-            idx: number;
-            prompt: string;
         };
         UnlinkBody: {
             external_id: string;
@@ -1446,10 +1426,6 @@ export interface components {
             user_id: number;
             username?: string | null;
         };
-        VoteBody: {
-            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие). */
-            vote: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -1500,7 +1476,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BattleList"];
+                    "application/json": components["schemas"]["ArenaBattleList"];
                 };
             };
             403: {
@@ -1522,7 +1498,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TextBody"];
+                "application/json": components["schemas"]["ArenaTextBody"];
             };
         };
         responses: {
@@ -1531,7 +1507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BattleView"];
+                    "application/json": components["schemas"]["ArenaBattle"];
                 };
             };
             400: {
@@ -1587,7 +1563,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BattleView"];
+                    "application/json": components["schemas"]["ArenaBattle"];
                 };
             };
             404: {
@@ -1612,7 +1588,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TextBody"];
+                "application/json": components["schemas"]["ArenaTextBody"];
             };
         };
         responses: {
@@ -1621,7 +1597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BattleView"];
+                    "application/json": components["schemas"]["ArenaBattle"];
                 };
             };
             404: {
@@ -1663,7 +1639,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoteBody"];
+                "application/json": components["schemas"]["ArenaVoteBody"];
             };
         };
         responses: {
@@ -1672,7 +1648,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BattleView"];
+                    "application/json": components["schemas"]["ArenaBattle"];
                 };
             };
             400: {
@@ -1716,7 +1692,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Stats"];
+                    "application/json": components["schemas"]["ArenaStats"];
                 };
             };
             403: {

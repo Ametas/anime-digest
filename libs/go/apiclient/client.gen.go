@@ -517,6 +517,85 @@ type Appearance struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// ArenaBattle defines model for ArenaBattle.
+type ArenaBattle struct {
+	// CanContinue Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.
+	CanContinue bool         `json:"can_continue"`
+	CreatedAt   time.Time    `json:"created_at"`
+	Id          int64        `json:"id"`
+	Reveal      *ArenaReveal `json:"reveal"`
+	Turns       []ArenaTurn  `json:"turns"`
+
+	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
+	Vote *string `json:"vote"`
+}
+
+// ArenaBattleList defines model for ArenaBattleList.
+type ArenaBattleList struct {
+	Items []ArenaBattleListItem `json:"items"`
+}
+
+// ArenaBattleListItem defines model for ArenaBattleListItem.
+type ArenaBattleListItem struct {
+	CreatedAt   time.Time `json:"created_at"`
+	FirstPrompt string    `json:"first_prompt"`
+	Id          int64     `json:"id"`
+	ModelA      *string   `json:"model_a"`
+	ModelB      *string   `json:"model_b"`
+	Turns       int64     `json:"turns"`
+	Vote        *string   `json:"vote"`
+}
+
+// ArenaModelStats defines model for ArenaModelStats.
+type ArenaModelStats struct {
+	// AvgCost Средняя стоимость хода, доллары; `null` — цена неизвестна.
+	AvgCost         *float64 `json:"avg_cost"`
+	AvgLatencyMs    *float64 `json:"avg_latency_ms"`
+	AvgOutputTokens *float64 `json:"avg_output_tokens"`
+
+	// Bad Диалоги, где обе модели плохи.
+	Bad int64 `json:"bad"`
+
+	// Battles Оценённых диалогов с этой моделью.
+	Battles int64 `json:"battles"`
+
+	// CacheShare Доля входных токенов, прочитанных из кэша: ноль на повторных запросах значит, что кэширование не работает.
+	CacheShare *float64 `json:"cache_share"`
+
+	// Errors Ходов, где модель не ответила (ошибка поставщика).
+	Errors int64  `json:"errors"`
+	Losses int64  `json:"losses"`
+	Model  string `json:"model"`
+	Ties   int64  `json:"ties"`
+	Wins   int64  `json:"wins"`
+}
+
+// ArenaReveal Названия моделей: только после оценки.
+type ArenaReveal struct {
+	ModelA string `json:"model_a"`
+	ModelB string `json:"model_b"`
+}
+
+// ArenaSide Ответ одной стороны.
+type ArenaSide struct {
+	// Error Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет.
+	Error *string `json:"error"`
+	Text  *string `json:"text"`
+}
+
+// ArenaSideCost Расходы стороны за один ход (раскрываются после оценки).
+type ArenaSideCost struct {
+	// Cost Доллары; `null` — цена модели неизвестна.
+	Cost      *float64 `json:"cost"`
+	LatencyMs *int32   `json:"latency_ms"`
+	Usage     *Usage   `json:"usage"`
+}
+
+// ArenaStats defines model for ArenaStats.
+type ArenaStats struct {
+	Models []ArenaModelStats `json:"models"`
+}
+
 // ArenaStatus Состояние арены.
 type ArenaStatus struct {
 	MaxTurnsPerBattle int64 `json:"max_turns_per_battle"`
@@ -531,6 +610,32 @@ type ArenaStatus struct {
 	TurnsLeftToday int64 `json:"turns_left_today"`
 }
 
+// ArenaTextBody defines model for ArenaTextBody.
+type ArenaTextBody struct {
+	// Text Запрос владельца, до 4000 знаков.
+	Text string `json:"text"`
+}
+
+// ArenaTurn defines model for ArenaTurn.
+type ArenaTurn struct {
+	// A Ответ одной стороны.
+	A ArenaSide `json:"a"`
+
+	// B Ответ одной стороны.
+	B         ArenaSide      `json:"b"`
+	CostA     *ArenaSideCost `json:"cost_a"`
+	CostB     *ArenaSideCost `json:"cost_b"`
+	CreatedAt time.Time      `json:"created_at"`
+	Idx       int32          `json:"idx"`
+	Prompt    string         `json:"prompt"`
+}
+
+// ArenaVoteBody defines model for ArenaVoteBody.
+type ArenaVoteBody struct {
+	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).
+	Vote string `json:"vote"`
+}
+
 // Attribution Атрибуция, обязательная по условиям источника: данные для слоя отображения.
 type Attribution struct {
 	Text *string `json:"text"`
@@ -543,35 +648,6 @@ type AutoRenewRequest struct {
 
 	// Reason `user` (по умолчанию), `telegram` (апдейт `subscription` от Telegram), `renewal_failed`.
 	Reason *string `json:"reason"`
-}
-
-// BattleList defines model for BattleList.
-type BattleList struct {
-	Items []BattleListItem `json:"items"`
-}
-
-// BattleListItem defines model for BattleListItem.
-type BattleListItem struct {
-	CreatedAt   time.Time `json:"created_at"`
-	FirstPrompt string    `json:"first_prompt"`
-	Id          int64     `json:"id"`
-	ModelA      *string   `json:"model_a"`
-	ModelB      *string   `json:"model_b"`
-	Turns       int64     `json:"turns"`
-	Vote        *string   `json:"vote"`
-}
-
-// BattleView defines model for BattleView.
-type BattleView struct {
-	// CanContinue Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.
-	CanContinue bool       `json:"can_continue"`
-	CreatedAt   time.Time  `json:"created_at"`
-	Id          int64      `json:"id"`
-	Reveal      *Reveal    `json:"reveal"`
-	Turns       []TurnView `json:"turns"`
-
-	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
-	Vote *string `json:"vote"`
 }
 
 // BlockItem defines model for BlockItem.
@@ -2076,12 +2152,6 @@ type RegisterSelf struct {
 	Username string `json:"username"`
 }
 
-// Reveal Названия моделей: только после оценки.
-type Reveal struct {
-	ModelA string `json:"model_a"`
-	ModelB string `json:"model_b"`
-}
-
 // RevokeResult defines model for RevokeResult.
 type RevokeResult struct {
 	Subscription SubscriptionInfo `json:"subscription"`
@@ -2213,21 +2283,6 @@ type ShareAcceptResult struct {
 	// Added `false` — тайтл уже был в дневнике (запись не изменена).
 	Added   bool  `json:"added"`
 	TitleId int64 `json:"title_id"`
-}
-
-// Side Ответ одной стороны.
-type Side struct {
-	// Error Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет.
-	Error *string `json:"error"`
-	Text  *string `json:"text"`
-}
-
-// SideCost Расходы стороны за один ход (раскрываются после оценки).
-type SideCost struct {
-	// Cost Доллары; `null` — цена модели неизвестна.
-	Cost      *float64 `json:"cost"`
-	LatencyMs *int32   `json:"latency_ms"`
-	Usage     *Usage   `json:"usage"`
 }
 
 // SiteReview Итог проверки сайта.
@@ -2598,12 +2653,6 @@ type TestEventRequest struct {
 	Target string `json:"target"`
 }
 
-// TextBody defines model for TextBody.
-type TextBody struct {
-	// Text Запрос владельца, до 4000 знаков.
-	Text string `json:"text"`
-}
-
 // TitleBrief Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 type TitleBrief struct {
 	EpisodesAired int32  `json:"episodes_aired"`
@@ -2759,20 +2808,6 @@ type TitleWatchLink struct {
 	Url     string `json:"url"`
 }
 
-// TurnView defines model for TurnView.
-type TurnView struct {
-	// A Ответ одной стороны.
-	A Side `json:"a"`
-
-	// B Ответ одной стороны.
-	B         Side      `json:"b"`
-	CostA     *SideCost `json:"cost_a"`
-	CostB     *SideCost `json:"cost_b"`
-	CreatedAt time.Time `json:"created_at"`
-	Idx       int32     `json:"idx"`
-	Prompt    string    `json:"prompt"`
-}
-
 // UnlinkBody defines model for UnlinkBody.
 type UnlinkBody struct {
 	ExternalId string `json:"external_id"`
@@ -2874,12 +2909,6 @@ type UserListItem struct {
 
 // Verdict defines model for Verdict.
 type Verdict string
-
-// VoteBody defines model for VoteBody.
-type VoteBody struct {
-	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).
-	Vote string `json:"vote"`
-}
 
 // WatchLink Ссылка записи дневника и вердикт по её сайту.
 type WatchLink struct {
@@ -3144,13 +3173,13 @@ type GetScheduleParams struct {
 }
 
 // ArenaStartBattleJSONRequestBody defines body for ArenaStartBattle for application/json ContentType.
-type ArenaStartBattleJSONRequestBody = TextBody
+type ArenaStartBattleJSONRequestBody = ArenaTextBody
 
 // ArenaBattleTurnJSONRequestBody defines body for ArenaBattleTurn for application/json ContentType.
-type ArenaBattleTurnJSONRequestBody = TextBody
+type ArenaBattleTurnJSONRequestBody = ArenaTextBody
 
 // ArenaBattleVoteJSONRequestBody defines body for ArenaBattleVote for application/json ContentType.
-type ArenaBattleVoteJSONRequestBody = VoteBody
+type ArenaBattleVoteJSONRequestBody = ArenaVoteBody
 
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
 type FranchiseDetachJSONRequestBody = DetachBody
@@ -15315,13 +15344,13 @@ type ArenaListBattlesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *BattleList
+	JSON200 *ArenaBattleList
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArenaListBattlesResponse) GetJSON200() *BattleList {
+func (r ArenaListBattlesResponse) GetJSON200() *ArenaBattleList {
 	return r.JSON200
 }
 
@@ -15363,7 +15392,7 @@ type ArenaStartBattleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *BattleView
+	JSON201 *ArenaBattle
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -15375,7 +15404,7 @@ type ArenaStartBattleResponse struct {
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r ArenaStartBattleResponse) GetJSON201() *BattleView {
+func (r ArenaStartBattleResponse) GetJSON201() *ArenaBattle {
 	return r.JSON201
 }
 
@@ -15432,13 +15461,13 @@ type ArenaGetBattleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *BattleView
+	JSON200 *ArenaBattle
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArenaGetBattleResponse) GetJSON200() *BattleView {
+func (r ArenaGetBattleResponse) GetJSON200() *ArenaBattle {
 	return r.JSON200
 }
 
@@ -15480,7 +15509,7 @@ type ArenaBattleTurnResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *BattleView
+	JSON200 *ArenaBattle
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -15490,7 +15519,7 @@ type ArenaBattleTurnResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArenaBattleTurnResponse) GetJSON200() *BattleView {
+func (r ArenaBattleTurnResponse) GetJSON200() *ArenaBattle {
 	return r.JSON200
 }
 
@@ -15542,7 +15571,7 @@ type ArenaBattleVoteResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *BattleView
+	JSON200 *ArenaBattle
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -15552,7 +15581,7 @@ type ArenaBattleVoteResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArenaBattleVoteResponse) GetJSON200() *BattleView {
+func (r ArenaBattleVoteResponse) GetJSON200() *ArenaBattle {
 	return r.JSON200
 }
 
@@ -15604,13 +15633,13 @@ type ArenaStatsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Stats
+	JSON200 *ArenaStats
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArenaStatsResponse) GetJSON200() *Stats {
+func (r ArenaStatsResponse) GetJSON200() *ArenaStats {
 	return r.JSON200
 }
 
@@ -25443,7 +25472,7 @@ func ParseArenaListBattlesResponse(rsp *http.Response) (*ArenaListBattlesRespons
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest BattleList
+		var dest ArenaBattleList
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -25476,7 +25505,7 @@ func ParseArenaStartBattleResponse(rsp *http.Response) (*ArenaStartBattleRespons
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest BattleView
+		var dest ArenaBattle
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -25530,7 +25559,7 @@ func ParseArenaGetBattleResponse(rsp *http.Response) (*ArenaGetBattleResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest BattleView
+		var dest ArenaBattle
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -25563,7 +25592,7 @@ func ParseArenaBattleTurnResponse(rsp *http.Response) (*ArenaBattleTurnResponse,
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest BattleView
+		var dest ArenaBattle
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -25610,7 +25639,7 @@ func ParseArenaBattleVoteResponse(rsp *http.Response) (*ArenaBattleVoteResponse,
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest BattleView
+		var dest ArenaBattle
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -25657,7 +25686,7 @@ func ParseArenaStatsResponse(rsp *http.Response) (*ArenaStatsResponse, error) {
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Stats
+		var dest ArenaStats
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

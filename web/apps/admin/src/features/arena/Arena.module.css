@@ -1,0 +1,28 @@
+.composer { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+
+.composer > :first-child { align-self: stretch; }
+
+.hint { margin: 0; color: var(--muted); font-size: 0.875rem; }
+
+.turn { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+.turn:first-child { padding-top: 0; border-top: 0; }
+
+.prompt { margin: 0; overflow-wrap: anywhere; }
+
+/* две колонки на широком экране, одна под другой на узком; текст ответа сохраняет переводы строк, но переносится */
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 16px; }
+
+.side { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--bd); border-radius: var(--r-md); }
+
+.sideHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.reply { margin: 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.fail { margin: 0; color: var(--bad); overflow-wrap: anywhere; }
+
+.costs { margin: 0; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+.votes { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.verdict { margin: 0; font-weight: 700; }

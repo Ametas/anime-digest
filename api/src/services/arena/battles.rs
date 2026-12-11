@@ -13,7 +13,7 @@ use crate::{
 
 /// Ответ одной стороны.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Side {
+pub struct ArenaSide {
     pub text: Option<String>,
     /// Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет.
     pub error: Option<String>,
@@ -21,7 +21,7 @@ pub struct Side {
 
 /// Расходы стороны за один ход (раскрываются после оценки).
 #[derive(Debug, Serialize, ToSchema)]
-pub struct SideCost {
+pub struct ArenaSideCost {
     pub usage: Option<Usage>,
     pub latency_ms: Option<i32>,
     /// Доллары; `null` — цена модели неизвестна.
@@ -29,38 +29,38 @@ pub struct SideCost {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct TurnView {
+pub struct ArenaTurn {
     pub idx: i32,
     pub prompt: String,
-    pub a: Side,
-    pub b: Side,
+    pub a: ArenaSide,
+    pub b: ArenaSide,
     /// Расходы по сторонам; только у оценённого диалога.
-    pub cost_a: Option<SideCost>,
-    pub cost_b: Option<SideCost>,
+    pub cost_a: Option<ArenaSideCost>,
+    pub cost_b: Option<ArenaSideCost>,
     pub created_at: DateTime<Utc>,
 }
 
 /// Названия моделей: только после оценки.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Reveal {
+pub struct ArenaReveal {
     pub model_a: String,
     pub model_b: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct BattleView {
+pub struct ArenaBattle {
     pub id: i64,
     pub created_at: DateTime<Utc>,
-    pub turns: Vec<TurnView>,
+    pub turns: Vec<ArenaTurn>,
     /// `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
     pub vote: Option<String>,
-    pub reveal: Option<Reveal>,
+    pub reveal: Option<ArenaReveal>,
     /// Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.
     pub can_continue: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct BattleListItem {
+pub struct ArenaBattleListItem {
     pub id: i64,
     pub created_at: DateTime<Utc>,
     pub first_prompt: String,
@@ -71,8 +71,8 @@ pub struct BattleListItem {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct BattleList {
-    pub items: Vec<BattleListItem>,
+pub struct ArenaBattleList {
+    pub items: Vec<ArenaBattleListItem>,
 }
 
 #[derive(FromRow)]
@@ -286,36 +286,36 @@ async fn load_turns(db: &PgPool, battle_id: i64) -> Result<Vec<TurnRow>, ApiErro
     .await?)
 }
 
-fn view(b: &BattleRow, turns: Vec<TurnRow>) -> BattleView {
+fn view(b: &BattleRow, turns: Vec<TurnRow>) -> ArenaBattle {
     let revealed = b.vote.is_some();
     let cost = |usage: &Option<Json<Usage>>, latency: Option<i32>, cost: Option<f64>| {
-        revealed.then(|| SideCost {
+        revealed.then(|| ArenaSideCost {
             usage: usage.as_ref().map(|u| u.0),
             latency_ms: latency,
             cost,
         })
     };
     let can_continue = !revealed && (turns.len() as i64) < MAX_TURNS;
-    BattleView {
+    ArenaBattle {
         id: b.id,
         created_at: b.created_at,
         vote: b.vote.clone(),
-        reveal: revealed.then(|| Reveal {
+        reveal: revealed.then(|| ArenaReveal {
             model_a: b.model_a.clone(),
             model_b: b.model_b.clone(),
         }),
         can_continue,
         turns: turns
             .into_iter()
-            .map(|t| TurnView {
+            .map(|t| ArenaTurn {
                 idx: t.idx,
                 cost_a: cost(&t.usage_a, t.latency_a_ms, t.cost_a),
                 cost_b: cost(&t.usage_b, t.latency_b_ms, t.cost_b),
-                a: Side {
+                a: ArenaSide {
                     text: t.reply_a,
                     error: t.error_a,
                 },
-                b: Side {
+                b: ArenaSide {
                     text: t.reply_b,
                     error: t.error_b,
                 },
@@ -341,7 +341,7 @@ pub async fn start(
     llm: &Llm,
     owner_id: i64,
     text: &str,
-) -> Result<BattleView, ApiError> {
+) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
     let Some((a, b)) = pick_pair(&llm.config().models, random_u64()?, random_u64()?) else {
         return Err(ApiError::Conflict(
@@ -371,7 +371,7 @@ pub async fn continue_battle(
     owner_id: i64,
     id: i64,
     text: &str,
-) -> Result<BattleView, ApiError> {
+) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
     let battle = load_battle(db, owner_id, id).await?;
     if battle.vote.is_some() {
@@ -389,7 +389,12 @@ pub async fn continue_battle(
 }
 
 /// Оценка диалога: раскрывает модели и закрывает диалог.
-pub async fn vote(db: &PgPool, owner_id: i64, id: i64, vote: &str) -> Result<BattleView, ApiError> {
+pub async fn vote(
+    db: &PgPool,
+    owner_id: i64,
+    id: i64,
+    vote: &str,
+) -> Result<ArenaBattle, ApiError> {
     if !["a", "b", "tie", "bad"].contains(&vote) {
         return Err(ApiError::invalid("vote must be a, b, tie or bad"));
     }
@@ -407,14 +412,14 @@ pub async fn vote(db: &PgPool, owner_id: i64, id: i64, vote: &str) -> Result<Bat
     get(db, owner_id, id).await
 }
 
-pub async fn get(db: &PgPool, owner_id: i64, id: i64) -> Result<BattleView, ApiError> {
+pub async fn get(db: &PgPool, owner_id: i64, id: i64) -> Result<ArenaBattle, ApiError> {
     let battle = load_battle(db, owner_id, id).await?;
     let turns = load_turns(db, id).await?;
     Ok(view(&battle, turns))
 }
 
 /// Последние диалоги владельца; модели названы только у оценённых.
-pub async fn list(db: &PgPool, owner_id: i64) -> Result<BattleList, ApiError> {
+pub async fn list(db: &PgPool, owner_id: i64) -> Result<ArenaBattleList, ApiError> {
     #[derive(FromRow)]
     struct Row {
         id: i64,
@@ -434,12 +439,12 @@ pub async fn list(db: &PgPool, owner_id: i64) -> Result<BattleList, ApiError> {
     .bind(owner_id)
     .fetch_all(db)
     .await?;
-    Ok(BattleList {
+    Ok(ArenaBattleList {
         items: rows
             .into_iter()
             .map(|r| {
                 let rated = r.vote.is_some();
-                BattleListItem {
+                ArenaBattleListItem {
                     id: r.id,
                     created_at: r.created_at,
                     first_prompt: r.first_prompt,
