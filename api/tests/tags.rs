@@ -59,27 +59,6 @@ async fn diary(rig: &Rig, n: i64) {
     }
 }
 
-/// Тайтл каталога с описанием, видимый и популярный: годится в случайную выборку.
-async fn catalog_title(rig: &Rig, shiki: i64, members: i32) -> i64 {
-    let id = rig
-        .app
-        .seed(&common::shiki::Fixture::new(
-            shiki,
-            &format!("Cat {shiki}"),
-            &format!("Каталог {shiki}"),
-            "released",
-        ))
-        .await;
-    sqlx::query("update catalog.titles set description = $2, kind = 'tv', members = $3 where id = $1")
-        .bind(id)
-        .bind("Длинное описание тайтла, которого хватает для разметки: герои, сюжет, мир и всё остальное, что надо знать.")
-        .bind(members)
-        .execute(&rig.app.pool)
-        .await
-        .unwrap();
-    id
-}
-
 #[sqlx::test]
 async fn the_tags_tool_is_admin_session_only_and_describes_itself(pool: PgPool) {
     let app = TestApp::with_vars(pool, &[("ANTHROPIC_API_KEY", "k")]).await;
@@ -210,8 +189,8 @@ async fn the_sample_mixes_the_diary_with_popular_visible_titles_and_skips_hidden
 ) {
     let rig = rig(pool, &[]).await;
     diary(&rig, 1).await;
-    let popular = catalog_title(&rig, 7001, 90_000).await;
-    let hidden = catalog_title(&rig, 7002, 80_000).await;
+    let popular = rig.catalog_title(7001, 90_000).await;
+    let hidden = rig.catalog_title(7002, 80_000).await;
     sqlx::query("update catalog.titles set is_hidden = true where id = $1")
         .bind(hidden)
         .execute(&rig.app.pool)

@@ -23,7 +23,7 @@ pub const MAX_RUN_TITLES: i64 = 300;
 /// Сколько запросов к модели идёт одновременно.
 const CONCURRENCY: usize = 4;
 /// Потолок ответа на один тайтл, токены (с размышлениями).
-const MAX_TOKENS: u32 = 4000;
+pub(super) const MAX_TOKENS: u32 = 4000;
 /// Случайные тайтлы берём из самых популярных: на малоизвестных модель опирается на память, и проверять их нечем.
 const POPULAR_POOL: i64 = 3000;
 
@@ -46,6 +46,8 @@ pub struct TagRunView {
     pub model: String,
     pub effort: Option<String>,
     pub vocab_version: String,
+    /// `pilot` (выборка для проверки владельцем) или `batch` (боевая разметка каталога пакетами).
+    pub mode: String,
     /// `running`, `done` или `failed`.
     pub status: String,
     pub planned: i32,
@@ -60,7 +62,7 @@ pub struct TagRunView {
 
 macro_rules! run_cols {
     () => {
-        "id, model, effort, vocab_version, status, planned, done, failed, cost::float8 as cost, error, created_at, finished_at"
+        "id, model, effort, vocab_version, mode, status, planned, done, failed, cost::float8 as cost, error, created_at, finished_at"
     };
 }
 
@@ -113,7 +115,7 @@ async fn sample(
     Ok(picked)
 }
 
-async fn inputs(db: &PgPool, ids: &[i64]) -> Result<Vec<TitleInput>, ApiError> {
+pub(super) async fn inputs(db: &PgPool, ids: &[i64]) -> Result<Vec<TitleInput>, ApiError> {
     Ok(sqlx::query_as(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, extract(year from t.aired_on)::int as year, t.kind,
                 t.episodes_total, t.description,
@@ -248,7 +250,7 @@ async fn execute(
     Ok(())
 }
 
-async fn store(
+pub(super) async fn store(
     db: &PgPool,
     run_id: i64,
     title_id: i64,
@@ -279,7 +281,7 @@ async fn store(
             .bind(t.tag)
             .bind(t.level)
             .bind(t.confidence)
-            .bind(t.source.code())
+            .bind(t.source.map(prompt::Source::code))
             .execute(&mut *tx)
             .await?;
     }
@@ -292,7 +294,7 @@ async fn store(
     Ok(())
 }
 
-async fn store_error(
+pub(super) async fn store_error(
     db: &PgPool,
     run_id: i64,
     title_id: i64,
@@ -322,9 +324,9 @@ async fn store_error(
     Ok(())
 }
 
-/// Прогоны, оборванные перезапуском API, помечаем неудавшимися.
+/// Пилотные прогоны, оборванные перезапуском API, помечаем неудавшимися; пакетные ждут ответа у поставщика и подхватываются заново (`batch::resume`).
 pub async fn fail_stale(db: &PgPool) -> Result<u64, ApiError> {
-    Ok(sqlx::query("update catalog.tag_runs set status = 'failed', error = 'the api was restarted', finished_at = now() where status = 'running'")
+    Ok(sqlx::query("update catalog.tag_runs set status = 'failed', error = 'the api was restarted', finished_at = now() where status = 'running' and mode = 'pilot'")
         .execute(db)
         .await?
         .rows_affected())

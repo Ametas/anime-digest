@@ -258,6 +258,8 @@ pub fn router(state: AppState) -> Router {
             "/admin/tags/runs",
             get(tags::list_runs).post(tags::start_run),
         )
+        .route("/admin/tags/batch/preview", get(tags::batch_preview))
+        .route("/admin/tags/batch", post(tags::start_batch))
         .route("/admin/tags/runs/{id}", get(tags::get_run))
         .route("/admin/tags/runs/{id}/titles", get(tags::review_page))
         .route(

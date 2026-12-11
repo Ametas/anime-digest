@@ -33,7 +33,7 @@ function Card({ runId, item }: { runId: number; item: Item }) {
           <p className={styles.hint}>{t('tags.review.hint')}</p>
           <div className={styles.chips}>
             {item.tags.map((tag) => (
-              <Chip key={tag.tag} pressed={wrong.includes(tag.tag)} onPressedChange={() => toggle(tag.tag)} aria-label={t('tags.review.mark', { tag: label(tag) })} title={t('tags.review.sure', { percent: Math.round(tag.confidence * 100), source: t(`tags.review.source.${tag.source}`) })}>
+              <Chip key={tag.tag} pressed={wrong.includes(tag.tag)} onPressedChange={() => toggle(tag.tag)} aria-label={t('tags.review.mark', { tag: label(tag) })} title={tag.confidence == null || tag.source == null ? undefined : t('tags.review.sure', { percent: Math.round(tag.confidence * 100), source: t(`tags.review.source.${tag.source}`) })}>
                 {label(tag)}{tag.source === 'memory' ? ' ·' : ''}
               </Chip>
             ))}

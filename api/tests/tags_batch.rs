@@ -1,0 +1,233 @@
+//! Боевая разметка каталога пакетами (R10): пакет уходит поставщику один раз со всеми ещё не размеченными видимыми тайтлами, фоновая задача
+//! дожидается его окончания и сохраняет компактные ответы, цена считается с пакетной скидкой, повторный запуск ничего лишнего не отправляет.
+//! Поставщик — сервер-заглушка. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+mod common;
+
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use common::admin_rig::{Rig, SONNET};
+use common::mock::Reply;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn rig(pool: PgPool) -> Rig {
+    common::admin_rig::rig(pool, &[("TAGS_BATCH_POLL_SECS", "1")]).await
+}
+
+/// Строка результата пакета: успех с ответом модели.
+fn line(title: i64, text: &str) -> String {
+    json!({"custom_id": format!("t{title}"), "result": {"type": "succeeded", "message": {
+        "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+        "usage": {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}}})
+    .to_string()
+}
+
+fn failed_line(title: i64) -> String {
+    json!({"custom_id": format!("t{title}"), "result": {"type": "errored", "error": {"type": "error", "error": {"type": "api_error", "message": "boom"}}}})
+        .to_string()
+}
+
+/// Заглушка поставщика: создание пакета, состояние (сначала идёт, потом закончился) и результаты. Образец «результаты» идёт первым: он длиннее
+/// образца «состояние», который тоже входит в его путь.
+fn provider(rig: &Rig, results: Vec<String>) {
+    rig.llm
+        .on(
+            "GET /v1/messages/batches/msgbatch_1/results",
+            vec![Reply::json(&results.join("\n"))],
+        )
+        .on(
+            "GET /v1/messages/batches/msgbatch_1",
+            vec![
+                Reply::json(r#"{"id":"msgbatch_1","processing_status":"in_progress"}"#),
+                Reply::json(r#"{"id":"msgbatch_1","processing_status":"ended"}"#),
+            ],
+        )
+        .on(
+            "POST /v1/messages/batches",
+            vec![Reply::json(
+                r#"{"id":"msgbatch_1","processing_status":"in_progress"}"#,
+            )],
+        );
+}
+
+async fn finished(rig: &Rig, id: i64) -> Value {
+    for _ in 0..200 {
+        let r = rig.get(&format!("/v1/admin/tags/runs/{id}")).await;
+        if r.body["status"] != "running" {
+            return r.body;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("пакетный прогон не закончился");
+}
+
+#[sqlx::test]
+async fn a_batch_run_sends_every_pending_title_once_and_stores_compact_answers_at_half_price(
+    pool: PgPool,
+) {
+    let rig = rig(pool).await;
+    let (a, b, c) = (
+        rig.catalog_title(8001, 300).await,
+        rig.catalog_title(8002, 200).await,
+        rig.catalog_title(8003, 100).await,
+    );
+    provider(
+        &rig,
+        vec![
+            line(
+                a,
+                r#"{"unknown": false, "tags": ["isekai", "fanservice:2", "made_up", "pace:9"]}"#,
+            ),
+            line(b, r#"{"unknown": true, "tags": ["isekai"]}"#),
+            failed_line(c),
+        ],
+    );
+
+    let p = rig
+        .get(&format!("/v1/admin/tags/batch/preview?model={SONNET}"))
+        .await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    assert_eq!(
+        (p.body["titles"].as_i64(), p.body["pending_total"].as_i64()),
+        (Some(3), Some(3))
+    );
+    assert!(p.body["estimated_cost"].as_f64().unwrap() > 0.0);
+
+    let r = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": "low", "limit": null}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(
+        (r.body["mode"].as_str(), r.body["planned"].as_i64()),
+        (Some("batch"), Some(3))
+    );
+    // пока пакет идёт, второй запуск не принимается
+    let again = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "{:?}", again.body);
+
+    let run = finished(&rig, r.body["id"].as_i64().unwrap()).await;
+    assert_eq!(run["status"], "done", "{run}");
+    assert_eq!(
+        (run["done"].as_i64(), run["failed"].as_i64()),
+        (Some(2), Some(1))
+    );
+    // два ответа по 1000 входа и 200 выхода у Sonnet (2 и 10 долларов за миллион) с половинной ценой пакета
+    assert!(
+        (run["cost"].as_f64().unwrap() - 0.004).abs() < 1e-9,
+        "{run}"
+    );
+
+    // один пакет с тремя запросами: общий кэш на час, компактная системная часть, усилие передано
+    let created = rig.requests("POST /v1/messages/batches");
+    assert_eq!(created.len(), 1);
+    let requests = created[0]["requests"].as_array().unwrap();
+    assert_eq!(requests.len(), 3);
+    let params = &requests[0]["params"];
+    assert_eq!(params["system"][0]["cache_control"]["ttl"], "1h");
+    assert_eq!(params["output_config"]["effort"], "low");
+    let system = params["system"][0]["text"].as_str().unwrap();
+    assert!(system.contains("isekai:") && !system.contains("vibe"));
+    // самый популярный тайтл идёт первым
+    assert_eq!(requests[0]["custom_id"], format!("t{a}"));
+
+    // теги разобраны строго по словарю, без уверенности и источника; «данных мало» без тегов
+    let id = run["id"].as_i64().unwrap();
+    let page = rig
+        .get(&format!("/v1/admin/tags/runs/{id}/titles?limit=10"))
+        .await;
+    let item = |t: i64| {
+        page.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["title_id"] == t)
+            .cloned()
+            .unwrap()
+    };
+    let first = item(a);
+    let mut tags: Vec<(&str, Option<i64>)> = first["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| (t["tag"].as_str().unwrap(), t["level"].as_i64()))
+        .collect();
+    tags.sort();
+    assert_eq!(tags, [("fanservice", Some(2)), ("isekai", None)]);
+    assert!(first["tags"][0]["confidence"].is_null() && first["tags"][0]["source"].is_null());
+    assert!(item(b)["unknown"] == true && item(b)["tags"].as_array().unwrap().is_empty());
+
+    // метрики без уверенности и источника не падают
+    let m = rig.get(&format!("/v1/admin/tags/runs/{id}/metrics")).await;
+    assert_eq!(m.status, StatusCode::OK, "{:?}", m.body);
+    assert!(m.body["memory_share"].is_null());
+    assert!((m.body["avg_tags"].as_f64().unwrap() - 2.0).abs() < 1e-9);
+}
+
+#[sqlx::test]
+async fn a_second_batch_takes_only_what_failed_or_is_new(pool: PgPool) {
+    let rig = rig(pool).await;
+    let a = rig.catalog_title(8101, 300).await;
+    let b = rig.catalog_title(8102, 200).await;
+    provider(
+        &rig,
+        vec![
+            line(a, r#"{"unknown": false, "tags": ["isekai"]}"#),
+            failed_line(b),
+        ],
+    );
+    let first = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null}),
+        )
+        .await;
+    finished(&rig, first.body["id"].as_i64().unwrap()).await;
+
+    // размечен только первый: второй завершился ошибкой и вернётся в выборку; потолок limit работает
+    let p = rig
+        .get(&format!(
+            "/v1/admin/tags/batch/preview?model={SONNET}&limit=5"
+        ))
+        .await;
+    assert_eq!(
+        (p.body["titles"].as_i64(), p.body["pending_total"].as_i64()),
+        (Some(1), Some(1))
+    );
+    let wrong = rig.get("/v1/admin/tags/batch/preview?model=nope").await;
+    assert_eq!(wrong.status, StatusCode::NOT_FOUND, "{:?}", wrong.body);
+    let bad = rig
+        .get(&format!(
+            "/v1/admin/tags/batch/preview?model={SONNET}&limit=0"
+        ))
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}
+
+#[sqlx::test]
+async fn gemini_cannot_run_a_batch_and_an_empty_catalog_has_nothing_to_tag(pool: PgPool) {
+    let rig = rig(pool).await;
+    let g = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": common::admin_rig::GEMINI, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(g.status, StatusCode::BAD_REQUEST, "{:?}", g.body);
+    let none = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
+}

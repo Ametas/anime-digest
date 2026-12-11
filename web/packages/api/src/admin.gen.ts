@@ -519,6 +519,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tags/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток. */
+        post: operations["tags_start_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/batch/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит. */
+        get: operations["tags_batch_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/tags/runs": {
         parameters: {
             query?: never;
@@ -917,6 +951,28 @@ export interface components {
         ArenaVoteBody: {
             /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие). */
             vote: string;
+        };
+        BatchPreview: {
+            /**
+             * Format: double
+             * @description Оценка расхода, доллары; `null`, если цена модели неизвестна. Это прикидка, точный расход покажет прогон.
+             */
+            estimated_cost?: number | null;
+            /**
+             * Format: int64
+             * @description Потолок тайтлов за один запуск.
+             */
+            max_titles: number;
+            /**
+             * Format: int64
+             * @description Сколько всего видимых тайтлов ещё не размечено боевым прогоном (до потолка запуска).
+             */
+            pending_total: number;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов уйдёт в разметку.
+             */
+            titles: number;
         };
         BlockResult: {
             /** @description Операция что-то изменила; повтор на уже заблокированном (или уже обычном) пользователе — `false`. */
@@ -1466,6 +1522,17 @@ export interface components {
              */
             telegram_cancel_required: boolean;
         };
+        StartBatch: {
+            /** @description Усилие Claude; `null` — умолчание модели. */
+            effort?: string | null;
+            /**
+             * Format: int64
+             * @description Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
+             */
+            limit?: number | null;
+            /** @description Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic. */
+            model: string;
+        };
         StartRun: {
             /**
              * Format: int64
@@ -1603,14 +1670,14 @@ export interface components {
         };
         TagReviewTag: {
             /** Format: float */
-            confidence: number;
+            confidence?: number | null;
             /** @description `flag` или `level`. */
             kind: string;
             /** Format: int32 */
             level?: number | null;
             ru: string;
             /** @description `text` — из описания и жанров, `memory` — по памяти модели. */
-            source: string;
+            source?: string | null;
             tag: string;
             /** @description `ok`, `wrong` или `null` — ещё не проверено. */
             verdict?: string | null;
@@ -1684,6 +1751,8 @@ export interface components {
             finished_at?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description `pilot` (выборка для проверки владельцем) или `batch` (боевая разметка каталога пакетами). */
+            mode: string;
             model: string;
             /** Format: int32 */
             planned: number;
@@ -3016,6 +3085,95 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_start_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBatch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRunView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Пакет уже идёт или размечать нечего */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_batch_preview: {
+        parameters: {
+            query: {
+                model: string;
+                /** @description Сколько тайтлов взять; без значения — все ещё не размеченные. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

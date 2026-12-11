@@ -3,6 +3,7 @@ import { Badge, Button, DataTable, EmptyState, Field, Panel, Select, SkeletonRow
 import { useState } from 'react';
 import { useMoney } from '../../shared/format';
 import { EFFORTS } from '../arena/SettingsPanel';
+import { BatchForm } from './BatchForm';
 import { type TagsError, useStartRun, useTagRuns, useTagsOverview } from './hooks';
 import styles from './Tags.module.css';
 
@@ -50,6 +51,7 @@ export function RunsPanel({ selected, onOpen }: { selected: number | null; onOpe
   return (
     <Panel title={t('tags.title')} aside={t('tags.aside')} flow>
       <StartForm />
+      <BatchForm />
       {runs.isPending && <SkeletonRows rows={2} aria-label={t('common.loading')} />}
       {runs.data && items.length === 0 && <EmptyState title={t('tags.noRuns')} />}
       {items.length > 0 && (
@@ -70,9 +72,11 @@ export function RunsPanel({ selected, onOpen }: { selected: number | null; onOpe
             dim: selected !== null && selected !== r.id,
             cells: [
               <Button key="b" variant="row" onClick={() => onOpen(r.id)}>{`№ ${r.id}`}</Button>,
-              `${r.model}${r.effort ? ` · ${r.effort}` : ''}`,
+              `${r.model}${r.effort ? ` · ${r.effort}` : ''}${r.mode === 'batch' ? ` · ${t('tags.modes.batch')}` : ''}`,
               <Badge key="s" tone={tone(r.status)}>{t(`tags.statuses.${r.status}`)}</Badge>,
-              `${r.done + r.failed} / ${r.planned}${r.failed ? ` (${t('tags.failedN', { n: r.failed })})` : ''}`,
+              r.mode === 'batch' && r.status === 'running' && r.done + r.failed === 0
+                ? t('tags.batch.waiting', { planned: r.planned })
+                : `${r.done + r.failed} / ${r.planned}${r.failed ? ` (${t('tags.failedN', { n: r.failed })})` : ''}`,
               money(r.cost),
               dateTime(r.created_at),
             ],
