@@ -1,17 +1,14 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { useMoney, usePercent } from '../../shared/format';
 
-/**
- * Форматы арены в одном месте: доллары с точностью до долей цента (ход стоит копейки, округление до цента скрыло бы разницу между моделями),
- * секунды и доли. Неизвестное значение — прочерк, а не ноль.
- */
+/** Форматы арены: деньги и доли (общие для админки) и секунды. */
 export function useArenaFormat() {
   const { t, i18n } = useTranslation('admin');
-  const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'USD', minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const money = useMoney();
   const sec = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const pct = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 });
   return {
-    money: (v: number | null | undefined) => (v == null ? '—' : money.format(v)),
+    money,
     seconds: (ms: number | null | undefined) => (ms == null ? '—' : t('arena.latency', { seconds: sec.format(ms / 1000) })),
-    percent: (v: number | null | undefined) => (v == null ? '—' : pct.format(v)),
+    percent: usePercent(),
   };
 }

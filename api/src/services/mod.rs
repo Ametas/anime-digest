@@ -216,4 +216,5 @@ pub mod recommend;
 pub mod referrals;
 pub mod schedule;
 pub mod site;
+pub mod tags;
 pub mod users;

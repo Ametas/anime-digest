@@ -47,6 +47,8 @@ async fn main() -> Result<()> {
     }
     anime_api::services::providers::switches::apply(&db, providers.config()).await?;
     tracing::info!(enabled = ?providers.config().enabled_codes(), "catalog providers");
+    // прогоны разметки, оборванные прошлым перезапуском, остались бы «идущими» навсегда
+    anime_api::services::tags::runs::fail_stale(&db).await?;
     let port = config.port;
     let llm = anime_api::services::llm::Llm::new(config.llm.clone());
     let state = AppState {

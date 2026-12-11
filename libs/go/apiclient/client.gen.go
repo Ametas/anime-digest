@@ -1526,6 +1526,12 @@ type ListView struct {
 	Tracked *bool `json:"tracked,omitempty"`
 }
 
+// MissingNote defines model for MissingNote.
+type MissingNote struct {
+	Missing string `json:"missing"`
+	Title   string `json:"title"`
+}
+
 // MonthPoint Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.
 type MonthPoint struct {
 	Completed int64 `json:"completed"`
@@ -1997,6 +2003,15 @@ type PutSettings struct {
 type PutSubscription struct {
 	// WithDub Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
 	WithDub *bool `json:"with_dub"`
+}
+
+// PutTagReview defines model for PutTagReview.
+type PutTagReview struct {
+	// Missing Чего не хватает (до 500 знаков).
+	Missing *string `json:"missing"`
+
+	// Wrong Теги, отмеченные неверными; остальные теги тайтла считаются верными.
+	Wrong []string `json:"wrong"`
 }
 
 // PutTitleSource defines model for PutTitleSource.
@@ -2481,6 +2496,21 @@ type StartImport struct {
 	Username string `json:"username"`
 }
 
+// StartRun defines model for StartRun.
+type StartRun struct {
+	// Diary Сколько тайтлов взять из дневника владельца (их он оценит надёжнее всего).
+	Diary int64 `json:"diary"`
+
+	// Effort Усилие Claude; `null` — умолчание модели.
+	Effort *string `json:"effort"`
+
+	// Model Идентификатор модели арены (`GET /v1/admin/tags`).
+	Model string `json:"model"`
+
+	// Random Сколько случайных популярных тайтлов каталога добавить.
+	Random int64 `json:"random"`
+}
+
 // Stats defines model for Stats.
 type Stats struct {
 	// AvgRating Средняя оценка; пусто, если оценок нет.
@@ -2635,6 +2665,146 @@ type TableInfo struct {
 
 // Tag Пометка карточки.
 type Tag string
+
+// TagAgreement defines model for TagAgreement.
+type TagAgreement struct {
+	// CommonTitles Тайтлов, размеченных в обоих прогонах.
+	CommonTitles int64 `json:"common_titles"`
+
+	// FlagsJaccard Среднее по тайтлам пересечение флагов двух прогонов (1 — одинаковы).
+	FlagsJaccard *float64 `json:"flags_jaccard"`
+
+	// LevelExact Доля уровней, которые в обоих прогонах поставлены одинаково.
+	LevelExact *float64 `json:"level_exact"`
+	WithRun    int64    `json:"with_run"`
+}
+
+// TagPrecision defines model for TagPrecision.
+type TagPrecision struct {
+	Ok    int64  `json:"ok"`
+	Ru    string `json:"ru"`
+	Tag   string `json:"tag"`
+	Wrong int64  `json:"wrong"`
+}
+
+// TagPredictability defines model for TagPredictability.
+type TagPredictability struct {
+	// GenresCorr Корреляция предсказанного и настоящего отношения владельца по жанрам источников.
+	GenresCorr *float64 `json:"genres_corr"`
+
+	// RatedTitles Тайтлов прогона с оценкой владельца.
+	RatedTitles int64 `json:"rated_titles"`
+
+	// TagsCorr То же по тегам модели. Выше жанров — теги дают пользу.
+	TagsCorr *float64 `json:"tags_corr"`
+}
+
+// TagReviewItem defines model for TagReviewItem.
+type TagReviewItem struct {
+	Description *string  `json:"description"`
+	Error       *string  `json:"error"`
+	Extra       []string `json:"extra"`
+	Genres      []string `json:"genres"`
+
+	// InDiary Тайтл из дневника владельца.
+	InDiary  bool           `json:"in_diary"`
+	Kind     *string        `json:"kind"`
+	Missing  *string        `json:"missing"`
+	Name     string         `json:"name"`
+	NameOrig string         `json:"name_orig"`
+	Reviewed bool           `json:"reviewed"`
+	Tags     []TagReviewTag `json:"tags"`
+	TitleId  int64          `json:"title_id"`
+
+	// Unknown Модели не хватило данных: тегов нет.
+	Unknown bool    `json:"unknown"`
+	Vibe    *string `json:"vibe"`
+	Year    *int32  `json:"year"`
+}
+
+// TagReviewPage defines model for TagReviewPage.
+type TagReviewPage struct {
+	Items    []TagReviewItem `json:"items"`
+	Reviewed int64           `json:"reviewed"`
+	Total    int64           `json:"total"`
+}
+
+// TagReviewTag defines model for TagReviewTag.
+type TagReviewTag struct {
+	Confidence float32 `json:"confidence"`
+
+	// Kind `flag` или `level`.
+	Kind  string `json:"kind"`
+	Level *int32 `json:"level"`
+	Ru    string `json:"ru"`
+
+	// Source `text` — из описания и жанров, `memory` — по памяти модели.
+	Source string `json:"source"`
+	Tag    string `json:"tag"`
+
+	// Verdict `ok`, `wrong` или `null` — ещё не проверено.
+	Verdict *string `json:"verdict"`
+}
+
+// TagRunMetrics defines model for TagRunMetrics.
+type TagRunMetrics struct {
+	Agreement    *TagAgreement `json:"agreement"`
+	AvgTags      *float64      `json:"avg_tags"`
+	Cost         float64       `json:"cost"`
+	CostPerTitle *float64      `json:"cost_per_title"`
+	Failed       int64         `json:"failed"`
+
+	// MemoryShare Доля тегов, поставленных по памяти, а не по описанию.
+	MemoryShare  *float64      `json:"memory_share"`
+	MissingNotes []MissingNote `json:"missing_notes"`
+
+	// Precision Доля верных среди проверенных тегов.
+	Precision *float64 `json:"precision"`
+
+	// PrecisionByTag По тегам, самые частые ошибки первыми.
+	PrecisionByTag []TagPrecision     `json:"precision_by_tag"`
+	Predictability *TagPredictability `json:"predictability"`
+	ReviewedTitles int64              `json:"reviewed_titles"`
+	TagsReviewed   int64              `json:"tags_reviewed"`
+
+	// Titles Размечено без ошибок.
+	Titles int64 `json:"titles"`
+
+	// Unknown Из них «данных мало».
+	Unknown int64 `json:"unknown"`
+}
+
+// TagRunView defines model for TagRunView.
+type TagRunView struct {
+	// Cost Расход на прогон, доллары.
+	Cost       float64    `json:"cost"`
+	CreatedAt  time.Time  `json:"created_at"`
+	Done       int32      `json:"done"`
+	Effort     *string    `json:"effort"`
+	Error      *string    `json:"error"`
+	Failed     int32      `json:"failed"`
+	FinishedAt *time.Time `json:"finished_at"`
+	Id         int64      `json:"id"`
+	Model      string     `json:"model"`
+	Planned    int32      `json:"planned"`
+
+	// Status `running`, `done` или `failed`.
+	Status       string `json:"status"`
+	VocabVersion string `json:"vocab_version"`
+}
+
+// TagsOverview defines model for TagsOverview.
+type TagsOverview struct {
+	MaxRunTitles int64 `json:"max_run_titles"`
+
+	// Models Модели, на которых можно запустить прогон.
+	Models []string `json:"models"`
+
+	// TitlesLeftToday Сколько тайтлов можно разметить сегодня.
+	TitlesLeftToday int64        `json:"titles_left_today"`
+	VocabVersion    string       `json:"vocab_version"`
+	Vocabulary      []VocabEntry `json:"vocabulary"`
+}
 
 // TelegramFieldValue Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
 // Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
@@ -2942,6 +3112,15 @@ type UserListItem struct {
 // Verdict defines model for Verdict.
 type Verdict string
 
+// VocabEntry defines model for VocabEntry.
+type VocabEntry struct {
+	Key string `json:"key"`
+
+	// Kind `flag` или `level`.
+	Kind string `json:"kind"`
+	Ru   string `json:"ru"`
+}
+
 // WatchLink Ссылка записи дневника и вердикт по её сайту.
 type WatchLink struct {
 	Host string `json:"host"`
@@ -2982,6 +3161,22 @@ type PaymentsListParams struct {
 	After *int64 `form:"after,omitempty" json:"after,omitempty"`
 
 	// Limit 1..=100, по умолчанию 25.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// TagsRunMetricsParams defines parameters for TagsRunMetrics.
+type TagsRunMetricsParams struct {
+	// Compare Второй прогон для сравнения согласованности (та же модель ещё раз или другая).
+	Compare *int64 `form:"compare,omitempty" json:"compare,omitempty"`
+}
+
+// TagsReviewPageParams defines parameters for TagsReviewPage.
+type TagsReviewPageParams struct {
+	// Unreviewed Только ещё не проверенные.
+	Unreviewed *bool  `form:"unreviewed,omitempty" json:"unreviewed,omitempty"`
+	Offset     *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit 1–50, по умолчанию 10.
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
@@ -3239,6 +3434,12 @@ type AdminPasskeysAddJSONRequestBody = PasskeyRegisterBody
 
 // AdminPutJSONRequestBody defines body for AdminPut for application/json ContentType.
 type AdminPutJSONRequestBody = PutAppearance
+
+// TagsStartRunJSONRequestBody defines body for TagsStartRun for application/json ContentType.
+type TagsStartRunJSONRequestBody = StartRun
+
+// TagsReviewSaveJSONRequestBody defines body for TagsReviewSave for application/json ContentType.
+type TagsReviewSaveJSONRequestBody = PutTagReview
 
 // UserBlockJSONRequestBody defines body for UserBlock for application/json ContentType.
 type UserBlockJSONRequestBody = ReasonBody
@@ -3802,6 +4003,60 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/system (the `System` operationId).
 	System(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsOverview Состояние разметки: версия словаря, доступные модели, суточный остаток.
+	//
+	// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
+	TagsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsListRuns Последние прогоны.
+	//
+	// Corresponds with GET /v1/admin/tags/runs (the `TagsListRuns` operationId).
+	TagsListRuns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsStartRunWithBody Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+	TagsStartRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsStartRun Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+	TagsStartRun(ctx context.Context, body TagsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsGetRun Прогон: счётчики и стоимость (обновляются, пока он идёт).
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id} (the `TagsGetRun` operationId).
+	TagsGetRun(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsRunMetrics Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+	// предсказания ваших оценок против одних жанров.
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id}/metrics (the `TagsRunMetrics` operationId).
+	TagsRunMetrics(ctx context.Context, id int64, params *TagsRunMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsReviewPage Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми.
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id}/titles (the `TagsReviewPage` operationId).
+	TagsReviewPage(ctx context.Context, id int64, params *TagsReviewPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsReviewSaveWithBody Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+	TagsReviewSaveWithBody(ctx context.Context, id int64, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsReviewSave Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+	TagsReviewSave(ctx context.Context, id int64, titleId int64, body TagsReviewSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UsersList Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
 	//
@@ -5506,6 +5761,150 @@ func (c *Client) Revoke(ctx context.Context, id int64, reqEditors ...RequestEdit
 // Corresponds with GET /v1/admin/system (the `System` operationId).
 func (c *Client) System(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSystemRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsOverview Состояние разметки: версия словаря, доступные модели, суточный остаток.
+//
+// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
+func (c *Client) TagsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsOverviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsListRuns Последние прогоны.
+//
+// Corresponds with GET /v1/admin/tags/runs (the `TagsListRuns` operationId).
+func (c *Client) TagsListRuns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsListRunsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsStartRunWithBody Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+func (c *Client) TagsStartRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsStartRunRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsStartRun Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+func (c *Client) TagsStartRun(ctx context.Context, body TagsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsStartRunRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsGetRun Прогон: счётчики и стоимость (обновляются, пока он идёт).
+//
+// Corresponds with GET /v1/admin/tags/runs/{id} (the `TagsGetRun` operationId).
+func (c *Client) TagsGetRun(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsGetRunRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsRunMetrics Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+// предсказания ваших оценок против одних жанров.
+//
+// Corresponds with GET /v1/admin/tags/runs/{id}/metrics (the `TagsRunMetrics` operationId).
+func (c *Client) TagsRunMetrics(ctx context.Context, id int64, params *TagsRunMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsRunMetricsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsReviewPage Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми.
+//
+// Corresponds with GET /v1/admin/tags/runs/{id}/titles (the `TagsReviewPage` operationId).
+func (c *Client) TagsReviewPage(ctx context.Context, id int64, params *TagsReviewPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsReviewPageRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsReviewSaveWithBody Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+func (c *Client) TagsReviewSaveWithBody(ctx context.Context, id int64, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsReviewSaveRequestWithBody(c.Server, id, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsReviewSave Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+func (c *Client) TagsReviewSave(ctx context.Context, id int64, titleId int64, body TagsReviewSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsReviewSaveRequest(c.Server, id, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9253,6 +9652,334 @@ func NewSystemRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewTagsOverviewRequest constructs an http.Request for the TagsOverview method
+func NewTagsOverviewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsListRunsRequest constructs an http.Request for the TagsListRuns method
+func NewTagsListRunsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsStartRunRequest calls the generic TagsStartRun builder with application/json body
+func NewTagsStartRunRequest(server string, body TagsStartRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTagsStartRunRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTagsStartRunRequestWithBody constructs an http.Request for the TagsStartRun method, with any body, and a specified content type
+func NewTagsStartRunRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTagsGetRunRequest constructs an http.Request for the TagsGetRun method
+func NewTagsGetRunRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsRunMetricsRequest constructs an http.Request for the TagsRunMetrics method
+func NewTagsRunMetricsRequest(server string, id int64, params *TagsRunMetricsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs/" + pathParam0 + "/metrics"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Compare != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "compare", *params.Compare, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsReviewPageRequest constructs an http.Request for the TagsReviewPage method
+func NewTagsReviewPageRequest(server string, id int64, params *TagsReviewPageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs/" + pathParam0 + "/titles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Unreviewed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "unreviewed", *params.Unreviewed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsReviewSaveRequest calls the generic TagsReviewSave builder with application/json body
+func NewTagsReviewSaveRequest(server string, id int64, titleId int64, body TagsReviewSaveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTagsReviewSaveRequestWithBody(server, id, titleId, "application/json", bodyReader)
+}
+
+// NewTagsReviewSaveRequestWithBody constructs an http.Request for the TagsReviewSave method, with any body, and a specified content type
+func NewTagsReviewSaveRequestWithBody(server string, id int64, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/runs/" + pathParam0 + "/titles/" + pathParam1 + "/review"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -14292,6 +15019,70 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/system (the `System` operationId).
 	SystemWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SystemResponse, error)
 
+	// TagsOverviewWithResponse Состояние разметки: версия словаря, доступные модели, суточный остаток.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
+	TagsOverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TagsOverviewResponse, error)
+
+	// TagsListRunsWithResponse Последние прогоны.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/runs (the `TagsListRuns` operationId).
+	TagsListRunsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TagsListRunsResponse, error)
+
+	// TagsStartRunWithBodyWithResponse Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+	TagsStartRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsStartRunResponse, error)
+
+	// TagsStartRunWithResponse Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+	TagsStartRunWithResponse(ctx context.Context, body TagsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsStartRunResponse, error)
+
+	// TagsGetRunWithResponse Прогон: счётчики и стоимость (обновляются, пока он идёт).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id} (the `TagsGetRun` operationId).
+	TagsGetRunWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TagsGetRunResponse, error)
+
+	// TagsRunMetricsWithResponse Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+	// предсказания ваших оценок против одних жанров.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id}/metrics (the `TagsRunMetrics` operationId).
+	TagsRunMetricsWithResponse(ctx context.Context, id int64, params *TagsRunMetricsParams, reqEditors ...RequestEditorFn) (*TagsRunMetricsResponse, error)
+
+	// TagsReviewPageWithResponse Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/runs/{id}/titles (the `TagsReviewPage` operationId).
+	TagsReviewPageWithResponse(ctx context.Context, id int64, params *TagsReviewPageParams, reqEditors ...RequestEditorFn) (*TagsReviewPageResponse, error)
+
+	// TagsReviewSaveWithBodyWithResponse Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+	TagsReviewSaveWithBodyWithResponse(ctx context.Context, id int64, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsReviewSaveResponse, error)
+
+	// TagsReviewSaveWithResponse Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+	TagsReviewSaveWithResponse(ctx context.Context, id int64, titleId int64, body TagsReviewSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsReviewSaveResponse, error)
+
 	// UsersListWithResponse Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -17222,6 +18013,363 @@ func (r SystemResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SystemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsOverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagsOverview
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsOverviewResponse) GetJSON200() *TagsOverview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TagsOverviewResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsOverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsOverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsOverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsListRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]TagRunView
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsListRunsResponse) GetJSON200() *[]TagRunView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TagsListRunsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsListRunsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsListRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsListRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsListRunsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsStartRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TagRunView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r TagsStartRunResponse) GetJSON201() *TagRunView {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsStartRunResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsStartRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TagsStartRunResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsStartRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsStartRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsStartRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsStartRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsGetRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagRunView
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsGetRunResponse) GetJSON200() *TagRunView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsGetRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsGetRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsGetRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsGetRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsGetRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsRunMetricsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagRunMetrics
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsRunMetricsResponse) GetJSON200() *TagRunMetrics {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsRunMetricsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsRunMetricsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsRunMetricsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsRunMetricsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsRunMetricsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsReviewPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagReviewPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsReviewPageResponse) GetJSON200() *TagReviewPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsReviewPageResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsReviewPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsReviewPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsReviewPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsReviewPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsReviewSaveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagReviewItem
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsReviewSaveResponse) GetJSON200() *TagReviewItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsReviewSaveResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsReviewSaveResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsReviewSaveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsReviewSaveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsReviewSaveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsReviewSaveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23709,6 +24857,124 @@ func (c *ClientWithResponses) SystemWithResponse(ctx context.Context, reqEditors
 	return ParseSystemResponse(rsp)
 }
 
+// TagsOverviewWithResponse Состояние разметки: версия словаря, доступные модели, суточный остаток.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
+func (c *ClientWithResponses) TagsOverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TagsOverviewResponse, error) {
+	rsp, err := c.TagsOverview(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsOverviewResponse(rsp)
+}
+
+// TagsListRunsWithResponse Последние прогоны.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/runs (the `TagsListRuns` operationId).
+func (c *ClientWithResponses) TagsListRunsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TagsListRunsResponse, error) {
+	rsp, err := c.TagsListRuns(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsListRunsResponse(rsp)
+}
+
+// TagsStartRunWithBodyWithResponse Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+func (c *ClientWithResponses) TagsStartRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsStartRunResponse, error) {
+	rsp, err := c.TagsStartRunWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsStartRunResponse(rsp)
+}
+
+// TagsStartRunWithResponse Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/runs (the `TagsStartRun` operationId).
+func (c *ClientWithResponses) TagsStartRunWithResponse(ctx context.Context, body TagsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsStartRunResponse, error) {
+	rsp, err := c.TagsStartRun(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsStartRunResponse(rsp)
+}
+
+// TagsGetRunWithResponse Прогон: счётчики и стоимость (обновляются, пока он идёт).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/runs/{id} (the `TagsGetRun` operationId).
+func (c *ClientWithResponses) TagsGetRunWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*TagsGetRunResponse, error) {
+	rsp, err := c.TagsGetRun(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsGetRunResponse(rsp)
+}
+
+// TagsRunMetricsWithResponse Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+// предсказания ваших оценок против одних жанров.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/runs/{id}/metrics (the `TagsRunMetrics` operationId).
+func (c *ClientWithResponses) TagsRunMetricsWithResponse(ctx context.Context, id int64, params *TagsRunMetricsParams, reqEditors ...RequestEditorFn) (*TagsRunMetricsResponse, error) {
+	rsp, err := c.TagsRunMetrics(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsRunMetricsResponse(rsp)
+}
+
+// TagsReviewPageWithResponse Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/runs/{id}/titles (the `TagsReviewPage` operationId).
+func (c *ClientWithResponses) TagsReviewPageWithResponse(ctx context.Context, id int64, params *TagsReviewPageParams, reqEditors ...RequestEditorFn) (*TagsReviewPageResponse, error) {
+	rsp, err := c.TagsReviewPage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsReviewPageResponse(rsp)
+}
+
+// TagsReviewSaveWithBodyWithResponse Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+func (c *ClientWithResponses) TagsReviewSaveWithBodyWithResponse(ctx context.Context, id int64, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsReviewSaveResponse, error) {
+	rsp, err := c.TagsReviewSaveWithBody(ctx, id, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsReviewSaveResponse(rsp)
+}
+
+// TagsReviewSaveWithResponse Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/tags/runs/{id}/titles/{title_id}/review (the `TagsReviewSave` operationId).
+func (c *ClientWithResponses) TagsReviewSaveWithResponse(ctx context.Context, id int64, titleId int64, body TagsReviewSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsReviewSaveResponse, error) {
+	rsp, err := c.TagsReviewSave(ctx, id, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsReviewSaveResponse(rsp)
+}
+
 // UsersListWithResponse Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -27013,6 +28279,258 @@ func ParseSystemResponse(rsp *http.Response) (*SystemResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsOverviewResponse parses an HTTP response from a TagsOverviewWithResponse call
+func ParseTagsOverviewResponse(rsp *http.Response) (*TagsOverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsOverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagsOverview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsListRunsResponse parses an HTTP response from a TagsListRunsWithResponse call
+func ParseTagsListRunsResponse(rsp *http.Response) (*TagsListRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsListRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []TagRunView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsStartRunResponse parses an HTTP response from a TagsStartRunWithResponse call
+func ParseTagsStartRunResponse(rsp *http.Response) (*TagsStartRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsStartRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TagRunView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsGetRunResponse parses an HTTP response from a TagsGetRunWithResponse call
+func ParseTagsGetRunResponse(rsp *http.Response) (*TagsGetRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsGetRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagRunView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsRunMetricsResponse parses an HTTP response from a TagsRunMetricsWithResponse call
+func ParseTagsRunMetricsResponse(rsp *http.Response) (*TagsRunMetricsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsRunMetricsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagRunMetrics
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsReviewPageResponse parses an HTTP response from a TagsReviewPageWithResponse call
+func ParseTagsReviewPageResponse(rsp *http.Response) (*TagsReviewPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsReviewPageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagReviewPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsReviewSaveResponse parses an HTTP response from a TagsReviewSaveWithResponse call
+func ParseTagsReviewSaveResponse(rsp *http.Response) (*TagsReviewSaveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsReviewSaveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagReviewItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

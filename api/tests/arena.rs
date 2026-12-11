@@ -6,102 +6,24 @@ mod common;
 
 use anime_api::services::arena;
 use axum::http::{Method, StatusCode};
+use common::admin_rig::{self, ADMIN_TG, GEMINI, Rig, SONNET, anthropic, gemini};
 use common::admin_session::*;
-use common::mock::{Mock, Reply};
-use common::{TOK_ADMIN, TestApp, shiki::Fixture};
+use common::mock::Reply;
+use common::{TOK_ADMIN, TestApp};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const ADMIN_TG: i64 = 4242;
-const GEMINI: &str = "gemini:g-test";
-const SONNET: &str = "claude-sonnet-5-5";
-
-fn anthropic(text: &str, usage: Value) -> Reply {
-    Reply::json(&json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "usage": usage}).to_string())
-}
-
-fn gemini(text: &str) -> Reply {
-    Reply::json(
-        &json!({"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
-                "usageMetadata": {"promptTokenCount": 200, "candidatesTokenCount": 50}})
-        .to_string(),
-    )
-}
-
-struct Rig {
-    app: TestApp,
-    llm: Mock,
-    cookie: String,
-    owner: i64,
-}
-
-/// Администратор вошёл на сайт и поднялся до админской сессии; у него в дневнике одно просмотренное аниме с оценкой.
-/// Модели: Sonnet (по умолчанию из ключа Anthropic, одна) и Gemini; ответы в порядке запросов.
+/// Стенд: админская сессия, заглушки поставщиков и владелец с одним просмотренным аниме (общая часть — `common::admin_rig`).
 async fn rig(pool: PgPool, extra: &[(&str, &str)]) -> Rig {
-    let llm = Mock::start().await;
-    let mut vars = vec![
-        ("ANTHROPIC_API_KEY", "sk-test-anthropic"),
-        ("ANTHROPIC_BASE_URL", llm.url.as_str()),
-        ("ARENA_ANTHROPIC_MODELS", SONNET),
-        ("GEMINI_API_KEY", "g-test-key"),
-        ("GEMINI_MODEL", "g-test"),
-        ("GEMINI_BASE_URL", llm.url.as_str()),
-    ];
-    vars.extend_from_slice(extra);
-    let (app, _tg) = app_with_telegram_and(pool, "creator", &vars).await;
-    // Mock Telegram должен жить, пока идут тесты: удерживаем его в приложении через утечку (тесты короткие).
-    std::mem::forget(_tg);
-    let site = app.site_sign_in(ADMIN_TG).await;
-    let cookie = app.elevate(&site).await;
-    let owner: i64 = sqlx::query_scalar(
-        "select user_id from hub.identities where provider = 'telegram' and external_id = $1",
-    )
-    .bind(ADMIN_TG.to_string())
-    .fetch_one(&app.pool)
-    .await
-    .unwrap();
-    let title = app
-        .seed(&Fixture::new(
-            5001,
-            "Steins;Gate",
-            "Врата Штейна",
-            "released",
-        ))
+    let rig = admin_rig::rig(pool, extra).await;
+    rig.seed_diary(5001, "Steins;Gate", "Врата Штейна", 10)
         .await;
-    sqlx::query("insert into diary.entries (user_id, title_id, status, rating) values ($1, $2, 'completed', 10)")
-        .bind(owner)
-        .bind(title)
-        .execute(&app.pool)
-        .await
-        .unwrap();
-    Rig {
-        app,
-        llm,
-        cookie,
-        owner,
-    }
+    rig
 }
 
 impl Rig {
-    async fn post(&self, path: &str, body: Value) -> common::Resp {
-        self.app.send(path, &self.cookie, Some(body)).await
-    }
     async fn put_setting(&self, body: Value) -> common::Resp {
-        let marker = common::admin_session::marker();
-        self.app
-            .session_call(
-                Method::PUT,
-                "/v1/admin/arena/settings",
-                Some(&self.cookie),
-                &marker,
-                Some(body),
-            )
-            .await
-    }
-    async fn get(&self, path: &str) -> common::Resp {
-        self.app
-            .session_call(Method::GET, path, Some(&self.cookie), &[], None)
-            .await
+        self.put("/v1/admin/arena/settings", body).await
     }
     fn script(&self, anthropic_replies: Vec<Reply>, gemini_replies: Vec<Reply>) {
         self.llm.on("POST /v1/messages", anthropic_replies);
@@ -113,14 +35,6 @@ impl Rig {
             .await;
         assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
         r.body
-    }
-    fn requests(&self, pattern: &str) -> Vec<Value> {
-        self.llm
-            .seen()
-            .iter()
-            .filter(|s| format!("{} {}", s.method, s.path).contains(pattern))
-            .map(|s| serde_json::from_str(&s.body).unwrap())
-            .collect()
     }
 }
 

@@ -1,0 +1,281 @@
+//! Промпт разметки и разбор ответа модели. Системная часть (правила и словарь) одна на все тайтлы, поэтому кэшируется у поставщика;
+//! меняется только карточка тайтла. Ответ — один JSON-объект; разбор строгий к словарю: чужие теги, уровни вне 0–3 и мусор отбрасываются.
+
+use serde_json::Value;
+
+use super::vocab::{self, Kind};
+
+/// Сколько знаков описания отдаём модели.
+const DESCRIPTION_CHARS: usize = 1500;
+const VIBE_CHARS: usize = 200;
+const EXTRA_MAX: usize = 3;
+const EXTRA_CHARS: usize = 30;
+
+/// Данные тайтла для разметки.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct TitleInput {
+    pub id: i64,
+    pub name: String,
+    pub name_orig: String,
+    pub year: Option<i32>,
+    pub kind: Option<String>,
+    pub episodes_total: Option<i32>,
+    pub description: Option<String>,
+    pub genres: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Text,
+    Memory,
+}
+
+impl Source {
+    pub fn code(self) -> &'static str {
+        match self {
+            Source::Text => "text",
+            Source::Memory => "memory",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedTag {
+    pub tag: &'static str,
+    pub level: Option<i16>,
+    pub confidence: f32,
+    pub source: Source,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Parsed {
+    /// Данных мало: тегов нет.
+    pub unknown: bool,
+    pub vibe: Option<String>,
+    pub extra: Vec<String>,
+    pub tags: Vec<ParsedTag>,
+}
+
+/// Системная часть: правила разметки и словарь. Один блок: он целиком ложится под точку кэша.
+pub fn system_blocks() -> Vec<String> {
+    let rules = "Ты размечаешь аниме тегами для сервиса подбора. По данным о тайтле (название, год, жанры источников, описание) выбери теги СТРОГО из словаря ниже: \
+другие теги ставить нельзя.\n\n\
+Правила:\n\
+- Ставь только то, что можешь честно обосновать. Для каждого тега укажи confidence (0–1: насколько ты уверен) и source: \"text\", если вывод опирается на \
+описание и жанры из карточки, или \"memory\", если описания не хватает и ты опираешься на собственное знание этого тайтла. Не выдумывай: если не уверен в \
+сюжете, снижай confidence или не ставь тег.\n\
+- Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
+- Для тегов-уровней указывай число level 0–3 по описанным ступеням; флагам level не нужен. Ставь уровень, только когда данных хватает.\n\
+- vibe: одно предложение (до 200 знаков) о том, каков это тайтл по ощущению, живым языком, без спойлеров.\n\
+- extra: до трёх коротких слов или фраз (до 30 знаков) о том, что важно в тайтле, но не помещается в словарь.\n\
+- Ничего не пиши вне JSON.\n\n\
+Ответ — один JSON-объект такого вида:\n\
+{\"unknown\": false, \"vibe\": \"...\", \"extra\": [\"...\"], \"tags\": [{\"tag\": \"isekai\", \"confidence\": 0.9, \"source\": \"text\"}, \
+{\"tag\": \"fanservice\", \"level\": 2, \"confidence\": 0.7, \"source\": \"memory\"}]}\n\n";
+    vec![format!("{rules}{}", vocab::vocabulary_text())]
+}
+
+/// Карточка тайтла для запроса.
+pub fn user_text(t: &TitleInput) -> String {
+    let mut out = format!("Название: {} / {}\n", t.name, t.name_orig);
+    if let Some(y) = t.year {
+        out.push_str(&format!("Год: {y}\n"));
+    }
+    if let Some(k) = &t.kind {
+        out.push_str(&format!("Вид: {k}\n"));
+    }
+    if let Some(n) = t.episodes_total {
+        out.push_str(&format!("Серий: {n}\n"));
+    }
+    if !t.genres.is_empty() {
+        out.push_str(&format!("Жанры источников: {}\n", t.genres.join(", ")));
+    }
+    match t
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+    {
+        Some(d) => out.push_str(&format!(
+            "Описание: {}\n",
+            d.chars().take(DESCRIPTION_CHARS).collect::<String>()
+        )),
+        None => out.push_str("Описание: нет\n"),
+    }
+    out
+}
+
+fn clip(s: &str, max: usize) -> String {
+    s.trim().chars().take(max).collect()
+}
+
+/// Разбирает ответ модели. Ошибка — если JSON не нашёлся или не объект; всё остальное отбрасывается по частям.
+pub fn parse(text: &str) -> Result<Parsed, String> {
+    let (a, b) = (text.find('{'), text.rfind('}'));
+    let (Some(a), Some(b)) = (a, b) else {
+        return Err("no JSON object in the answer".into());
+    };
+    if b < a {
+        return Err("no JSON object in the answer".into());
+    }
+    let json: Value = serde_json::from_str(&text[a..=b]).map_err(|e| format!("bad JSON: {e}"))?;
+    let Some(obj) = json.as_object() else {
+        return Err("the answer is not an object".into());
+    };
+    let unknown = obj.get("unknown").and_then(Value::as_bool).unwrap_or(false);
+    let vibe = obj
+        .get("vibe")
+        .and_then(Value::as_str)
+        .map(|v| clip(v, VIBE_CHARS))
+        .filter(|v| !v.is_empty());
+    let extra: Vec<String> = obj
+        .get("extra")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|s| clip(s, EXTRA_CHARS))
+        .filter(|s| !s.is_empty())
+        .take(EXTRA_MAX)
+        .collect();
+    let mut tags: Vec<ParsedTag> = Vec::new();
+    if !unknown {
+        for item in obj
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(def) = item
+                .get("tag")
+                .and_then(Value::as_str)
+                .and_then(vocab::find)
+            else {
+                continue;
+            };
+            if tags.iter().any(|t| t.tag == def.key) {
+                continue;
+            }
+            let level = match def.kind {
+                Kind::Flag => None,
+                Kind::Level => match item.get("level").and_then(Value::as_i64) {
+                    Some(l) if (0..=3).contains(&l) => Some(l as i16),
+                    _ => continue,
+                },
+            };
+            let confidence = item
+                .get("confidence")
+                .and_then(Value::as_f64)
+                .map_or(0.5, |c| c.clamp(0.0, 1.0)) as f32;
+            let source = if item.get("source").and_then(Value::as_str) == Some("text") {
+                Source::Text
+            } else {
+                Source::Memory
+            };
+            tags.push(ParsedTag {
+                tag: def.key,
+                level,
+                confidence,
+                source,
+            });
+        }
+    }
+    Ok(Parsed {
+        unknown,
+        vibe,
+        extra,
+        tags,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input() -> TitleInput {
+        TitleInput {
+            id: 1,
+            name: "Врата Штейна".into(),
+            name_orig: "Steins;Gate".into(),
+            year: Some(2011),
+            kind: Some("tv".into()),
+            episodes_total: Some(24),
+            description: Some("Описание".into()),
+            genres: vec!["Триллер".into(), "Фантастика".into()],
+        }
+    }
+
+    #[test]
+    fn the_card_has_the_facts_and_marks_a_missing_description() {
+        let t = user_text(&input());
+        assert!(
+            t.contains("Врата Штейна / Steins;Gate")
+                && t.contains("Год: 2011")
+                && t.contains("Жанры источников: Триллер, Фантастика")
+        );
+        let none = user_text(&TitleInput {
+            description: None,
+            ..input()
+        });
+        assert!(none.contains("Описание: нет"));
+        let long = user_text(&TitleInput {
+            description: Some("я".repeat(5000)),
+            ..input()
+        });
+        assert!(long.chars().count() < 1700, "описание обрезано");
+    }
+
+    #[test]
+    fn a_good_answer_is_parsed_with_the_text_around_the_json_ignored() {
+        let p = parse(
+            "Вот ответ:\n```json\n{\"unknown\": false, \"vibe\": \"Мрачная фантастика\", \"extra\": [\"микроволновка\", \"  \", \"петли\"], \
+             \"tags\": [{\"tag\": \"time_loop\", \"confidence\": 0.9, \"source\": \"text\"}, {\"tag\": \"fanservice\", \"level\": 0, \"confidence\": 0.8}]}\n```",
+        )
+        .unwrap();
+        assert!(!p.unknown);
+        assert_eq!(p.vibe.as_deref(), Some("Мрачная фантастика"));
+        assert_eq!(p.extra, ["микроволновка", "петли"]);
+        assert_eq!(p.tags.len(), 2);
+        assert_eq!(
+            (p.tags[0].tag, p.tags[0].level, p.tags[0].source),
+            ("time_loop", None, Source::Text)
+        );
+        // уровень 0 — значимое значение, источник по умолчанию — память
+        assert_eq!(
+            (p.tags[1].tag, p.tags[1].level, p.tags[1].source),
+            ("fanservice", Some(0), Source::Memory)
+        );
+    }
+
+    #[test]
+    fn the_vocabulary_is_enforced_and_junk_is_dropped() {
+        let p = parse(
+            "{\"tags\": [{\"tag\": \"made_up\", \"confidence\": 1}, {\"tag\": \"fanservice\", \"confidence\": 0.9}, {\"tag\": \"pace\", \"level\": 7, \"confidence\": 0.9}, \
+             {\"tag\": \"isekai\", \"confidence\": 5}, {\"tag\": \"isekai\", \"confidence\": 0.1}]}",
+        )
+        .unwrap();
+        // чужой тег, уровень-тег без уровня, уровень вне 0–3 и повтор отброшены; уверенность ограничена единицей
+        assert_eq!(p.tags.len(), 1);
+        assert_eq!((p.tags[0].tag, p.tags[0].confidence), ("isekai", 1.0));
+    }
+
+    #[test]
+    fn unknown_means_no_tags_and_a_non_json_answer_is_an_error() {
+        let p = parse("{\"unknown\": true, \"tags\": [{\"tag\": \"isekai\", \"confidence\": 1}]}")
+            .unwrap();
+        assert!(p.unknown && p.tags.is_empty());
+        assert!(parse("Не знаю такого аниме").is_err());
+        assert!(parse("{ broken").is_err());
+    }
+
+    #[test]
+    fn the_system_part_is_one_cacheable_block_with_the_vocabulary() {
+        let blocks = system_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert!(
+            blocks[0].contains("isekai:")
+                && blocks[0].contains("fanservice:")
+                && blocks[0].contains("unknown=true")
+        );
+    }
+}

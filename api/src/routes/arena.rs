@@ -16,7 +16,10 @@ use crate::{
 };
 
 /// Пользователь-владелец арены: тот, кто вошёл в админку по сессии.
-async fn owner(state: &AppState, admin: Option<Extension<AdminUser>>) -> Result<i64, ApiError> {
+pub(super) async fn owner(
+    state: &AppState,
+    admin: Option<Extension<AdminUser>>,
+) -> Result<i64, ApiError> {
     let Some(Extension(admin)) = admin else {
         return Err(ApiError::Forbidden(
             "the arena needs an admin session of the site".into(),

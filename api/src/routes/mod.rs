@@ -17,6 +17,7 @@ pub mod recommend;
 pub mod schedule;
 pub mod site;
 pub mod system;
+pub mod tags;
 pub mod titles;
 
 use axum::{
@@ -252,6 +253,18 @@ pub fn router(state: AppState) -> Router {
             get(site::admin_get).put(site::admin_put),
         )
         .route("/admin/me", get(admin::me))
+        .route("/admin/tags", get(tags::overview))
+        .route(
+            "/admin/tags/runs",
+            get(tags::list_runs).post(tags::start_run),
+        )
+        .route("/admin/tags/runs/{id}", get(tags::get_run))
+        .route("/admin/tags/runs/{id}/titles", get(tags::review_page))
+        .route(
+            "/admin/tags/runs/{id}/titles/{title_id}/review",
+            put(tags::review_save),
+        )
+        .route("/admin/tags/runs/{id}/metrics", get(tags::run_metrics))
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
         .route(
