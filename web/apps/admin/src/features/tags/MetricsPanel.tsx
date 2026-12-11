@@ -33,6 +33,12 @@ export function MetricsPanel({ runId }: { runId: number }) {
             <Stat compact label={t('tags.metrics.avgTags')} value={m.avg_tags == null ? '—' : dec.format(m.avg_tags)} />
             <Stat compact label={t('tags.metrics.memory')} value={percent(m.memory_share)} hint={t('tags.metrics.memoryHint')} />
             <Stat compact label={t('tags.metrics.cost')} value={money(m.cost)} hint={t('tags.metrics.perTitle', { value: money(m.cost_per_title) })} />
+            <Stat
+              compact
+              label={t('tags.metrics.cache')}
+              value={percent(m.cache_share)}
+              hint={t('tags.metrics.cacheHint', { input: m.avg_input_tokens == null ? '—' : number(Math.round(m.avg_input_tokens)), output: m.avg_output_tokens == null ? '—' : number(Math.round(m.avg_output_tokens)) })}
+            />
             <Stat compact label={t('tags.metrics.precision')} value={percent(m.precision)} hint={t('tags.metrics.reviewed', { titles: m.reviewed_titles, tags: m.tags_reviewed })} />
             {m.predictability && (
               <Stat

@@ -9595,11 +9595,28 @@ components:
           oneOf:
           - $ref: '#/components/schemas/TagAgreement'
           - type: 'null'
+        avg_input_tokens:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: 'Среднее токенов на тайтл: входных (без кэша) и выходных (с размышлениями модели).'
+        avg_output_tokens:
+          type:
+          - number
+          - 'null'
+          format: double
         avg_tags:
           type:
           - number
           - 'null'
           format: double
+        cache_share:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: 'Доля входных токенов, прочитанных из кэша: ноль на втором и дальше тайтлах значит, что кэш не сработал (префикс короче минимума модели или портится).'
         cost:
           type: number
           format: double

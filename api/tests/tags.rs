@@ -430,6 +430,15 @@ async fn the_owner_review_counts_untouched_tags_as_right_and_feeds_the_metrics(p
     assert!((m.body["memory_share"].as_f64().unwrap() - 0.25).abs() < 1e-9);
     assert!((m.body["avg_tags"].as_f64().unwrap() - 4.0).abs() < 1e-9);
     assert!((m.body["cost_per_title"].as_f64().unwrap() - 0.004).abs() < 1e-9);
+    // кэш в ответах-заглушках не используется: доля нулевая, а средний расход токенов виден
+    assert_eq!(m.body["cache_share"].as_f64(), Some(0.0));
+    assert_eq!(
+        (
+            m.body["avg_input_tokens"].as_f64(),
+            m.body["avg_output_tokens"].as_f64()
+        ),
+        (Some(1000.0), Some(200.0))
+    );
     // оценок владельца у тайтлов мало, чтобы предсказание что-то значило
     assert_eq!(m.body["predictability"]["rated_titles"], 2);
     assert!(m.body["predictability"]["tags_corr"].is_null());

@@ -2748,11 +2748,18 @@ type TagReviewTag struct {
 
 // TagRunMetrics defines model for TagRunMetrics.
 type TagRunMetrics struct {
-	Agreement    *TagAgreement `json:"agreement"`
-	AvgTags      *float64      `json:"avg_tags"`
-	Cost         float64       `json:"cost"`
-	CostPerTitle *float64      `json:"cost_per_title"`
-	Failed       int64         `json:"failed"`
+	Agreement *TagAgreement `json:"agreement"`
+
+	// AvgInputTokens Среднее токенов на тайтл: входных (без кэша) и выходных (с размышлениями модели).
+	AvgInputTokens  *float64 `json:"avg_input_tokens"`
+	AvgOutputTokens *float64 `json:"avg_output_tokens"`
+	AvgTags         *float64 `json:"avg_tags"`
+
+	// CacheShare Доля входных токенов, прочитанных из кэша: ноль на втором и дальше тайтлах значит, что кэш не сработал (префикс короче минимума модели или портится).
+	CacheShare   *float64 `json:"cache_share"`
+	Cost         float64  `json:"cost"`
+	CostPerTitle *float64 `json:"cost_per_title"`
+	Failed       int64    `json:"failed"`
 
 	// MemoryShare Доля тегов, поставленных по памяти, а не по описанию.
 	MemoryShare  *float64      `json:"memory_share"`

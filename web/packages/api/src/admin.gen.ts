@@ -1617,8 +1617,20 @@ export interface components {
         };
         TagRunMetrics: {
             agreement?: components["schemas"]["TagAgreement"] | null;
+            /**
+             * Format: double
+             * @description Среднее токенов на тайтл: входных (без кэша) и выходных (с размышлениями модели).
+             */
+            avg_input_tokens?: number | null;
+            /** Format: double */
+            avg_output_tokens?: number | null;
             /** Format: double */
             avg_tags?: number | null;
+            /**
+             * Format: double
+             * @description Доля входных токенов, прочитанных из кэша: ноль на втором и дальше тайтлах значит, что кэш не сработал (префикс короче минимума модели или портится).
+             */
+            cache_share?: number | null;
             /** Format: double */
             cost: number;
             /** Format: double */
