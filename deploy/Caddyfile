@@ -120,7 +120,15 @@
 			import admin_gate
 			import app_csp
 			# `private`: ответ зависит от админской сессии, общие кеши (CDN, внешний прокси) его хранить и раздавать другим не должны.
-			@admin_assets path /admin/assets/*
+			# Заголовок ставим только на существующий файл (`file`): `header` срабатывает и на ответе `file_server` об ошибке, и пустой 404 на файл,
+			# которого ещё нет (вкладка во время выкладки), браузер хранил бы год как неизменяемый и потом не подгружал уже существующий чанк.
+			@admin_assets {
+				path /admin/assets/*
+				file {
+					root /srv
+					try_files {path}
+				}
+			}
 			header @admin_assets Cache-Control "private, max-age=31536000, immutable"
 			@admin_entry path /admin/embed.js /admin/admin.css
 			header @admin_entry Cache-Control "private, no-cache"
