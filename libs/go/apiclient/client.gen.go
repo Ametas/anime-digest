@@ -311,6 +311,33 @@ func (e Status) Valid() bool {
 	}
 }
 
+// Defines values for Tag.
+const (
+	Fresh     Tag = "fresh"
+	InPlans   Tag = "in_plans"
+	Prequel   Tag = "prequel"
+	Sequel    Tag = "sequel"
+	SideStory Tag = "side_story"
+)
+
+// Valid indicates whether the value is a known member of the Tag enum.
+func (e Tag) Valid() bool {
+	switch e {
+	case Fresh:
+		return true
+	case InPlans:
+		return true
+	case Prequel:
+		return true
+	case Sequel:
+		return true
+	case SideStory:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Verdict.
 const (
 	Approve Verdict = "approve"
@@ -842,6 +869,17 @@ type EntryPage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// Facets defines model for Facets.
+type Facets struct {
+	// Genres Жанры, у которых есть видимые тайтлы; самые частые первыми.
+	Genres []GenreOption `json:"genres"`
+
+	// Kinds Виды тайтлов каталога (`tv`, `movie`, `ova`…).
+	Kinds   []string `json:"kinds"`
+	YearMax *int32   `json:"year_max"`
+	YearMin *int32   `json:"year_min"`
+}
+
 // FeatureState defines model for FeatureState.
 type FeatureState struct {
 	Description *string `json:"description"`
@@ -1166,6 +1204,12 @@ type GenreFacet struct {
 	Count int64  `json:"count"`
 	Id    int64  `json:"id"`
 	Name  string `json:"name"`
+}
+
+// GenreOption defines model for GenreOption.
+type GenreOption struct {
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // GrantRequest defines model for GrantRequest.
@@ -1890,6 +1934,47 @@ type ReasonBody struct {
 	Reason string `json:"reason"`
 }
 
+// Recommendation Рекомендованный тайтл. «Почему» отдаётся фактами (совпавшие жанры, оценка, продолжение чего), а текст собирает клиент через i18n.
+type Recommendation struct {
+	After *TitleBrief `json:"after"`
+
+	// Approximate Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
+	Approximate bool `json:"approximate"`
+
+	// Genres Жанры тайтла.
+	Genres []string `json:"genres"`
+
+	// InProgress Для продолжения: предыдущая часть ещё смотрится или отложена.
+	InProgress bool `json:"in_progress"`
+
+	// MatchedGenres Из них любимые у пользователя (по его оценкам), самые весомые первыми.
+	MatchedGenres []string `json:"matched_genres"`
+
+	// Synopsis Краткий сюжет из каталога.
+	Synopsis *string `json:"synopsis"`
+
+	// Tag Пометка карточки.
+	Tag Tag `json:"tag"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// Recommendations defines model for Recommendations.
+type Recommendations struct {
+	Items  []Recommendation `json:"items"`
+	Offset int64            `json:"offset"`
+
+	// Pool Сколько подходящего вообще есть в рамках фильтров (после правил дневника): размер пула.
+	Pool int64 `json:"pool"`
+
+	// ProfileReady Есть ли у пользователя профиль вкуса (оценки и жанры); без него порядок только по оценке и популярности.
+	ProfileReady bool `json:"profile_ready"`
+
+	// Truncated Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке).
+	Truncated bool `json:"truncated"`
+}
+
 // RecordedPayment defines model for RecordedPayment.
 type RecordedPayment struct {
 	// Anomaly Платёж сохранён без выдачи доступа: `bad_signature`, `malformed_payload`, `user_mismatch`, `currency_mismatch`, `unknown_plan`.
@@ -2387,6 +2472,9 @@ type TableInfo struct {
 	Rows      int64 `json:"rows"`
 	SizeBytes int64 `json:"size_bytes"`
 }
+
+// Tag Пометка карточки.
+type Tag string
 
 // TelegramFieldValue Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
 // Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
@@ -2891,6 +2979,36 @@ type GetFriendDiaryParams struct {
 type GetFriendHistoryParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetRecommendationsParams defines parameters for GetRecommendations.
+type GetRecommendationsParams struct {
+	// YearFrom Год выхода от (включительно).
+	YearFrom *int32 `form:"year_from,omitempty" json:"year_from,omitempty"`
+
+	// YearTo Год выхода до (включительно).
+	YearTo *int32 `form:"year_to,omitempty" json:"year_to,omitempty"`
+
+	// Kinds Виды тайтлов через запятую (`tv,movie`); не задано — любые.
+	Kinds *string `form:"kinds,omitempty" json:"kinds,omitempty"`
+
+	// Genres Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые.
+	Genres *string `form:"genres,omitempty" json:"genres,omitempty"`
+
+	// IncludeSide Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
+	IncludeSide *bool `form:"include_side,omitempty" json:"include_side,omitempty"`
+
+	// IncludePrequels Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да).
+	IncludePrequels *bool `form:"include_prequels,omitempty" json:"include_prequels,omitempty"`
+
+	// IncludePlanned Показывать тайтлы из «планов» с пометкой (по умолчанию да).
+	IncludePlanned *bool `form:"include_planned,omitempty" json:"include_planned,omitempty"`
+
+	// Limit Размер страницы, 1–50 (по умолчанию 20).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Смещение, 0–500.
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetContinuationsParams defines parameters for GetContinuations.
@@ -4201,11 +4319,22 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRecommendations Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+	// В ответе размер пула: сколько подходящего есть в этих рамках.
+	//
+	// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
+	GetRecommendations(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 	//
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+	//
+	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
+	GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetReferrals Мой код приглашения и статистика приглашённых.
 	//
@@ -6912,12 +7041,43 @@ func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body S
 	return c.Client.Do(req)
 }
 
+// GetRecommendations Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+// В ответе размер пула: сколько подходящего есть в этих рамках.
+//
+// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
+func (c *Client) GetRecommendations(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 // являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 //
 // Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetContinuationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+//
+// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
+func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationFacetsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -12150,6 +12310,156 @@ func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, conten
 	return req, nil
 }
 
+// NewGetRecommendationsRequest constructs an http.Request for the GetRecommendations method
+func NewGetRecommendationsRequest(server string, params *GetRecommendationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.YearFrom != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year_from", *params.YearFrom, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.YearTo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year_to", *params.YearTo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Kinds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kinds", *params.Kinds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Genres != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genres", *params.Genres, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeSide != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_side", *params.IncludeSide, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludePrequels != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_prequels", *params.IncludePrequels, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludePlanned != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_planned", *params.IncludePlanned, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetContinuationsRequest constructs an http.Request for the GetContinuations method
 func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (*http.Request, error) {
 	var err error
@@ -12194,6 +12504,33 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRecommendationFacetsRequest constructs an http.Request for the GetRecommendationFacets method
+func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/facets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -13977,6 +14314,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error)
 
+	// GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+	// В ответе размер пула: сколько подходящего есть в этих рамках.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
+	GetRecommendationsWithResponse(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*GetRecommendationsResponse, error)
+
 	// GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 	//
@@ -13984,6 +14329,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuationsWithResponse(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*GetContinuationsResponse, error)
+
+	// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
+	GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
 
 	// GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
 	//
@@ -20331,6 +20683,61 @@ func (r SubscribeTitleNotifyResponse) ContentType() string {
 	return ""
 }
 
+type GetRecommendationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Recommendations
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRecommendationsResponse) GetJSON200() *Recommendations {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetRecommendationsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRecommendationsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRecommendationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRecommendationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRecommendationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRecommendationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetContinuationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -20380,6 +20787,54 @@ func (r GetContinuationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetContinuationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRecommendationFacetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Facets
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRecommendationFacetsResponse) GetJSON200() *Facets {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRecommendationFacetsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRecommendationFacetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRecommendationFacetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRecommendationFacetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRecommendationFacetsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23351,6 +23806,20 @@ func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Conte
 	return ParseSubscribeTitleNotifyResponse(rsp)
 }
 
+// GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+// В ответе размер пула: сколько подходящего есть в этих рамках.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
+func (c *ClientWithResponses) GetRecommendationsWithResponse(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*GetRecommendationsResponse, error) {
+	rsp, err := c.GetRecommendations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRecommendationsResponse(rsp)
+}
+
 // GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 // являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 //
@@ -23363,6 +23832,19 @@ func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetContinuationsResponse(rsp)
+}
+
+// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
+func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error) {
+	rsp, err := c.GetRecommendationFacets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRecommendationFacetsResponse(rsp)
 }
 
 // GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
@@ -28123,6 +28605,46 @@ func ParseSubscribeTitleNotifyResponse(rsp *http.Response) (*SubscribeTitleNotif
 	return response, nil
 }
 
+// ParseGetRecommendationsResponse parses an HTTP response from a GetRecommendationsWithResponse call
+func ParseGetRecommendationsResponse(rsp *http.Response) (*GetRecommendationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRecommendationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Recommendations
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetContinuationsResponse parses an HTTP response from a GetContinuationsWithResponse call
 func ParseGetContinuationsResponse(rsp *http.Response) (*GetContinuationsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -28150,6 +28672,39 @@ func ParseGetContinuationsResponse(rsp *http.Response) (*GetContinuationsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRecommendationFacetsResponse parses an HTTP response from a GetRecommendationFacetsWithResponse call
+func ParseGetRecommendationFacetsResponse(rsp *http.Response) (*GetRecommendationFacetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRecommendationFacetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Facets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

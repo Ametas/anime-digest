@@ -3780,6 +3780,93 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations:
+    get:
+      tags:
+      - recommendations
+      summary: |-
+        Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+        В ответе размер пула: сколько подходящего есть в этих рамках.
+      operationId: get_recommendations
+      parameters:
+      - name: year_from
+        in: query
+        description: Год выхода от (включительно).
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: year_to
+        in: query
+        description: Год выхода до (включительно).
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: kinds
+        in: query
+        description: Виды тайтлов через запятую (`tv,movie`); не задано — любые.
+        required: false
+        schema:
+          type: string
+      - name: genres
+        in: query
+        description: Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые.
+        required: false
+        schema:
+          type: string
+      - name: include_side
+        in: query
+        description: Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
+        required: false
+        schema:
+          type: boolean
+      - name: include_prequels
+        in: query
+        description: Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да).
+        required: false
+        schema:
+          type: boolean
+      - name: include_planned
+        in: query
+        description: Показывать тайтлы из «планов» с пометкой (по умолчанию да).
+        required: false
+        schema:
+          type: boolean
+      - name: limit
+        in: query
+        description: Размер страницы, 1–50 (по умолчанию 20).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: offset
+        in: query
+        description: Смещение, 0–500.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recommendations'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/recommendations/continuations:
     get:
       tags:
@@ -3807,6 +3894,27 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/recommendations/facets:
+    get:
+      tags:
+      - recommendations
+      summary: 'Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.'
+      operationId: get_recommendation_facets
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facets'
         '404':
           description: Функция выключена
           content:
@@ -5287,6 +5395,32 @@ components:
           - string
           - 'null'
           description: 'Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть.'
+    Facets:
+      type: object
+      required:
+      - kinds
+      - genres
+      properties:
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreOption'
+          description: Жанры, у которых есть видимые тайтлы; самые частые первыми.
+        kinds:
+          type: array
+          items:
+            type: string
+          description: Виды тайтлов каталога (`tv`, `movie`, `ova`…).
+        year_max:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        year_min:
+          type:
+          - integer
+          - 'null'
+          format: int32
     FeatureState:
       type: object
       required:
@@ -5868,6 +6002,17 @@ components:
           type: integer
           format: int64
           description: Сколько тайтлов пользователя (с учётом выбранного статуса) в этом жанре.
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    GenreOption:
+      type: object
+      required:
+      - id
+      - name
+      properties:
         id:
           type: integer
           format: int64
@@ -7327,6 +7472,73 @@ components:
           type: string
           description: 'Причина (1..200 символов): попадает в аудит и в карточку пользователя.'
       additionalProperties: false
+    Recommendation:
+      type: object
+      description: Рекомендованный тайтл. «Почему» отдаётся фактами (совпавшие жанры, оценка, продолжение чего), а текст собирает клиент через i18n.
+      required:
+      - title
+      - tag
+      - in_progress
+      - genres
+      - matched_genres
+      - approximate
+      properties:
+        after:
+          oneOf:
+          - $ref: '#/components/schemas/TitleBrief'
+            description: 'Для продолжения: тайтл дневника, который он продолжает.'
+          - type: 'null'
+        approximate:
+          type: boolean
+          description: Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
+        genres:
+          type: array
+          items:
+            type: string
+          description: Жанры тайтла.
+        in_progress:
+          type: boolean
+          description: 'Для продолжения: предыдущая часть ещё смотрится или отложена.'
+        matched_genres:
+          type: array
+          items:
+            type: string
+          description: Из них любимые у пользователя (по его оценкам), самые весомые первыми.
+        synopsis:
+          type:
+          - string
+          - 'null'
+          description: Краткий сюжет из каталога.
+        tag:
+          $ref: '#/components/schemas/Tag'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    Recommendations:
+      type: object
+      required:
+      - items
+      - pool
+      - offset
+      - truncated
+      - profile_ready
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        offset:
+          type: integer
+          format: int64
+        pool:
+          type: integer
+          format: int64
+          description: 'Сколько подходящего вообще есть в рамках фильтров (после правил дневника): размер пула.'
+        profile_ready:
+          type: boolean
+          description: Есть ли у пользователя профиль вкуса (оценки и жанры); без него порядок только по оценке и популярности.
+        truncated:
+          type: boolean
+          description: 'Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке).'
     RecordedPayment:
       type: object
       required:
@@ -8315,6 +8527,15 @@ components:
         size_bytes:
           type: integer
           format: int64
+    Tag:
+      type: string
+      description: Пометка карточки.
+      enum:
+      - fresh
+      - in_plans
+      - sequel
+      - prequel
+      - side_story
     TelegramFieldValue:
       oneOf:
       - type: string

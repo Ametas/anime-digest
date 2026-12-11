@@ -1,11 +1,12 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, StatsIcon } from '@anime-hub/ui';
+import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { NavLink } from 'react-router';
 import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
+import { useRecFacets } from '../features/recommendations';
 import styles from './Rail.module.css';
 
 /** Разделы сайта: порядок и группы как в демо (главная · дневник, расписание, поиск, статистика · настройки). */
@@ -15,6 +16,7 @@ const GROUPS = [
     { to: '/diary', key: 'diary', icon: <DiaryIcon /> },
     { to: '/schedule', key: 'schedule', icon: <ScheduleIcon /> },
     { to: '/search', key: 'search', icon: <SearchIcon /> },
+    { to: '/recommendations', key: 'recommendations', icon: <SparkIcon /> },
     { to: '/stats', key: 'stats', icon: <StatsIcon /> },
     { to: '/friends', key: 'friends', icon: <FriendsIcon /> },
   ],
@@ -27,6 +29,9 @@ export function Rail() {
   const { fest } = useLookState();
   const nav = useRef<HTMLElement>(null);
   useSlider(nav, "[aria-current='page']:not([data-logo])", null);
+  // пока функция «Рекомендации» выключена (API отвечает 404), пункта в меню нет
+  const hasRecs = useRecFacets().isSuccess;
+  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' || hasRecs));
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
@@ -38,10 +43,10 @@ export function Rail() {
       </BrandMark>
       <nav ref={nav} className={styles.nav} aria-label={t('nav.label')}>
         <span className={styles.indicator} aria-hidden="true" />
-        {GROUPS.map((group, i) => (
+        {groups.map((group, i) => (
           <div key={i} className={styles.group}>
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}
-            {i === GROUPS.length - 1 && <AdminLink className={styles.link} />}
+            {i === groups.length - 1 && <AdminLink className={styles.link} />}
             {group.map((item) => (
               <NavLink key={item.key} to={item.to} end={item.to === '/'} className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
                 {item.icon}
