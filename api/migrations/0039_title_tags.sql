@@ -19,6 +19,7 @@ create table if not exists catalog.tag_runs (
     created_at    timestamptz not null default now(),
     finished_at   timestamptz
 );
+create index if not exists tag_runs_started_by_idx on catalog.tag_runs (started_by) where started_by is not null;
 
 -- Результат по тайтлу: короткая «атмосферная» строка и свободные слова модели (для её же ориентации в чате), признак «данных мало» (`unknown`:
 -- тегов нет), расход токенов. `in_diary` — тайтл взят из дневника владельца: пилот проверяет он сам, а знакомые тайтлы он оценивает надёжнее.
@@ -61,6 +62,7 @@ create table if not exists catalog.tag_reviews (
     primary key (run_id, title_id, tag),
     foreign key (run_id, title_id, tag) references catalog.title_tags (run_id, title_id, tag) on delete cascade
 );
+create index if not exists tag_reviews_reviewer_idx on catalog.tag_reviews (reviewer) where reviewer is not null;
 
 create table if not exists catalog.tag_review_notes (
     run_id     bigint      not null,
@@ -71,3 +73,4 @@ create table if not exists catalog.tag_review_notes (
     primary key (run_id, title_id),
     foreign key (run_id, title_id) references catalog.tag_run_titles (run_id, title_id) on delete cascade
 );
+create index if not exists tag_review_notes_reviewer_idx on catalog.tag_review_notes (reviewer) where reviewer is not null;
