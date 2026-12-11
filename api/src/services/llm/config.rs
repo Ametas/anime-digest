@@ -65,6 +65,10 @@ pub struct LlmConfig {
     pub arena_daily_turns: i64,
     /// Сколько тайтлов можно разметить моделью за сутки (защита счёта: пилотные прогоны тегов).
     pub tags_daily_titles: i64,
+    /// Сколько тайтлов за раз можно отправить на боевую разметку пакетом (защита счёта от случайного «весь каталог» дважды).
+    pub tags_batch_max_titles: i64,
+    /// Как часто опрашивать поставщика о готовности пакета, секунд.
+    pub tags_batch_poll_secs: u64,
 }
 
 /// Цены известных моделей Anthropic (прайс на 11.12.2026, до 100 тыс. токенов запроса; запись в кэш — 1,25× входа). Новые модели добавляем здесь.
@@ -162,6 +166,8 @@ impl LlmConfig {
             max_output_tokens: u32::try_from(num("ARENA_MAX_OUTPUT_TOKENS", 8000)?)?,
             arena_daily_turns: num("ARENA_DAILY_TURNS", 60)?,
             tags_daily_titles: num("TAGS_DAILY_TITLES", 600)?,
+            tags_batch_max_titles: num("TAGS_BATCH_MAX_TITLES", 20_000)?,
+            tags_batch_poll_secs: u64::try_from(num("TAGS_BATCH_POLL_SECS", 60)?)?,
         })
     }
 

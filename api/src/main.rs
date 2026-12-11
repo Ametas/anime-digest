@@ -51,6 +51,11 @@ async fn main() -> Result<()> {
     anime_api::services::tags::runs::fail_stale(&db).await?;
     let port = config.port;
     let llm = anime_api::services::llm::Llm::new(config.llm.clone());
+    // пакетные прогоны разметки живут у поставщика: продолжаем ждать их результатов
+    let resumed = anime_api::services::tags::batch::resume(&db, &llm).await?;
+    if resumed > 0 {
+        tracing::info!(runs = resumed, "resumed tag batch runs");
+    }
     let state = AppState {
         db,
         redis,

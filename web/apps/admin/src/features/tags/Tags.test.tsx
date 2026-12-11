@@ -7,7 +7,7 @@ import { TagsScreen } from './TagsScreen';
 afterEach(() => vi.unstubAllGlobals());
 
 const OVERVIEW = { vocab_version: 'v1', models: ['claude-sonnet-5-5'], titles_left_today: 540, max_run_titles: 300, vocabulary: [] };
-const RUN = { id: 3, model: 'claude-sonnet-5-5', effort: 'low', vocab_version: 'v1', status: 'done', planned: 2, done: 2, failed: 0, cost: 0.008, error: null, created_at: '2026-12-12T10:00:00Z', finished_at: '2026-12-12T10:01:00Z' };
+const RUN = { id: 3, model: 'claude-sonnet-5-5', effort: 'low', vocab_version: 'v1', mode: 'pilot', status: 'done', planned: 2, done: 2, failed: 0, cost: 0.008, error: null, created_at: '2026-12-12T10:00:00Z', finished_at: '2026-12-12T10:01:00Z' };
 const tag = (key: string, ru: string, extra: object = {}) => ({ tag: key, ru, kind: 'flag', level: null, confidence: 0.9, source: 'text', verdict: null, ...extra });
 const ITEM = {
   title_id: 11, name: 'Врата Штейна', name_orig: 'Steins;Gate', year: 2011, kind: 'tv', genres: ['Триллер'], description: 'Про петли времени', in_diary: true, vibe: 'Мрачная фантастика', extra: ['микроволновка'],
@@ -25,6 +25,8 @@ function api(over: { review?: object } = {}) {
     if (c.path === '/v1/admin/tags') return { body: OVERVIEW };
     if (c.path === '/v1/admin/tags/runs' && c.method === 'GET') return { body: [RUN] };
     if (c.path === '/v1/admin/tags/runs' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 4, status: 'running', done: 0 } };
+    if (c.path === '/v1/admin/tags/batch/preview') return { body: { titles: 3, pending_total: 3, max_titles: 20000, estimated_cost: 0.0066 } };
+    if (c.path === '/v1/admin/tags/batch' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 5, mode: 'batch', status: 'running', done: 0, planned: 3 } };
     if (c.path === '/v1/admin/tags/runs/3/titles') return { body: over.review ?? { items: [ITEM], total: 2, reviewed: 1 } };
     if (c.path === '/v1/admin/tags/runs/3/titles/11/review') return { body: { ...ITEM, reviewed: true } };
     if (c.path === '/v1/admin/tags/runs/3/metrics') return { body: METRICS };
@@ -43,6 +45,18 @@ describe('теги каталога в админке', () => {
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Случайных популярных' }), '10');
     await userEvent.click(screen.getByRole('button', { name: 'Запустить прогон' }));
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/runs')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: null, diary: 20, random: 10 }));
+  });
+
+  it('пакет: сначала оценка (сколько тайтлов и цена), и только потом запуск с теми же параметрами', async () => {
+    const calls = api();
+    await renderApp(<TagsScreen />);
+    expect(screen.queryByRole('button', { name: /Запустить пакет/ })).not.toBeInTheDocument();
+    await userEvent.type(await screen.findByRole('spinbutton', { name: 'Сколько тайтлов' }), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Оценить' }));
+    expect(await screen.findByText(/В пакет уйдёт 3 из 3 неразмеченных тайтлов, примерная цена/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/v1/admin/tags/batch/preview')?.query).toBe('?model=claude-sonnet-5-5&limit=3');
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить пакет (3)' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/batch')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low', limit: 3 }));
   });
 
   it('проверка: неотмеченные теги верные, отмеченные уходят как неверные вместе с «чего не хватает»', async () => {

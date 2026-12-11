@@ -44,8 +44,9 @@ impl Source {
 pub struct ParsedTag {
     pub tag: &'static str,
     pub level: Option<i16>,
-    pub confidence: f32,
-    pub source: Source,
+    /// Уверенность и источник есть только в пилотном ответе; в компактном (боевом) их нет.
+    pub confidence: Option<f32>,
+    pub source: Option<Source>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -57,29 +58,50 @@ pub struct Parsed {
     pub tags: Vec<ParsedTag>,
 }
 
-/// Системная часть: правила разметки и словарь. Один блок: он целиком ложится под точку кэша.
-pub fn system_blocks() -> Vec<String> {
-    let rules = "Ты размечаешь аниме тегами для сервиса подбора. По данным о тайтле (название, год, жанры источников, описание) выбери теги СТРОГО из словаря ниже: \
+const INTRO: &str = "Ты размечаешь аниме тегами для сервиса подбора. По данным о тайтле (название, год, жанры источников, описание) выбери теги СТРОГО из словаря ниже: \
 другие теги ставить нельзя.\n\n\
-Правила:\n\
-- Ставь только то, что можешь честно обосновать. Для каждого тега укажи confidence (0–1: насколько ты уверен) и source: \"text\", если вывод опирается на \
-описание и жанры из карточки, или \"memory\", если описания не хватает и ты опираешься на собственное знание этого тайтла. Не выдумывай: если не уверен в \
-сюжете, снижай confidence или не ставь тег.\n\
-- Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
+Правила:\n";
+
+/// Правила, общие у пилота и боевого режима: что считать тегом и как читать жанры.
+const SHARED_RULES: &str = "- Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
 - Флаг ставь, только если он определяет тайтл в целом: верен для большей части истории, а не для одной серии, арки или вступления. Обычно \
 3–7 флагов; лучше меньше, но точно. Пример: если школа упоминается только в начале, а дальше всё действие идёт в другом месте (в игре, в другом мире), тега \
 «школа» нет. Выбирай широкие теги, а не самые узкие из подходящих.\n\
-- Для тегов-уровней указывай число level 0–3 по описанным ступеням; флагам level не нужен. Ставь уровень, только когда данных хватает.\n\
+- Теги-уровни ставь по описанным ступеням 0–3, только когда данных хватает.\n\
 - Жанры источников — сильный сигнал: «Этти» значит, что фансервис не ниже 2; «Гарем» — тег harem; «Комедия» — юмор не ниже 2. Если жанр явно противоречит \
-сюжету, опирайся на описание.\n\
+сюжету, опирайся на описание.\n";
+
+/// Системная часть пилота: правила, словарь и подробный ответ (уверенность, источник, vibe, свободные слова). Один блок: он целиком ложится под точку кэша.
+pub fn system_blocks() -> Vec<String> {
+    let rules = format!(
+        "{INTRO}\
+- Ставь только то, что можешь честно обосновать. Для каждого тега укажи confidence (0–1: насколько ты уверен) и source: \"text\", если вывод опирается на \
+описание и жанры из карточки, или \"memory\", если описания не хватает и ты опираешься на собственное знание этого тайтла. Не выдумывай: если не уверен в \
+сюжете, снижай confidence или не ставь тег.\n\
+{SHARED_RULES}\
+- Для тегов-уровней указывай число level 0–3; флагам level не нужен.\n\
 - vibe: одно предложение (до 200 знаков) о том, каков это тайтл по ощущению, живым языком, без спойлеров.\n\
 - extra: до трёх общих слов или коротких фраз (1–2 слова, строчными буквами) о том, что важно в тайтле, но не помещается в словарь. Слово должно \
 подходить десяткам других тайтлов («кулинария», «магическая академия», «месть», «путешествие»). Запрещено: имена героев, названия мест, организаций, \
 богов и самого тайтла, номера сезонов и частей («третий сезон»), пересказ сюжета. Нет подходящего общего слова — оставь список пустым.\n\
 - Ничего не пиши вне JSON.\n\n\
 Ответ — один JSON-объект такого вида:\n\
-{\"unknown\": false, \"vibe\": \"...\", \"extra\": [\"...\"], \"tags\": [{\"tag\": \"isekai\", \"confidence\": 0.9, \"source\": \"text\"}, \
-{\"tag\": \"fanservice\", \"level\": 2, \"confidence\": 0.7, \"source\": \"memory\"}]}\n\n";
+{{\"unknown\": false, \"vibe\": \"...\", \"extra\": [\"...\"], \"tags\": [{{\"tag\": \"isekai\", \"confidence\": 0.9, \"source\": \"text\"}}, \
+{{\"tag\": \"fanservice\", \"level\": 2, \"confidence\": 0.7, \"source\": \"memory\"}}]}}\n\n"
+    );
+    vec![format!("{rules}{}", vocab::vocabulary_text())]
+}
+
+/// Системная часть боевой разметки: те же правила и словарь, ответ только списком тегов (мало выходных токенов, значит дёшево).
+pub fn system_blocks_compact() -> Vec<String> {
+    let rules = format!(
+        "{INTRO}\
+- Ставь только то, что можешь честно обосновать: не уверен — не ставь тег.\n\
+{SHARED_RULES}\
+- Ничего не пиши вне JSON.\n\n\
+Ответ — один JSON-объект: {{\"unknown\": false, \"tags\": [\"isekai\", \"fanservice:2\", \"pace:1\"]}}. Флаг записывай ключом тега, тег-уровень — \
+ключом, двоеточием и числом 0–3.\n\n"
+    );
     vec![format!("{rules}{}", vocab::vocabulary_text())]
 }
 
@@ -153,9 +175,8 @@ fn general_word(raw: &str, names: &[&str]) -> Option<String> {
     Some(lower)
 }
 
-/// Разбирает ответ модели. `names` — названия тайтла (русское и оригинальное): слова из них в свободных словах бесполезны. Ошибка — если JSON не нашёлся
-/// или не объект; всё остальное отбрасывается по частям.
-pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
+/// Достаёт JSON-объект из ответа: модель может обернуть его текстом или кодовым блоком.
+fn json_object(text: &str) -> Result<Value, String> {
     let (a, b) = (text.find('{'), text.rfind('}'));
     let (Some(a), Some(b)) = (a, b) else {
         return Err("no JSON object in the answer".into());
@@ -164,9 +185,18 @@ pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
         return Err("no JSON object in the answer".into());
     }
     let json: Value = serde_json::from_str(&text[a..=b]).map_err(|e| format!("bad JSON: {e}"))?;
-    let Some(obj) = json.as_object() else {
-        return Err("the answer is not an object".into());
-    };
+    if json.is_object() {
+        Ok(json)
+    } else {
+        Err("the answer is not an object".into())
+    }
+}
+
+/// Разбирает ответ модели. `names` — названия тайтла (русское и оригинальное): слова из них в свободных словах бесполезны. Ошибка — если JSON не нашёлся
+/// или не объект; всё остальное отбрасывается по частям.
+pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
+    let json = json_object(text)?;
+    let obj = json.as_object().ok_or("the answer is not an object")?;
     let unknown = obj.get("unknown").and_then(Value::as_bool).unwrap_or(false);
     let vibe = obj
         .get("vibe")
@@ -223,8 +253,8 @@ pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
             tags.push(ParsedTag {
                 tag: def.key,
                 level,
-                confidence,
-                source,
+                confidence: Some(confidence),
+                source: Some(source),
             });
         }
     }
@@ -233,6 +263,55 @@ pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
         vibe,
         extra,
         tags,
+    })
+}
+
+/// Разбирает компактный ответ боевой разметки: `{"unknown": false, "tags": ["isekai", "fanservice:2"]}`. Чужие ключи, уровни вне 0–3, уровень-тег
+/// без уровня и повторы отбрасываются; `unknown` — тегов нет.
+pub fn parse_compact(text: &str) -> Result<Parsed, String> {
+    let json = json_object(text)?;
+    let unknown = json
+        .get("unknown")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut tags: Vec<ParsedTag> = Vec::new();
+    if !unknown {
+        for item in json
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let (key, level) = match item.split_once(':') {
+                Some((k, l)) => (k.trim(), l.trim().parse::<i64>().ok()),
+                None => (item.trim(), None),
+            };
+            let Some(def) = vocab::find(key) else {
+                continue;
+            };
+            if tags.iter().any(|t| t.tag == def.key) {
+                continue;
+            }
+            let level = match def.kind {
+                Kind::Flag => None,
+                Kind::Level => match level {
+                    Some(l) if (0..=3).contains(&l) => Some(l as i16),
+                    _ => continue,
+                },
+            };
+            tags.push(ParsedTag {
+                tag: def.key,
+                level,
+                confidence: None,
+                source: None,
+            });
+        }
+    }
+    Ok(Parsed {
+        unknown,
+        tags,
+        ..Parsed::default()
     })
 }
 
@@ -287,12 +366,12 @@ mod tests {
         assert_eq!(p.tags.len(), 2);
         assert_eq!(
             (p.tags[0].tag, p.tags[0].level, p.tags[0].source),
-            ("time_loop", None, Source::Text)
+            ("time_loop", None, Some(Source::Text))
         );
         // уровень 0 — значимое значение, источник по умолчанию — память
         assert_eq!(
             (p.tags[1].tag, p.tags[1].level, p.tags[1].source),
-            ("fanservice", Some(0), Source::Memory)
+            ("fanservice", Some(0), Some(Source::Memory))
         );
     }
 
@@ -306,7 +385,7 @@ mod tests {
         .unwrap();
         // чужой тег, уровень-тег без уровня, уровень вне 0–3 и повтор отброшены; уверенность ограничена единицей
         assert_eq!(p.tags.len(), 1);
-        assert_eq!((p.tags[0].tag, p.tags[0].confidence), ("isekai", 1.0));
+        assert_eq!((p.tags[0].tag, p.tags[0].confidence), ("isekai", Some(1.0)));
     }
 
     #[test]
@@ -322,6 +401,44 @@ mod tests {
         .unwrap();
         // имя собственное, сезон, цифра и слово из названия отброшены; повтор и заглавные приведены к одному виду; не больше трёх
         assert_eq!(p.extra, ["война фамилий", "vr-игра", "охота на боссов"]);
+    }
+
+    #[test]
+    fn the_compact_answer_is_a_list_of_keys_with_levels_and_junk_is_dropped() {
+        let p = parse_compact(
+            "```json\n{\"unknown\": false, \"tags\": [\"isekai\", \"fanservice:2\", \"pace\", \"darkness:7\", \"made_up\", \"isekai\", \" comedy : 3 \"]}\n```",
+        )
+        .unwrap();
+        let got: Vec<(&str, Option<i16>)> = p.tags.iter().map(|t| (t.tag, t.level)).collect();
+        // уровень-тег без уровня, уровень вне 0–3, чужой ключ и повтор отброшены; пробелы терпим
+        assert_eq!(
+            got,
+            [
+                ("isekai", None),
+                ("fanservice", Some(2)),
+                ("comedy", Some(3))
+            ]
+        );
+        assert!(
+            p.tags
+                .iter()
+                .all(|t| t.confidence.is_none() && t.source.is_none())
+        );
+        assert!(
+            parse_compact("{\"unknown\": true, \"tags\": [\"isekai\"]}")
+                .unwrap()
+                .tags
+                .is_empty()
+        );
+        assert!(parse_compact("не знаю").is_err());
+    }
+
+    #[test]
+    fn the_compact_system_part_has_the_vocabulary_but_no_pilot_fields() {
+        let c = &system_blocks_compact()[0];
+        assert!(c.contains("isekai:") && c.contains("fanservice:") && c.contains("unknown"));
+        assert!(!c.contains("confidence") && !c.contains("vibe") && !c.contains("extra"));
+        assert!(c.chars().count() < system_blocks()[0].chars().count());
     }
 
     #[test]

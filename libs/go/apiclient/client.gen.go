@@ -675,6 +675,21 @@ type AutoRenewRequest struct {
 	Reason *string `json:"reason"`
 }
 
+// BatchPreview defines model for BatchPreview.
+type BatchPreview struct {
+	// EstimatedCost Оценка расхода, доллары; `null`, если цена модели неизвестна. Это прикидка, точный расход покажет прогон.
+	EstimatedCost *float64 `json:"estimated_cost"`
+
+	// MaxTitles Потолок тайтлов за один запуск.
+	MaxTitles int64 `json:"max_titles"`
+
+	// PendingTotal Сколько всего видимых тайтлов ещё не размечено боевым прогоном (до потолка запуска).
+	PendingTotal int64 `json:"pending_total"`
+
+	// Titles Сколько тайтлов уйдёт в разметку.
+	Titles int64 `json:"titles"`
+}
+
 // BlockItem defines model for BlockItem.
 type BlockItem struct {
 	// Id Идентификатор блокировки (для снятия).
@@ -2487,6 +2502,18 @@ type SourceSearchPage struct {
 	Status    SearchStatus `json:"status"`
 }
 
+// StartBatch defines model for StartBatch.
+type StartBatch struct {
+	// Effort Усилие Claude; `null` — умолчание модели.
+	Effort *string `json:"effort"`
+
+	// Limit Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
+	Limit *int64 `json:"limit"`
+
+	// Model Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
+	Model string `json:"model"`
+}
+
 // StartImport defines model for StartImport.
 type StartImport struct {
 	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`).
@@ -2731,7 +2758,7 @@ type TagReviewPage struct {
 
 // TagReviewTag defines model for TagReviewTag.
 type TagReviewTag struct {
-	Confidence float32 `json:"confidence"`
+	Confidence *float32 `json:"confidence"`
 
 	// Kind `flag` или `level`.
 	Kind  string `json:"kind"`
@@ -2739,8 +2766,8 @@ type TagReviewTag struct {
 	Ru    string `json:"ru"`
 
 	// Source `text` — из описания и жанров, `memory` — по памяти модели.
-	Source string `json:"source"`
-	Tag    string `json:"tag"`
+	Source *string `json:"source"`
+	Tag    string  `json:"tag"`
 
 	// Verdict `ok`, `wrong` или `null` — ещё не проверено.
 	Verdict *string `json:"verdict"`
@@ -2792,8 +2819,11 @@ type TagRunView struct {
 	Failed     int32      `json:"failed"`
 	FinishedAt *time.Time `json:"finished_at"`
 	Id         int64      `json:"id"`
-	Model      string     `json:"model"`
-	Planned    int32      `json:"planned"`
+
+	// Mode `pilot` (выборка для проверки владельцем) или `batch` (боевая разметка каталога пакетами).
+	Mode    string `json:"mode"`
+	Model   string `json:"model"`
+	Planned int32  `json:"planned"`
 
 	// Status `running`, `done` или `failed`.
 	Status       string `json:"status"`
@@ -3171,6 +3201,14 @@ type PaymentsListParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// TagsBatchPreviewParams defines parameters for TagsBatchPreview.
+type TagsBatchPreviewParams struct {
+	Model string `form:"model" json:"model"`
+
+	// Limit Сколько тайтлов взять; без значения — все ещё не размеченные.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // TagsRunMetricsParams defines parameters for TagsRunMetrics.
 type TagsRunMetricsParams struct {
 	// Compare Второй прогон для сравнения согласованности (та же модель ещё раз или другая).
@@ -3441,6 +3479,9 @@ type AdminPasskeysAddJSONRequestBody = PasskeyRegisterBody
 
 // AdminPutJSONRequestBody defines body for AdminPut for application/json ContentType.
 type AdminPutJSONRequestBody = PutAppearance
+
+// TagsStartBatchJSONRequestBody defines body for TagsStartBatch for application/json ContentType.
+type TagsStartBatchJSONRequestBody = StartBatch
 
 // TagsStartRunJSONRequestBody defines body for TagsStartRun for application/json ContentType.
 type TagsStartRunJSONRequestBody = StartRun
@@ -4015,6 +4056,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
 	TagsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsStartBatchWithBody Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+	TagsStartBatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsStartBatch Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+	TagsStartBatch(ctx context.Context, body TagsStartBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsBatchPreview Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
+	//
+	// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
+	TagsBatchPreview(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TagsListRuns Последние прогоны.
 	//
@@ -5783,6 +5843,55 @@ func (c *Client) System(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
 func (c *Client) TagsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTagsOverviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsStartBatchWithBody Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+func (c *Client) TagsStartBatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsStartBatchRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsStartBatch Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+func (c *Client) TagsStartBatch(ctx context.Context, body TagsStartBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsStartBatchRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsBatchPreview Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
+//
+// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
+func (c *Client) TagsBatchPreview(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsBatchPreviewRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9680,6 +9789,108 @@ func NewTagsOverviewRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsStartBatchRequest calls the generic TagsStartBatch builder with application/json body
+func NewTagsStartBatchRequest(server string, body TagsStartBatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTagsStartBatchRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTagsStartBatchRequestWithBody constructs an http.Request for the TagsStartBatch method, with any body, and a specified content type
+func NewTagsStartBatchRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/batch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTagsBatchPreviewRequest constructs an http.Request for the TagsBatchPreview method
+func NewTagsBatchPreviewRequest(server string, params *TagsBatchPreviewParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/batch/preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "model", params.Model, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -15033,6 +15244,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/tags (the `TagsOverview` operationId).
 	TagsOverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TagsOverviewResponse, error)
 
+	// TagsStartBatchWithBodyWithResponse Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+	TagsStartBatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsStartBatchResponse, error)
+
+	// TagsStartBatchWithResponse Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+	TagsStartBatchWithResponse(ctx context.Context, body TagsStartBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsStartBatchResponse, error)
+
+	// TagsBatchPreviewWithResponse Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
+	TagsBatchPreviewWithResponse(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*TagsBatchPreviewResponse, error)
+
 	// TagsListRunsWithResponse Последние прогоны.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -18068,6 +18300,123 @@ func (r TagsOverviewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TagsOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsStartBatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TagRunView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r TagsStartBatchResponse) GetJSON201() *TagRunView {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsStartBatchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsStartBatchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TagsStartBatchResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsStartBatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsStartBatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsStartBatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsStartBatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsBatchPreviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BatchPreview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsBatchPreviewResponse) GetJSON200() *BatchPreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsBatchPreviewResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TagsBatchPreviewResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsBatchPreviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsBatchPreviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsBatchPreviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsBatchPreviewResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -24877,6 +25226,45 @@ func (c *ClientWithResponses) TagsOverviewWithResponse(ctx context.Context, reqE
 	return ParseTagsOverviewResponse(rsp)
 }
 
+// TagsStartBatchWithBodyWithResponse Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+func (c *ClientWithResponses) TagsStartBatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsStartBatchResponse, error) {
+	rsp, err := c.TagsStartBatchWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsStartBatchResponse(rsp)
+}
+
+// TagsStartBatchWithResponse Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/batch (the `TagsStartBatch` operationId).
+func (c *ClientWithResponses) TagsStartBatchWithResponse(ctx context.Context, body TagsStartBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsStartBatchResponse, error) {
+	rsp, err := c.TagsStartBatch(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsStartBatchResponse(rsp)
+}
+
+// TagsBatchPreviewWithResponse Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
+func (c *ClientWithResponses) TagsBatchPreviewWithResponse(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*TagsBatchPreviewResponse, error) {
+	rsp, err := c.TagsBatchPreview(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsBatchPreviewResponse(rsp)
+}
+
 // TagsListRunsWithResponse Последние прогоны.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -28319,6 +28707,93 @@ func ParseTagsOverviewResponse(rsp *http.Response) (*TagsOverviewResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsStartBatchResponse parses an HTTP response from a TagsStartBatchWithResponse call
+func ParseTagsStartBatchResponse(rsp *http.Response) (*TagsStartBatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsStartBatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TagRunView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsBatchPreviewResponse parses an HTTP response from a TagsBatchPreviewWithResponse call
+func ParseTagsBatchPreviewResponse(rsp *http.Response) (*TagsBatchPreviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsBatchPreviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BatchPreview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

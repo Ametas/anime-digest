@@ -5,6 +5,7 @@
 //! видно, работает ли кэширование (`cache_read` = 0 на повторных запросах значит, что префикс где-то меняется).
 
 pub mod anthropic;
+pub mod batch;
 pub mod config;
 pub mod gemini;
 
@@ -124,6 +125,25 @@ impl Llm {
 
     pub fn config(&self) -> &LlmConfig {
         &self.config
+    }
+
+    /// Создаёт пакет запросов (только Anthropic) и возвращает его идентификатор.
+    pub async fn batch_create(
+        &self,
+        model: &ModelSpec,
+        items: &[batch::BatchRequest],
+    ) -> Result<String, LlmError> {
+        batch::create(&self.http, &self.config, model, items).await
+    }
+
+    /// Закончилась ли обработка пакета.
+    pub async fn batch_ended(&self, id: &str) -> Result<bool, LlmError> {
+        batch::ended(&self.http, &self.config, id).await
+    }
+
+    /// Результаты закончившегося пакета.
+    pub async fn batch_results(&self, id: &str) -> Result<Vec<batch::BatchLine>, LlmError> {
+        batch::results(&self.http, &self.config, id).await
     }
 
     /// Один запрос к модели.

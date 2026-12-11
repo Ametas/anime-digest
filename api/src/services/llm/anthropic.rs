@@ -12,6 +12,11 @@ const VERSION: &str = "2023-06-01";
 const NAME: &str = "anthropic";
 
 pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
+    body_with(model, req, false)
+}
+
+/// Тело запроса; `long_cache` — кэш живёт час, а не пять минут (в пакетах ответы приходят не сразу, и короткий кэш успевает остыть).
+pub fn body_with(model: &ModelSpec, req: &ChatRequest, long_cache: bool) -> Value {
     let last = req.system.len().saturating_sub(1);
     let system: Vec<Value> = req
         .system
@@ -20,7 +25,11 @@ pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
         .map(|(i, text)| {
             let mut block = json!({ "type": "text", "text": text });
             if i == last {
-                block["cache_control"] = json!({ "type": "ephemeral" });
+                block["cache_control"] = if long_cache {
+                    json!({ "type": "ephemeral", "ttl": "1h" })
+                } else {
+                    json!({ "type": "ephemeral" })
+                };
             }
             block
         })
@@ -85,6 +94,23 @@ pub fn parse(json: &Value) -> Result<Reply, LlmError> {
     })
 }
 
+/// Тело успешного ответа; не 2xx — ошибка поставщика с обрезанным телом.
+pub(super) async fn read_body(resp: reqwest::Response) -> Result<String, LlmError> {
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| LlmError::Transport {
+        provider: NAME,
+        message: e.without_url().to_string(),
+    })?;
+    if !status.is_success() {
+        return Err(LlmError::Api {
+            provider: NAME,
+            status: status.as_u16(),
+            body: clip(&text),
+        });
+    }
+    Ok(text)
+}
+
 pub async fn chat(
     http: &reqwest::Client,
     cfg: &LlmConfig,
@@ -103,18 +129,7 @@ pub async fn chat(
             provider: NAME,
             message: e.without_url().to_string(),
         })?;
-    let status = resp.status();
-    let text = resp.text().await.map_err(|e| LlmError::Transport {
-        provider: NAME,
-        message: e.without_url().to_string(),
-    })?;
-    if !status.is_success() {
-        return Err(LlmError::Api {
-            provider: NAME,
-            status: status.as_u16(),
-            body: clip(&text),
-        });
-    }
+    let text = read_body(resp).await?;
     let json: Value = serde_json::from_str(&text).map_err(|e| LlmError::Transport {
         provider: NAME,
         message: format!("bad json: {e}"),

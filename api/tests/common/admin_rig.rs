@@ -90,6 +90,27 @@ impl Rig {
         title
     }
 
+    /// Тайтл каталога с описанием, видимый и популярный: годится в случайную выборку и в боевую разметку.
+    pub async fn catalog_title(&self, shiki: i64, members: i32) -> i64 {
+        let id = self
+            .app
+            .seed(&Fixture::new(
+                shiki,
+                &format!("Cat {shiki}"),
+                &format!("Каталог {shiki}"),
+                "released",
+            ))
+            .await;
+        sqlx::query("update catalog.titles set description = $2, kind = 'tv', members = $3 where id = $1")
+            .bind(id)
+            .bind("Длинное описание тайтла, которого хватает для разметки: герои, сюжет, мир и всё остальное, что надо знать.")
+            .bind(members)
+            .execute(&self.app.pool)
+            .await
+            .unwrap();
+        id
+    }
+
     pub async fn post(&self, path: &str, body: Value) -> Resp {
         self.app.send(path, &self.cookie, Some(body)).await
     }

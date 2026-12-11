@@ -243,7 +243,7 @@ async fn predictability(
     .bind(&ids)
     .fetch_all(db)
     .await?;
-    let tags: Vec<(i64, String, Option<i16>)> = sqlx::query_as("select title_id, tag, level from catalog.title_tags where run_id = $1 and title_id = any($2) and confidence >= $3")
+    let tags: Vec<(i64, String, Option<i16>)> = sqlx::query_as("select title_id, tag, level from catalog.title_tags where run_id = $1 and title_id = any($2) and (confidence is null or confidence >= $3)")
         .bind(run_id)
         .bind(&ids)
         .bind(FEATURE_CONFIDENCE)
@@ -289,7 +289,7 @@ pub async fn run_metrics(
     .bind(run_id)
     .fetch_one(db)
     .await?;
-    let (tag_count, memory): (i64, i64) = sqlx::query_as("select count(*), count(*) filter (where source = 'memory') from catalog.title_tags where run_id = $1")
+    let (tag_count, sourced, memory): (i64, i64, i64) = sqlx::query_as("select count(*), count(*) filter (where source is not null), count(*) filter (where source = 'memory') from catalog.title_tags where run_id = $1")
         .bind(run_id)
         .fetch_one(db)
         .await?;
@@ -336,7 +336,7 @@ pub async fn run_metrics(
         failed: totals.failed,
         unknown: totals.unknown,
         avg_tags: (tagged > 0).then(|| tag_count as f64 / tagged as f64),
-        memory_share: (tag_count > 0).then(|| memory as f64 / tag_count as f64),
+        memory_share: (sourced > 0).then(|| memory as f64 / sourced as f64),
         cost: totals.cost,
         cost_per_title: (totals.titles + totals.failed > 0)
             .then(|| totals.cost / (totals.titles + totals.failed) as f64),

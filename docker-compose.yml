@@ -233,6 +233,8 @@ services:
       ARENA_DAILY_TURNS: ${ARENA_DAILY_TURNS:-}
       ARENA_MAX_OUTPUT_TOKENS: ${ARENA_MAX_OUTPUT_TOKENS:-}
       TAGS_DAILY_TITLES: ${TAGS_DAILY_TITLES:-}
+      TAGS_BATCH_MAX_TITLES: ${TAGS_BATCH_MAX_TITLES:-}
+      TAGS_BATCH_POLL_SECS: ${TAGS_BATCH_POLL_SECS:-}
       # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
       # >>> service-tokens
       SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}

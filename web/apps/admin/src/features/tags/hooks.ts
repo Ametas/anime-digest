@@ -37,6 +37,27 @@ export function useStartRun() {
   });
 }
 
+/** Предпросмотр боевой разметки пакетом: сколько тайтлов уйдёт и примерная цена. Запрашиваем по кнопке, а не на каждый символ в поле. */
+export function useBatchPreview(model: string, limit: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, 'batch-preview', model, limit],
+    enabled: enabled && model !== '',
+    retry: false,
+    queryFn: async () => ok(await adminApi.GET('/v1/admin/tags/batch/preview', { params: { query: limit ? { model, limit } : { model } } })),
+  });
+}
+
+export function useStartBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { model: string; effort: string | null; limit: number | null }) => ok(await adminApi.POST('/v1/admin/tags/batch', { body })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, 'runs'] });
+      void qc.invalidateQueries({ queryKey: [...KEY, 'batch-preview'] });
+    },
+  });
+}
+
 /** Следующий непроверенный тайтл прогона (по одному за раз): после сохранения подтягивается следующий. */
 export function useNextToReview(runId: number | null) {
   return useQuery({

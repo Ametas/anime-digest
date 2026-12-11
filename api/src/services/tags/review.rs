@@ -21,9 +21,9 @@ pub struct TagReviewTag {
     /// `flag` или `level`.
     pub kind: String,
     pub level: Option<i16>,
-    pub confidence: f32,
+    pub confidence: Option<f32>,
     /// `text` — из описания и жанров, `memory` — по памяти модели.
-    pub source: String,
+    pub source: Option<String>,
     /// `ok`, `wrong` или `null` — ещё не проверено.
     pub verdict: Option<String>,
 }
@@ -88,8 +88,8 @@ struct TagRow {
     title_id: i64,
     tag: String,
     level: Option<i16>,
-    confidence: f32,
-    source: String,
+    confidence: Option<f32>,
+    source: Option<String>,
     verdict: Option<String>,
 }
 
@@ -124,7 +124,7 @@ async fn load(
         "select t.title_id, t.tag, t.level, t.confidence, t.source, r.verdict
          from catalog.title_tags t
          left join catalog.tag_reviews r on r.run_id = t.run_id and r.title_id = t.title_id and r.tag = t.tag
-         where t.run_id = $1 and t.title_id = any($2) order by t.title_id, t.confidence desc, t.tag",
+         where t.run_id = $1 and t.title_id = any($2) order by t.title_id, t.confidence desc nulls last, t.tag",
     )
     .bind(run_id)
     .bind(&ids)

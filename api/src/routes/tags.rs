@@ -11,6 +11,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::tags::{
+        batch::{self, BatchPreview, StartBatch},
         metrics::{self, TagRunMetrics},
         review::{self, PutTagReview, TagReviewItem, TagReviewPage},
         runs::{self, MAX_RUN_TITLES, StartRun, TagRunView},
@@ -91,6 +92,53 @@ pub async fn start_run(
     Ok((
         StatusCode::CREATED,
         Json(runs::start(&state.db, &state.llm, owner, &body).await?),
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct BatchPreviewQuery {
+    pub model: String,
+    /// Сколько тайтлов взять; без значения — все ещё не размеченные.
+    pub limit: Option<i64>,
+}
+
+/// Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
+#[utoipa::path(get, path = "/v1/admin/tags/batch/preview", operation_id = "tags_batch_preview", tag = "admin", security(("service_token" = [])), params(BatchPreviewQuery),
+    responses(
+        (status = 200, body = BatchPreview),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Такой модели нет", body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn batch_preview(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiQuery(q): ApiQuery<BatchPreviewQuery>,
+) -> Result<Json<BatchPreview>, ApiError> {
+    owner(&state, admin).await?;
+    Ok(Json(
+        batch::preview(&state.db, &state.llm, &q.model, q.limit).await?,
+    ))
+}
+
+/// Запустить боевую разметку каталога пакетом (Batch API, половина цены): компактный ответ, только теги. Идёт в фоне, результаты приходят от минут до суток.
+#[utoipa::path(post, path = "/v1/admin/tags/batch", operation_id = "tags_start_batch", tag = "admin", security(("service_token" = [])),
+    request_body = StartBatch,
+    responses(
+        (status = 201, body = TagRunView),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Такой модели нет", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Пакет уже идёт или размечать нечего", body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn start_batch(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<StartBatch>,
+) -> Result<(StatusCode, Json<TagRunView>), ApiError> {
+    let owner = owner(&state, admin).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(batch::start(&state.db, &state.llm, owner, &body).await?),
     ))
 }
 
