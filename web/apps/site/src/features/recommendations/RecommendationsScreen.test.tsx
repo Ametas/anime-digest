@@ -56,6 +56,15 @@ describe('страница «Рекомендации»', () => {
     expect(screen.getByText('В ваших планах')).toBeInTheDocument();
   });
 
+  it('название — кнопка прямо в колонке строки: иначе сдвиг по наведению сжал бы растянутую кнопку и карточка не открывалась бы целиком', async () => {
+    fakeApi({ items: [rec(1, { tag: 'prequel' })] });
+    await renderScreen();
+    const open = await screen.findByRole('button', { name: 'Тайтл 1' });
+    // кнопка — потомок колонки, а колонка — прямой потомок строки; значки лежат рядом с кнопкой, а не вокруг неё
+    expect(open.parentElement?.parentElement).toHaveAttribute('data-row');
+    expect(open.parentElement?.parentElement?.tagName).toBe('LI');
+  });
+
   it('фильтры и переключатели правил уходят в запрос; умолчание побочных историй берётся из настройки дневника', async () => {
     const api = fakeApi({ items: [rec(1)] });
     await renderScreen();
