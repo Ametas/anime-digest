@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Duration;
 
-use anime_api::services::tags::runs;
+use anime_api::services::tags::{runs, vocab::VOCAB_VERSION};
 use axum::http::StatusCode;
 use common::admin_rig::{Rig, SONNET, anthropic};
 use common::mock::Reply;
@@ -97,7 +97,7 @@ async fn the_tags_tool_is_admin_session_only_and_describes_itself(pool: PgPool) 
     let rig = rig(app.pool.clone(), &[]).await;
     let r = rig.get("/v1/admin/tags").await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.body["vocab_version"], "v1");
+    assert_eq!(r.body["vocab_version"], VOCAB_VERSION);
     assert!(
         r.body["models"]
             .as_array()
@@ -133,7 +133,7 @@ async fn a_run_tags_the_sample_in_the_background_with_the_vocabulary_cached_and_
     .await;
     assert_eq!(
         (run["planned"].clone(), run["vocab_version"].clone()),
-        (json!(2), json!("v1"))
+        (json!(2), json!(VOCAB_VERSION))
     );
     let run = finished(&rig, run["id"].as_i64().unwrap()).await;
     assert_eq!(
