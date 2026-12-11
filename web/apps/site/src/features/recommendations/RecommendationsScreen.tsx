@@ -1,0 +1,100 @@
+import { useFormat, useTranslation } from '@anime-hub/i18n';
+import { Button, Chip, EmptyState, Select, SkeletonRows } from '@anime-hub/ui';
+import { useState } from 'react';
+import { ContinuationsBlock, useDiarySettings } from '../diary';
+import { useRecFacets, useRecommendations } from './hooks';
+import { EMPTY, type Filters, narrowed, years } from './model';
+import { RecommendationCard } from './RecommendationCard';
+import styles from './Recommendations.module.css';
+
+const ANY = '';
+/** Сколько жанров видно сразу; остальные — по кнопке. */
+const GENRES_SHOWN = 12;
+
+/** Подбор без нейросети: фильтры по году, виду и жанрам, переключатели правил дневника, список с «почему подходит». Работает на оценках и жанрах пользователя; выключенная функция показывает пояснение. */
+export function RecommendationsScreen() {
+  const { t } = useTranslation('site');
+  const { number } = useFormat();
+  const facets = useRecFacets();
+  const settings = useDiarySettings();
+  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const [allGenres, setAllGenres] = useState(false);
+  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  // побочные истории по умолчанию — как «только основная история» в настройках дневника; пока настройка не загрузилась, список не запрашиваем
+  const side = filters.side ?? (settings.data ? !settings.data.main_story_only : null);
+  const list = useRecommendations(filters, side ?? false, facets.isSuccess && side !== null);
+
+  if (facets.isError) return <EmptyState title={t('recommendations.off.title')}>{t('recommendations.off.hint')}</EmptyState>;
+  if (!facets.data) return <SkeletonRows rows={5} aria-label={t('recommendations.loading')} />;
+
+  const pages = list.data?.pages ?? [];
+  const items = pages.flatMap((p) => p.items);
+  const head = pages[0];
+  const yearOptions = [{ value: ANY, label: t('recommendations.year.any') }, ...years(facets.data).map((y) => ({ value: String(y), label: String(y) }))];
+  const genres = allGenres ? facets.data.genres : facets.data.genres.slice(0, GENRES_SHOWN);
+  const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+  return (
+    <div className={styles.screen}>
+      <ContinuationsBlock />
+      <section className={styles.panel} aria-label={t('recommendations.filters.label')}>
+        <div className={styles.filters}>
+          <Select label={t('recommendations.year.from')} options={yearOptions} value={filters.yearFrom} onValueChange={(yearFrom) => set({ yearFrom })} />
+          <Select label={t('recommendations.year.to')} options={yearOptions} value={filters.yearTo} onValueChange={(yearTo) => set({ yearTo })} />
+        </div>
+        <div className={styles.group}>
+          <p className={styles.label}>{t('recommendations.kind')}</p>
+          <div className={styles.chips}>
+            {facets.data.kinds.map((k) => (
+              <Chip key={k} pressed={filters.kinds.includes(k)} onPressedChange={() => set({ kinds: toggle(filters.kinds, k) })}>{t(`diary.kind.${k}`, { defaultValue: k.toUpperCase() })}</Chip>
+            ))}
+          </div>
+        </div>
+        <div className={styles.group}>
+          <p className={styles.label}>{t('recommendations.genres')}</p>
+          <div className={styles.chips}>
+            {genres.map((g) => (
+              <Chip key={g.id} pressed={filters.genres.includes(g.id)} onPressedChange={() => set({ genres: toggle(filters.genres, g.id) })}>{g.name}</Chip>
+            ))}
+            {facets.data.genres.length > GENRES_SHOWN && (
+              <Button variant="link" size="sm" onClick={() => setAllGenres((v) => !v)}>{allGenres ? t('recommendations.genresLess') : t('recommendations.genresMore')}</Button>
+            )}
+          </div>
+        </div>
+        <div className={styles.group}>
+          <p className={styles.label}>{t('recommendations.rules.label')}</p>
+          <div className={styles.chips}>
+            <Chip pressed={side ?? false} onPressedChange={(v) => set({ side: v })}>{t('recommendations.rules.side')}</Chip>
+            <Chip pressed={filters.prequels} onPressedChange={(prequels) => set({ prequels })}>{t('recommendations.rules.prequels')}</Chip>
+            <Chip pressed={filters.planned} onPressedChange={(planned) => set({ planned })}>{t('recommendations.rules.planned')}</Chip>
+          </div>
+        </div>
+      </section>
+
+      {list.isError ? (
+        <EmptyState title={t('recommendations.error')} action={<Button onClick={() => list.refetch()}>{t('recommendations.retry')}</Button>} />
+      ) : !head ? (
+        <SkeletonRows rows={4} aria-label={t('recommendations.loading')} />
+      ) : (
+        <>
+          <p className={styles.pool} aria-live="polite">{t('recommendations.pool', { formatted: number(head.pool) })}</p>
+          {!head.profile_ready && <p className={styles.pool}>{t('recommendations.noProfile')}</p>}
+          {head.truncated && <p className={styles.pool}>{t('recommendations.truncated')}</p>}
+          {items.length === 0 ? (
+            <EmptyState
+              title={t('recommendations.empty.title')}
+              action={narrowed(filters) ? <Button onClick={() => set({ yearFrom: '', yearTo: '', kinds: [], genres: [] })}>{t('recommendations.empty.reset')}</Button> : undefined}
+            >
+              {t('recommendations.empty.hint')}
+            </EmptyState>
+          ) : (
+            <ol className={styles.list} aria-label={t('recommendations.title')}>
+              {items.map((rec, i) => <RecommendationCard key={rec.title.id} rec={rec} index={i} best={i === 0} />)}
+            </ol>
+          )}
+          {list.hasNextPage && <Button className={styles.more} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('recommendations.more')}</Button>}
+        </>
+      )}
+    </div>
+  );
+}

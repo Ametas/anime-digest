@@ -187,6 +187,8 @@ pub fn router(state: AppState) -> Router {
         .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
         .route("/me/friends/{link_id}/block", post(friends::block))
         .route("/me/schedule", get(schedule::get))
+        .route("/me/recommendations", get(recommend::browse))
+        .route("/me/recommendations/facets", get(recommend::facets))
         .route(
             "/me/recommendations/continuations",
             get(recommend::continuations),

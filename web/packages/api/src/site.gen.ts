@@ -1333,6 +1333,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+         *     В ответе размер пула: сколько подходящего есть в этих рамках.
+         */
+        get: operations["get_recommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/continuations": {
         parameters: {
             query?: never;
@@ -1345,6 +1365,23 @@ export interface paths {
          *     являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
          */
         get: operations["get_continuations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/recommendations/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры. */
+        get: operations["get_recommendation_facets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2039,6 +2076,16 @@ export interface components {
             /** @description Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть. */
             next_cursor?: string | null;
         };
+        Facets: {
+            /** @description Жанры, у которых есть видимые тайтлы; самые частые первыми. */
+            genres: components["schemas"]["GenreOption"][];
+            /** @description Виды тайтлов каталога (`tv`, `movie`, `ova`…). */
+            kinds: string[];
+            /** Format: int32 */
+            year_max?: number | null;
+            /** Format: int32 */
+            year_min?: number | null;
+        };
         FeatureState: {
             description?: string | null;
             enabled: boolean;
@@ -2320,6 +2367,11 @@ export interface components {
              * @description Сколько тайтлов пользователя (с учётом выбранного статуса) в этом жанре.
              */
             count: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        GenreOption: {
             /** Format: int64 */
             id: number;
             name: string;
@@ -2739,6 +2791,36 @@ export interface components {
             redis: boolean;
             /** @description `ok` или `degraded`. */
             status: string;
+        };
+        /** @description Рекомендованный тайтл. «Почему» отдаётся фактами (совпавшие жанры, оценка, продолжение чего), а текст собирает клиент через i18n. */
+        Recommendation: {
+            after?: components["schemas"]["TitleBrief"] | null;
+            /** @description Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен). */
+            approximate: boolean;
+            /** @description Жанры тайтла. */
+            genres: string[];
+            /** @description Для продолжения: предыдущая часть ещё смотрится или отложена. */
+            in_progress: boolean;
+            /** @description Из них любимые у пользователя (по его оценкам), самые весомые первыми. */
+            matched_genres: string[];
+            /** @description Краткий сюжет из каталога. */
+            synopsis?: string | null;
+            tag: components["schemas"]["Tag"];
+            title: components["schemas"]["TitleBrief"];
+        };
+        Recommendations: {
+            items: components["schemas"]["Recommendation"][];
+            /** Format: int64 */
+            offset: number;
+            /**
+             * Format: int64
+             * @description Сколько подходящего вообще есть в рамках фильтров (после правил дневника): размер пула.
+             */
+            pool: number;
+            /** @description Есть ли у пользователя профиль вкуса (оценки и жанры); без него порядок только по оценке и популярности. */
+            profile_ready: boolean;
+            /** @description Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке). */
+            truncated: boolean;
         };
         RecordedPayment: {
             /** @description Платёж сохранён без выдачи доступа: `bad_signature`, `malformed_payload`, `user_mismatch`, `currency_mismatch`, `unknown_plan`. */
@@ -3187,6 +3269,11 @@ export interface components {
              */
             used: number;
         };
+        /**
+         * @description Пометка карточки.
+         * @enum {string}
+         */
+        Tag: "fresh" | "in_plans" | "sequel" | "prequel" | "side_story";
         /**
          * @description Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
          *     Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
@@ -6650,6 +6737,61 @@ export interface operations {
             };
         };
     };
+    get_recommendations: {
+        parameters: {
+            query?: {
+                /** @description Год выхода от (включительно). */
+                year_from?: number;
+                /** @description Год выхода до (включительно). */
+                year_to?: number;
+                /** @description Виды тайтлов через запятую (`tv,movie`); не задано — любые. */
+                kinds?: string;
+                /** @description Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые. */
+                genres?: string;
+                /** @description Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история». */
+                include_side?: boolean;
+                /** @description Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да). */
+                include_prequels?: boolean;
+                /** @description Показывать тайтлы из «планов» с пометкой (по умолчанию да). */
+                include_planned?: boolean;
+                /** @description Размер страницы, 1–50 (по умолчанию 20). */
+                limit?: number;
+                /** @description Смещение, 0–500. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recommendations"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_continuations: {
         parameters: {
             query?: {
@@ -6676,6 +6818,34 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_recommendation_facets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facets"];
                 };
             };
             /** @description Функция выключена */

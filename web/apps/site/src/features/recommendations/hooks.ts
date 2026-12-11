@@ -1,0 +1,44 @@
+import { createSiteClient } from '@anime-hub/api/site';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
+
+const KEY = ['recommendations'] as const;
+
+/**
+ * Значения фильтров. Пока функция выключена, API отвечает `404`: запрос не повторяется, а `isError` служит признаком «рекомендаций нет»
+ * (пункта в меню нет, страница говорит об этом).
+ */
+export function useRecFacets() {
+  return useQuery({
+    queryKey: [...KEY, 'facets'],
+    retry: false,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/facets');
+      if (!data) throw error ?? new Error('facets');
+      return data;
+    },
+  });
+}
+
+/** Подбор по страницам; при смене фильтров прежний список остаётся на экране, пока грузится новый. */
+export function useRecommendations(filters: Filters, side: boolean, enabled: boolean) {
+  const query = toQuery(filters, side);
+  return useInfiniteQuery({
+    queryKey: [...KEY, 'list', query],
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { ...query, limit: PAGE, offset: pageParam } } });
+      if (!data) throw error ?? new Error('recommendations');
+      return data;
+    },
+    getNextPageParam: (last) => {
+      const next = last.offset + last.items.length;
+      return last.items.length === PAGE && next < last.pool && next <= MAX_OFFSET ? next : undefined;
+    },
+  });
+}

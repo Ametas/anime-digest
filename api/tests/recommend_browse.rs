@@ -1,0 +1,336 @@
+//! Подбор по каталогу через HTTP: флаг, фильтры, порядок по вкусу, правила дневника и франшиз, размер пула.
+//! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+mod common;
+
+use anime_api::services::catalog::franchise_link;
+use axum::http::StatusCode;
+use common::{TOK_DIARY, TestApp, shiki::Fixture};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+const USER: i64 = 8804;
+const PATH: &str = "/v1/me/recommendations";
+
+fn show(id: i64, name: &str, genres: &[(i64, &str, &str)]) -> Fixture {
+    let mut f = Fixture::new(id, name, name, "released");
+    f.genres.clear();
+    for g in genres {
+        f = f.genre(g.0, g.1, g.2);
+    }
+    f
+}
+
+async fn seed(app: &TestApp, f: Fixture, kind: &str, aired: &str) -> i64 {
+    let id = app.seed(&f).await;
+    sqlx::query("update catalog.titles set kind = $2, aired_on = $3::date where id = $1")
+        .bind(id)
+        .bind(kind)
+        .bind(aired)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn watch(app: &TestApp, title: i64, status: &str, rating: Option<i16>) {
+    let mut body = json!({"title_id": title, "status": status});
+    if let Some(r) = rating {
+        body["rating"] = json!(r);
+    }
+    let r = app
+        .post("/v1/me/diary/entries", TOK_DIARY, USER, body)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+}
+
+fn ids(body: &Value) -> Vec<i64> {
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"]["id"].as_i64().unwrap())
+        .collect()
+}
+
+const DRAMA: (i64, &str, &str) = (11, "Drama", "Драма");
+const COMEDY: (i64, &str, &str) = (13, "Comedy", "Комедия");
+
+#[sqlx::test]
+async fn the_feature_is_off_until_the_flag_is_on(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    app.user_id(USER).await;
+    for path in [PATH, "/v1/me/recommendations/facets"] {
+        let r = app.get(path, TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{path}: {:?}", r.body);
+    }
+}
+
+#[sqlx::test]
+async fn facets_list_kinds_years_and_genres_of_the_catalog(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    seed(&app, show(1, "A", &[DRAMA]), "tv", "2015-04-01").await;
+    seed(&app, show(2, "B", &[DRAMA, COMEDY]), "movie", "2022-04-01").await;
+
+    let r = app
+        .get("/v1/me/recommendations/facets", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["year_min"], 2015);
+    assert_eq!(r.body["year_max"], 2022);
+    let kinds: Vec<&str> = r.body["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k.as_str().unwrap())
+        .collect();
+    assert!(
+        kinds.contains(&"tv") && kinds.contains(&"movie"),
+        "{kinds:?}"
+    );
+    let genres: Vec<&str> = r.body["genres"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(genres, ["Драма", "Комедия"], "самые частые первыми");
+}
+
+#[sqlx::test]
+async fn the_loved_genre_comes_first_and_the_diary_is_not_recommended_back(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let loved = seed(&app, show(10, "Loved", &[DRAMA]), "tv", "2018-04-01").await;
+    let drama = seed(&app, show(11, "Drama new", &[DRAMA]), "tv", "2019-04-01").await;
+    let comedy = seed(&app, show(12, "Comedy new", &[COMEDY]), "tv", "2019-04-01").await;
+    let planned = seed(&app, show(13, "Planned", &[COMEDY]), "tv", "2019-04-01").await;
+    watch(&app, loved, "completed", Some(10)).await;
+    watch(&app, planned, "planned", None).await;
+
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let got = ids(&r.body);
+    assert!(!got.contains(&loved), "просмотренное не предлагается");
+    assert_eq!(got[0], drama, "любимый жанр выше: {got:?}");
+    assert!(got.contains(&comedy) && got.contains(&planned));
+    assert_eq!(r.body["pool"], 3);
+    assert_eq!(r.body["profile_ready"], true);
+
+    let top = &r.body["items"][0];
+    assert_eq!(top["tag"], "fresh");
+    assert_eq!(top["matched_genres"], json!(["Драма"]));
+    let planned_item = r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"]["id"] == planned)
+        .unwrap();
+    assert_eq!(planned_item["tag"], "in_plans");
+
+    let r = app
+        .get(&format!("{PATH}?include_planned=false"), TOK_DIARY, USER)
+        .await;
+    assert!(!ids(&r.body).contains(&planned), "{:?}", r.body);
+    assert_eq!(r.body["pool"], 2);
+}
+
+#[sqlx::test]
+async fn filters_narrow_the_pool_by_year_kind_and_genres(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let old = seed(&app, show(20, "Old", &[DRAMA, COMEDY]), "tv", "2005-04-01").await;
+    let film = seed(&app, show(21, "Film", &[DRAMA]), "movie", "2020-04-01").await;
+    let both = seed(&app, show(22, "Both", &[DRAMA, COMEDY]), "tv", "2021-04-01").await;
+
+    let gid = |name: &'static str| {
+        let pool = app.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("select id from catalog.genres where name_ru = $1")
+                .bind(name)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (drama_id, comedy_id) = (gid("Драма").await, gid("Комедия").await);
+    let q = |s: &str| format!("{PATH}?{s}");
+    let r = app.get(&q("year_from=2015"), TOK_DIARY, USER).await;
+    let mut got = ids(&r.body);
+    got.sort();
+    assert_eq!(got, [film, both]);
+
+    let r = app.get(&q("kinds=movie"), TOK_DIARY, USER).await;
+    assert_eq!(ids(&r.body), [film]);
+
+    // жанры — «И»: нужны оба
+    let r = app
+        .get(
+            &q(&format!("genres={drama_id},{comedy_id}")),
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    let mut got = ids(&r.body);
+    got.sort();
+    let mut want = vec![old, both];
+    want.sort();
+    assert_eq!(got, want);
+
+    let r = app
+        .get(
+            &q(&format!("year_to=2010&kinds=tv,movie&genres={drama_id}")),
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert_eq!(ids(&r.body), [old]);
+    assert_eq!(r.body["pool"], 1);
+}
+
+#[sqlx::test]
+async fn side_stories_and_prequels_follow_the_toggles(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let s1 = seed(&app, show(30, "S1", &[DRAMA]), "tv", "2019-04-01").await;
+    let s2 = seed(&app, show(31, "S2", &[DRAMA]), "tv", "2020-04-01").await;
+    let special = seed(&app, show(32, "Special", &[DRAMA]), "special", "2020-09-01").await;
+    let mut tx = app.pool.begin().await.unwrap();
+    franchise_link::link(&mut tx, "shikimori", "browse1", &[s1, s2, special])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "update catalog.franchise_titles set side_story = (title_id = $1) where title_id = any($2)",
+    )
+    .bind(special)
+    .bind([s1, s2, special].to_vec())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    watch(&app, s2, "completed", Some(9)).await;
+
+    // по умолчанию — приквел с бейджем, спешл скрыт
+    let r = app
+        .get(&format!("{PATH}?include_side=false"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(ids(&r.body), [s1], "{:?}", r.body);
+    assert_eq!(r.body["items"][0]["tag"], "prequel");
+
+    let r = app
+        .get(&format!("{PATH}?include_side=true"), TOK_DIARY, USER)
+        .await;
+    let side = r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"]["id"] == special)
+        .unwrap();
+    assert_eq!(side["tag"], "side_story");
+
+    let r = app
+        .get(
+            &format!("{PATH}?include_side=false&include_prequels=false"),
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert!(ids(&r.body).is_empty(), "{:?}", r.body);
+    assert_eq!(r.body["pool"], 0);
+}
+
+#[sqlx::test]
+async fn the_side_story_default_follows_the_diary_setting(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let s1 = seed(&app, show(40, "S1", &[DRAMA]), "tv", "2019-04-01").await;
+    let special = seed(&app, show(41, "Special", &[DRAMA]), "special", "2019-09-01").await;
+    let mut tx = app.pool.begin().await.unwrap();
+    franchise_link::link(&mut tx, "shikimori", "browse2", &[s1, special])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "update catalog.franchise_titles set side_story = (title_id = $1) where title_id = any($2)",
+    )
+    .bind(special)
+    .bind([s1, special].to_vec())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let r = app
+        .put(
+            "/v1/me/diary/settings",
+            TOK_DIARY,
+            USER,
+            json!({"list_public": false, "notify_new_episodes": false, "main_story_only": true}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert!(!ids(&r.body).contains(&special));
+    let r = app
+        .put(
+            "/v1/me/diary/settings",
+            TOK_DIARY,
+            USER,
+            json!({"list_public": false, "notify_new_episodes": false, "main_story_only": false}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert!(ids(&r.body).contains(&special));
+}
+
+#[sqlx::test]
+async fn pages_and_bad_parameters(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    for i in 0..3 {
+        seed(
+            &app,
+            show(50 + i, &format!("T{i}"), &[DRAMA]),
+            "tv",
+            "2019-04-01",
+        )
+        .await;
+    }
+    let r = app.get(&format!("{PATH}?limit=2"), TOK_DIARY, USER).await;
+    assert_eq!(ids(&r.body).len(), 2);
+    assert_eq!(r.body["pool"], 3);
+    let first = ids(&r.body);
+    let r = app
+        .get(&format!("{PATH}?limit=2&offset=2"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(ids(&r.body).len(), 1);
+    assert!(!first.contains(&ids(&r.body)[0]));
+
+    for bad in [
+        "limit=0",
+        "limit=51",
+        "offset=501",
+        "year_from=2020&year_to=2010",
+        "genres=x",
+        "kinds=TV",
+    ] {
+        let r = app.get(&format!("{PATH}?{bad}"), TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", r.body);
+    }
+}
+
+#[sqlx::test]
+async fn adult_titles_never_get_into_recommendations(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let ok = seed(&app, show(60, "Fine", &[DRAMA]), "tv", "2019-04-01").await;
+    let hidden = seed(&app, show(61, "Hidden", &[DRAMA]), "tv", "2019-04-01").await;
+    sqlx::query("update catalog.titles set is_hidden = true where id = $1")
+        .bind(hidden)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(ids(&r.body), [ok]);
+}

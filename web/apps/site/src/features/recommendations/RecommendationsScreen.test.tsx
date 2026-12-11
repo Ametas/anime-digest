@@ -1,0 +1,101 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { RecommendationsScreen } from './RecommendationsScreen';
+
+const brief = (id: number, name: string, extra: object = {}) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2024, score: 8.1, sources: [], ...extra });
+const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], approximate: false, synopsis: null, ...extra });
+const facets = { kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }] };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
+
+function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean } = {}) {
+  const { enabled = true, items = [], pool = items.length, profileReady = true } = opts;
+  const queries: URLSearchParams[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    const url = new URL(req.url);
+    const path = url.pathname.replace('/api', '');
+    if (path === '/v1/me/recommendations/facets') return enabled ? json(facets) : json({}, 404);
+    if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady }); }
+    if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
+    if (path === '/v1/me/recommendations/continuations') return json({ items: [] });
+    if (path === '/v1/me/diary/entries' && req.method === 'POST') return json({}, 200);
+    return json({}, 404);
+  });
+  return { queries };
+}
+
+async function renderScreen() {
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UiProvider><MemoryRouter><RecommendationsScreen /></MemoryRouter></UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('страница «Рекомендации»', () => {
+  it('показывает размер пула, «лучшее совпадение» у первого и «почему подходит» из фактов API', async () => {
+    fakeApi({ pool: 2, items: [rec(1, { matched_genres: ['Драма', 'Комедия'], synopsis: 'Короткий сюжет.' }), rec(2, { tag: 'sequel', after: brief(9, 'Первый сезон'), in_progress: true }), rec(3, { tag: 'in_plans' })] });
+    await renderScreen();
+    expect(await screen.findByText('Подходящих тайтлов: 2')).toBeInTheDocument();
+    expect(screen.getAllByText('Лучшее совпадение')).toHaveLength(1);
+    expect(screen.getByText('Короткий сюжет.')).toBeInTheDocument();
+    expect(screen.getByText(/вам нравятся жанры: Драма и Комедия/)).toBeInTheDocument();
+    expect(screen.getByText(/продолжение того, что вы смотрите: Первый сезон/)).toBeInTheDocument();
+    expect(screen.getByText('В ваших планах')).toBeInTheDocument();
+  });
+
+  it('фильтры и переключатели правил уходят в запрос; умолчание побочных историй берётся из настройки дневника', async () => {
+    const api = fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    await screen.findByText('Подходящих тайтлов: 1');
+    // «только основная история» включена в настройке дневника → побочные выключены
+    expect(api.queries.at(-1)?.get('include_side')).toBe('false');
+    await userEvent.click(screen.getByRole('button', { name: 'Драма' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Фильм' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Побочные истории' }));
+    await vi.waitFor(() => {
+      const q = api.queries.at(-1);
+      expect(q?.get('genres')).toBe('7');
+      expect(q?.get('kinds')).toBe('movie');
+      expect(q?.get('include_side')).toBe('true');
+    });
+  });
+
+  it('когда подходящее закончилось, подсказывает ослабить условия и сбрасывает фильтры', async () => {
+    const api = fakeApi({ items: [], pool: 0 });
+    await renderScreen();
+    expect(await screen.findByText('Подходящее закончилось')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Комедия' }));
+    await vi.waitFor(() => expect(api.queries.at(-1)?.get('genres')).toBe('8'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Сбросить фильтры' }));
+    // запрос без фильтров уже в кеше, поэтому проверяем сам экран: жанр снят, кнопки сброса больше нет
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Комедия' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull();
+  });
+
+  it('без профиля вкуса говорит, что порядок по оценке', async () => {
+    fakeApi({ items: [rec(1)], profileReady: false });
+    await renderScreen();
+    expect(await screen.findByText(/Пока мало оценок/)).toBeInTheDocument();
+  });
+
+  it('пока функция выключена (404), говорит об этом и ничего не запрашивает', async () => {
+    const api = fakeApi({ enabled: false });
+    await renderScreen();
+    expect(await screen.findByText('Рекомендации пока недоступны')).toBeInTheDocument();
+    expect(api.queries).toHaveLength(0);
+  });
+});

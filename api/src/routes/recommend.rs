@@ -9,7 +9,15 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::ApiQuery,
-    services::recommend::continuations::{self, Continuations},
+    services::{
+        catalog::franchise::main_story_only,
+        recommend::{
+            browse::{self, Filters, Recommendations},
+            continuations::{self, Continuations},
+            facets::{self, Facets},
+            rules::Options,
+        },
+    },
     state::AppState,
 };
 
@@ -58,4 +66,109 @@ pub async fn continuations(
         )
         .await?,
     ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct BrowseParams {
+    /// Год выхода от (включительно).
+    pub year_from: Option<i32>,
+    /// Год выхода до (включительно).
+    pub year_to: Option<i32>,
+    /// Виды тайтлов через запятую (`tv,movie`); не задано — любые.
+    pub kinds: Option<String>,
+    /// Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые.
+    pub genres: Option<String>,
+    /// Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
+    pub include_side: Option<bool>,
+    /// Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да).
+    pub include_prequels: Option<bool>,
+    /// Показывать тайтлы из «планов» с пометкой (по умолчанию да).
+    pub include_planned: Option<bool>,
+    /// Размер страницы, 1–50 (по умолчанию 20).
+    pub limit: Option<i64>,
+    /// Смещение, 0–500.
+    pub offset: Option<i64>,
+}
+
+fn csv<T: std::str::FromStr>(raw: Option<&str>) -> Result<Vec<T>, ApiError> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse()
+                .map_err(|_| ApiError::invalid("invalid list value"))
+        })
+        .collect()
+}
+
+/// Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
+/// В ответе размер пула: сколько подходящего есть в этих рамках.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations",
+    operation_id = "get_recommendations",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(BrowseParams),
+    responses(
+        (status = 200, body = Recommendations),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn browse(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<BrowseParams>,
+) -> Result<Json<Recommendations>, ApiError> {
+    ensure_enabled(&state)?;
+    let filters = Filters {
+        year_from: p.year_from,
+        year_to: p.year_to,
+        kinds: csv(p.kinds.as_deref())?,
+        genres: csv(p.genres.as_deref())?,
+    };
+    let defaults = Options::default();
+    let opts = Options {
+        include_side: match p.include_side {
+            Some(v) => v,
+            None => !main_story_only(&state, ctx.user_id).await,
+        },
+        include_prequels: p.include_prequels.unwrap_or(defaults.include_prequels),
+        include_planned: p.include_planned.unwrap_or(defaults.include_planned),
+    };
+    Ok(Json(
+        browse::recommend(
+            &state.db,
+            state.providers.config(),
+            ctx.user_id,
+            &filters,
+            &opts,
+            p.limit.unwrap_or(browse::DEFAULT_LIMIT),
+            p.offset.unwrap_or(0),
+        )
+        .await?,
+    ))
+}
+
+/// Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations/facets",
+    operation_id = "get_recommendation_facets",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = Facets),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn facets(
+    State(state): State<AppState>,
+    _ctx: AuthContext,
+) -> Result<Json<Facets>, ApiError> {
+    ensure_enabled(&state)?;
+    Ok(Json(facets::load(&state.db).await?))
 }

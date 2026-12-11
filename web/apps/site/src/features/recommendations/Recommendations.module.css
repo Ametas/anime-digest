@@ -1,0 +1,47 @@
+.screen { display: flex; flex-direction: column; gap: 24px; }
+
+.panel { display: flex; flex-direction: column; gap: 14px; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.group { display: flex; flex-direction: column; gap: 8px; }
+
+.label { margin: 0; color: var(--muted); font-size: 0.75rem; }
+
+.pool { margin: 0; color: var(--muted); font-size: 0.875rem; }
+
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+/* карточка: номер, обложка, текст; открывается целиком (`Button variant="row"` растянут на неё), «В дневник» лежит выше */
+.card { position: relative; display: grid; grid-template-columns: 1.5rem 7rem minmax(0, 1fr); gap: 16px; padding: 18px 0; border-top: 1px solid var(--line); }
+
+.num { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.cover { width: 100%; }
+
+.body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+
+.name { font-size: 1.0625rem; font-weight: 700; overflow-wrap: anywhere; }
+
+.meta { margin: 0; color: var(--muted); font-size: 0.8125rem; font-style: italic; overflow-wrap: anywhere; }
+
+.synopsis { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+
+.why { margin: 0; line-height: 1.45; }
+
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 4px; }
+
+.score { color: var(--muted); font-size: 0.8125rem; }
+
+.add, .added { position: relative; z-index: 1; }
+
+.more { align-self: center; }
+
+@media (max-width: 45rem) {
+  .card { grid-template-columns: 5rem minmax(0, 1fr); gap: 12px; }
+  .num { display: none; }
+}
