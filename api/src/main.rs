@@ -48,12 +48,14 @@ async fn main() -> Result<()> {
     anime_api::services::providers::switches::apply(&db, providers.config()).await?;
     tracing::info!(enabled = ?providers.config().enabled_codes(), "catalog providers");
     let port = config.port;
+    let llm = anime_api::services::llm::Llm::new(config.llm.clone());
     let state = AppState {
         db,
         redis,
         config: Arc::new(config),
         limiter,
         providers,
+        llm,
     };
     {
         let (db, providers) = (state.db.clone(), state.providers.clone());

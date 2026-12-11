@@ -4,8 +4,10 @@ use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 
 use crate::{
-    auth::session::SessionStore, config::Config, http::rate_limit::RateLimiter,
-    services::providers::Registry,
+    auth::session::SessionStore,
+    config::Config,
+    http::rate_limit::RateLimiter,
+    services::{llm::Llm, providers::Registry},
 };
 
 #[derive(Clone)]
@@ -16,6 +18,8 @@ pub struct AppState {
     pub limiter: RateLimiter,
     /// Включённые источники метаданных с общим лимитером и выключателями (запасной поиск, импорт, админка).
     pub providers: Registry,
+    /// Клиент языковых моделей.
+    pub llm: Llm,
 }
 
 impl AppState {

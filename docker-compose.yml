@@ -223,6 +223,15 @@ services:
       BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
+      # Арена моделей в админке: ключи поставщиков только у API (ботам не отдаются). Пусто — модели этого поставщика не подключены.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ARENA_ANTHROPIC_MODELS: ${ARENA_ANTHROPIC_MODELS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-}
+      GEMINI_PRICE_OUT: ${GEMINI_PRICE_OUT:-}
+      ARENA_DAILY_TURNS: ${ARENA_DAILY_TURNS:-}
+      ARENA_MAX_OUTPUT_TOKENS: ${ARENA_MAX_OUTPUT_TOKENS:-}
       # Токены ботов для X-Service-Token. Строки между маркерами ведёт `make new-bot`.
       # >>> service-tokens
       SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}

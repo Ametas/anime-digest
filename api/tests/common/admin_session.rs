@@ -65,21 +65,28 @@ pub fn member(status: &str) -> Reply {
 
 /// Приложение с входом на сайт и проверкой чата модерации; `status` — что `getChatMember` отвечает про всех.
 pub async fn app_with_telegram(pool: PgPool, status: &str) -> (TestApp, Mock) {
+    app_with_telegram_and(pool, status, &[]).await
+}
+
+/// То же с дополнительными переменными окружения (ключи моделей и т. п.).
+pub async fn app_with_telegram_and(
+    pool: PgPool,
+    status: &str,
+    extra: &[(&str, &str)],
+) -> (TestApp, Mock) {
     let tg = Mock::start().await;
     tg.on(
         &format!("/bot{MOD_TOKEN}/getChatMember"),
         vec![member(status)],
     );
-    let app = TestApp::with_vars(
-        pool,
-        &[
-            ("BOT_HUB_TOKEN", HUB_TOKEN),
-            ("BOT_MODERATION_TOKEN", MOD_TOKEN),
-            ("MODERATION_CHAT_ID", CHAT),
-            ("TELEGRAM_API_URL", &tg.url),
-        ],
-    )
-    .await;
+    let mut vars = vec![
+        ("BOT_HUB_TOKEN", HUB_TOKEN),
+        ("BOT_MODERATION_TOKEN", MOD_TOKEN),
+        ("MODERATION_CHAT_ID", CHAT),
+        ("TELEGRAM_API_URL", tg.url.as_str()),
+    ];
+    vars.extend_from_slice(extra);
+    let app = TestApp::with_vars(pool, &vars).await;
     (app, tg)
 }
 

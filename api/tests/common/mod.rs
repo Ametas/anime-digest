@@ -156,6 +156,7 @@ impl TestApp {
             config: config.clone(),
             limiter,
             providers: providers.clone(),
+            llm: anime_api::services::llm::Llm::new(config.llm.clone()),
         };
         Self {
             router: routes::router(state),

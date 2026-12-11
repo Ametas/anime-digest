@@ -517,6 +517,20 @@ type Appearance struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// ArenaStatus Состояние арены.
+type ArenaStatus struct {
+	MaxTurnsPerBattle int64 `json:"max_turns_per_battle"`
+
+	// Models Сколько моделей подключено (названия не раскрываются: это ломает слепой тест).
+	Models int `json:"models"`
+
+	// Ready Хватает ли моделей для сравнения (нужно две).
+	Ready bool `json:"ready"`
+
+	// TurnsLeftToday Сколько ходов осталось на сегодня.
+	TurnsLeftToday int64 `json:"turns_left_today"`
+}
+
 // Attribution Атрибуция, обязательная по условиям источника: данные для слоя отображения.
 type Attribution struct {
 	Text *string `json:"text"`
@@ -529,6 +543,35 @@ type AutoRenewRequest struct {
 
 	// Reason `user` (по умолчанию), `telegram` (апдейт `subscription` от Telegram), `renewal_failed`.
 	Reason *string `json:"reason"`
+}
+
+// BattleList defines model for BattleList.
+type BattleList struct {
+	Items []BattleListItem `json:"items"`
+}
+
+// BattleListItem defines model for BattleListItem.
+type BattleListItem struct {
+	CreatedAt   time.Time `json:"created_at"`
+	FirstPrompt string    `json:"first_prompt"`
+	Id          int64     `json:"id"`
+	ModelA      *string   `json:"model_a"`
+	ModelB      *string   `json:"model_b"`
+	Turns       int64     `json:"turns"`
+	Vote        *string   `json:"vote"`
+}
+
+// BattleView defines model for BattleView.
+type BattleView struct {
+	// CanContinue Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.
+	CanContinue bool       `json:"can_continue"`
+	CreatedAt   time.Time  `json:"created_at"`
+	Id          int64      `json:"id"`
+	Reveal      *Reveal    `json:"reveal"`
+	Turns       []TurnView `json:"turns"`
+
+	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
+	Vote *string `json:"vote"`
 }
 
 // BlockItem defines model for BlockItem.
@@ -2033,6 +2076,12 @@ type RegisterSelf struct {
 	Username string `json:"username"`
 }
 
+// Reveal Названия моделей: только после оценки.
+type Reveal struct {
+	ModelA string `json:"model_a"`
+	ModelB string `json:"model_b"`
+}
+
 // RevokeResult defines model for RevokeResult.
 type RevokeResult struct {
 	Subscription SubscriptionInfo `json:"subscription"`
@@ -2164,6 +2213,21 @@ type ShareAcceptResult struct {
 	// Added `false` — тайтл уже был в дневнике (запись не изменена).
 	Added   bool  `json:"added"`
 	TitleId int64 `json:"title_id"`
+}
+
+// Side Ответ одной стороны.
+type Side struct {
+	// Error Ошибка поставщика (вместо ответа): сбой одной стороны ход не отменяет.
+	Error *string `json:"error"`
+	Text  *string `json:"text"`
+}
+
+// SideCost Расходы стороны за один ход (раскрываются после оценки).
+type SideCost struct {
+	// Cost Доллары; `null` — цена модели неизвестна.
+	Cost      *float64 `json:"cost"`
+	LatencyMs *int32   `json:"latency_ms"`
+	Usage     *Usage   `json:"usage"`
 }
 
 // SiteReview Итог проверки сайта.
@@ -2534,6 +2598,12 @@ type TestEventRequest struct {
 	Target string `json:"target"`
 }
 
+// TextBody defines model for TextBody.
+type TextBody struct {
+	// Text Запрос владельца, до 4000 знаков.
+	Text string `json:"text"`
+}
+
 // TitleBrief Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 type TitleBrief struct {
 	EpisodesAired int32  `json:"episodes_aired"`
@@ -2689,6 +2759,20 @@ type TitleWatchLink struct {
 	Url     string `json:"url"`
 }
 
+// TurnView defines model for TurnView.
+type TurnView struct {
+	// A Ответ одной стороны.
+	A Side `json:"a"`
+
+	// B Ответ одной стороны.
+	B         Side      `json:"b"`
+	CostA     *SideCost `json:"cost_a"`
+	CostB     *SideCost `json:"cost_b"`
+	CreatedAt time.Time `json:"created_at"`
+	Idx       int32     `json:"idx"`
+	Prompt    string    `json:"prompt"`
+}
+
 // UnlinkBody defines model for UnlinkBody.
 type UnlinkBody struct {
 	ExternalId string `json:"external_id"`
@@ -2722,6 +2806,21 @@ type UpcomingEpisode struct {
 
 	// Estimated `true` — прогноз по еженедельному выходу, `false` — дата от источника.
 	Estimated bool `json:"estimated"`
+}
+
+// Usage Расход токенов одного ответа.
+type Usage struct {
+	// CacheRead Вход, прочитанный из кэша.
+	CacheRead int64 `json:"cache_read"`
+
+	// CacheWrite Вход, записанный в кэш.
+	CacheWrite int64 `json:"cache_write"`
+
+	// Input Вход, не взятый из кэша.
+	Input int64 `json:"input"`
+
+	// Output Выход, включая размышления модели.
+	Output int64 `json:"output"`
 }
 
 // UsageRequest defines model for UsageRequest.
@@ -2775,6 +2874,12 @@ type UserListItem struct {
 
 // Verdict defines model for Verdict.
 type Verdict string
+
+// VoteBody defines model for VoteBody.
+type VoteBody struct {
+	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).
+	Vote string `json:"vote"`
+}
 
 // WatchLink Ссылка записи дневника и вердикт по её сайту.
 type WatchLink struct {
@@ -3037,6 +3142,15 @@ type GetScheduleParams struct {
 	// Kind Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка).
 	Kind *ScheduleKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
+
+// ArenaStartBattleJSONRequestBody defines body for ArenaStartBattle for application/json ContentType.
+type ArenaStartBattleJSONRequestBody = TextBody
+
+// ArenaBattleTurnJSONRequestBody defines body for ArenaBattleTurn for application/json ContentType.
+type ArenaBattleTurnJSONRequestBody = TextBody
+
+// ArenaBattleVoteJSONRequestBody defines body for ArenaBattleVote for application/json ContentType.
+type ArenaBattleVoteJSONRequestBody = VoteBody
 
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
 type FranchiseDetachJSONRequestBody = DetachBody
@@ -3349,6 +3463,68 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaStatus Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
+	//
+	// Corresponds with GET /v1/admin/arena (the `ArenaStatus` operationId).
+	ArenaStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaListBattles Последние диалоги; названия моделей только у оценённых.
+	//
+	// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
+	ArenaListBattles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+	ArenaStartBattleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+	ArenaStartBattle(ctx context.Context, body ArenaStartBattleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaGetBattle Диалог целиком; расходы и названия моделей показываются после оценки.
+	//
+	// Corresponds with GET /v1/admin/arena/battles/{id} (the `ArenaGetBattle` operationId).
+	ArenaGetBattle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaBattleTurnWithBody Следующий ход: каждая модель продолжает свой собственный разговор.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+	ArenaBattleTurnWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaBattleTurn Следующий ход: каждая модель продолжает свой собственный разговор.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+	ArenaBattleTurn(ctx context.Context, id int64, body ArenaBattleTurnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaBattleVoteWithBody Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+	ArenaBattleVoteWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaBattleVote Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+	ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaStats Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
+	//
+	// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
+	ArenaStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFranchiseCoverage Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 	//
@@ -4522,6 +4698,168 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaStatus Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
+//
+// Corresponds with GET /v1/admin/arena (the `ArenaStatus` operationId).
+func (c *Client) ArenaStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaListBattles Последние диалоги; названия моделей только у оценённых.
+//
+// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
+func (c *Client) ArenaListBattles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaListBattlesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+func (c *Client) ArenaStartBattleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaStartBattleRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+func (c *Client) ArenaStartBattle(ctx context.Context, body ArenaStartBattleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaStartBattleRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaGetBattle Диалог целиком; расходы и названия моделей показываются после оценки.
+//
+// Corresponds with GET /v1/admin/arena/battles/{id} (the `ArenaGetBattle` operationId).
+func (c *Client) ArenaGetBattle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaGetBattleRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaBattleTurnWithBody Следующий ход: каждая модель продолжает свой собственный разговор.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+func (c *Client) ArenaBattleTurnWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaBattleTurnRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaBattleTurn Следующий ход: каждая модель продолжает свой собственный разговор.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+func (c *Client) ArenaBattleTurn(ctx context.Context, id int64, body ArenaBattleTurnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaBattleTurnRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaBattleVoteWithBody Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+func (c *Client) ArenaBattleVoteWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaBattleVoteRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaBattleVote Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+func (c *Client) ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaBattleVoteRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaStats Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
+//
+// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
+func (c *Client) ArenaStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaStatsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7520,6 +7858,255 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/ready"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewArenaStatusRequest constructs an http.Request for the ArenaStatus method
+func NewArenaStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewArenaListBattlesRequest constructs an http.Request for the ArenaListBattles method
+func NewArenaListBattlesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/battles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewArenaStartBattleRequest calls the generic ArenaStartBattle builder with application/json body
+func NewArenaStartBattleRequest(server string, body ArenaStartBattleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaStartBattleRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewArenaStartBattleRequestWithBody constructs an http.Request for the ArenaStartBattle method, with any body, and a specified content type
+func NewArenaStartBattleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/battles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaGetBattleRequest constructs an http.Request for the ArenaGetBattle method
+func NewArenaGetBattleRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/battles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewArenaBattleTurnRequest calls the generic ArenaBattleTurn builder with application/json body
+func NewArenaBattleTurnRequest(server string, id int64, body ArenaBattleTurnJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaBattleTurnRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewArenaBattleTurnRequestWithBody constructs an http.Request for the ArenaBattleTurn method, with any body, and a specified content type
+func NewArenaBattleTurnRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/battles/" + pathParam0 + "/turns"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaBattleVoteRequest calls the generic ArenaBattleVote builder with application/json body
+func NewArenaBattleVoteRequest(server string, id int64, body ArenaBattleVoteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaBattleVoteRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewArenaBattleVoteRequestWithBody constructs an http.Request for the ArenaBattleVote method, with any body, and a specified content type
+func NewArenaBattleVoteRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/battles/" + pathParam0 + "/vote"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaStatsRequest constructs an http.Request for the ArenaStats method
+func NewArenaStatsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/stats"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -13189,6 +13776,76 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena (the `ArenaStatus` operationId).
+	ArenaStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaStatusResponse, error)
+
+	// ArenaListBattlesWithResponse Последние диалоги; названия моделей только у оценённых.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
+	ArenaListBattlesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaListBattlesResponse, error)
+
+	// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+	ArenaStartBattleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaStartBattleResponse, error)
+
+	// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+	ArenaStartBattleWithResponse(ctx context.Context, body ArenaStartBattleJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaStartBattleResponse, error)
+
+	// ArenaGetBattleWithResponse Диалог целиком; расходы и названия моделей показываются после оценки.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/battles/{id} (the `ArenaGetBattle` operationId).
+	ArenaGetBattleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*ArenaGetBattleResponse, error)
+
+	// ArenaBattleTurnWithBodyWithResponse Следующий ход: каждая модель продолжает свой собственный разговор.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+	ArenaBattleTurnWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaBattleTurnResponse, error)
+
+	// ArenaBattleTurnWithResponse Следующий ход: каждая модель продолжает свой собственный разговор.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+	ArenaBattleTurnWithResponse(ctx context.Context, id int64, body ArenaBattleTurnJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleTurnResponse, error)
+
+	// ArenaBattleVoteWithBodyWithResponse Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+	ArenaBattleVoteWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error)
+
+	// ArenaBattleVoteWithResponse Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+	ArenaBattleVoteWithResponse(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error)
+
+	// ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
+	ArenaStatsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaStatsResponse, error)
+
 	// AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -14600,6 +15257,391 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArenaStatus
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaStatusResponse) GetJSON200() *ArenaStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaStatusResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaListBattlesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BattleList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaListBattlesResponse) GetJSON200() *BattleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaListBattlesResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaListBattlesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaListBattlesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaListBattlesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaListBattlesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaStartBattleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *BattleView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ArenaStartBattleResponse) GetJSON201() *BattleView {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ArenaStartBattleResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaStartBattleResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ArenaStartBattleResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ArenaStartBattleResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaStartBattleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaStartBattleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaStartBattleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaStartBattleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaGetBattleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BattleView
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaGetBattleResponse) GetJSON200() *BattleView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ArenaGetBattleResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaGetBattleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaGetBattleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaGetBattleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaGetBattleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaBattleTurnResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BattleView
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaBattleTurnResponse) GetJSON200() *BattleView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ArenaBattleTurnResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ArenaBattleTurnResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ArenaBattleTurnResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaBattleTurnResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaBattleTurnResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaBattleTurnResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaBattleTurnResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaBattleVoteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BattleView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaBattleVoteResponse) GetJSON200() *BattleView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ArenaBattleVoteResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ArenaBattleVoteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ArenaBattleVoteResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaBattleVoteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaBattleVoteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaBattleVoteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaBattleVoteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaStatsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Stats
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaStatsResponse) GetJSON200() *Stats {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaStatsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaStatsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaStatsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaStatsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21757,6 +22799,136 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena (the `ArenaStatus` operationId).
+func (c *ClientWithResponses) ArenaStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaStatusResponse, error) {
+	rsp, err := c.ArenaStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaStatusResponse(rsp)
+}
+
+// ArenaListBattlesWithResponse Последние диалоги; названия моделей только у оценённых.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
+func (c *ClientWithResponses) ArenaListBattlesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaListBattlesResponse, error) {
+	rsp, err := c.ArenaListBattles(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaListBattlesResponse(rsp)
+}
+
+// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+func (c *ClientWithResponses) ArenaStartBattleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaStartBattleResponse, error) {
+	rsp, err := c.ArenaStartBattleWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaStartBattleResponse(rsp)
+}
+
+// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
+func (c *ClientWithResponses) ArenaStartBattleWithResponse(ctx context.Context, body ArenaStartBattleJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaStartBattleResponse, error) {
+	rsp, err := c.ArenaStartBattle(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaStartBattleResponse(rsp)
+}
+
+// ArenaGetBattleWithResponse Диалог целиком; расходы и названия моделей показываются после оценки.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/battles/{id} (the `ArenaGetBattle` operationId).
+func (c *ClientWithResponses) ArenaGetBattleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*ArenaGetBattleResponse, error) {
+	rsp, err := c.ArenaGetBattle(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaGetBattleResponse(rsp)
+}
+
+// ArenaBattleTurnWithBodyWithResponse Следующий ход: каждая модель продолжает свой собственный разговор.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+func (c *ClientWithResponses) ArenaBattleTurnWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaBattleTurnResponse, error) {
+	rsp, err := c.ArenaBattleTurnWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaBattleTurnResponse(rsp)
+}
+
+// ArenaBattleTurnWithResponse Следующий ход: каждая модель продолжает свой собственный разговор.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/turns (the `ArenaBattleTurn` operationId).
+func (c *ClientWithResponses) ArenaBattleTurnWithResponse(ctx context.Context, id int64, body ArenaBattleTurnJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleTurnResponse, error) {
+	rsp, err := c.ArenaBattleTurn(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaBattleTurnResponse(rsp)
+}
+
+// ArenaBattleVoteWithBodyWithResponse Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+func (c *ClientWithResponses) ArenaBattleVoteWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error) {
+	rsp, err := c.ArenaBattleVoteWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaBattleVoteResponse(rsp)
+}
+
+// ArenaBattleVoteWithResponse Оценить диалог вслепую: раскрывает модели, расходы и закрывает диалог.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
+func (c *ClientWithResponses) ArenaBattleVoteWithResponse(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error) {
+	rsp, err := c.ArenaBattleVote(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaBattleVoteResponse(rsp)
+}
+
+// ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
+func (c *ClientWithResponses) ArenaStatsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaStatsResponse, error) {
+	rsp, err := c.ArenaStats(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaStatsResponse(rsp)
+}
+
 // AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -24217,6 +25389,286 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaStatusResponse parses an HTTP response from a ArenaStatusWithResponse call
+func ParseArenaStatusResponse(rsp *http.Response) (*ArenaStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArenaStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaListBattlesResponse parses an HTTP response from a ArenaListBattlesWithResponse call
+func ParseArenaListBattlesResponse(rsp *http.Response) (*ArenaListBattlesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaListBattlesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BattleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaStartBattleResponse parses an HTTP response from a ArenaStartBattleWithResponse call
+func ParseArenaStartBattleResponse(rsp *http.Response) (*ArenaStartBattleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaStartBattleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest BattleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaGetBattleResponse parses an HTTP response from a ArenaGetBattleWithResponse call
+func ParseArenaGetBattleResponse(rsp *http.Response) (*ArenaGetBattleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaGetBattleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BattleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaBattleTurnResponse parses an HTTP response from a ArenaBattleTurnWithResponse call
+func ParseArenaBattleTurnResponse(rsp *http.Response) (*ArenaBattleTurnResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaBattleTurnResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BattleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaBattleVoteResponse parses an HTTP response from a ArenaBattleVoteWithResponse call
+func ParseArenaBattleVoteResponse(rsp *http.Response) (*ArenaBattleVoteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaBattleVoteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BattleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaStatsResponse parses an HTTP response from a ArenaStatsWithResponse call
+func ParseArenaStatsResponse(rsp *http.Response) (*ArenaStatsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaStatsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Stats
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 

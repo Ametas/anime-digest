@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod admin_panel;
+pub mod arena;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
@@ -251,6 +252,12 @@ pub fn router(state: AppState) -> Router {
             get(site::admin_get).put(site::admin_put),
         )
         .route("/admin/me", get(admin::me))
+        .route("/admin/arena", get(arena::status))
+        .route("/admin/arena/stats", get(arena::stats))
+        .route("/admin/arena/battles", get(arena::list).post(arena::start))
+        .route("/admin/arena/battles/{id}", get(arena::get))
+        .route("/admin/arena/battles/{id}/turns", post(arena::turn))
+        .route("/admin/arena/battles/{id}/vote", post(arena::vote))
         .route("/admin/users", get(admin_panel::users_list))
         .route("/admin/users/{telegram_id}", get(admin::view_user))
         .route(

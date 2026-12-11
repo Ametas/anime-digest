@@ -1,0 +1,249 @@
+//! Настройки клиентов моделей: ключи, адреса (в тестах — заглушки), набор моделей арены и цены. Все значения только из `.env`;
+//! нет ключа — модели этого поставщика недоступны, а сравнение без двух моделей не запускается.
+
+use std::collections::HashMap;
+
+use anyhow::{Result, bail};
+
+/// Поставщик модели.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Anthropic,
+    Gemini,
+}
+
+impl Provider {
+    pub fn code(self) -> &'static str {
+        match self {
+            Provider::Anthropic => "anthropic",
+            Provider::Gemini => "gemini",
+        }
+    }
+}
+
+/// Цена за миллион токенов, доллары. `None` — цена неизвестна, стоимость не считается (в панели прочерк).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Price {
+    pub input: f64,
+    pub output: f64,
+    pub cache_read: f64,
+    pub cache_write: f64,
+}
+
+/// Модель арены.
+#[derive(Debug, Clone)]
+pub struct ModelSpec {
+    /// Идентификатор в нашей БД и ответах (`claude-sonnet-5-5`, `gemini:<модель>`).
+    pub id: String,
+    pub provider: Provider,
+    /// Идентификатор модели у поставщика.
+    pub model: String,
+    pub price: Option<Price>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LlmConfig {
+    pub anthropic_key: Option<String>,
+    pub anthropic_url: String,
+    pub gemini_key: Option<String>,
+    pub gemini_url: String,
+    /// Модели арены, для которых есть ключ.
+    pub models: Vec<ModelSpec>,
+    /// Потолок ответа модели за ход, токены (с размышлениями).
+    pub max_output_tokens: u32,
+    /// Сколько ходов арены (по два запроса) можно сделать за сутки: защита счёта от случайной петли.
+    pub arena_daily_turns: i64,
+}
+
+/// Цены известных моделей Anthropic (прайс на 11.12.2026, до 100 тыс. токенов запроса; запись в кэш — 1,25× входа). Новые модели добавляем здесь.
+fn anthropic_price(model: &str) -> Option<Price> {
+    let (input, output, cache_read) = match model {
+        "claude-sonnet-5-5" => (2.0, 10.0, 0.10),
+        "claude-haiku-5-5" => (0.10, 0.50, 0.01),
+        "claude-opus-5-5" => (4.0, 20.0, 0.20),
+        "claude-fable-5-2" => (8.0, 40.0, 0.20),
+        _ => return None,
+    };
+    Some(Price {
+        input,
+        output,
+        cache_read,
+        cache_write: input * 1.25,
+    })
+}
+
+impl LlmConfig {
+    pub fn from_vars(get: &dyn Fn(&str) -> Option<String>) -> Result<Self> {
+        let text = |key: &str| {
+            get(key)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        let url = |key: &str, default: &str| {
+            text(key)
+                .unwrap_or_else(|| default.to_string())
+                .trim_end_matches('/')
+                .to_string()
+        };
+        let num = |key: &str, default: i64| -> Result<i64> {
+            match text(key) {
+                None => Ok(default),
+                Some(v) => v
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| anyhow::anyhow!("{key} must be a positive integer")),
+            }
+        };
+        let anthropic_key = text("ANTHROPIC_API_KEY");
+        let gemini_key = text("GEMINI_API_KEY");
+        let mut models = Vec::new();
+        if anthropic_key.is_some() {
+            let list = text("ARENA_ANTHROPIC_MODELS")
+                .unwrap_or_else(|| "claude-sonnet-5-5,claude-haiku-5-5".to_string());
+            for model in list.split(',').map(str::trim).filter(|m| !m.is_empty()) {
+                if models.iter().any(|m: &ModelSpec| m.id == model) {
+                    bail!("ARENA_ANTHROPIC_MODELS: {model} listed twice");
+                }
+                models.push(ModelSpec {
+                    id: model.to_string(),
+                    provider: Provider::Anthropic,
+                    model: model.to_string(),
+                    price: anthropic_price(model),
+                });
+            }
+        }
+        if let (Some(_), Some(model)) = (&gemini_key, text("GEMINI_MODEL")) {
+            let price = match (text("GEMINI_PRICE_IN"), text("GEMINI_PRICE_OUT")) {
+                (Some(i), Some(o)) => {
+                    let parse = |k: &str, v: &str| -> Result<f64> {
+                        v.parse::<f64>().ok().filter(|n| *n >= 0.0).ok_or_else(|| {
+                            anyhow::anyhow!("{k} must be a number (USD per 1M tokens)")
+                        })
+                    };
+                    let input = parse("GEMINI_PRICE_IN", &i)?;
+                    Some(Price {
+                        input,
+                        output: parse("GEMINI_PRICE_OUT", &o)?,
+                        cache_read: input,
+                        cache_write: input,
+                    })
+                }
+                _ => None,
+            };
+            models.push(ModelSpec {
+                id: format!("gemini:{model}"),
+                provider: Provider::Gemini,
+                model,
+                price,
+            });
+        }
+        Ok(LlmConfig {
+            anthropic_key,
+            anthropic_url: url("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+            gemini_key,
+            gemini_url: url(
+                "GEMINI_BASE_URL",
+                "https://generativelanguage.googleapis.com",
+            ),
+            models,
+            max_output_tokens: u32::try_from(num("ARENA_MAX_OUTPUT_TOKENS", 8000)?)?,
+            arena_daily_turns: num("ARENA_DAILY_TURNS", 60)?,
+        })
+    }
+
+    pub fn model(&self, id: &str) -> Option<&ModelSpec> {
+        self.models.iter().find(|m| m.id == id)
+    }
+
+    /// Ключ поставщика.
+    pub fn key(&self, p: Provider) -> Option<&str> {
+        match p {
+            Provider::Anthropic => self.anthropic_key.as_deref(),
+            Provider::Gemini => self.gemini_key.as_deref(),
+        }
+    }
+
+    pub fn prices(&self) -> HashMap<&str, Price> {
+        self.models
+            .iter()
+            .filter_map(|m| m.price.map(|p| (m.id.as_str(), p)))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(pairs: &[(&str, &str)]) -> Result<LlmConfig> {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        LlmConfig::from_vars(&|k| {
+            pairs
+                .iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.clone())
+        })
+    }
+
+    #[test]
+    fn no_keys_means_no_models() {
+        let c = cfg(&[]).unwrap();
+        assert!(c.models.is_empty());
+        assert_eq!(c.arena_daily_turns, 60);
+    }
+
+    #[test]
+    fn an_anthropic_key_enables_the_default_pair_with_known_prices() {
+        let c = cfg(&[("ANTHROPIC_API_KEY", "k")]).unwrap();
+        let ids: Vec<_> = c.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["claude-sonnet-5-5", "claude-haiku-5-5"]);
+        let sonnet = c.model("claude-sonnet-5-5").unwrap().price.unwrap();
+        assert_eq!(
+            (sonnet.input, sonnet.output, sonnet.cache_read),
+            (2.0, 10.0, 0.10)
+        );
+        assert!((sonnet.cache_write - 2.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn gemini_needs_both_a_key_and_a_model_and_its_price_comes_from_the_env() {
+        assert!(cfg(&[("GEMINI_API_KEY", "k")]).unwrap().models.is_empty());
+        assert!(cfg(&[("GEMINI_MODEL", "m")]).unwrap().models.is_empty());
+        let c = cfg(&[("GEMINI_API_KEY", "k"), ("GEMINI_MODEL", "g-x")]).unwrap();
+        assert_eq!(c.models[0].id, "gemini:g-x");
+        assert!(c.models[0].price.is_none(), "без цены стоимость не считаем");
+        let c = cfg(&[
+            ("GEMINI_API_KEY", "k"),
+            ("GEMINI_MODEL", "g-x"),
+            ("GEMINI_PRICE_IN", "1.5"),
+            ("GEMINI_PRICE_OUT", "6"),
+        ])
+        .unwrap();
+        assert_eq!(c.models[0].price.unwrap().output, 6.0);
+    }
+
+    #[test]
+    fn bad_values_are_refused() {
+        assert!(cfg(&[("ARENA_DAILY_TURNS", "0")]).is_err());
+        assert!(
+            cfg(&[
+                ("ANTHROPIC_API_KEY", "k"),
+                ("ARENA_ANTHROPIC_MODELS", "a,a")
+            ])
+            .is_err()
+        );
+        assert!(
+            cfg(&[
+                ("GEMINI_API_KEY", "k"),
+                ("GEMINI_MODEL", "m"),
+                ("GEMINI_PRICE_IN", "x"),
+                ("GEMINI_PRICE_OUT", "1")
+            ])
+            .is_err()
+        );
+    }
+}
