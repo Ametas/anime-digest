@@ -17,6 +17,8 @@ const FEATURE_CONFIDENCE: f32 = 0.5;
 const SMOOTHING: f64 = 2.0;
 /// Меньше тайтлов — корреляция ничего не значит.
 const MIN_SAMPLES: usize = 8;
+/// Признак, встретившийся реже, не обобщается (одно-два совпадения — шум): в прогноз он не входит ни у тегов, ни у жанров.
+const MIN_FEATURE_COUNT: f64 = 3.0;
 const MISSING_SHOWN: i64 = 30;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -113,17 +115,17 @@ pub fn loo_correlation(samples: &[(f64, Vec<String>)]) -> Option<f64> {
     let predicted: Vec<f64> = samples
         .iter()
         .map(|(signal, features)| {
-            if features.is_empty() {
+            let weights: Vec<f64> = features
+                .iter()
+                .filter_map(|f| {
+                    let (sum, count) = totals[f.as_str()];
+                    (count >= MIN_FEATURE_COUNT).then(|| (sum - signal) / (count - 1.0 + SMOOTHING))
+                })
+                .collect();
+            if weights.is_empty() {
                 return 0.0;
             }
-            features
-                .iter()
-                .map(|f| {
-                    let (sum, count) = totals[f.as_str()];
-                    (sum - signal) / (count - 1.0 + SMOOTHING)
-                })
-                .sum::<f64>()
-                / features.len() as f64
+            weights.iter().sum::<f64>() / weights.len() as f64
         })
         .collect();
     let actual: Vec<f64> = samples.iter().map(|(s, _)| *s).collect();
@@ -246,7 +248,9 @@ async fn predictability(
     for (title, tag, level) in tags {
         t.entry(title)
             .or_default()
-            .push(level.map_or(tag.clone(), |l| format!("{tag}={l}")));
+            .push(level.map_or(tag.clone(), |l| {
+                format!("{tag}:{}", if l >= 2 { "high" } else { "low" })
+            }));
     }
     let build = |features: &HashMap<i64, Vec<String>>| -> Vec<(f64, Vec<String>)> {
         ids.iter()
