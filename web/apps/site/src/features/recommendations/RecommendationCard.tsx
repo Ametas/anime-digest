@@ -27,19 +27,21 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
   const { title } = rec;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [title.name_orig !== title.name ? title.name_orig : null, [kind, title.year].filter(Boolean).join(' · ')].filter(Boolean).join(' — ');
+  // кнопка-название — прямой потомок колонки: так строка `data-row` сдвигает по наведению остальной текст, а растяжка кнопки не сжимается (base.css)
+  const tag = [
+    best && <Badge key="best" tone="ok">{t('recommendations.best')}</Badge>,
+    rec.tag === 'prequel' && <Badge key="t" tone="lav">{t('recommendations.tag.prequel')}</Badge>,
+    rec.tag === 'side_story' && <Badge key="t" tone="lav">{t('recommendations.tag.sideStory')}</Badge>,
+    rec.tag === 'sequel' && <Badge key="t" tone="lav">{t('recommendations.tag.sequel')}</Badge>,
+  ].filter(Boolean);
   const inDiary = rec.tag === 'in_plans' || add.isSuccess;
   return (
     <li {...rise} data-row className={styles.card}>
       <span className={styles.num} aria-hidden="true">{index + 1}</span>
       <TitleCover className={styles.cover} title={title} bare />
       <div className={styles.body}>
-        <div className={styles.head}>
-          <Button variant="row" className={styles.name} onClick={() => openTitle(title.id)}>{title.name}</Button>
-          {best && <Badge tone="ok">{t('recommendations.best')}</Badge>}
-          {rec.tag === 'prequel' && <Badge tone="lav">{t('recommendations.tag.prequel')}</Badge>}
-          {rec.tag === 'side_story' && <Badge tone="lav">{t('recommendations.tag.sideStory')}</Badge>}
-          {rec.tag === 'sequel' && <Badge tone="lav">{t('recommendations.tag.sequel')}</Badge>}
-        </div>
+        <Button variant="row" className={styles.name} onClick={() => openTitle(title.id)}>{title.name}</Button>
+        {tag.length > 0 && <div className={styles.tags}>{tag}</div>}
         {meta && <p className={styles.meta}>{meta}</p>}
         {rec.synopsis && <p className={styles.synopsis}>{rec.synopsis}</p>}
         {why && <p className={styles.why}><b>{t('recommendations.whyLabel')}</b> {why}</p>}
