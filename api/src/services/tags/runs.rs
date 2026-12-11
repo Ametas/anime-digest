@@ -226,7 +226,7 @@ async fn execute(
             };
             let result = llm.chat(&model, &req).await;
             let stored = match result {
-                Ok(reply) => match prompt::parse(&reply.text) {
+                Ok(reply) => match prompt::parse(&reply.text, &[title.name.as_str(), title.name_orig.as_str()]) {
                     Ok(parsed) => store(&db, run_id, title.id, diary, &parsed, Some(reply.usage), reply.usage.cost(model.price)).await,
                     Err(e) => store_error(&db, run_id, title.id, diary, &e, Some(reply.usage), reply.usage.cost(model.price)).await,
                 },

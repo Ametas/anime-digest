@@ -10,6 +10,7 @@ const DESCRIPTION_CHARS: usize = 1500;
 const VIBE_CHARS: usize = 200;
 const EXTRA_MAX: usize = 3;
 const EXTRA_CHARS: usize = 30;
+const EXTRA_WORDS: usize = 3;
 
 /// Данные тайтла для разметки.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -65,9 +66,14 @@ pub fn system_blocks() -> Vec<String> {
 описание и жанры из карточки, или \"memory\", если описания не хватает и ты опираешься на собственное знание этого тайтла. Не выдумывай: если не уверен в \
 сюжете, снижай confidence или не ставь тег.\n\
 - Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
+- Флаг ставь, только если он определяет тайтл в целом: верен для большей части истории, а не для одной серии, арки или вступления. Обычно \
+3–7 флагов; лучше меньше, но точно. Пример: если школа упоминается только в начале, а дальше всё действие идёт в другом месте (в игре, в другом мире), тега \
+«школа» нет. Выбирай широкие теги, а не самые узкие из подходящих.\n\
 - Для тегов-уровней указывай число level 0–3 по описанным ступеням; флагам level не нужен. Ставь уровень, только когда данных хватает.\n\
 - vibe: одно предложение (до 200 знаков) о том, каков это тайтл по ощущению, живым языком, без спойлеров.\n\
-- extra: до трёх коротких слов или фраз (до 30 знаков) о том, что важно в тайтле, но не помещается в словарь.\n\
+- extra: до трёх общих слов или коротких фраз (1–2 слова, строчными буквами) о том, что важно в тайтле, но не помещается в словарь. Слово должно \
+подходить десяткам других тайтлов («кулинария», «магическая академия», «месть», «путешествие»). Запрещено: имена героев, названия мест, организаций, \
+богов и самого тайтла, номера сезонов и частей («третий сезон»), пересказ сюжета. Нет подходящего общего слова — оставь список пустым.\n\
 - Ничего не пиши вне JSON.\n\n\
 Ответ — один JSON-объект такого вида:\n\
 {\"unknown\": false, \"vibe\": \"...\", \"extra\": [\"...\"], \"tags\": [{\"tag\": \"isekai\", \"confidence\": 0.9, \"source\": \"text\"}, \
@@ -109,8 +115,45 @@ fn clip(s: &str, max: usize) -> String {
     s.trim().chars().take(max).collect()
 }
 
-/// Разбирает ответ модели. Ошибка — если JSON не нашёлся или не объект; всё остальное отбрасывается по частям.
-pub fn parse(text: &str) -> Result<Parsed, String> {
+/// Свободное слово допускается, только если оно общее: не имя собственное (заглавная буква не в первом слове), без цифр, без «сезон»/«часть» и без слов
+/// из названия самого тайтла (`names`). Слово приводится к строчным; пустое и слишком длинное отбрасывается.
+fn general_word(raw: &str, names: &[&str]) -> Option<String> {
+    let w = clip(raw, EXTRA_CHARS);
+    let tokens: Vec<&str> = w.split_whitespace().collect();
+    if tokens.is_empty() || tokens.len() > EXTRA_WORDS || w.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if tokens
+        .iter()
+        .skip(1)
+        .any(|t| t.chars().next().is_some_and(char::is_uppercase))
+    {
+        return None;
+    }
+    let lower = w.to_lowercase();
+    let low_tokens: Vec<String> = lower.split_whitespace().map(str::to_owned).collect();
+    let counted = low_tokens
+        .iter()
+        .any(|t| t.starts_with("сезон") || t.starts_with("season") || t == "часть" || t == "part");
+    let from_title = low_tokens
+        .iter()
+        .filter(|t| t.chars().count() >= 4)
+        .any(|t| {
+            names.iter().any(|n| {
+                n.to_lowercase()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|nt| nt == t)
+            })
+        });
+    if counted || from_title {
+        return None;
+    }
+    Some(lower)
+}
+
+/// Разбирает ответ модели. `names` — названия тайтла (русское и оригинальное): слова из них в свободных словах бесполезны. Ошибка — если JSON не нашёлся
+/// или не объект; всё остальное отбрасывается по частям.
+pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
     let (a, b) = (text.find('{'), text.rfind('}'));
     let (Some(a), Some(b)) = (a, b) else {
         return Err("no JSON object in the answer".into());
@@ -128,16 +171,19 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         .and_then(Value::as_str)
         .map(|v| clip(v, VIBE_CHARS))
         .filter(|v| !v.is_empty());
-    let extra: Vec<String> = obj
+    let mut extra: Vec<String> = Vec::new();
+    for word in obj
         .get("extra")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|s| clip(s, EXTRA_CHARS))
-        .filter(|s| !s.is_empty())
-        .take(EXTRA_MAX)
-        .collect();
+    {
+        if let Some(w) = general_word(word, names).filter(|w| !extra.contains(w)) {
+            extra.push(w);
+        }
+    }
+    extra.truncate(EXTRA_MAX);
     let mut tags: Vec<ParsedTag> = Vec::new();
     if !unknown {
         for item in obj
@@ -230,6 +276,7 @@ mod tests {
         let p = parse(
             "Вот ответ:\n```json\n{\"unknown\": false, \"vibe\": \"Мрачная фантастика\", \"extra\": [\"микроволновка\", \"  \", \"петли\"], \
              \"tags\": [{\"tag\": \"time_loop\", \"confidence\": 0.9, \"source\": \"text\"}, {\"tag\": \"fanservice\", \"level\": 0, \"confidence\": 0.8}]}\n```",
+            &[],
         )
         .unwrap();
         assert!(!p.unknown);
@@ -252,6 +299,7 @@ mod tests {
         let p = parse(
             "{\"tags\": [{\"tag\": \"made_up\", \"confidence\": 1}, {\"tag\": \"fanservice\", \"confidence\": 0.9}, {\"tag\": \"pace\", \"level\": 7, \"confidence\": 0.9}, \
              {\"tag\": \"isekai\", \"confidence\": 5}, {\"tag\": \"isekai\", \"confidence\": 0.1}]}",
+            &[],
         )
         .unwrap();
         // чужой тег, уровень-тег без уровня, уровень вне 0–3 и повтор отброшены; уверенность ограничена единицей
@@ -260,12 +308,30 @@ mod tests {
     }
 
     #[test]
+    fn free_words_must_be_general_not_names_seasons_or_the_title() {
+        let names = [
+            "Может, я встречу тебя в подземелье?",
+            "Dungeon ni Deai wo Motomeru",
+        ];
+        let p = parse(
+            "{\"extra\": [\"подземелье Орарио\", \"третий сезон\", \"Season 2\", \"война фамилий\", \"подземелье\", \"VR-игра\", \"охота на боссов\", \"Охота На Боссов\", \"боги\"]}",
+            &names,
+        )
+        .unwrap();
+        // имя собственное, сезон, цифра и слово из названия отброшены; повтор и заглавные приведены к одному виду; не больше трёх
+        assert_eq!(p.extra, ["война фамилий", "vr-игра", "охота на боссов"]);
+    }
+
+    #[test]
     fn unknown_means_no_tags_and_a_non_json_answer_is_an_error() {
-        let p = parse("{\"unknown\": true, \"tags\": [{\"tag\": \"isekai\", \"confidence\": 1}]}")
-            .unwrap();
+        let p = parse(
+            "{\"unknown\": true, \"tags\": [{\"tag\": \"isekai\", \"confidence\": 1}]}",
+            &[],
+        )
+        .unwrap();
         assert!(p.unknown && p.tags.is_empty());
-        assert!(parse("Не знаю такого аниме").is_err());
-        assert!(parse("{ broken").is_err());
+        assert!(parse("Не знаю такого аниме", &[]).is_err());
+        assert!(parse("{ broken", &[]).is_err());
     }
 
     #[test]
