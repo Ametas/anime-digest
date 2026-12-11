@@ -25,6 +25,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+pub mod admin_session;
 pub mod authenticator;
 pub mod mock;
 pub mod shiki;
