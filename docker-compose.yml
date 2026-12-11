@@ -226,6 +226,7 @@ services:
       # Арена моделей в админке: ключи поставщиков только у API (ботам не отдаются). Пусто — модели этого поставщика не подключены.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ARENA_ANTHROPIC_MODELS: ${ARENA_ANTHROPIC_MODELS:-}
+      ARENA_ANTHROPIC_EFFORT: ${ARENA_ANTHROPIC_EFFORT:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-}

@@ -21,7 +21,7 @@ function api(over: { status?: object; battleView?: object; startError?: boolean 
   return stubApi((c) => {
     if (c.path === '/v1/admin/arena') return { body: over.status ?? STATUS };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'GET') return { body: { items: [{ id: 7, created_at: '2026-12-11T10:00:00Z', first_prompt: 'что-то вроде Врат Штейна', turns: 1, vote: null, model_a: null, model_b: null }] } };
-    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
+    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v2-mascot', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'POST') return over.startError ? { status: 429, body: { detail: 'too many requests' } } : { status: 201, body: view };
     if (c.path === '/v1/admin/arena/battles/7' && c.method === 'GET') return { body: view };
     if (c.path === '/v1/admin/arena/battles/7/vote') { view = rated; return { body: rated }; }
@@ -102,6 +102,7 @@ describe('арена моделей', () => {
     await renderApp(<ArenaScreen />);
     const stats = await screen.findByRole('table', { name: 'Сводка по моделям' });
     expect(within(stats).getByRole('row', { name: /claude-sonnet-5-5/ })).toHaveTextContent(/75\s?%/);
+    expect(within(stats).getByRole('row', { name: /claude-sonnet-5-5/ })).toHaveTextContent('v2-mascot');
     const history = await screen.findByRole('table', { name: 'История' });
     expect(within(history).getByRole('row', { name: /Врат Штейна/ })).toHaveTextContent('вслепую');
   });

@@ -713,6 +713,8 @@ export interface components {
             /** Format: int64 */
             losses: number;
             model: string;
+            /** @description Версия системного промпта, на которой сыграны эти диалоги. */
+            prompt_version: string;
             /** Format: int64 */
             ties: number;
             /** Format: int64 */

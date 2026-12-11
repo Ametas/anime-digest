@@ -566,8 +566,11 @@ type ArenaModelStats struct {
 	Errors int64  `json:"errors"`
 	Losses int64  `json:"losses"`
 	Model  string `json:"model"`
-	Ties   int64  `json:"ties"`
-	Wins   int64  `json:"wins"`
+
+	// PromptVersion Версия системного промпта, на которой сыграны эти диалоги.
+	PromptVersion string `json:"prompt_version"`
+	Ties          int64  `json:"ties"`
+	Wins          int64  `json:"wins"`
 }
 
 // ArenaReveal Названия моделей: только после оценки.
