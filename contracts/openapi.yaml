@@ -5534,6 +5534,9 @@ components:
       - with_franchise
       - alone
       - alone_tv
+      - alone_with_slug
+      - alone_with_slug_tv
+      - alone_slug_known
       - franchises
       - multi
       - multi_titles
@@ -5547,10 +5550,22 @@ components:
           type: integer
           format: int64
           description: Тайтлы без франшизы.
+        alone_slug_known:
+          type: integer
+          format: int64
+          description: 'Из них слаг уже известен каталогу (`franchise_keys`): тайтл присоединится к существующей франшизе.'
         alone_tv:
           type: integer
           format: int64
           description: 'Из них ТВ-сериалы: у них продолжения быть могут, но связей мы не знаем.'
+        alone_with_slug:
+          type: integer
+          format: int64
+          description: 'Из «без франшизы»: в сохранённой записи Shikimori назван слаг франшизы, то есть привязка потеряна (ранний импорт), а не отсутствует.'
+        alone_with_slug_tv:
+          type: integer
+          format: int64
+          description: Из них ТВ-сериалы.
         by_provider:
           type: array
           items:

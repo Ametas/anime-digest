@@ -355,6 +355,13 @@ async fn franchise_coverage_counts_visible_titles_flags_and_needs_the_admin_scop
         .await
         .unwrap();
 
+    // у одиночного сериала запись Shikimori называет франшизу, которую каталог знает: привязка потеряна при раннем импорте
+    sqlx::query("update catalog.source_records set payload = payload || '{\"franchise\": \"cov\"}'::jsonb where provider = 'shikimori' and title_id = $1")
+        .bind(ids[3])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
     let denied = app
         .call(
             Method::GET,
@@ -397,6 +404,16 @@ async fn franchise_coverage_counts_visible_titles_flags_and_needs_the_admin_scop
         ]
         .map(|v| v.as_i64().unwrap()),
         [1, 1, 1, 1],
+        "{b}"
+    );
+    assert_eq!(
+        [
+            &b["alone_with_slug"],
+            &b["alone_with_slug_tv"],
+            &b["alone_slug_known"]
+        ]
+        .map(|v| v.as_i64().unwrap()),
+        [1, 1, 1],
         "{b}"
     );
     let shiki = b["by_provider"]

@@ -102,12 +102,14 @@ describe('каталог в админке', () => {
 
   it('охват франшиз: числа, доли и таблица по источникам', async () => {
     stubApi((c) => (c.path === '/v1/admin/catalog/franchise-coverage'
-      ? { body: { titles: 200, with_franchise: 150, alone: 50, alone_tv: 20, franchises: 60, multi: 40, multi_titles: 130, flag_main: 80, flag_side: 20, flag_unknown: 30, multi_with_unknown: 12, by_provider: [{ provider: 'shikimori', titles: 190, franchise_keys: 55 }, { provider: 'anilibria', titles: 40, franchise_keys: 5 }] } }
+      ? { body: { titles: 200, with_franchise: 150, alone: 50, alone_tv: 20, alone_with_slug: 7, alone_with_slug_tv: 5, alone_slug_known: 3, franchises: 60, multi: 40, multi_titles: 130, flag_main: 80, flag_side: 20, flag_unknown: 30, multi_with_unknown: 12, by_provider: [{ provider: 'shikimori', titles: 190, franchise_keys: 55 }, { provider: 'anilibria', titles: 40, franchise_keys: 5 }] } }
       : undefined));
     await renderApp(<CoveragePanel />);
     expect(await screen.findByText('75% от видимых')).toBeInTheDocument();
     expect(screen.getByText('Без франшизы')).toBeInTheDocument();
     expect(screen.getByText(/из них ТВ-сериалы: 20/)).toBeInTheDocument();
+    expect(screen.getByText('Без франшизы, но Shikimori её называет')).toBeInTheDocument();
+    expect(screen.getByText(/из них ТВ-сериалы: 5 · слаг известен каталогу: 3/)).toBeInTheDocument();
     expect(screen.getByText(/Франшиз с неизвестным признаком: 12/)).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'shikimori' })).toBeInTheDocument();
   });
