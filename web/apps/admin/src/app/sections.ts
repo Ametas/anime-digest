@@ -1,5 +1,5 @@
 /** Разделы админки: порядок как в демо. Ключ — часть пути, пустой — обзор. */
-export const SECTIONS = ['overview', 'payments', 'users', 'catalog', 'system', 'arena', 'look', 'access'] as const;
+export const SECTIONS = ['overview', 'payments', 'users', 'catalog', 'system', 'arena', 'tags', 'look', 'access'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const pathOf = (s: Section) => (s === 'overview' ? '/' : `/${s}`);

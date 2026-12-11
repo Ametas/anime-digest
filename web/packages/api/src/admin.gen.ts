@@ -502,6 +502,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние разметки: версия словаря, доступные модели, суточный остаток. */
+        get: operations["tags_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Последние прогоны. */
+        get: operations["tags_list_runs"];
+        put?: never;
+        /** Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке. */
+        post: operations["tags_start_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Прогон: счётчики и стоимость (обновляются, пока он идёт). */
+        get: operations["tags_get_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/runs/{id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+         *     предсказания ваших оценок против одних жанров.
+         */
+        get: operations["tags_run_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/runs/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми. */
+        get: operations["tags_review_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/runs/{id}/titles/{title_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными. */
+        put: operations["tags_review_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1001,6 +1107,10 @@ export interface components {
             /** @description Причина: попадает в аудит. */
             reason: string;
         };
+        MissingNote: {
+            missing: string;
+            title: string;
+        };
         Overview: {
             money: components["schemas"]["OverviewMoney"];
             /** Format: int64 */
@@ -1281,6 +1391,12 @@ export interface components {
             effort?: string | null;
             model: string;
         };
+        PutTagReview: {
+            /** @description Чего не хватает (до 500 знаков). */
+            missing?: string | null;
+            /** @description Теги, отмеченные неверными; остальные теги тайтла считаются верными. */
+            wrong: string[];
+        };
         /** @description Тайтл каталога, с которым запись конфликтует или который похож на неё. */
         QuarantineCandidate: {
             kind?: string | null;
@@ -1350,6 +1466,22 @@ export interface components {
              */
             telegram_cancel_required: boolean;
         };
+        StartRun: {
+            /**
+             * Format: int64
+             * @description Сколько тайтлов взять из дневника владельца (их он оценит надёжнее всего).
+             */
+            diary: number;
+            /** @description Усилие Claude; `null` — умолчание модели. */
+            effort?: string | null;
+            /** @description Идентификатор модели арены (`GET /v1/admin/tags`). */
+            model: string;
+            /**
+             * Format: int64
+             * @description Сколько случайных популярных тайтлов каталога добавить.
+             */
+            random: number;
+        };
         SubscriptionInfo: {
             auto_renew: boolean;
             /** Format: date-time */
@@ -1396,6 +1528,169 @@ export interface components {
             rows: number;
             /** Format: int64 */
             size_bytes: number;
+        };
+        TagAgreement: {
+            /**
+             * Format: int64
+             * @description Тайтлов, размеченных в обоих прогонах.
+             */
+            common_titles: number;
+            /**
+             * Format: double
+             * @description Среднее по тайтлам пересечение флагов двух прогонов (1 — одинаковы).
+             */
+            flags_jaccard?: number | null;
+            /**
+             * Format: double
+             * @description Доля уровней, которые в обоих прогонах поставлены одинаково.
+             */
+            level_exact?: number | null;
+            /** Format: int64 */
+            with_run: number;
+        };
+        TagPrecision: {
+            /** Format: int64 */
+            ok: number;
+            ru: string;
+            tag: string;
+            /** Format: int64 */
+            wrong: number;
+        };
+        TagPredictability: {
+            /**
+             * Format: double
+             * @description Корреляция предсказанного и настоящего отношения владельца по жанрам источников.
+             */
+            genres_corr?: number | null;
+            /**
+             * Format: int64
+             * @description Тайтлов прогона с оценкой владельца.
+             */
+            rated_titles: number;
+            /**
+             * Format: double
+             * @description То же по тегам модели. Выше жанров — теги дают пользу.
+             */
+            tags_corr?: number | null;
+        };
+        TagReviewItem: {
+            description?: string | null;
+            error?: string | null;
+            extra: string[];
+            genres: string[];
+            /** @description Тайтл из дневника владельца. */
+            in_diary: boolean;
+            kind?: string | null;
+            missing?: string | null;
+            name: string;
+            name_orig: string;
+            reviewed: boolean;
+            tags: components["schemas"]["TagReviewTag"][];
+            /** Format: int64 */
+            title_id: number;
+            /** @description Модели не хватило данных: тегов нет. */
+            unknown: boolean;
+            vibe?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        TagReviewPage: {
+            items: components["schemas"]["TagReviewItem"][];
+            /** Format: int64 */
+            reviewed: number;
+            /** Format: int64 */
+            total: number;
+        };
+        TagReviewTag: {
+            /** Format: float */
+            confidence: number;
+            /** @description `flag` или `level`. */
+            kind: string;
+            /** Format: int32 */
+            level?: number | null;
+            ru: string;
+            /** @description `text` — из описания и жанров, `memory` — по памяти модели. */
+            source: string;
+            tag: string;
+            /** @description `ok`, `wrong` или `null` — ещё не проверено. */
+            verdict?: string | null;
+        };
+        TagRunMetrics: {
+            agreement?: components["schemas"]["TagAgreement"] | null;
+            /** Format: double */
+            avg_tags?: number | null;
+            /** Format: double */
+            cost: number;
+            /** Format: double */
+            cost_per_title?: number | null;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: double
+             * @description Доля тегов, поставленных по памяти, а не по описанию.
+             */
+            memory_share?: number | null;
+            missing_notes: components["schemas"]["MissingNote"][];
+            /**
+             * Format: double
+             * @description Доля верных среди проверенных тегов.
+             */
+            precision?: number | null;
+            /** @description По тегам, самые частые ошибки первыми. */
+            precision_by_tag: components["schemas"]["TagPrecision"][];
+            predictability?: components["schemas"]["TagPredictability"] | null;
+            /** Format: int64 */
+            reviewed_titles: number;
+            /** Format: int64 */
+            tags_reviewed: number;
+            /**
+             * Format: int64
+             * @description Размечено без ошибок.
+             */
+            titles: number;
+            /**
+             * Format: int64
+             * @description Из них «данных мало».
+             */
+            unknown: number;
+        };
+        TagRunView: {
+            /**
+             * Format: double
+             * @description Расход на прогон, доллары.
+             */
+            cost: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            done: number;
+            effort?: string | null;
+            error?: string | null;
+            /** Format: int32 */
+            failed: number;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            model: string;
+            /** Format: int32 */
+            planned: number;
+            /** @description `running`, `done` или `failed`. */
+            status: string;
+            vocab_version: string;
+        };
+        TagsOverview: {
+            /** Format: int64 */
+            max_run_titles: number;
+            /** @description Модели, на которых можно запустить прогон. */
+            models: string[];
+            /**
+             * Format: int64
+             * @description Сколько тайтлов можно разметить сегодня.
+             */
+            titles_left_today: number;
+            vocab_version: string;
+            vocabulary: components["schemas"]["VocabEntry"][];
         };
         UnlinkBody: {
             external_id: string;
@@ -1466,6 +1761,12 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username?: string | null;
+        };
+        VocabEntry: {
+            key: string;
+            /** @description `flag` или `level`. */
+            kind: string;
+            ru: string;
         };
     };
     responses: never;
@@ -2676,6 +2977,252 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsOverview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_list_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRunView"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_start_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRun"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRunView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Исчерпан суточный предел тайтлов */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_get_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Прогон */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRunView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_run_metrics: {
+        parameters: {
+            query?: {
+                /** @description Второй прогон для сравнения согласованности (та же модель ещё раз или другая). */
+                compare?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Прогон */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRunMetrics"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_review_page: {
+        parameters: {
+            query?: {
+                /** @description Только ещё не проверенные. */
+                unreviewed?: boolean;
+                offset?: number;
+                /** @description 1–50, по умолчанию 10. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Прогон */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagReviewPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_review_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Прогон */
+                id: number;
+                /** @description Тайтл */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTagReview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagReviewItem"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,67 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { adminApi } from '../../api';
+
+const KEY = ['admin', 'tags'] as const;
+
+export class TagsError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Promise<T> {
+  if (res.data !== undefined) return res.data;
+  throw new TagsError(res.response.status, (res.error as { detail?: string } | undefined)?.detail ?? String(res.response.status));
+}
+
+/** Состояние разметки: версия словаря, модели, суточный остаток, названия тегов. */
+export function useTagsOverview() {
+  return useQuery({ queryKey: [...KEY, 'overview'], queryFn: async () => (await adminApi.GET('/v1/admin/tags')).data! });
+}
+
+/** Прогоны; пока хоть один идёт, обновляем список каждые две секунды. */
+export function useTagRuns() {
+  return useQuery({
+    queryKey: [...KEY, 'runs'],
+    queryFn: async () => (await adminApi.GET('/v1/admin/tags/runs')).data!,
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'running') ? 2000 : false),
+  });
+}
+
+export function useStartRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { model: string; effort: string | null; diary: number; random: number }) => ok(await adminApi.POST('/v1/admin/tags/runs', { body })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, 'runs'] });
+      void qc.invalidateQueries({ queryKey: [...KEY, 'overview'] });
+    },
+  });
+}
+
+/** Следующий непроверенный тайтл прогона (по одному за раз): после сохранения подтягивается следующий. */
+export function useNextToReview(runId: number | null) {
+  return useQuery({
+    queryKey: [...KEY, 'review', runId],
+    enabled: runId !== null,
+    queryFn: async () => (await adminApi.GET('/v1/admin/tags/runs/{id}/titles', { params: { path: { id: runId! }, query: { unreviewed: true, limit: 1 } } })).data!,
+  });
+}
+
+export function useSaveReview(runId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ titleId, wrong, missing }: { titleId: number; wrong: string[]; missing: string | null }) =>
+      ok(await adminApi.PUT('/v1/admin/tags/runs/{id}/titles/{title_id}/review', { params: { path: { id: runId, title_id: titleId } }, body: { wrong, missing } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, 'review', runId] });
+      void qc.invalidateQueries({ queryKey: [...KEY, 'metrics', runId] });
+    },
+  });
+}
+
+export function useRunMetrics(runId: number | null, compare: number | null) {
+  return useQuery({
+    queryKey: [...KEY, 'metrics', runId, compare],
+    enabled: runId !== null,
+    queryFn: async () => (await adminApi.GET('/v1/admin/tags/runs/{id}/metrics', { params: { path: { id: runId! }, query: compare ? { compare } : {} } })).data!,
+  });
+}

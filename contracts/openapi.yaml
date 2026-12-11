@@ -1007,6 +1007,236 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/tags:
+    get:
+      tags:
+      - admin
+      summary: 'Состояние разметки: версия словаря, доступные модели, суточный остаток.'
+      operationId: tags_overview
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagsOverview'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/tags/runs:
+    get:
+      tags:
+      - admin
+      summary: Последние прогоны.
+      operationId: tags_list_runs
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TagRunView'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      summary: 'Запустить прогон: модель размечает выборку (тайтлы из вашего дневника и случайные популярные). Идёт в фоне, прогресс виден в списке.'
+      operationId: tags_start_run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRun'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagRunView'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такой модели нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Исчерпан суточный предел тайтлов
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/tags/runs/{id}:
+    get:
+      tags:
+      - admin
+      summary: 'Прогон: счётчики и стоимость (обновляются, пока он идёт).'
+      operationId: tags_get_run
+      parameters:
+      - name: id
+        in: path
+        description: Прогон
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagRunView'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/tags/runs/{id}/metrics:
+    get:
+      tags:
+      - admin
+      summary: |-
+        Метрики прогона: точность по вашей проверке, доля «неизвестно» и «по памяти», стоимость, согласованность с другим прогоном и польза тегов для
+        предсказания ваших оценок против одних жанров.
+      operationId: tags_run_metrics
+      parameters:
+      - name: id
+        in: path
+        description: Прогон
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: compare
+        in: query
+        description: Второй прогон для сравнения согласованности (та же модель ещё раз или другая).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagRunMetrics'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/tags/runs/{id}/titles:
+    get:
+      tags:
+      - admin
+      summary: Тайтлы прогона с тегами для проверки; знакомые из дневника идут первыми.
+      operationId: tags_review_page
+      parameters:
+      - name: id
+        in: path
+        description: Прогон
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: unreviewed
+        in: query
+        description: Только ещё не проверенные.
+        required: false
+        schema:
+          type: boolean
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: 1–50, по умолчанию 10.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagReviewPage'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/tags/runs/{id}/titles/{title_id}/review:
+    put:
+      tags:
+      - admin
+      summary: 'Сохранить проверку тайтла: неверные теги и «чего не хватает». Неотмеченные теги считаются верными.'
+      operationId: tags_review_save
+      parameters:
+      - name: id
+        in: path
+        description: Прогон
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: title_id
+        in: path
+        description: Тайтл
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutTagReview'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagReviewItem'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/users:
     get:
       tags:
@@ -6894,6 +7124,16 @@ components:
           type: boolean
           description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
       additionalProperties: false
+    MissingNote:
+      type: object
+      required:
+      - title
+      - missing
+      properties:
+        missing:
+          type: string
+        title:
+          type: string
     MonthPoint:
       type: object
       description: 'Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.'
@@ -7868,6 +8108,22 @@ components:
           - 'null'
           description: Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
       additionalProperties: false
+    PutTagReview:
+      type: object
+      required:
+      - wrong
+      properties:
+        missing:
+          type:
+          - string
+          - 'null'
+          description: Чего не хватает (до 500 знаков).
+        wrong:
+          type: array
+          items:
+            type: string
+          description: Теги, отмеченные неверными; остальные теги тайтла считаются верными.
+      additionalProperties: false
     PutTitleSource:
       type: object
       properties:
@@ -8797,6 +9053,30 @@ components:
           type: string
           description: Ник пользователя на внешнем сервисе (публичный список).
       additionalProperties: false
+    StartRun:
+      type: object
+      required:
+      - model
+      - diary
+      - random
+      properties:
+        diary:
+          type: integer
+          format: int64
+          description: Сколько тайтлов взять из дневника владельца (их он оценит надёжнее всего).
+        effort:
+          type:
+          - string
+          - 'null'
+          description: Усилие Claude; `null` — умолчание модели.
+        model:
+          type: string
+          description: Идентификатор модели арены (`GET /v1/admin/tags`).
+        random:
+          type: integer
+          format: int64
+          description: Сколько случайных популярных тайтлов каталога добавить.
+      additionalProperties: false
     Stats:
       type: object
       required:
@@ -9121,6 +9401,334 @@ components:
       - sequel
       - prequel
       - side_story
+    TagAgreement:
+      type: object
+      required:
+      - with_run
+      - common_titles
+      properties:
+        common_titles:
+          type: integer
+          format: int64
+          description: Тайтлов, размеченных в обоих прогонах.
+        flags_jaccard:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Среднее по тайтлам пересечение флагов двух прогонов (1 — одинаковы).
+        level_exact:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доля уровней, которые в обоих прогонах поставлены одинаково.
+        with_run:
+          type: integer
+          format: int64
+    TagPrecision:
+      type: object
+      required:
+      - tag
+      - ru
+      - ok
+      - wrong
+      properties:
+        ok:
+          type: integer
+          format: int64
+        ru:
+          type: string
+        tag:
+          type: string
+        wrong:
+          type: integer
+          format: int64
+    TagPredictability:
+      type: object
+      required:
+      - rated_titles
+      properties:
+        genres_corr:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Корреляция предсказанного и настоящего отношения владельца по жанрам источников.
+        rated_titles:
+          type: integer
+          format: int64
+          description: Тайтлов прогона с оценкой владельца.
+        tags_corr:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: То же по тегам модели. Выше жанров — теги дают пользу.
+    TagReviewItem:
+      type: object
+      required:
+      - title_id
+      - name
+      - name_orig
+      - genres
+      - in_diary
+      - extra
+      - unknown
+      - tags
+      - reviewed
+      properties:
+        description:
+          type:
+          - string
+          - 'null'
+        error:
+          type:
+          - string
+          - 'null'
+        extra:
+          type: array
+          items:
+            type: string
+        genres:
+          type: array
+          items:
+            type: string
+        in_diary:
+          type: boolean
+          description: Тайтл из дневника владельца.
+        kind:
+          type:
+          - string
+          - 'null'
+        missing:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        name_orig:
+          type: string
+        reviewed:
+          type: boolean
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagReviewTag'
+        title_id:
+          type: integer
+          format: int64
+        unknown:
+          type: boolean
+          description: 'Модели не хватило данных: тегов нет.'
+        vibe:
+          type:
+          - string
+          - 'null'
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    TagReviewPage:
+      type: object
+      required:
+      - items
+      - total
+      - reviewed
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagReviewItem'
+        reviewed:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    TagReviewTag:
+      type: object
+      required:
+      - tag
+      - ru
+      - kind
+      - confidence
+      - source
+      properties:
+        confidence:
+          type: number
+          format: float
+        kind:
+          type: string
+          description: '`flag` или `level`.'
+        level:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        ru:
+          type: string
+        source:
+          type: string
+          description: '`text` — из описания и жанров, `memory` — по памяти модели.'
+        tag:
+          type: string
+        verdict:
+          type:
+          - string
+          - 'null'
+          description: '`ok`, `wrong` или `null` — ещё не проверено.'
+    TagRunMetrics:
+      type: object
+      required:
+      - titles
+      - failed
+      - unknown
+      - cost
+      - reviewed_titles
+      - tags_reviewed
+      - precision_by_tag
+      - missing_notes
+      properties:
+        agreement:
+          oneOf:
+          - $ref: '#/components/schemas/TagAgreement'
+          - type: 'null'
+        avg_tags:
+          type:
+          - number
+          - 'null'
+          format: double
+        cost:
+          type: number
+          format: double
+        cost_per_title:
+          type:
+          - number
+          - 'null'
+          format: double
+        failed:
+          type: integer
+          format: int64
+        memory_share:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доля тегов, поставленных по памяти, а не по описанию.
+        missing_notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissingNote'
+        precision:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доля верных среди проверенных тегов.
+        precision_by_tag:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagPrecision'
+          description: По тегам, самые частые ошибки первыми.
+        predictability:
+          oneOf:
+          - $ref: '#/components/schemas/TagPredictability'
+          - type: 'null'
+        reviewed_titles:
+          type: integer
+          format: int64
+        tags_reviewed:
+          type: integer
+          format: int64
+        titles:
+          type: integer
+          format: int64
+          description: Размечено без ошибок.
+        unknown:
+          type: integer
+          format: int64
+          description: Из них «данных мало».
+    TagRunView:
+      type: object
+      required:
+      - id
+      - model
+      - vocab_version
+      - status
+      - planned
+      - done
+      - failed
+      - cost
+      - created_at
+      properties:
+        cost:
+          type: number
+          format: double
+          description: Расход на прогон, доллары.
+        created_at:
+          type: string
+          format: date-time
+        done:
+          type: integer
+          format: int32
+        effort:
+          type:
+          - string
+          - 'null'
+        error:
+          type:
+          - string
+          - 'null'
+        failed:
+          type: integer
+          format: int32
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        model:
+          type: string
+        planned:
+          type: integer
+          format: int32
+        status:
+          type: string
+          description: '`running`, `done` или `failed`.'
+        vocab_version:
+          type: string
+    TagsOverview:
+      type: object
+      required:
+      - vocab_version
+      - models
+      - titles_left_today
+      - max_run_titles
+      - vocabulary
+      properties:
+        max_run_titles:
+          type: integer
+          format: int64
+        models:
+          type: array
+          items:
+            type: string
+          description: Модели, на которых можно запустить прогон.
+        titles_left_today:
+          type: integer
+          format: int64
+          description: Сколько тайтлов можно разметить сегодня.
+        vocab_version:
+          type: string
+        vocabulary:
+          type: array
+          items:
+            $ref: '#/components/schemas/VocabEntry'
     TelegramFieldValue:
       oneOf:
       - type: string
@@ -9719,6 +10327,20 @@ components:
       enum:
       - approve
       - reject
+    VocabEntry:
+      type: object
+      required:
+      - key
+      - ru
+      - kind
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          description: '`flag` или `level`.'
+        ru:
+          type: string
     WatchLink:
       type: object
       description: Ссылка записи дневника и вердикт по её сайту.
