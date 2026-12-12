@@ -2709,9 +2709,6 @@ export interface components {
              */
             max_lead_minutes: number;
         };
-        OnHold: {
-            items: components["schemas"]["OnHoldItem"][];
-        };
         /** @description Отложенный тайтл. */
         OnHoldItem: {
             /**
@@ -2725,6 +2722,9 @@ export interface components {
              */
             progress: number;
             title: components["schemas"]["TitleBrief"];
+        };
+        OnHoldTitles: {
+            items: components["schemas"]["OnHoldItem"][];
         };
         /** @description Ответ `navigator.credentials.get`, поля в base64url. */
         PasskeyLoginBody: {
@@ -7229,7 +7229,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnHold"];
+                    "application/json": components["schemas"]["OnHoldTitles"];
                 };
             };
             400: {

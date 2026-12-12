@@ -20,7 +20,7 @@ use crate::{
             continuations::{self, Continuations},
             dismissals::{self, DismissedList},
             facets::{self, Facets},
-            on_hold::{self, OnHold},
+            on_hold::{self, OnHoldTitles},
             rules::Options,
             tag_filters::TagFilters,
             taste_export::{self, TasteExport},
@@ -93,7 +93,7 @@ pub struct OnHoldParams {
     security(("service_token" = [], "on_behalf_of" = [])),
     params(OnHoldParams),
     responses(
-        (status = 200, body = OnHold),
+        (status = 200, body = OnHoldTitles),
         (status = 400, body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
     )
@@ -102,7 +102,7 @@ pub async fn on_hold(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiQuery(p): ApiQuery<OnHoldParams>,
-) -> Result<Json<OnHold>, ApiError> {
+) -> Result<Json<OnHoldTitles>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(
         on_hold::list(

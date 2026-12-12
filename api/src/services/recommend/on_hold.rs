@@ -38,7 +38,7 @@ pub struct OnHoldItem {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct OnHold {
+pub struct OnHoldTitles {
     pub items: Vec<OnHoldItem>,
 }
 
@@ -71,7 +71,7 @@ pub async fn list(
     cfg: &ProvidersConfig,
     user_id: i64,
     limit: i64,
-) -> Result<OnHold, ApiError> {
+) -> Result<OnHoldTitles, ApiError> {
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_LIMIT}")));
     }
@@ -87,7 +87,7 @@ pub async fn list(
     .fetch_all(db)
     .await?;
     if rows.is_empty() {
-        return Ok(OnHold { items: Vec::new() });
+        return Ok(OnHoldTitles { items: Vec::new() });
     }
     let profile = taste::load(db, user_id).await?;
     let scores = franchise_scores(&profile.titles);
@@ -129,7 +129,7 @@ pub async fn list(
         items.iter_mut().map(|i| &mut i.title).collect(),
     )
     .await?;
-    Ok(OnHold { items })
+    Ok(OnHoldTitles { items })
 }
 
 #[cfg(test)]

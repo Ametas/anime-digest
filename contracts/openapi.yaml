@@ -4600,7 +4600,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OnHold'
+                $ref: '#/components/schemas/OnHoldTitles'
         '400':
           content:
             application/problem+json:
@@ -7574,15 +7574,6 @@ components:
           type: integer
           format: int32
           description: Наибольшее допустимое значение (минуты).
-    OnHold:
-      type: object
-      required:
-      - items
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/OnHoldItem'
     OnHoldItem:
       type: object
       description: Отложенный тайтл.
@@ -7601,6 +7592,15 @@ components:
           description: Сколько серий уже просмотрено.
         title:
           $ref: '#/components/schemas/TitleBrief'
+    OnHoldTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnHoldItem'
     Overview:
       type: object
       required:

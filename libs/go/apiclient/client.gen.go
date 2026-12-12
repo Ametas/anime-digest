@@ -286,25 +286,25 @@ func (e Sort) Valid() bool {
 
 // Defines values for Status.
 const (
-	StatusCompleted Status = "completed"
-	StatusDropped   Status = "dropped"
-	StatusOnHold    Status = "on_hold"
-	StatusPlanned   Status = "planned"
-	StatusWatching  Status = "watching"
+	Completed Status = "completed"
+	Dropped   Status = "dropped"
+	OnHold    Status = "on_hold"
+	Planned   Status = "planned"
+	Watching  Status = "watching"
 )
 
 // Valid indicates whether the value is a known member of the Status enum.
 func (e Status) Valid() bool {
 	switch e {
-	case StatusCompleted:
+	case Completed:
 		return true
-	case StatusDropped:
+	case Dropped:
 		return true
-	case StatusOnHold:
+	case OnHold:
 		return true
-	case StatusPlanned:
+	case Planned:
 		return true
-	case StatusWatching:
+	case Watching:
 		return true
 	default:
 		return false
@@ -1641,11 +1641,6 @@ type NotifySettings struct {
 	MaxLeadMinutes int32 `json:"max_lead_minutes"`
 }
 
-// OnHold defines model for OnHold.
-type OnHold struct {
-	Items []OnHoldItem `json:"items"`
-}
-
 // OnHoldItem Отложенный тайтл.
 type OnHoldItem struct {
 	// HeldAt Когда запись последний раз менялась (когда отложили).
@@ -1656,6 +1651,11 @@ type OnHoldItem struct {
 
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
+}
+
+// OnHoldTitles defines model for OnHoldTitles.
+type OnHoldTitles struct {
+	Items []OnHoldItem `json:"items"`
 }
 
 // Overview defines model for Overview.
@@ -24447,7 +24447,7 @@ type GetOnHoldResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *OnHold
+	JSON200 *OnHoldTitles
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -24455,7 +24455,7 @@ type GetOnHoldResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetOnHoldResponse) GetJSON200() *OnHold {
+func (r GetOnHoldResponse) GetJSON200() *OnHoldTitles {
 	return r.JSON200
 }
 
@@ -33673,7 +33673,7 @@ func ParseGetOnHoldResponse(rsp *http.Response) (*GetOnHoldResponse, error) {
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest OnHold
+		var dest OnHoldTitles
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
