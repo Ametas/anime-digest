@@ -4382,6 +4382,24 @@ paths:
         required: false
         schema:
           type: string
+      - name: tags
+        in: query
+        description: Теги каталога через запятую (`isekai,harem`); нужны все указанные. Не задано — любые.
+        required: false
+        schema:
+          type: string
+      - name: tags_not
+        in: query
+        description: Теги через запятую, которых не должно быть у тайтла (`ecchi_free`…).
+        required: false
+        schema:
+          type: string
+      - name: levels
+        in: query
+        description: 'Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).'
+        required: false
+        schema:
+          type: string
       - name: include_side
         in: query
         description: Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
@@ -4474,7 +4492,7 @@ paths:
     get:
       tags:
       - recommendations
-      summary: 'Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.'
+      summary: 'Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.'
       operationId: get_recommendation_facets
       responses:
         '200':
@@ -6299,6 +6317,9 @@ components:
       required:
       - kinds
       - genres
+      - tags
+      - tagged_titles
+      - visible_titles
       properties:
         genres:
           type: array
@@ -6310,6 +6331,18 @@ components:
           items:
             type: string
           description: Виды тайтлов каталога (`tv`, `movie`, `ova`…).
+        tagged_titles:
+          type: integer
+          format: int64
+          description: 'Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagOption'
+          description: Теги каталога в порядке словаря; пусто, пока каталог не размечен.
+        visible_titles:
+          type: integer
+          format: int64
         year_max:
           type:
           - integer
@@ -8434,6 +8467,7 @@ components:
       - in_progress
       - genres
       - matched_genres
+      - tags
       - approximate
       properties:
         after:
@@ -8464,6 +8498,11 @@ components:
           description: Краткий сюжет из каталога.
         tag:
           $ref: '#/components/schemas/Tag'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagBadge'
+          description: 'Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.'
         title:
           $ref: '#/components/schemas/TitleBrief'
     Recommendations:
@@ -8492,6 +8531,12 @@ components:
         truncated:
           type: boolean
           description: 'Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке).'
+        untagged_hidden:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).'
     RecordedPayment:
       type: object
       required:
@@ -9558,6 +9603,41 @@ components:
         with_run:
           type: integer
           format: int64
+    TagBadge:
+      type: object
+      description: 'Тег на карточке: ключ, название, уровень (у тегов-уровней).'
+      required:
+      - key
+      - ru
+      properties:
+        key:
+          type: string
+        level:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        ru:
+          type: string
+    TagOption:
+      type: object
+      description: 'Тег каталога для фильтра: ключ, название, вид и сколько видимых тайтлов его имеют.'
+      required:
+      - key
+      - ru
+      - kind
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        key:
+          type: string
+        kind:
+          type: string
+          description: '`flag` или `level`.'
+        ru:
+          type: string
     TagPrecision:
       type: object
       required:

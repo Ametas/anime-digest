@@ -16,6 +16,7 @@ use crate::{
             continuations::{self, Continuations},
             facets::{self, Facets},
             rules::Options,
+            tag_filters::TagFilters,
         },
     },
     state::AppState,
@@ -79,6 +80,12 @@ pub struct BrowseParams {
     pub kinds: Option<String>,
     /// Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые.
     pub genres: Option<String>,
+    /// Теги каталога через запятую (`isekai,harem`); нужны все указанные. Не задано — любые.
+    pub tags: Option<String>,
+    /// Теги через запятую, которых не должно быть у тайтла (`ecchi_free`…).
+    pub tags_not: Option<String>,
+    /// Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
+    pub levels: Option<String>,
     /// Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
     pub include_side: Option<bool>,
     /// Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да).
@@ -129,6 +136,11 @@ pub async fn browse(
         year_to: p.year_to,
         kinds: csv(p.kinds.as_deref())?,
         genres: csv(p.genres.as_deref())?,
+        tags: TagFilters {
+            with: csv(p.tags.as_deref())?,
+            without: csv(p.tags_not.as_deref())?,
+            levels: TagFilters::parse_levels(p.levels.as_deref())?,
+        },
     };
     let defaults = Options::default();
     let opts = Options {
@@ -153,7 +165,7 @@ pub async fn browse(
     ))
 }
 
-/// Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+/// Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 #[utoipa::path(
     get,
     path = "/v1/me/recommendations/facets",

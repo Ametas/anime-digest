@@ -334,3 +334,185 @@ async fn adult_titles_never_get_into_recommendations(pool: PgPool) {
     let r = app.get(PATH, TOK_DIARY, USER).await;
     assert_eq!(ids(&r.body), [ok]);
 }
+
+/// Теги тайтла от прогона заданного вида (`batch` — боевой, `pilot` — пилот владельца): запись прогона, тайтла в нём и сами теги.
+async fn tagged(app: &TestApp, title: i64, mode: &str, tags: &[(&str, Option<i16>)]) {
+    let run: i64 = sqlx::query_scalar(
+        "insert into catalog.tag_runs (model, vocab_version, mode, planned, status) values ('m', $1, $2, 1, 'done') returning id",
+    )
+    .bind(anime_api::services::tags::vocab::VOCAB_VERSION)
+    .bind(mode)
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    sqlx::query("insert into catalog.tag_run_titles (run_id, title_id) values ($1, $2)")
+        .bind(run)
+        .bind(title)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    for (tag, level) in tags {
+        sqlx::query(
+            "insert into catalog.title_tags (run_id, title_id, tag, level) values ($1, $2, $3, $4)",
+        )
+        .bind(run)
+        .bind(title)
+        .bind(tag)
+        .bind(level)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    }
+}
+
+async fn sorted_ids(app: &TestApp, query: &str) -> (Vec<i64>, Value) {
+    let r = app.get(&format!("{PATH}?{query}"), TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{query}: {:?}", r.body);
+    let mut got = ids(&r.body);
+    got.sort_unstable();
+    (got, r.body)
+}
+
+#[sqlx::test]
+async fn tag_filters_pick_by_flags_exclusions_and_level_ranges_and_say_how_many_untagged_titles_are_hidden(
+    pool: PgPool,
+) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let a = seed(&app, show(21, "A", &[DRAMA]), "tv", "2020-04-01").await;
+    let b = seed(&app, show(22, "B", &[DRAMA]), "tv", "2020-04-01").await;
+    let untagged = seed(&app, show(23, "C", &[DRAMA]), "tv", "2020-04-01").await;
+    let pilot_only = seed(&app, show(24, "D", &[DRAMA]), "tv", "2020-04-01").await;
+    tagged(
+        &app,
+        a,
+        "batch",
+        &[
+            ("isekai", None),
+            ("fanservice", Some(3)),
+            ("comedy", Some(2)),
+        ],
+    )
+    .await;
+    tagged(
+        &app,
+        b,
+        "batch",
+        &[("isekai", None), ("harem", None), ("fanservice", Some(0))],
+    )
+    .await;
+    // теги пилота владельца в подбор не попадают: для подбора тайтл не размечен
+    tagged(&app, pilot_only, "pilot", &[("isekai", None)]).await;
+    let sorted = |mut v: Vec<i64>| {
+        v.sort_unstable();
+        v
+    };
+
+    // без фильтра по тегам все четверо, и числа «скрыто» нет
+    let (all, body) = sorted_ids(&app, "").await;
+    assert_eq!(all, sorted(vec![a, b, untagged, pilot_only]));
+    assert!(body["untagged_hidden"].is_null());
+
+    let (got, body) = sorted_ids(&app, "tags=isekai").await;
+    assert_eq!(got, sorted(vec![a, b]), "нужен флаг");
+    assert_eq!(body["untagged_hidden"], 2, "неразмеченные скрыты не молча");
+    assert_eq!(
+        sorted_ids(&app, "tags=isekai&tags_not=harem").await.0,
+        [a],
+        "флаг исключён"
+    );
+    assert_eq!(
+        sorted_ids(&app, "levels=fanservice:2-3").await.0,
+        [a],
+        "уровень не ниже 2"
+    );
+    assert_eq!(
+        sorted_ids(&app, "tags=isekai&levels=fanservice:0-1")
+            .await
+            .0,
+        [b]
+    );
+    assert_eq!(
+        sorted_ids(&app, "levels=fanservice:2-3,comedy:2").await.0,
+        [a],
+        "несколько уровней сразу"
+    );
+    assert_eq!(
+        sorted_ids(&app, "tags=isekai,harem").await.0,
+        [b],
+        "нужны все флаги"
+    );
+
+    // карточка показывает флаги и заметные уровни
+    let (_, body) = sorted_ids(&app, "tags=isekai&levels=fanservice:3").await;
+    let badges = body["items"][0]["tags"].as_array().unwrap();
+    let keys: Vec<&str> = badges.iter().map(|t| t["key"].as_str().unwrap()).collect();
+    assert_eq!(keys, ["isekai", "fanservice"]);
+    assert_eq!(badges[1]["level"], 3);
+
+    // более свежий боевой прогон заменяет теги
+    tagged(&app, a, "batch", &[("harem", None)]).await;
+    assert_eq!(sorted_ids(&app, "tags=isekai").await.0, [b]);
+    assert_eq!(sorted_ids(&app, "tags=harem").await.0, sorted(vec![a, b]));
+
+    for bad in [
+        "tags=made_up",
+        "tags=fanservice",
+        "levels=isekai:1-2",
+        "levels=fanservice:3-1",
+        "levels=fanservice",
+        "tags=isekai&tags_not=isekai",
+    ] {
+        let r = app.get(&format!("{PATH}?{bad}"), TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", r.body);
+    }
+}
+
+#[sqlx::test]
+async fn facets_list_the_tags_of_the_catalog_with_counts_and_the_coverage(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let a = seed(&app, show(31, "A", &[DRAMA]), "tv", "2020-04-01").await;
+    let b = seed(&app, show(32, "B", &[DRAMA]), "tv", "2020-04-01").await;
+    seed(&app, show(33, "C", &[DRAMA]), "tv", "2020-04-01").await;
+    tagged(
+        &app,
+        a,
+        "batch",
+        &[("isekai", None), ("fanservice", Some(2))],
+    )
+    .await;
+    tagged(&app, b, "batch", &[("isekai", None)]).await;
+
+    let r = app
+        .get("/v1/me/recommendations/facets", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["tagged_titles"].as_i64(),
+            r.body["visible_titles"].as_i64()
+        ),
+        (Some(2), Some(3))
+    );
+    let tags = r.body["tags"].as_array().unwrap();
+    let found = |k: &str| tags.iter().find(|t| t["key"] == k).cloned().unwrap();
+    assert_eq!(
+        (
+            found("isekai")["count"].as_i64(),
+            found("isekai")["kind"].as_str()
+        ),
+        (Some(2), Some("flag"))
+    );
+    assert_eq!(
+        (
+            found("fanservice")["count"].as_i64(),
+            found("fanservice")["kind"].as_str()
+        ),
+        (Some(1), Some("level"))
+    );
+    assert!(
+        tags.iter().all(|t| t["key"] != "harem"),
+        "тегов, которых нет в каталоге, в списке нет"
+    );
+}
