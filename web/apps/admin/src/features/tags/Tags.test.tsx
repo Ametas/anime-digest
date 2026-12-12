@@ -15,7 +15,7 @@ const ITEM = {
   tags: [tag('time_loop', 'Петля времени'), tag('mystery', 'Тайна и детектив', { source: 'memory' }), tag('darkness', 'Мрачность', { kind: 'level', level: 2 })],
 };
 const METRICS = {
-  titles: 2, failed: 0, unknown: 0, avg_tags: 3, memory_share: 0.33, cost: 0.008, cost_per_title: 0.004, cache_share: 0.8, avg_input_tokens: 700, avg_output_tokens: 450, reviewed_titles: 1, tags_reviewed: 3, precision: 0.67,
+  titles: 2, failed: 1, error_reasons: [{ reason: 'boom', count: 1 }], unknown: 0, avg_tags: 3, memory_share: 0.33, cost: 0.008, cost_per_title: 0.004, cache_share: 0.8, avg_input_tokens: 700, avg_output_tokens: 450, reviewed_titles: 1, tags_reviewed: 3, precision: 0.67,
   precision_by_tag: [{ tag: 'mystery', ru: 'Тайна и детектив', ok: 0, wrong: 1 }], missing_notes: [{ title: 'Врата Штейна', missing: 'романтика' }], agreement: null,
   predictability: { rated_titles: 12, genres_corr: 0.21, tags_corr: 0.48 },
 };
@@ -88,6 +88,7 @@ describe('теги каталога в админке', () => {
     expect(await screen.findByText('0,48 / 0,21')).toBeInTheDocument();
     expect(screen.getByText(/67\s?%/)).toBeInTheDocument();
     expect(screen.getByText('Кэш запроса')).toBeInTheDocument();
+    expect(within(await screen.findByRole('table', { name: 'Ошибки прогона' })).getByText('boom')).toBeInTheDocument();
     expect(screen.getByText(/80\s?%/)).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'Проверка по тегам' });
     expect(within(table).getByRole('row', { name: /Тайна и детектив/ })).toHaveTextContent('1');

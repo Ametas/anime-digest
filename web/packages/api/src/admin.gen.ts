@@ -1066,6 +1066,12 @@ export interface components {
              */
             titles: number;
         };
+        /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
+        ErrorReason: {
+            /** Format: int64 */
+            count: number;
+            reason: string;
+        };
         /** @description Состояние функции для админки. */
         FeatureStatus: {
             /** @description Значение из `.env`: отличается от `enabled`, если функцию переключили в админке. */
@@ -1702,6 +1708,8 @@ export interface components {
             cost: number;
             /** Format: double */
             cost_per_title?: number | null;
+            /** @description Самые частые причины ошибок (по началу текста ошибки), чаще первыми. */
+            error_reasons: components["schemas"]["ErrorReason"][];
             /** Format: int64 */
             failed: number;
             /**

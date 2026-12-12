@@ -56,11 +56,20 @@ pub struct TagPredictability {
     pub tags_corr: Option<f64>,
 }
 
+/// Причина ошибки тайтлов прогона и сколько тайтлов она задела.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorReason {
+    pub reason: String,
+    pub count: i64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TagRunMetrics {
     /// Размечено без ошибок.
     pub titles: i64,
     pub failed: i64,
+    /// Самые частые причины ошибок (по началу текста ошибки), чаще первыми.
+    pub error_reasons: Vec<ErrorReason>,
     /// Из них «данных мало».
     pub unknown: i64,
     pub avg_tags: Option<f64>,
@@ -293,6 +302,12 @@ pub async fn run_metrics(
         .bind(run_id)
         .fetch_one(db)
         .await?;
+    let reasons: Vec<(String, i64)> = sqlx::query_as(
+        "select left(error, 100) as reason, count(*) from catalog.tag_run_titles where run_id = $1 and error is not null group by 1 order by 2 desc, 1 limit 5",
+    )
+    .bind(run_id)
+    .fetch_all(db)
+    .await?;
     let by_tag: Vec<(String, i64, i64)> = sqlx::query_as(
         "select tag, count(*) filter (where verdict = 'ok'), count(*) filter (where verdict = 'wrong') from catalog.tag_reviews where run_id = $1 group by tag",
     )
@@ -334,6 +349,10 @@ pub async fn run_metrics(
     Ok(TagRunMetrics {
         titles: totals.titles,
         failed: totals.failed,
+        error_reasons: reasons
+            .into_iter()
+            .map(|(reason, count)| ErrorReason { reason, count })
+            .collect(),
         unknown: totals.unknown,
         avg_tags: (tagged > 0).then(|| tag_count as f64 / tagged as f64),
         memory_share: (sourced > 0).then(|| memory as f64 / sourced as f64),
