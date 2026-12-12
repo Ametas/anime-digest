@@ -99,9 +99,11 @@ pub struct FeatureWeights {
 }
 
 impl Default for FeatureWeights {
+    /// Боевые веса. Жанры источников вдвое сильнее остальных: по офлайн-оценке на дневнике владельца это лучше всего поднимает верх выдачи и «средние по известности»
+    /// франшизы (первые 50: 38 % против 32 %, средние: 42 % против 25 %), а без жанров порядок был хуже на 0,03 по перцентилю.
     fn default() -> Self {
         FeatureWeights {
-            genres: 1.0,
+            genres: 2.0,
             levels: 1.0,
             art: 1.0,
         }
@@ -332,13 +334,20 @@ pub struct Params {
     pub neighbors: usize,
     /// Степень, в которой вес соседа растёт со сходством: 0 — все соседи поровну (среднее сходство), больше — ближе к «ближайшему соседу».
     pub power: f64,
+    /// Доля «пика» в интересе, 0…1: интерес = (1 − пик) × среднее по соседям + пик × среднее по [`PEAK_NEIGHBORS`] ближайшим. Среднее по всей истории наказывает тайтл,
+    /// близкий к одной небольшой группе франшиз и далёкий от остальных; пик возвращает его вверх.
+    pub peak: f64,
 }
+
+/// Сколько ближайших франшиз даёт «пик» интереса.
+const PEAK_NEIGHBORS: usize = 3;
 
 impl Default for Params {
     fn default() -> Self {
         Params {
             neighbors: NEIGHBORS,
             power: 0.0,
+            peak: 0.0,
         }
     }
 }
@@ -346,6 +355,7 @@ impl Default for Params {
 pub struct Model {
     neighbors: usize,
     power: f64,
+    peak: f64,
     franchises: Vec<Franchise>,
     mean_satisfaction: f64,
     threshold: f64,
@@ -431,6 +441,7 @@ impl Model {
         let mut model = Model {
             neighbors: params.neighbors.max(1),
             power: params.power.max(0.0),
+            peak: params.peak.clamp(0.0, 1.0),
             franchises,
             mean_satisfaction,
             threshold: DEFAULT_THRESHOLD,
@@ -524,18 +535,25 @@ impl Model {
                 s.powf(self.power)
             }
         };
-        let total: f64 = near
-            .iter()
-            .map(|(s, i)| self.franchises[*i].base * kernel(*s))
-            .sum();
-        let interest = if total > 0.0 {
-            near.iter()
-                .map(|(s, i)| s * self.franchises[*i].activity * kernel(*s))
-                .sum::<f64>()
-                / total
-        } else {
-            0.0
+        let mean = |group: &[(f64, usize)]| {
+            let total: f64 = group
+                .iter()
+                .map(|(s, i)| self.franchises[*i].base * kernel(*s))
+                .sum();
+            if total > 0.0 {
+                group
+                    .iter()
+                    .map(|(s, i)| s * self.franchises[*i].activity * kernel(*s))
+                    .sum::<f64>()
+                    / total
+            } else {
+                0.0
+            }
         };
+        let mut interest = mean(&near);
+        if self.peak > 0.0 && near.len() > PEAK_NEIGHBORS {
+            interest = (1.0 - self.peak) * interest + self.peak * mean(&near[..PEAK_NEIGHBORS]);
+        }
         (interest, near)
     }
 
@@ -1050,6 +1068,7 @@ mod tests {
             Params {
                 neighbors: 100,
                 power: 0.0,
+                ..Params::default()
             },
         );
         let sharp = Model::build_with(
@@ -1058,6 +1077,7 @@ mod tests {
             Params {
                 neighbors: 100,
                 power: 4.0,
+                ..Params::default()
             },
         );
         // кандидат совпадает с RPG-франшизами и далёк от романтических: при степени интерес ближе к сходству с ближайшими, а не к среднему по всей истории
@@ -1072,5 +1092,46 @@ mod tests {
         // у далёкого от всех кандидата степень интерес не поднимает
         let far = s.candidate(["sports".to_string()]);
         assert!(sharp.assess(&far, None).interest <= flat.assess(&far, None).interest + 1e-9);
+    }
+
+    #[test]
+    fn a_peak_lifts_a_title_close_to_a_small_group_of_franchises() {
+        let mut s = space();
+        let h = history();
+        let flat = Model::build_with(
+            &mut s,
+            &h,
+            Params {
+                neighbors: 100,
+                ..Params::default()
+            },
+        );
+        let peaked = Model::build_with(
+            &mut s,
+            &h,
+            Params {
+                neighbors: 100,
+                peak: 0.5,
+                ..Params::default()
+            },
+        );
+        // кандидат совпадает с романтическими франшизами (их трое из тринадцати) и далёк от остальных
+        let probe = s.candidate(["romance_main".to_string(), "adult_cast".to_string()]);
+        let (a, b) = (
+            flat.assess(&probe, None).interest,
+            peaked.assess(&probe, None).interest,
+        );
+        assert!(b > a + 0.05, "{a} → {b}");
+        // при нулевой доле пика формула прежняя
+        let zero = Model::build_with(
+            &mut s,
+            &h,
+            Params {
+                neighbors: 100,
+                peak: 0.0,
+                ..Params::default()
+            },
+        );
+        assert!((zero.assess(&probe, None).interest - a).abs() < 1e-12);
     }
 }

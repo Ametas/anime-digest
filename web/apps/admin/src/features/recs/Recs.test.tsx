@@ -19,7 +19,7 @@ const report = {
     model('popularity', { percentile: 0.7, hit50: 0.25 }),
     model('quality', { percentile: 0.66 }),
     model('interest_pop30', { percentile: 0.95, percentile_tune: 0.96, percentile_report: 0.94 }),
-    model('full_kernel2', { percentile: 0.93 }),
+    model('full_peak30', { percentile: 0.93 }),
     model('interest', { percentile: 0.9, median_rank: 40, hit10: 0.4, hit50: 0.62, hit100: 0.8, hit50_by_popularity: [0.5, 0.6, 0.75] }),
     model('full', { percentile: 0.92, median_rank: 32, hit10: 0.45, hit50: 0.66, hit100: 0.83, hit50_by_popularity: [0.55, 0.66, 0.77] }),
   ],

@@ -27,120 +27,117 @@ const TOP: [usize; 3] = [10, 50, 100];
 /// Веса популярности (перцентиль числа участников по каталогу) в вариантах с примесью.
 const POP_MEDIUM: f64 = 0.30;
 const POP_MORE: f64 = 0.45;
-const POP_HEAVY: f64 = 0.60;
 /// Варианты числа соседей рядом с боевым (оно задаётся `Params::default()`).
 const FEW_NEIGHBORS: usize = 10;
 const MANY_NEIGHBORS: usize = 20;
-/// «Все франшизы истории» для ядерных вариантов (больше любой истории).
-const ALL_NEIGHBORS: usize = 1000;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 17] = [
+const VARIANTS: [&str; 15] = [
     "popularity",
     "quality",
     "interest_k10",
     "interest",
     "interest_pop30",
     "full",
-    "full_k10",
     "full_k20",
     "full_pop45",
-    "full_pop60",
+    "full_genres_x1",
+    "full_genres_x3",
     "full_levels_half",
-    "full_levels_quarter",
     "full_no_levels",
-    "full_genres_x2",
-    "full_levels_half_genres_x2",
-    "full_kernel2",
-    "full_kernel2_levels_half",
+    "full_peak30",
+    "full_peak50",
+    "full_peak30_levels_half",
 ];
 
-/// Опыт над боевым порядком: другие веса классов признаков, число соседей и степень ядра в сходстве, вес популярности.
+/// Опыт над боевым порядком: другие веса классов признаков, параметры интереса, вес популярности.
 struct Experiment {
     classes: FeatureWeights,
     params: Params,
     pop: f64,
 }
 
-const ALL_CLASSES: FeatureWeights = FeatureWeights {
-    genres: 1.0,
+/// Боевые веса классов признаков: опыты меняют по одному классу.
+const PRODUCTION: FeatureWeights = FeatureWeights {
+    genres: 2.0,
     levels: 1.0,
     art: 1.0,
 };
 const HALF_LEVELS: FeatureWeights = FeatureWeights {
     levels: 0.5,
-    ..ALL_CLASSES
-};
-const DOUBLE_GENRES: FeatureWeights = FeatureWeights {
-    genres: 2.0,
-    ..ALL_CLASSES
-};
-const KERNEL2: Params = Params {
-    neighbors: ALL_NEIGHBORS,
-    power: 2.0,
+    ..PRODUCTION
 };
 const POP: f64 = crate::services::recommend::order::POPULARITY_WEIGHT;
+const DEFAULT_PARAMS: Params = Params {
+    neighbors: crate::services::recommend::similar::NEIGHBORS,
+    power: 0.0,
+    peak: 0.0,
+};
 
-/// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке). Число соседей по умолчанию — боевое.
+/// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке).
 const EXPERIMENTS: [Experiment; 7] = [
     Experiment {
-        classes: HALF_LEVELS,
+        classes: FeatureWeights {
+            genres: 1.0,
+            ..PRODUCTION
+        },
         params: DEFAULT_PARAMS,
         pop: POP,
     },
     Experiment {
         classes: FeatureWeights {
-            levels: 0.25,
-            ..ALL_CLASSES
+            genres: 3.0,
+            ..PRODUCTION
         },
+        params: DEFAULT_PARAMS,
+        pop: POP,
+    },
+    Experiment {
+        classes: HALF_LEVELS,
         params: DEFAULT_PARAMS,
         pop: POP,
     },
     Experiment {
         classes: FeatureWeights {
             levels: 0.0,
-            ..ALL_CLASSES
+            ..PRODUCTION
         },
         params: DEFAULT_PARAMS,
         pop: POP,
     },
     Experiment {
-        classes: DOUBLE_GENRES,
-        params: DEFAULT_PARAMS,
-        pop: POP,
-    },
-    Experiment {
-        classes: FeatureWeights {
-            levels: 0.5,
-            ..DOUBLE_GENRES
+        classes: PRODUCTION,
+        params: Params {
+            peak: 0.3,
+            ..DEFAULT_PARAMS
         },
-        params: DEFAULT_PARAMS,
         pop: POP,
     },
     Experiment {
-        classes: ALL_CLASSES,
-        params: KERNEL2,
+        classes: PRODUCTION,
+        params: Params {
+            peak: 0.5,
+            ..DEFAULT_PARAMS
+        },
         pop: POP,
     },
     Experiment {
         classes: HALF_LEVELS,
-        params: KERNEL2,
+        params: Params {
+            peak: 0.3,
+            ..DEFAULT_PARAMS
+        },
         pop: POP,
     },
 ];
-
-const DEFAULT_PARAMS: Params = Params {
-    neighbors: crate::services::recommend::similar::NEIGHBORS,
-    power: 0.0,
-};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalModel {
     /// `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
     /// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
-    /// и бонуса продолжений), `full_k10`, `full_k20` (он же при 10 и 20 соседях), `full_pop45`, `full_pop60` (он же с другим весом популярности),
-    /// `full_levels_half`, `full_levels_quarter`, `full_no_levels` (уровни вполсилы, вчетверть и без них), `full_genres_x2` (жанры источников вдвое сильнее),
-    /// `full_levels_half_genres_x2` (оба изменения), `full_kernel2`, `full_kernel2_levels_half` (вся история с весом соседа «сходство в степени 2», со вполсилы уровнями).
+    /// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x3` (жанры источников
+    /// вдвое слабее и в полтора раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_peak30`, `full_peak50`,
+    /// `full_peak30_levels_half` (интерес со вкладом «пика» — трёх ближайших франшиз — 0,3 или 0,5, и с уровнями вполсилы).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -269,10 +266,8 @@ fn scores_of(
             a.interest,
             a.interest + POP_MEDIUM * c.popularity,
             rank(&a, c),
-            rank(&a_few, c),
             rank(&a_many, c),
             rank_with(&a, c, POP_MORE),
-            rank_with(&a, c, POP_HEAVY),
         ];
         for (col, v) in out.iter_mut().zip(row) {
             col.push(v);
@@ -338,7 +333,7 @@ pub(super) fn evaluate(
                                 &rest,
                                 Params {
                                     neighbors: k,
-                                    power: 0.0,
+                                    ..Params::default()
                                 },
                             ),
                         )
