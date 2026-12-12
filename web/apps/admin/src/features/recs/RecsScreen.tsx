@@ -6,7 +6,7 @@ import { useEvaluate } from './hooks';
 import styles from './Recs.module.css';
 
 /** Порядок строк: простые правила, потом варианты модели (число соседей, примесь популярности), потом порядок подбора целиком. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
-const KEYS = ['random', 'popularity', 'quality', 'interest_k5', 'interest_k10', 'interest_k20', 'interest_pop30', 'full', 'full_k20', 'full_pop60', 'full_no_levels', 'full_levels_half', 'full_no_genres', 'full_no_art', 'full_flags_only', 'full_k40', 'full_k20_levels_half', 'full_k20_pop45', 'full_k20_levels_half_pop45', 'full_kernel2', 'full_kernel4'] as const;
+const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k10', 'full_k20', 'full_pop45', 'full_pop60', 'full_levels_half', 'full_levels_quarter', 'full_no_levels', 'full_genres_x2', 'full_levels_half_genres_x2', 'full_kernel2', 'full_kernel2_levels_half'] as const;
 
 /**
  * Офлайн-оценка подбора: каждая франшиза вашей истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком месте среди каталога оказалась убранная.
