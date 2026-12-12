@@ -12,8 +12,9 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    order::{Candidate, MatchedTag, Weights, matched_genres, matched_tags, rank},
+    order::{Candidate, MatchedTag, Weights, features_of, matched_genres, matched_tags, rank},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
+    similar::{self, Known, Space},
     tag_filters::{self, TagBadge, TagFilters},
     taste::{self, TasteProfile},
 };
@@ -110,6 +111,8 @@ pub struct Recommendation {
     pub matched_genres: Vec<String>,
     /// Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.
     pub tags: Vec<TagBadge>,
+    /// Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет.
+    pub similar_to: Vec<String>,
     /// Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
     pub matched_tags: Vec<MatchedTag>,
     /// Краткий сюжет из каталога.
@@ -241,6 +244,7 @@ struct Pick {
     after: Option<i64>,
     in_progress: bool,
     approximate: bool,
+    similar_to: Vec<String>,
 }
 
 #[derive(FromRow)]
@@ -273,6 +277,9 @@ pub async fn recommend(
         Some(untagged_hidden(db, user_id, filters).await?)
     };
     let weights = Weights::from_profile(&profile);
+    let (idf, unseen) = similar::load_idf(db).await?;
+    let mut space = Space::new(idf, unseen);
+    let known: Vec<Known> = profile.titles.iter().map(|t| space.known(t)).collect();
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -298,7 +305,13 @@ pub async fn recommend(
                 continue;
             };
             let (tag, after, in_progress) = tag_of(label);
-            let base = by_id.get(&id).map_or(0.0, |c| rank(&weights, c));
+            let (similar_taste, similar_to) = by_id.get(&id).map_or((0.0, Vec::new()), |c| {
+                let item = space.encode(features_of(c));
+                space.predict(&known, &item, None)
+            });
+            let base = by_id
+                .get(&id)
+                .map_or(0.0, |c| rank(&weights, c, similar_taste));
             picks.push(Pick {
                 id,
                 rank: base
@@ -311,6 +324,7 @@ pub async fn recommend(
                 after,
                 in_progress,
                 approximate,
+                similar_to,
             });
         }
     }
@@ -367,6 +381,7 @@ pub async fn recommend(
             in_progress: p.in_progress,
             genres,
             matched_genres: matched,
+            similar_to: p.similar_to,
             tags: tags.remove(&p.id).unwrap_or_default(),
             matched_tags: by_id
                 .get(&p.id)

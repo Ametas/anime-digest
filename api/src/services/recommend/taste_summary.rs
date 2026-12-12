@@ -5,10 +5,16 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::taste::{self, LIKED};
+use super::{
+    similar::{self, Space},
+    taste::{self, LIKED, TAG_MIN_COUNT},
+};
 use crate::{
     error::ApiError,
-    services::tags::vocab::{self, split_feature},
+    services::tags::{
+        metrics::loo_correlation,
+        vocab::{self, split_feature},
+    },
 };
 
 /// Сколько признаков каждого вида показываем.
@@ -31,6 +37,16 @@ pub struct TasteTag {
     pub count: i64,
 }
 
+/// Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
+/// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TasteFit {
+    /// По весам жанров и тегов.
+    pub by_features: Option<f64>,
+    /// По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
+    pub by_similarity: Option<f64>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TasteSummary {
     /// Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
@@ -41,6 +57,7 @@ pub struct TasteSummary {
     pub disliked_genres: Vec<TasteGenre>,
     pub loved_tags: Vec<TasteTag>,
     pub disliked_tags: Vec<TasteTag>,
+    pub fit: TasteFit,
 }
 
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
@@ -58,13 +75,25 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
             count: t.count as i64,
         })
     };
+    let (idf, unseen) = similar::load_idf(db).await?;
+    let mut space = Space::new(idf, unseen);
+    let known: Vec<_> = p.titles.iter().map(|t| space.known(t)).collect();
+    let samples: Vec<(f64, Vec<String>)> = p
+        .titles
+        .iter()
+        .map(|t| (t.signal, t.features.clone()))
+        .collect();
+    let fit = TasteFit {
+        by_features: loo_correlation(&samples),
+        by_similarity: space.leave_one_out(&known),
+    };
     Ok(TasteSummary {
         signal_titles: p.titles.len() as i64,
         rated_titles: p.scale.rated() as i64,
         loved_genres: p
             .genres
             .iter()
-            .filter(|g| g.weight >= LIKED)
+            .filter(|g| g.weight >= LIKED && g.count >= TAG_MIN_COUNT)
             .take(LOVED)
             .map(genre)
             .collect(),
@@ -72,7 +101,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
             .genres
             .iter()
             .rev()
-            .filter(|g| g.weight <= -LIKED)
+            .filter(|g| g.weight <= -LIKED && g.count >= TAG_MIN_COUNT)
             .take(DISLIKED)
             .map(genre)
             .collect(),
@@ -83,6 +112,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
             .take(LOVED)
             .filter_map(tag)
             .collect(),
+        fit,
         disliked_tags: p
             .tags
             .iter()

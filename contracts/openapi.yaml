@@ -8504,6 +8504,7 @@ components:
       - genres
       - matched_genres
       - tags
+      - similar_to
       - matched_tags
       - approximate
       properties:
@@ -8533,6 +8534,11 @@ components:
           items:
             $ref: '#/components/schemas/MatchedTag'
           description: Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+        similar_to:
+          type: array
+          items:
+            type: string
+          description: Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет.
         synopsis:
           type:
           - string
@@ -10012,6 +10018,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VocabEntry'
+    TasteFit:
+      type: object
+      description: |-
+        Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
+        (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+      properties:
+        by_features:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: По весам жанров и тегов.
+        by_similarity:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
     TasteGenre:
       type: object
       required:
@@ -10033,6 +10057,7 @@ components:
       - disliked_genres
       - loved_tags
       - disliked_tags
+      - fit
       properties:
         disliked_genres:
           type: array
@@ -10042,6 +10067,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TasteTag'
+        fit:
+          $ref: '#/components/schemas/TasteFit'
         loved_genres:
           type: array
           items:

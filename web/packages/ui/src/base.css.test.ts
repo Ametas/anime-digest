@@ -11,4 +11,10 @@ describe('наведение на строку списка (base.css)', () => {
     // без исключения карточка, где колонка с кнопкой идёт последней, открывается только по тексту (обложка и номер мертвы)
     expect(rule).toContain(':not(:has([data-row-link]))');
   });
+
+  it('сдвигаемые по наведению блоки пропускают клик к растяжке, а кнопки внутри остаются кликабельными', () => {
+    // transform ставит блок над растяжкой: без этого клик по тексту, тегам и пустым местам карточки пропадает
+    expect(css).toMatch(/\[data-row\]:hover > :has\(\[data-row-link\]\) > :not\(\[data-row-link\]\) \{ pointer-events: none; \}/);
+    expect(css).toMatch(/\[data-row\]:hover :is\(a, button[^)]*\) \{ pointer-events: auto; \}/);
+  });
 });

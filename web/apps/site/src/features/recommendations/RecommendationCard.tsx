@@ -12,6 +12,7 @@ function useWhy() {
   return (r: Recommendation): string | null => {
     if (r.tag === 'sequel' && r.after) return t(r.in_progress ? 'recommendations.why.sequelWatching' : 'recommendations.why.sequel', { name: r.after.name });
     const parts = [
+      r.similar_to.length > 0 ? t('recommendations.why.similar', { titles: list.format(r.similar_to) }) : null,
       r.matched_genres.length > 0 ? t('recommendations.why.genres', { genres: list.format(r.matched_genres) }) : null,
       // у тега-уровня подпись корзины («Фансервис: высокий») собираем здесь, как и все тексты
       r.matched_tags.length > 0 ? t('recommendations.why.tags', { tags: list.format(r.matched_tags.map((m) => (m.bucket ? t(`recommendations.tags.${m.bucket}`, { tag: m.ru }) : m.ru))) }) : null,

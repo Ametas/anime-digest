@@ -32,8 +32,9 @@ pub const UNRATED_WATCHING: f64 = 0.05;
 pub const UNRATED_DROPPED: f64 = -0.6;
 /// Брошенный тайтл с оценкой не бывает «лучше» этого значения: оценка редко отменяет само бросание.
 pub const DROPPED_CEILING: f64 = -0.3;
-/// Сглаживание жанрового веса: сколько «нулевых» тайтлов добавляется к каждому жанру (и к каждому тегу).
-pub const GENRE_SMOOTHING: f64 = 2.0;
+/// Сглаживание веса признака: сколько «нулевых» тайтлов добавляется к каждому жанру и тегу. Пять, а не два: признак с тремя-четырьмя любимыми тайтлами
+/// («школа» у нескольких удачных сериалов) иначе обгоняет признак, который проходит через десяток любимых, и профиль выглядит случайным.
+pub const GENRE_SMOOTHING: f64 = 5.0;
 /// Сколько тайтлов дневника должно нести тег, чтобы он вошёл в профиль: один-два тайтла о вкусе не говорят (так же устроена метрика пользы тегов).
 pub const TAG_MIN_COUNT: usize = 3;
 
@@ -129,6 +130,8 @@ pub struct ProfileEntry {
     pub genres: Vec<(i64, String)>,
     /// Признаки по тегам каталога (`vocab::feature_key`); пусто, если тайтл не размечен.
     pub tags: Vec<String>,
+    /// Название для «похоже на …».
+    pub name: String,
 }
 
 /// Сигнал одной записи.
@@ -137,6 +140,9 @@ pub struct TitleSignal {
     pub title_id: i64,
     pub signal: f64,
     pub affinity: Affinity,
+    pub name: String,
+    /// Признаки тайтла: жанры (`similar::genre_feature`) и теги каталога; по ним считается сходство тайтлов.
+    pub features: Vec<String>,
 }
 
 /// Вес жанра у пользователя.
@@ -223,6 +229,13 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
             title_id: e.title_id,
             signal,
             affinity: Affinity::of(signal),
+            name: e.name.clone(),
+            features: e
+                .genres
+                .iter()
+                .map(|(id, _)| super::similar::genre_feature(*id))
+                .chain(e.tags.iter().cloned())
+                .collect(),
         });
         for (gid, name) in &e.genres {
             let slot = by_genre.entry(*gid).or_insert((0.0, 0, name.clone()));
@@ -285,6 +298,7 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
 #[derive(FromRow)]
 struct Row {
     title_id: i64,
+    name: String,
     status: Status,
     rating: Option<i16>,
     genre_ids: Vec<i64>,
@@ -294,7 +308,7 @@ struct Row {
 /// Профиль пользователя по его дневнику. Берутся только видимые тайтлы (единый предикат `visible!`) и невзрослые жанры.
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "select e.title_id, e.status, e.rating,
+        "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, e.status, e.rating,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
                 coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names
          from diary.entries e
@@ -304,7 +318,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
          where e.user_id = $1 and ",
         visible!("t"),
         "
-         group by e.title_id, e.status, e.rating"
+         group by e.title_id, t.name_ru, t.name_orig, e.status, e.rating"
     ))
     .bind(user_id)
     .fetch_all(db)
@@ -319,6 +333,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
             rating: r.rating,
             genres: r.genre_ids.into_iter().zip(r.genre_names).collect(),
             tags: tags.remove(&r.title_id).unwrap_or_default(),
+            name: r.name,
         })
         .collect();
     Ok(build(&entries))
@@ -425,6 +440,7 @@ mod tests {
             rating,
             genres: genres.iter().map(|(g, n)| (*g, (*n).to_string())).collect(),
             tags: Vec::new(),
+            name: format!("t{id}"),
         }
     }
 
