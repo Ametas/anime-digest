@@ -499,6 +499,7 @@ mod tests {
             year_to: Some(2022),
             kinds: vec!["tv".into()],
             genres: vec![1],
+            ..Filters::default()
         };
         assert!(ok.validate().is_ok());
         let backwards = Filters {
