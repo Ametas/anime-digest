@@ -1,0 +1,40 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Badge } from '@anime-hub/ui';
+import { useRecTaste } from './hooks';
+import type { Taste } from './model';
+import styles from './Recommendations.module.css';
+
+/** Подпись признака: жанр как есть, тег — по названию, тег-уровень с корзиной («Фансервис: высокий»). */
+function useLabels() {
+  const { t } = useTranslation('site');
+  return {
+    tag: (x: Taste['loved_tags'][number]) => (x.bucket ? t(`recommendations.tags.${x.bucket}`, { tag: x.ru }) : x.ru),
+  };
+}
+
+/**
+ * «Что я знаю о вашем вкусе»: любимое и то, что не заходит, по вашему дневнику (жанры и теги каталога). Подбор строится на этом, поэтому здесь видно, правильно ли он
+ * вас понял: если любимого нет в списке, дело во вкусе, а не в порядке выдачи.
+ */
+export function TasteBlock() {
+  const { t } = useTranslation('site');
+  const taste = useRecTaste();
+  const { tag } = useLabels();
+  const d = taste.data;
+  if (!d || (d.loved_genres.length === 0 && d.loved_tags.length === 0 && d.disliked_genres.length === 0 && d.disliked_tags.length === 0)) return null;
+  const row = (label: string, items: string[]) =>
+    items.length > 0 && (
+      <div className={styles.group}>
+        <p className={styles.label}>{label}</p>
+        <div className={styles.chips}>{items.map((x) => <Badge key={x}>{x}</Badge>)}</div>
+      </div>
+    );
+  return (
+    <section className={styles.panel} aria-label={t('recommendations.taste.title')}>
+      <p className={styles.label}>{t('recommendations.taste.title')} · {t('recommendations.taste.basis', { count: d.signal_titles })}</p>
+      {row(t('recommendations.taste.lovedGenres'), d.loved_genres.map((g) => g.name))}
+      {row(t('recommendations.taste.lovedTags'), d.loved_tags.map(tag))}
+      {row(t('recommendations.taste.disliked'), [...d.disliked_genres.map((g) => g.name), ...d.disliked_tags.map(tag)])}
+    </section>
+  );
+}

@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    order::{Candidate, MatchedTag, matched_tags, rank},
+    order::{Candidate, MatchedTag, Weights, matched_genres, matched_tags, rank},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     tag_filters::{self, TagBadge, TagFilters},
     taste::{self, TasteProfile},
@@ -39,8 +39,6 @@ pub const MAX_OFFSET: i64 = 500;
 
 /// Бонус продолжения в итоговом порядке (веса вкуса и качества — в `order`).
 const SEQUEL_BONUS: f64 = 0.5;
-/// Сколько совпавших любимых жанров показываем.
-const MATCHED_GENRES: usize = 3;
 /// Длина краткого сюжета, знаков.
 const SYNOPSIS_CHARS: usize = 240;
 
@@ -274,12 +272,7 @@ pub async fn recommend(
     } else {
         Some(untagged_hidden(db, user_id, filters).await?)
     };
-    let weights: HashMap<i64, f64> = profile.genres.iter().map(|g| (g.id, g.weight)).collect();
-    let tag_weights: HashMap<String, f64> = profile
-        .tags
-        .iter()
-        .map(|t| (t.key.clone(), t.weight))
-        .collect();
+    let weights = Weights::from_profile(&profile);
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -305,9 +298,7 @@ pub async fn recommend(
                 continue;
             };
             let (tag, after, in_progress) = tag_of(label);
-            let base = by_id
-                .get(&id)
-                .map_or(0.0, |c| rank(&weights, &tag_weights, c));
+            let base = by_id.get(&id).map_or(0.0, |c| rank(&weights, c));
             picks.push(Pick {
                 id,
                 rank: base
@@ -358,16 +349,6 @@ pub async fn recommend(
         .into_iter()
         .map(|r| (r.title.t_id, (r.title.into(), r.description)))
         .collect();
-    let love_tags: HashMap<String, f64> = tag_weights
-        .iter()
-        .filter(|(_, w)| **w > 0.0)
-        .map(|(k, w)| (k.clone(), *w))
-        .collect();
-    let love: HashMap<i64, f64> = weights
-        .iter()
-        .filter(|(_, w)| **w > 0.0)
-        .map(|(g, w)| (*g, *w))
-        .collect();
     let page_ids: Vec<i64> = page.iter().map(|p| p.id).collect();
     let mut tags = tag_filters::badges(db, &page_ids).await?;
     let mut items = Vec::new();
@@ -377,20 +358,7 @@ pub async fn recommend(
             continue;
         };
         let (genres, matched) = by_id.get(&p.id).map_or((Vec::new(), Vec::new()), |c| {
-            let mut m: Vec<(f64, &String)> = c
-                .genre_ids
-                .iter()
-                .zip(&c.genre_names)
-                .filter_map(|(g, n)| love.get(g).map(|w| (*w, n)))
-                .collect();
-            m.sort_by(|a, b| b.0.total_cmp(&a.0));
-            (
-                c.genre_names.clone(),
-                m.into_iter()
-                    .take(MATCHED_GENRES)
-                    .map(|(_, n)| n.clone())
-                    .collect(),
-            )
+            (c.genre_names.clone(), matched_genres(&weights, c))
         });
         items.push(Recommendation {
             title,
@@ -402,7 +370,7 @@ pub async fn recommend(
             tags: tags.remove(&p.id).unwrap_or_default(),
             matched_tags: by_id
                 .get(&p.id)
-                .map_or_else(Vec::new, |c| matched_tags(&love_tags, c)),
+                .map_or_else(Vec::new, |c| matched_tags(&weights, c)),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });

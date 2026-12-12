@@ -5,7 +5,7 @@ mod common;
 
 use anime_api::services::catalog::franchise_link;
 use axum::http::StatusCode;
-use common::{TOK_DIARY, TestApp, shiki::Fixture};
+use common::{TOK_DIARY, TestApp, shiki::Fixture, tags::tagged};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -108,6 +108,17 @@ async fn the_loved_genre_comes_first_and_the_diary_is_not_recommended_back(pool:
     let planned = seed(&app, show(13, "Planned", &[COMEDY]), "tv", "2019-04-01").await;
     watch(&app, loved, "completed", Some(10)).await;
     watch(&app, planned, "planned", None).await;
+    // вес жанра — отклонение от вашего среднего: для «любимой драмы» нужен контраст, два нелюбимых тайтла другого жанра дают его
+    for (i, name) in ["Bad one", "Bad two"].iter().enumerate() {
+        let bad = seed(
+            &app,
+            show(14 + i as i64, name, &[COMEDY]),
+            "tv",
+            "2017-04-01",
+        )
+        .await;
+        watch(&app, bad, "completed", Some(3)).await;
+    }
 
     let r = app.get(PATH, TOK_DIARY, USER).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
@@ -333,36 +344,6 @@ async fn adult_titles_never_get_into_recommendations(pool: PgPool) {
         .unwrap();
     let r = app.get(PATH, TOK_DIARY, USER).await;
     assert_eq!(ids(&r.body), [ok]);
-}
-
-/// Теги тайтла от прогона заданного вида (`batch` — боевой, `pilot` — пилот владельца): запись прогона, тайтла в нём и сами теги.
-async fn tagged(app: &TestApp, title: i64, mode: &str, tags: &[(&str, Option<i16>)]) {
-    let run: i64 = sqlx::query_scalar(
-        "insert into catalog.tag_runs (model, vocab_version, mode, planned, status) values ('m', $1, $2, 1, 'done') returning id",
-    )
-    .bind(anime_api::services::tags::vocab::VOCAB_VERSION)
-    .bind(mode)
-    .fetch_one(&app.pool)
-    .await
-    .unwrap();
-    sqlx::query("insert into catalog.tag_run_titles (run_id, title_id) values ($1, $2)")
-        .bind(run)
-        .bind(title)
-        .execute(&app.pool)
-        .await
-        .unwrap();
-    for (tag, level) in tags {
-        sqlx::query(
-            "insert into catalog.title_tags (run_id, title_id, tag, level) values ($1, $2, $3, $4)",
-        )
-        .bind(run)
-        .bind(title)
-        .bind(tag)
-        .bind(level)
-        .execute(&app.pool)
-        .await
-        .unwrap();
-    }
 }
 
 async fn sorted_ids(app: &TestApp, query: &str) -> (Vec<i64>, Value) {

@@ -4509,6 +4509,27 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/taste:
+    get:
+      tags:
+      - recommendations
+      summary: 'Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.'
+      operationId: get_recommendation_taste
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasteSummary'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/referrals:
     get:
       tags:
@@ -9991,6 +10012,71 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VocabEntry'
+    TasteGenre:
+      type: object
+      required:
+      - name
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: Сколько ваших тайтлов с этим жанром учтено.
+        name:
+          type: string
+    TasteSummary:
+      type: object
+      required:
+      - signal_titles
+      - rated_titles
+      - loved_genres
+      - disliked_genres
+      - loved_tags
+      - disliked_tags
+      properties:
+        disliked_genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteGenre'
+        disliked_tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteTag'
+        loved_genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteGenre'
+        loved_tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteTag'
+        rated_titles:
+          type: integer
+          format: int64
+          description: Сколько из них с оценкой.
+        signal_titles:
+          type: integer
+          format: int64
+          description: Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
+    TasteTag:
+      type: object
+      description: Тег вкуса; у тегов-уровней `bucket` — `low` (0–1) или `high` (2–3).
+      required:
+      - key
+      - ru
+      - count
+      properties:
+        bucket:
+          type:
+          - string
+          - 'null'
+        count:
+          type: integer
+          format: int64
+        key:
+          type: string
+        ru:
+          type: string
     TelegramFieldValue:
       oneOf:
       - type: string

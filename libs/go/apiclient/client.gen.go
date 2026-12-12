@@ -2892,6 +2892,35 @@ type TagsOverview struct {
 	Vocabulary      []VocabEntry `json:"vocabulary"`
 }
 
+// TasteGenre defines model for TasteGenre.
+type TasteGenre struct {
+	// Count Сколько ваших тайтлов с этим жанром учтено.
+	Count int64  `json:"count"`
+	Name  string `json:"name"`
+}
+
+// TasteSummary defines model for TasteSummary.
+type TasteSummary struct {
+	DislikedGenres []TasteGenre `json:"disliked_genres"`
+	DislikedTags   []TasteTag   `json:"disliked_tags"`
+	LovedGenres    []TasteGenre `json:"loved_genres"`
+	LovedTags      []TasteTag   `json:"loved_tags"`
+
+	// RatedTitles Сколько из них с оценкой.
+	RatedTitles int64 `json:"rated_titles"`
+
+	// SignalTitles Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
+	SignalTitles int64 `json:"signal_titles"`
+}
+
+// TasteTag Тег вкуса; у тегов-уровней `bucket` — `low` (0–1) или `high` (2–3).
+type TasteTag struct {
+	Bucket *string `json:"bucket"`
+	Count  int64   `json:"count"`
+	Key    string  `json:"key"`
+	Ru     string  `json:"ru"`
+}
+
 // TelegramFieldValue Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
 // Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
 type TelegramFieldValue struct {
@@ -4983,6 +5012,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
 	GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRecommendationTaste Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
+	//
+	// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
+	GetRecommendationTaste(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetReferrals Мой код приглашения и статистика приглашённых.
 	//
@@ -8130,6 +8164,21 @@ func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsP
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
 func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRecommendationFacetsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRecommendationTaste Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
+//
+// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
+func (c *Client) GetRecommendationTaste(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationTasteRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -14375,6 +14424,33 @@ func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetRecommendationTasteRequest constructs an http.Request for the GetRecommendationTaste method
+func NewGetRecommendationTasteRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/taste"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetReferralsRequest constructs an http.Request for the GetReferrals method
 func NewGetReferralsRequest(server string) (*http.Request, error) {
 	var err error
@@ -16346,6 +16422,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
 	GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
+
+	// GetRecommendationTasteWithResponse Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
+	GetRecommendationTasteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationTasteResponse, error)
 
 	// GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
 	//
@@ -23813,6 +23896,54 @@ func (r GetRecommendationFacetsResponse) ContentType() string {
 	return ""
 }
 
+type GetRecommendationTasteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TasteSummary
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRecommendationTasteResponse) GetJSON200() *TasteSummary {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRecommendationTasteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRecommendationTasteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRecommendationTasteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRecommendationTasteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRecommendationTasteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetReferralsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27143,6 +27274,19 @@ func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseGetRecommendationFacetsResponse(rsp)
+}
+
+// GetRecommendationTasteWithResponse Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
+func (c *ClientWithResponses) GetRecommendationTasteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationTasteResponse, error) {
+	rsp, err := c.GetRecommendationTaste(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRecommendationTasteResponse(rsp)
 }
 
 // GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
@@ -32691,6 +32835,39 @@ func ParseGetRecommendationFacetsResponse(rsp *http.Response) (*GetRecommendatio
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Facets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRecommendationTasteResponse parses an HTTP response from a GetRecommendationTasteWithResponse call
+func ParseGetRecommendationTasteResponse(rsp *http.Response) (*GetRecommendationTasteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRecommendationTasteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TasteSummary
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

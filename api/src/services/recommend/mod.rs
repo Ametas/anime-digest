@@ -9,3 +9,4 @@ pub mod rules;
 pub mod tag_features;
 pub mod tag_filters;
 pub mod taste;
+pub mod taste_summary;
