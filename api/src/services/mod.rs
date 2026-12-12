@@ -25,6 +25,26 @@ macro_rules! visible {
     };
 }
 
+/// SQL-предикат «тайтл — голова своей франшизы»: самый ранний по дате выхода (затем по id) тайтл франшизы либо тайтл без франшизы (псевдоним `catalog.titles` — аргумент).
+/// Единственное место правила: по головам считаются кандидаты офлайн-оценки и выборка пилота разметки.
+macro_rules! franchise_head {
+    ($t:literal) => {
+        concat!(
+            "(not exists (select 1 from catalog.franchise_titles f0 where f0.title_id = ",
+            $t,
+            ".id)
+               or ",
+            $t,
+            ".id = (select f2.title_id from catalog.franchise_titles f1
+                          join catalog.franchise_titles f2 on f2.franchise_id = f1.franchise_id
+                          join catalog.titles t2 on t2.id = f2.title_id
+                          where f1.title_id = ",
+            $t,
+            ".id order by t2.aired_on nulls last, t2.id limit 1))"
+        )
+    };
+}
+
 /// SQL-условие «тайтл исключён флагами 18+ или скрыт» (без проверки `synced_at`): для мест, где важны только флаги (сопоставление записей
 /// источника, расписание). Часть единого правила: `visible!` = «не исключён» + «проверен воркером».
 macro_rules! excluded {
