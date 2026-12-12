@@ -127,3 +127,59 @@ pub(super) async fn catalog_heads(db: &PgPool) -> Result<Vec<Candidate>, ApiErro
     .fetch_all(db)
     .await?)
 }
+
+/// Распределение числа участников по видимому каталогу: из него берётся перцентиль популярности тайтла (`Candidate::popularity`).
+pub(super) struct Popularity {
+    sorted: Vec<i32>,
+}
+
+impl Popularity {
+    pub(super) async fn load(db: &PgPool) -> Result<Self, ApiError> {
+        let sorted: Vec<i32> = sqlx::query_scalar(concat!(
+            "select t.members from catalog.titles t where ",
+            visible!("t"),
+            " order by t.members"
+        ))
+        .fetch_all(db)
+        .await?;
+        Ok(Popularity { sorted })
+    }
+
+    /// Перцентиль 0…1: доля каталога с меньшим числом участников, у равных — середина (пустой каталог — 0,5).
+    pub(super) fn percentile(&self, members: i32) -> f64 {
+        let n = self.sorted.len();
+        if n == 0 {
+            return 0.5;
+        }
+        let less = self.sorted.partition_point(|m| *m < members);
+        let at_most = self.sorted.partition_point(|m| *m <= members);
+        (less + at_most) as f64 / 2.0 / n as f64
+    }
+
+    pub(super) fn apply(&self, candidates: &mut [Candidate]) {
+        for c in candidates {
+            c.popularity = self.percentile(c.members);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn popularity_percentile_is_the_share_of_the_catalog_with_fewer_members() {
+        let p = Popularity {
+            sorted: vec![10, 20, 20, 40],
+        };
+        assert_eq!(p.percentile(5), 0.0);
+        assert!((p.percentile(10) - 0.125).abs() < 1e-9);
+        assert!(
+            (p.percentile(20) - 0.5).abs() < 1e-9,
+            "равные делят середину"
+        );
+        assert!(p.percentile(40) > p.percentile(20));
+        assert!(p.percentile(1000) <= 1.0);
+        assert_eq!(Popularity { sorted: vec![] }.percentile(7), 0.5);
+    }
+}

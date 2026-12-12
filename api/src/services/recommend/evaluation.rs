@@ -11,8 +11,8 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{
-    order::{Candidate, features_of, quality, rank},
-    pool,
+    order::{Candidate, features_of, quality, rank, rank_with},
+    pool::{self, Popularity},
     similar::{self, Item, Model, Params, Space},
     taste::{self, TitleSignal},
 };
@@ -22,33 +22,35 @@ use crate::error::ApiError;
 const MIN_FOLDS: usize = 8;
 /// Пороги «попал в первые k».
 const TOP: [usize; 3] = [10, 50, 100];
-/// Веса популярности (перцентиль по числу участников) в вариантах с примесью.
+/// Веса популярности (перцентиль числа участников по каталогу) в вариантах с примесью.
 const POP_LIGHT: f64 = 0.15;
 const POP_MEDIUM: f64 = 0.30;
 const POP_HEAVY: f64 = 0.60;
 /// Варианты числа соседей рядом с боевым.
-const FEW_NEIGHBORS: usize = 3;
-const MANY_NEIGHBORS: usize = 10;
+const FEW_NEIGHBORS: usize = 5;
+const MANY_NEIGHBORS: usize = 20;
 
-/// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`).
-const VARIANTS: [&str; 10] = [
+/// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
+const VARIANTS: [&str; 12] = [
     "popularity",
     "quality",
-    "interest_k3",
-    "interest",
+    "interest_k5",
     "interest_k10",
+    "interest_k20",
     "interest_pop15",
     "interest_pop30",
     "interest_pop60",
     "full",
-    "full_pop30",
+    "full_k20",
+    "full_pop15",
+    "full_pop60",
 ];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalModel {
-    /// `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей, 5 соседей), `interest_k3`, `interest_k10` (другое число соседей),
-    /// `interest_pop15`, `interest_pop30`, `interest_pop60` (сходство плюс перцентиль популярности с весом 0,15/0,30/0,60), `full` (итоговый порядок подбора
-    /// без кнопок и бонуса продолжений), `full_pop30` (он же плюс популярность с весом 0,30).
+    /// `random`, `popularity`, `quality` (оценка каталога), `interest_k5/k10/k20` (сходство с историей при 5, 10 и 20 соседях), `interest_pop15/30/60` (сходство при
+    /// 10 соседях плюс перцентиль популярности с весом 0,15/0,30/0,60), `full` (боевой порядок подбора: 10 соседей, популярность 0,30, качество каталога, ниша, без кнопок и
+    /// бонуса продолжений), `full_k20` (он же при 20 соседях), `full_pop15`, `full_pop60` (он же с другим весом популярности).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -101,31 +103,6 @@ fn place(scores: &[f64], target: usize) -> f64 {
     1.0 + greater as f64 + equal_others as f64 / 2.0
 }
 
-/// Перцентиль популярности каждого кандидата по числу участников (0…1, равные делят место).
-fn popularity_percentiles(pool: &[Candidate]) -> Vec<f64> {
-    let members: Vec<f64> = pool.iter().map(|c| f64::from(c.members)).collect();
-    let n = members.len();
-    if n < 2 {
-        return vec![0.5; n];
-    }
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|a, b| members[*a].total_cmp(&members[*b]));
-    let mut out = vec![0.0; n];
-    let mut i = 0;
-    while i < n {
-        let mut j = i;
-        while j + 1 < n && members[order[j + 1]] == members[order[i]] {
-            j += 1;
-        }
-        let mid = (i + j) as f64 / 2.0;
-        for k in i..=j {
-            out[order[k]] = mid / (n as f64 - 1.0);
-        }
-        i = j + 1;
-    }
-    out
-}
-
 struct Fold {
     /// Место убранной франшизы по каждому из [`VARIANTS`].
     places: Vec<f64>,
@@ -138,7 +115,6 @@ fn scores_of(
     set: &[usize],
     pool: &[Candidate],
     items: &[Item],
-    pop: &[f64],
     models: &[(usize, Model)],
 ) -> Vec<Vec<f64>> {
     let at = |k: usize| {
@@ -155,19 +131,22 @@ fn scores_of(
     );
     let mut out: Vec<Vec<f64>> = vec![Vec::with_capacity(set.len()); VARIANTS.len()];
     for &i in set {
+        let c = &pool[i];
         let a = base.assess(&items[i], None);
-        let full = rank(&a, &pool[i]);
+        let a_many = many.assess(&items[i], None);
         let row = [
-            f64::from(pool[i].members),
-            quality(&pool[i]),
+            f64::from(c.members),
+            quality(c),
             few.assess(&items[i], None).interest,
             a.interest,
-            many.assess(&items[i], None).interest,
-            a.interest + POP_LIGHT * pop[i],
-            a.interest + POP_MEDIUM * pop[i],
-            a.interest + POP_HEAVY * pop[i],
-            full,
-            full + POP_MEDIUM * pop[i],
+            a_many.interest,
+            a.interest + POP_LIGHT * c.popularity,
+            a.interest + POP_MEDIUM * c.popularity,
+            a.interest + POP_HEAVY * c.popularity,
+            rank(&a, c),
+            rank(&a_many, c),
+            rank_with(&a, c, POP_LIGHT),
+            rank_with(&a, c, POP_HEAVY),
         ];
         for (col, v) in out.iter_mut().zip(row) {
             col.push(v);
@@ -186,7 +165,6 @@ pub(super) fn evaluate(
         .iter()
         .map(|c| space.candidate(features_of(c)))
         .collect();
-    let pop = popularity_percentiles(pool);
     let pool_keys: Vec<i64> = pool.iter().map(|c| key_of(c.franchise, c.id)).collect();
     let mut by_key: Vec<i64> = Vec::new();
     let mut seen: HashSet<i64> = HashSet::new();
@@ -225,7 +203,7 @@ pub(super) fn evaluate(
                 skipped += 1;
                 continue;
             };
-            let scores = scores_of(&set, pool, &items, &pop, &models);
+            let scores = scores_of(&set, pool, &items, &models);
             folds.push(Fold {
                 places: scores.iter().map(|s| place(s, target)).collect(),
                 pool: set.len(),
@@ -374,7 +352,8 @@ fn report(folds: &[Fold], skipped: usize, candidates: usize) -> Evaluation {
 pub async fn run(db: &PgPool, user_id: i64) -> Result<Evaluation, ApiError> {
     let profile = taste::load(db, user_id).await?;
     let mut space = similar::load_space(db).await?;
-    let pool = pool::catalog_heads(db).await?;
+    let mut pool = pool::catalog_heads(db).await?;
+    Popularity::load(db).await?.apply(&mut pool);
     tokio::task::spawn_blocking(move || evaluate(&mut space, &profile.titles, &pool))
         .await
         .map_err(|e| ApiError::Internal(anyhow::anyhow!("evaluation task failed: {e}")))
@@ -397,6 +376,7 @@ mod tests {
             tag_keys: tags.iter().map(|t| (*t).to_string()).collect(),
             tag_levels: vec![None; tags.len()],
             franchise,
+            popularity: (f64::from(members) / 100_000.0).min(1.0),
         }
     }
 
@@ -447,15 +427,19 @@ mod tests {
             get("popularity").percentile
         );
         assert!(
-            get("interest").percentile > 0.85,
+            get("interest_k10").percentile > 0.85,
             "{}",
-            get("interest").percentile
+            get("interest_k10").percentile
         );
         assert!(get("full").percentile > 0.85);
         // среди кандидатов 11 франшиз A (убранная и десять других) и 40 B: убранная A почти всегда в первой десятке и всегда в первых пятидесяти
-        assert!(get("interest").hit10 >= 0.8, "{}", get("interest").hit10);
-        assert!((get("interest").hit50 - 1.0).abs() < 1e-9);
-        assert!(get("random").hit10 < 0.3 && get("interest").hit10 > get("random").hit10 + 0.5);
+        assert!(
+            get("interest_k10").hit10 >= 0.8,
+            "{}",
+            get("interest_k10").hit10
+        );
+        assert!((get("interest_k10").hit50 - 1.0).abs() < 1e-9);
+        assert!(get("random").hit10 < 0.3 && get("interest_k10").hit10 > get("random").hit10 + 0.5);
     }
 
     #[test]
@@ -474,7 +458,7 @@ mod tests {
             e.report_folds
         );
         // средний перцентиль целого — взвешенное среднее перцентилей половин
-        let m = e.models.iter().find(|m| m.key == "interest").unwrap();
+        let m = e.models.iter().find(|m| m.key == "interest_k10").unwrap();
         let mix = (m.percentile_tune.unwrap() * e.tune_folds as f64
             + m.percentile_report.unwrap() * e.report_folds as f64)
             / e.folds as f64;
@@ -486,17 +470,6 @@ mod tests {
         let tune = (0..200).filter(|k| is_tune(*k)).count();
         assert!((60..140).contains(&tune), "{tune}");
         assert_eq!(is_tune(12345), is_tune(12345));
-    }
-
-    #[test]
-    fn popularity_percentiles_rank_by_members_and_ties_share_a_place() {
-        let mk = |members| cand(members as i64, None, members, &[]);
-        let pool = [mk(10), mk(1000), mk(100), mk(100)];
-        let p = popularity_percentiles(&pool);
-        assert_eq!(p[0], 0.0);
-        assert_eq!(p[1], 1.0);
-        assert_eq!(p[2], p[3]);
-        assert!(p[2] > 0.0 && p[2] < 1.0);
     }
 
     #[test]
@@ -515,10 +488,10 @@ mod tests {
         let e = evaluate(&mut space, &history, &pool);
         let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
         assert!(
-            get("interest_pop60").percentile > get("interest").percentile + 0.05,
+            get("interest_pop60").percentile > get("interest_k10").percentile + 0.05,
             "{} {}",
             get("interest_pop60").percentile,
-            get("interest").percentile
+            get("interest_k10").percentile
         );
     }
 

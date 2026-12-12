@@ -13,6 +13,9 @@ use crate::services::tags::vocab::{self, feature_key, level_feature, split_featu
 const SATISFACTION_WEIGHT: f64 = 0.20;
 /// Вес качества каталога: выбирать между подходящими, а не определять сам круг поиска.
 const QUALITY_WEIGHT: f64 = 0.12;
+/// Вес популярности (перцентиль числа участников по всему каталогу): людям привычнее смотреть то, что смотрят другие, и одно сходство без этого уступало даже порядку
+/// по популярности. Выбран по офлайн-оценке на дневнике владельца: 0,30 лучше всего находит средние по известности франшизы, дальше растёт только доля хитов.
+pub(super) const POPULARITY_WEIGHT: f64 = 0.30;
 /// Штраф за каждую единицу интереса ниже порога ниши: тайтл вне вкусовой области уходит вниз выдачи, но не пропадает совсем.
 const NICHE_PENALTY: f64 = 2.0;
 /// Сглаживание оценки каталога: сколько «средних голосов» добавляется к числу участников, и среднее каталога.
@@ -45,6 +48,9 @@ pub(super) struct Candidate {
     pub tag_levels: Vec<Option<i16>>,
     /// Франшиза каталога; у тайтла без франшизы — `None`.
     pub franchise: Option<i64>,
+    /// Перцентиль популярности среди всех видимых тайтлов каталога, 0…1 (заполняет `pool::Popularity`; в запрос не входит).
+    #[sqlx(skip)]
+    pub popularity: f64,
 }
 
 /// Признаки кандидата по тегам (`vocab::feature_key`): флаг — ключ, уровень — ключ с корзиной.
@@ -84,9 +90,17 @@ pub(super) fn quality(c: &Candidate) -> f64 {
     ((raw - 6.0) / 3.0).clamp(0.0, 1.0)
 }
 
-/// Итоговая оценка порядка. Интерес даёт основу (0…1), надбавка за оценки и качество каталога только двигают внутри уже подходящего, а ниша держит остальное внизу.
+/// Итоговая оценка порядка. Интерес даёт основу (0…1), популярность, качество каталога и надбавка за оценки только двигают внутри уже подходящего, а ниша держит остальное внизу.
 pub(super) fn rank(a: &Assessment, c: &Candidate) -> f64 {
-    a.interest + SATISFACTION_WEIGHT * a.satisfaction + QUALITY_WEIGHT * (quality(c) - 0.5)
+    rank_with(a, c, POPULARITY_WEIGHT)
+}
+
+/// То же с другим весом популярности (офлайн-оценка сравнивает веса).
+pub(super) fn rank_with(a: &Assessment, c: &Candidate, popularity_weight: f64) -> f64 {
+    a.interest
+        + SATISFACTION_WEIGHT * a.satisfaction
+        + QUALITY_WEIGHT * (quality(c) - 0.5)
+        + popularity_weight * c.popularity
         - NICHE_PENALTY * a.below_niche
 }
 
@@ -152,6 +166,7 @@ mod tests {
             tag_keys: vec![],
             tag_levels: vec![],
             franchise: None,
+            popularity: 0.0,
         }
     }
 
@@ -212,6 +227,27 @@ mod tests {
             dismissed_penalty(1.0) < NICHE_PENALTY,
             "скрытое не бьёт сильнее, чем выход из ниши"
         );
+    }
+
+    #[test]
+    fn popularity_breaks_ties_between_equally_similar_titles_but_does_not_beat_a_clear_interest_lead()
+     {
+        let popular = Candidate {
+            popularity: 0.95,
+            ..cand(Some(7.0), 1000)
+        };
+        let quiet = Candidate {
+            popularity: 0.20,
+            ..cand(Some(7.0), 1000)
+        };
+        let a = assessment(0.5, 0.0, 0.0);
+        assert!(rank(&a, &popular) > rank(&a, &quiet));
+        assert!((rank(&a, &popular) - rank(&a, &quiet) - POPULARITY_WEIGHT * 0.75).abs() < 1e-9);
+        // заметно более близкий по интересу тайтл остаётся выше самого популярного
+        assert!(
+            rank(&assessment(0.8, 0.0, 0.0), &quiet) > rank(&assessment(0.5, 0.0, 0.0), &popular)
+        );
+        assert!(rank_with(&a, &popular, 0.0) < rank(&a, &popular));
     }
 
     #[test]
