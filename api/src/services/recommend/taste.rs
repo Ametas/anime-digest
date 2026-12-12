@@ -132,6 +132,8 @@ pub struct ProfileEntry {
     pub tags: Vec<String>,
     /// Название для «похоже на …».
     pub name: String,
+    /// Франшиза каталога: единица наблюдения для интереса и проверки; у тайтла без франшизы — `None` (он сам себе франшиза).
+    pub franchise: Option<i64>,
 }
 
 /// Сигнал одной записи.
@@ -143,6 +145,7 @@ pub struct TitleSignal {
     pub name: String,
     pub status: Status,
     pub rating: Option<i16>,
+    pub franchise: Option<i64>,
     /// Признаки тайтла: жанры (`similar::genre_feature`) и теги каталога; по ним считается сходство тайтлов.
     pub features: Vec<String>,
 }
@@ -234,10 +237,11 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
             name: e.name.clone(),
             status: e.status,
             rating: e.rating,
+            franchise: e.franchise,
             features: e
                 .genres
                 .iter()
-                .map(|(id, _)| super::similar::genre_feature(*id))
+                .map(|(id, name)| super::similar::genre_feature(*id, name))
                 .chain(e.tags.iter().cloned())
                 .collect(),
         });
@@ -303,6 +307,7 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
 struct Row {
     title_id: i64,
     name: String,
+    franchise: Option<i64>,
     status: Status,
     rating: Option<i16>,
     genre_ids: Vec<i64>,
@@ -312,17 +317,18 @@ struct Row {
 /// Профиль пользователя по его дневнику. Берутся только видимые тайтлы (единый предикат `visible!`) и невзрослые жанры.
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, e.status, e.rating,
+        "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, ft.franchise_id as franchise, e.status, e.rating,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
                 coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names
          from diary.entries e
          join catalog.titles t on t.id = e.title_id
+         left join catalog.franchise_titles ft on ft.title_id = t.id
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          where e.user_id = $1 and ",
         visible!("t"),
         "
-         group by e.title_id, t.name_ru, t.name_orig, e.status, e.rating"
+         group by e.title_id, t.name_ru, t.name_orig, ft.franchise_id, e.status, e.rating"
     ))
     .bind(user_id)
     .fetch_all(db)
@@ -338,6 +344,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
             genres: r.genre_ids.into_iter().zip(r.genre_names).collect(),
             tags: tags.remove(&r.title_id).unwrap_or_default(),
             name: r.name,
+            franchise: r.franchise,
         })
         .collect();
     Ok(build(&entries))
@@ -445,6 +452,7 @@ mod tests {
             genres: genres.iter().map(|(g, n)| (*g, (*n).to_string())).collect(),
             tags: Vec::new(),
             name: format!("t{id}"),
+            franchise: None,
         }
     }
 

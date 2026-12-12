@@ -6368,6 +6368,12 @@ components:
           items:
             type: string
           description: 'Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).'
+        franchise:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Франшиза каталога (сезоны одной франшизы вкус считает один раз); у тайтла без франшизы пусто.
         name:
           type: string
         rating:
@@ -7365,7 +7371,7 @@ components:
       additionalProperties: false
     MatchedTag:
       type: object
-      description: 'Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
+      description: 'Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
       required:
       - key
       - ru
@@ -10125,21 +10131,26 @@ components:
     TasteFit:
       type: object
       description: |-
-        Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
-        (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+        Насколько можно верить оценкам похожих тайтлов: каждая франшиза дневника с оценкой угадывается по остальным франшизам (не по своим сезонам), число — корреляция
+        предсказания с настоящей оценкой (−1…1; около нуля — не лучше случайного). Пока она не заметно выше нуля, оценки на порядок не влияют вовсе.
+      required:
+      - trust
+      - rated_franchises
       properties:
-        by_features:
+        rated_franchises:
+          type: integer
+          format: int64
+          description: Сколько франшиз с оценкой участвует в проверке.
+        trust:
+          type: number
+          format: double
+          description: Какая доля влияния оценок включена, 0…1 (0 — порядок строится только по сходству с тем, что вы смотрите).
+        validation:
           type:
           - number
           - 'null'
           format: double
-          description: По весам жанров и тегов.
-        by_similarity:
-          type:
-          - number
-          - 'null'
-          format: double
-          description: По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
+          description: Корреляция проверки по франшизам; `null` — франшиз с оценкой мало.
     TasteGenre:
       type: object
       required:
@@ -10149,7 +10160,7 @@ components:
         count:
           type: integer
           format: int64
-          description: Сколько ваших тайтлов с этим жанром учтено.
+          description: В скольких франшизах вашей истории встречается жанр.
         name:
           type: string
     TasteSummary:
@@ -10157,30 +10168,17 @@ components:
       required:
       - signal_titles
       - rated_titles
-      - loved_genres
-      - disliked_genres
-      - loved_tags
-      - disliked_tags
+      - franchises
+      - typical_genres
+      - typical_tags
       - fit
       properties:
-        disliked_genres:
-          type: array
-          items:
-            $ref: '#/components/schemas/TasteGenre'
-        disliked_tags:
-          type: array
-          items:
-            $ref: '#/components/schemas/TasteTag'
         fit:
           $ref: '#/components/schemas/TasteFit'
-        loved_genres:
-          type: array
-          items:
-            $ref: '#/components/schemas/TasteGenre'
-        loved_tags:
-          type: array
-          items:
-            $ref: '#/components/schemas/TasteTag'
+        franchises:
+          type: integer
+          format: int64
+          description: 'Сколько разных франшиз в вашей истории: сезоны одной франшизы вкус считают один раз.'
         rated_titles:
           type: integer
           format: int64
@@ -10189,6 +10187,16 @@ components:
           type: integer
           format: int64
           description: Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
+        typical_genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteGenre'
+          description: Жанры, которые в вашей истории встречаются заметно чаще, чем в каталоге.
+        typical_tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TasteTag'
+          description: Теги, которые в вашей истории встречаются заметно чаще, чем в каталоге.
     TasteTag:
       type: object
       description: Тег вкуса; у тегов-уровней `bucket` — `low` (0–1) или `high` (2–3).
@@ -10204,6 +10212,7 @@ components:
         count:
           type: integer
           format: int64
+          description: В скольких франшизах вашей истории встречается тег.
         key:
           type: string
         ru:

@@ -3,6 +3,7 @@
 
 pub mod browse;
 pub mod continuations;
+pub mod diversity;
 pub mod facets;
 pub mod order;
 pub mod rules;

@@ -12,9 +12,10 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    order::{Candidate, MatchedTag, Weights, features_of, matched_genres, matched_tags, rank},
+    diversity::diversify,
+    order::{Candidate, MatchedTag, features_of, matched_genres, matched_tags, rank},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
-    similar::{self, Known, Space},
+    similar::{self, Item, Model, Space},
     tag_filters::{self, TagBadge, TagFilters},
     taste::{self, TasteProfile},
 };
@@ -158,7 +159,8 @@ async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candid
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
                 coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names,
                 coalesce((select array_agg(c.tag order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_keys,
-                coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_levels
+                coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_levels,
+                (select ft.franchise_id from catalog.franchise_titles ft where ft.title_id = t.id limit 1) as franchise
          from catalog.titles t
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
@@ -245,6 +247,8 @@ struct Pick {
     in_progress: bool,
     approximate: bool,
     similar_to: Vec<String>,
+    franchise: Option<i64>,
+    item: Item,
 }
 
 #[derive(FromRow)]
@@ -276,10 +280,8 @@ pub async fn recommend(
     } else {
         Some(untagged_hidden(db, user_id, filters).await?)
     };
-    let weights = Weights::from_profile(&profile);
-    let (idf, unseen) = similar::load_idf(db).await?;
-    let mut space = Space::new(idf, unseen);
-    let known: Vec<Known> = profile.titles.iter().map(|t| space.known(t)).collect();
+    let mut space: Space = similar::load_space(db).await?;
+    let model = Model::build(&mut space, &profile.titles);
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -305,16 +307,14 @@ pub async fn recommend(
                 continue;
             };
             let (tag, after, in_progress) = tag_of(label);
-            let (similar_taste, similar_to) = by_id.get(&id).map_or((0.0, Vec::new()), |c| {
-                let item = space.encode(features_of(c));
-                space.predict(&known, &item, None)
-            });
-            let base = by_id
-                .get(&id)
-                .map_or(0.0, |c| rank(&weights, c, similar_taste));
+            let Some(c) = by_id.get(&id) else {
+                continue;
+            };
+            let item = space.candidate(features_of(c));
+            let a = model.assess(&item, None);
             picks.push(Pick {
                 id,
-                rank: base
+                rank: rank(&a, c)
                     + if tag == Tag::Sequel {
                         SEQUEL_BONUS
                     } else {
@@ -324,11 +324,24 @@ pub async fn recommend(
                 after,
                 in_progress,
                 approximate,
-                similar_to,
+                similar_to: a.similar_to,
+                franchise: c.franchise,
+                item,
             });
         }
     }
-    picks.sort_by(|a, b| b.rank.total_cmp(&a.rank).then(a.id.cmp(&b.id)));
+    let picks = diversify(
+        picks,
+        |p| p.rank,
+        // одна запись на франшизу — только среди нового; продолжения, приквелы и побочные истории франшиз дневника показываются как есть
+        |p| {
+            matches!(p.tag, Tag::Fresh | Tag::InPlans)
+                .then_some(p.franchise)
+                .flatten()
+        },
+        |p| p.id,
+        |a, b| Space::similarity(&a.item, &b.item),
+    );
     let pool = picks.len() as i64;
     let page: Vec<Pick> = picks
         .into_iter()
@@ -372,7 +385,7 @@ pub async fn recommend(
             continue;
         };
         let (genres, matched) = by_id.get(&p.id).map_or((Vec::new(), Vec::new()), |c| {
-            (c.genre_names.clone(), matched_genres(&weights, c))
+            (c.genre_names.clone(), matched_genres(&model, c))
         });
         items.push(Recommendation {
             title,
@@ -385,7 +398,7 @@ pub async fn recommend(
             tags: tags.remove(&p.id).unwrap_or_default(),
             matched_tags: by_id
                 .get(&p.id)
-                .map_or_else(Vec::new, |c| matched_tags(&weights, c)),
+                .map_or_else(Vec::new, |c| matched_tags(&model, c)),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });

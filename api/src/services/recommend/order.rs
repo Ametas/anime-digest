@@ -1,38 +1,28 @@
-//! Порядок выдачи подбора: вкус (жанры и теги из профиля пользователя), качество (оценка каталога) и малый бонус популярности. Здесь же «почему подходит»
-//! по любимым тегам. Чистые функции без БД: кандидата читает `browse`, профиль строит `taste`.
-
-use std::collections::HashMap;
+//! Порядок выдачи подбора: интерес (сходство с франшизами дневника, `similar`), малая надбавка за оценки похожих франшиз (только когда их проверка на новых
+//! франшизах это позволила) и ограниченный бонус качества каталога. Здесь же «почему подходит» по характерным для истории признакам. Чистые функции без БД:
+//! кандидата читает `browse`, модель строит `similar`.
 
 use serde::Serialize;
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::taste::{LIKED, TasteProfile};
+use super::similar::{Assessment, Model, genre_feature};
 use crate::services::tags::vocab::{self, feature_key, split_feature};
 
-/// Вес вкуса (среднее по жанрам тайтла), качества (оценка и популярность) и бонус продолжения в итоговом порядке.
-const TASTE_WEIGHT: f64 = 1.0;
-const QUALITY_WEIGHT: f64 = 0.35;
-/// Бонус популярности не больше этого значения (логарифм числа участников Shikimori, 100 тыс. участников — максимум).
-const POPULARITY_MAX: f64 = 0.15;
-/// Сколько совпавших любимых тегов показываем.
-const MATCHED_TAGS: usize = 3;
-/// Сколько совпавших любимых жанров показываем.
+/// Вес надбавки за оценки похожих франшиз (она уже умножена на доверие, поэтому реальный вклад обычно меньше).
+const SATISFACTION_WEIGHT: f64 = 0.20;
+/// Вес качества каталога: выбирать между подходящими, а не определять сам круг поиска.
+const QUALITY_WEIGHT: f64 = 0.12;
+/// Штраф за каждую единицу интереса ниже порога ниши: тайтл вне вкусовой области уходит вниз выдачи, но не пропадает совсем.
+const NICHE_PENALTY: f64 = 2.0;
+/// Сглаживание оценки каталога: сколько «средних голосов» добавляется к числу участников, и среднее каталога.
+const QUALITY_PRIOR: f64 = 300.0;
+const QUALITY_MEAN: f64 = 7.0;
+/// Сколько совпавших характерных жанров и тегов показываем.
 const MATCHED_GENRES: usize = 3;
-/// Доли двух оценок вкуса: по весам признаков (жанры и теги) и по сходству с тайтлами дневника (`similar`). Сходство точнее ловит «как мои любимые»,
-/// веса признаков держат общие предпочтения. `SIMILAR_GAIN` растягивает предсказание сходства (оно в единицах сигнала и редко выше 0,6) до масштаба весов.
-const WEIGHTS_SHARE: f64 = 0.4;
-const SIMILAR_SHARE: f64 = 0.6;
-const SIMILAR_GAIN: f64 = 1.5;
-/// Вес вкуса по тегам относительно вкуса по жанрам: теги добавляются к жанрам, а не заменяют их. Неизвестный профилю тег добавляет ноль, поэтому
-/// размеченный тайтл с чужими тегами стоит ровно столько же, сколько неразмеченный с теми же жанрами.
-const TAG_WEIGHT: f64 = 1.0;
-/// Нижняя граница масштаба вкуса: у тонкого профиля (мало оценок) слабые веса не раздуваются до «любимого».
-const TASTE_FLOOR: f64 = 0.25;
-/// Вкус после нормировки не выходит за эти пределы: жанры и теги складываются, и сумма может превысить единицу.
-const TASTE_LIMIT: f64 = 1.5;
+const MATCHED_TAGS: usize = 3;
 
-/// Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
+/// Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MatchedTag {
     pub key: String,
@@ -50,15 +40,8 @@ pub(super) struct Candidate {
     /// Теги тайтла (текущая разметка) и их уровни: параллельные массивы, у флагов уровень пуст.
     pub tag_keys: Vec<String>,
     pub tag_levels: Vec<Option<i16>>,
-}
-
-/// Все признаки кандидата для сходства: жанры (`similar::genre_feature`) и теги.
-pub(super) fn features_of(c: &Candidate) -> Vec<String> {
-    c.genre_ids
-        .iter()
-        .map(|g| super::similar::genre_feature(*g))
-        .chain(tag_features_of(c))
-        .collect()
+    /// Франшиза каталога; у тайтла без франшизы — `None`.
+    pub franchise: Option<i64>,
 }
 
 /// Признаки кандидата по тегам (`vocab::feature_key`): флаг — ключ, уровень — ключ с корзиной.
@@ -69,92 +52,62 @@ fn tag_features_of(c: &Candidate) -> impl Iterator<Item = String> + '_ {
         .map(|(tag, level)| feature_key(tag, *level))
 }
 
-/// Веса вкуса пользователя для порядка и «почему подходит». `scale` — самый сильный вес профиля (не меньше `TASTE_FLOOR`): вкус кандидата делится на него,
-/// чтобы самая любимая черта давала единицу и не тонула рядом с оценкой каталога и популярностью.
-pub(super) struct Weights {
-    genres: HashMap<i64, f64>,
-    tags: HashMap<String, f64>,
-    scale: f64,
+/// Все признаки кандидата: жанры (дублирующие теги сведены к ним) и теги.
+pub(super) fn features_of(c: &Candidate) -> Vec<String> {
+    c.genre_ids
+        .iter()
+        .zip(&c.genre_names)
+        .map(|(id, name)| genre_feature(*id, name))
+        .chain(tag_features_of(c))
+        .collect()
 }
 
-impl Weights {
-    pub fn new(genres: HashMap<i64, f64>, tags: HashMap<String, f64>) -> Self {
-        let scale = genres
-            .values()
-            .chain(tags.values())
-            .fold(TASTE_FLOOR, |m, w| m.max(w.abs()));
-        Weights {
-            genres,
-            tags,
-            scale,
-        }
-    }
-
-    pub fn from_profile(p: &TasteProfile) -> Self {
-        Self::new(
-            p.genres.iter().map(|g| (g.id, g.weight)).collect(),
-            p.tags.iter().map(|t| (t.key.clone(), t.weight)).collect(),
-        )
-    }
+/// Качество каталога 0…1: оценка, сглаженная числом участников (мало участников — оценка ближе к среднему каталога), в границах 6…9.
+/// Число участников — приближение числа голосов: другого счётчика в каталоге нет.
+pub(super) fn quality(c: &Candidate) -> f64 {
+    let raw = c.score.map_or(QUALITY_MEAN, |s| {
+        (f64::from(c.members) * s + QUALITY_PRIOR * QUALITY_MEAN)
+            / (f64::from(c.members) + QUALITY_PRIOR)
+    });
+    ((raw - 6.0) / 3.0).clamp(0.0, 1.0)
 }
 
-/// Итоговая оценка порядка (`similar` — предсказание по сходству с дневником): вкус и качество (оценка и популярность). Вкус — среднее веса жанров тайтла (неизвестные жанры дают ноль) плюс среднее веса его
-/// тегов (неизвестные дают ноль): жанры у источников неполны, теги закрывают этот пробел. Сумма делится на самый сильный вес профиля.
-pub(super) fn rank(w: &Weights, c: &Candidate, similar: f64) -> f64 {
-    let genre_taste = if c.genre_ids.is_empty() {
-        0.0
-    } else {
-        c.genre_ids
-            .iter()
-            .map(|g| w.genres.get(g).copied().unwrap_or(0.0))
-            .sum::<f64>()
-            / c.genre_ids.len() as f64
-    };
-    let features: Vec<String> = tag_features_of(c).collect();
-    let tag_taste = if features.is_empty() {
-        0.0
-    } else {
-        features
-            .iter()
-            .map(|f| w.tags.get(f).copied().unwrap_or(0.0))
-            .sum::<f64>()
-            / features.len() as f64
-    };
-    let by_weights = (genre_taste + TAG_WEIGHT * tag_taste) / w.scale;
-    let taste = (WEIGHTS_SHARE * by_weights + SIMILAR_SHARE * SIMILAR_GAIN * similar)
-        .clamp(-TASTE_LIMIT, TASTE_LIMIT);
-    let quality = c.score.map_or(0.0, |s| ((s - 7.0) / 3.0).clamp(-1.0, 1.0));
-    let popularity = ((f64::from(c.members) + 1.0).log10() / 5.0).clamp(0.0, 1.0) * POPULARITY_MAX;
-    TASTE_WEIGHT * taste + QUALITY_WEIGHT * quality + popularity
+/// Итоговая оценка порядка. Интерес даёт основу (0…1), надбавка за оценки и качество каталога только двигают внутри уже подходящего, а ниша держит остальное внизу.
+pub(super) fn rank(a: &Assessment, c: &Candidate) -> f64 {
+    a.interest + SATISFACTION_WEIGHT * a.satisfaction + QUALITY_WEIGHT * (quality(c) - 0.5)
+        - NICHE_PENALTY * a.below_niche
 }
 
-/// «Любимое» для объяснения: вес не меньше порога «понравилось» (`LIKED`). Ничтожный плюс у общего жанра или тега («взрослые герои» есть почти у всех) любовью не считается.
-fn loved(weight: f64) -> bool {
-    weight >= LIKED
-}
-
-/// Любимые жанры кандидата для «почему подходит», самые весомые первыми.
-pub(super) fn matched_genres(w: &Weights, c: &Candidate) -> Vec<String> {
-    let mut m: Vec<(f64, &String)> = c
+/// Характерные для истории жанры кандидата для «почему подходит», самые сильные первыми.
+pub(super) fn matched_genres(m: &Model, c: &Candidate) -> Vec<String> {
+    let mut found: Vec<(f64, &String)> = c
         .genre_ids
         .iter()
         .zip(&c.genre_names)
-        .filter_map(|(g, n)| w.genres.get(g).filter(|x| loved(**x)).map(|x| (*x, n)))
+        .filter_map(|(id, name)| {
+            let score = m.typical_score(&genre_feature(*id, name));
+            (score > 0.0).then_some((score, name))
+        })
         .collect();
-    m.sort_by(|a, b| b.0.total_cmp(&a.0));
-    m.into_iter()
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found
+        .into_iter()
         .take(MATCHED_GENRES)
         .map(|(_, n)| n.clone())
         .collect()
 }
 
-/// Любимые теги кандидата для «почему подходит», самые весомые первыми.
-pub(super) fn matched_tags(w: &Weights, c: &Candidate) -> Vec<MatchedTag> {
-    let mut m: Vec<(f64, String)> = tag_features_of(c)
-        .filter_map(|f| w.tags.get(&f).filter(|x| loved(**x)).map(|x| (*x, f)))
+/// Характерные для истории теги кандидата для «почему подходит», самые сильные первыми.
+pub(super) fn matched_tags(m: &Model, c: &Candidate) -> Vec<MatchedTag> {
+    let mut found: Vec<(f64, String)> = tag_features_of(c)
+        .filter_map(|f| {
+            let score = m.typical_score(&f);
+            (score > 0.0).then_some((score, f))
+        })
         .collect();
-    m.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    m.into_iter()
+    found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    found
+        .into_iter()
         .take(MATCHED_TAGS)
         .filter_map(|(_, feature)| {
             let (key, bucket) = split_feature(&feature);
@@ -172,174 +125,72 @@ pub(super) fn matched_tags(w: &Weights, c: &Candidate) -> Vec<MatchedTag> {
 mod tests {
     use super::*;
 
-    fn cand(genres: &[i64], score: Option<f64>, members: i32) -> Candidate {
+    fn cand(score: Option<f64>, members: i32) -> Candidate {
         Candidate {
             id: 1,
             score,
             members,
-            genre_ids: genres.to_vec(),
-            genre_names: genres.iter().map(|g| format!("g{g}")).collect(),
-            tag_keys: Vec::new(),
-            tag_levels: Vec::new(),
+            genre_ids: vec![],
+            genre_names: vec![],
+            tag_keys: vec![],
+            tag_levels: vec![],
+            franchise: None,
         }
     }
 
-    fn tagged(mut c: Candidate, tags: &[(&str, Option<i16>)]) -> Candidate {
-        c.tag_keys = tags.iter().map(|(t, _)| (*t).to_string()).collect();
-        c.tag_levels = tags.iter().map(|(_, l)| *l).collect();
-        c
-    }
-
-    fn weights(genres: &[(i64, f64)], tags: &[(&str, f64)]) -> Weights {
-        Weights::new(
-            genres.iter().copied().collect(),
-            tags.iter().map(|(k, w)| ((*k).to_string(), *w)).collect(),
-        )
+    fn assessment(interest: f64, below: f64, satisfaction: f64) -> Assessment {
+        Assessment {
+            interest,
+            below_niche: below,
+            satisfaction,
+            similar_to: vec![],
+        }
     }
 
     #[test]
-    fn a_loved_genre_lifts_a_title_and_a_disliked_one_sinks_it() {
-        let w = weights(&[(1, 0.8), (2, -0.8)], &[]);
-        let loved = rank(&w, &cand(&[1], Some(7.0), 1000), 0.0);
-        let neutral = rank(&w, &cand(&[3], Some(7.0), 1000), 0.0);
-        let disliked = rank(&w, &cand(&[2], Some(7.0), 1000), 0.0);
-        assert!(loved > neutral && neutral > disliked);
-    }
-
-    #[test]
-    fn a_loved_tag_lifts_a_tagged_title_and_unknown_tags_change_nothing() {
-        let w = weights(
-            &[],
-            &[("isekai", 0.8), ("school", -0.8), ("fanservice:high", 0.6)],
-        );
-        let base = || cand(&[], Some(7.0), 1000);
-        let loved = rank(&w, &tagged(base(), &[("isekai", None)]), 0.0);
-        let disliked = rank(&w, &tagged(base(), &[("school", None)]), 0.0);
-        let untagged = rank(&w, &base(), 0.0);
-        assert!(loved > untagged && untagged > disliked);
-        // уровень читается корзиной: высокий фансервис любим, низкий профилю неизвестен
-        let high = rank(&w, &tagged(base(), &[("fanservice", Some(3))]), 0.0);
-        let low = rank(&w, &tagged(base(), &[("fanservice", Some(0))]), 0.0);
-        assert!(high > low);
+    fn interest_leads_and_catalog_quality_only_moves_within_the_niche() {
+        // чуть более близкий по интересу тайтл со средней оценкой обгоняет «легенду» дальше от истории
+        let near = rank(&assessment(0.62, 0.0, 0.0), &cand(Some(7.4), 20_000));
+        let legend = rank(&assessment(0.55, 0.0, 0.0), &cand(Some(9.3), 900_000));
+        assert!(near > legend, "{near} <= {legend}");
+        // при равном интересе решает качество
         assert!(
-            (low - untagged).abs() < 1e-9,
-            "неизвестные профилю теги вкус не меняют"
+            rank(&assessment(0.6, 0.0, 0.0), &cand(Some(9.0), 100_000))
+                > rank(&assessment(0.6, 0.0, 0.0), &cand(Some(7.0), 100_000))
         );
     }
 
     #[test]
-    fn one_common_tag_does_not_outweigh_a_title_that_matches_several_loved_ones() {
-        // раньше средний вес считался только по известным тегам: единственный общий тег давал тайтлу полный вес
-        let w = weights(
-            &[],
-            &[
-                ("adult_cast", 0.2),
-                ("game_world", 0.8),
-                ("tournament_battles", 0.7),
-                ("weak_to_strong", 0.6),
-            ],
-        );
-        let base = || cand(&[], Some(7.0), 1000);
-        let common = rank(
-            &w,
-            &tagged(
-                base(),
-                &[
-                    ("adult_cast", None),
-                    ("romance_main", None),
-                    ("slow_burn", None),
-                    ("slice_of_life", None),
-                ],
-            ),
-            0.0,
-        );
-        let rpg = rank(
-            &w,
-            &tagged(
-                base(),
-                &[
-                    ("game_world", None),
-                    ("tournament_battles", None),
-                    ("weak_to_strong", None),
-                    ("romance_main", None),
-                ],
-            ),
-            0.0,
-        );
-        assert!(rpg > common, "{rpg} <= {common}");
+    fn a_title_outside_the_niche_sinks_below_every_title_inside_it() {
+        let outside = rank(&assessment(0.2, 0.15, 0.0), &cand(Some(9.5), 1_000_000));
+        let inside_weak = rank(&assessment(0.45, 0.0, 0.0), &cand(Some(6.0), 1_000));
+        assert!(inside_weak > outside, "{inside_weak} <= {outside}");
     }
 
     #[test]
-    fn taste_is_normalized_so_it_can_beat_a_catalog_legend() {
-        // самый сильный вес профиля даёт единицу вкуса: тайтл по любимому жанру со средней оценкой обгоняет «легенду» вне вкуса
-        let w = weights(&[(1, 0.4), (2, 0.0)], &[]);
-        let liked = rank(&w, &cand(&[1], Some(7.5), 5_000), 0.0);
-        let legend = rank(&w, &cand(&[2], Some(9.2), 900_000), 0.0);
-        assert!(liked > legend, "{liked} <= {legend}");
-    }
-
-    #[test]
-    fn only_clearly_loved_features_are_named_and_the_strongest_come_first() {
-        let w = weights(
-            &[(1, 0.05), (2, 0.5)],
-            &[
-                ("isekai", 0.4),
-                ("adult_cast", 0.04),
-                ("fanservice:high", 0.9),
-            ],
+    fn quality_is_smoothed_by_the_number_of_members() {
+        let few = quality(&cand(Some(9.5), 20));
+        let many = quality(&cand(Some(9.0), 200_000));
+        assert!(
+            many > few,
+            "оценка 9,5 от двадцати участников не выше 9,0 от двухсот тысяч: {few} {many}"
         );
-        let c = tagged(
-            cand(&[1, 2], Some(7.0), 1000),
-            &[
-                ("isekai", None),
-                ("adult_cast", None),
-                ("harem", None),
-                ("fanservice", Some(3)),
-            ],
-        );
-        let tags = matched_tags(&w, &c);
-        let got: Vec<(&str, Option<&str>)> = tags
-            .iter()
-            .map(|t| (t.key.as_str(), t.bucket.as_deref()))
-            .collect();
         assert_eq!(
-            got,
-            [("fanservice", Some("high")), ("isekai", None)],
-            "ничтожный плюс общего тега любовью не считается"
-        );
-        assert_eq!(tags[1].ru, "Исекай");
-        assert_eq!(
-            matched_genres(&w, &c),
-            ["g2"],
-            "жанр с весом 0,05 не «нравится»"
+            quality(&cand(None, 0)),
+            (QUALITY_MEAN - 6.0) / 3.0,
+            "без оценки — средняя"
         );
     }
 
     #[test]
-    fn similarity_to_loved_titles_lifts_and_to_disliked_ones_sinks_beyond_the_weights() {
-        let w = weights(&[], &[]);
-        let base = cand(&[], Some(7.0), 1000);
+    fn satisfaction_adds_a_small_signed_shift() {
+        let base = rank(&assessment(0.5, 0.0, 0.0), &cand(Some(7.0), 1000));
+        assert!(rank(&assessment(0.5, 0.0, 0.8), &cand(Some(7.0), 1000)) > base);
+        assert!(rank(&assessment(0.5, 0.0, -0.8), &cand(Some(7.0), 1000)) < base);
         assert!(
-            rank(&w, &base, 0.6) > rank(&w, &base, 0.0)
-                && rank(&w, &base, -0.6) < rank(&w, &base, 0.0)
+            (rank(&assessment(0.5, 0.0, 1.0), &cand(Some(7.0), 1000)) - base - SATISFACTION_WEIGHT)
+                .abs()
+                < 1e-9
         );
-    }
-
-    #[test]
-    fn quality_breaks_ties_and_a_missing_score_is_neutral() {
-        let w = weights(&[], &[]);
-        assert!(
-            rank(&w, &cand(&[], Some(9.0), 1000), 0.0) > rank(&w, &cand(&[], Some(6.0), 1000), 0.0)
-        );
-        let none = rank(&w, &cand(&[], None, 1000), 0.0);
-        assert!(rank(&w, &cand(&[], Some(8.0), 1000), 0.0) > none);
-    }
-
-    #[test]
-    fn popularity_is_a_small_bonus_only() {
-        let w = weights(&[], &[]);
-        let big = rank(&w, &cand(&[], Some(7.0), 1_000_000), 0.0);
-        let small = rank(&w, &cand(&[], Some(7.0), 10), 0.0);
-        assert!(big > small && big - small <= POPULARITY_MAX + 1e-9);
     }
 }

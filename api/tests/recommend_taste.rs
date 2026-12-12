@@ -86,10 +86,23 @@ async fn an_empty_diary_gives_an_empty_profile(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn the_taste_summary_names_what_you_love_and_leaves_out_what_every_title_has(pool: PgPool) {
+async fn the_taste_summary_names_what_stands_out_in_the_history_and_leaves_out_what_every_title_has(
+    pool: PgPool,
+) {
     let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
     app.user_id(USER).await;
     let drama = (11, "Drama", "Драма");
+    // фон каталога: тридцать тайтлов со «взрослыми героями» (он общий для всего каталога), чтобы «игровой мир» и «турниры» выделялись на нём
+    for i in 0..30 {
+        let filler = app
+            .seed(&show(
+                900 + i,
+                &format!("Filler {i}"),
+                (13, "Comedy", "Комедия"),
+            ))
+            .await;
+        tagged(&app, filler, "batch", &[("adult_cast", None)]).await;
+    }
     // шесть любимых тайтлов с RPG и мечами и шесть нелюбимых с романтикой; «взрослые герои» есть у всех двенадцати
     for i in 0..6 {
         let loved = add(
@@ -137,13 +150,27 @@ async fn the_taste_summary_names_what_you_love_and_leaves_out_what_every_title_h
             .map(|t| t["key"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(
-        keys("loved_tags"),
-        ["game_world", "tournament_battles"],
-        "общий тег вкуса не задаёт"
+    let tags = keys("typical_tags");
+    assert!(
+        tags.iter().any(|k| k == "game_world") && tags.iter().any(|k| k == "tournament_battles"),
+        "{tags:?}"
     );
-    assert_eq!(keys("disliked_tags"), ["romance_main"]);
-    assert_eq!(r.body["loved_tags"][0]["ru"], "Игровой мир");
+    assert!(
+        !tags.iter().any(|k| k == "adult_cast"),
+        "общий для всех тег не характерен: {tags:?}"
+    );
+    let game = r.body["typical_tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "game_world")
+        .unwrap();
+    assert_eq!(
+        (game["ru"].as_str(), game["count"].as_i64()),
+        (Some("Игровой мир"), Some(6))
+    );
+    assert_eq!(r.body["franchises"], 12);
+    assert_eq!(r.body["fit"]["rated_franchises"], 12);
     assert_eq!(
         (
             r.body["signal_titles"].as_i64(),
