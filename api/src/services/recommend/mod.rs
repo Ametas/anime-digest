@@ -4,6 +4,8 @@
 pub mod browse;
 pub mod continuations;
 pub mod facets;
+pub mod order;
 pub mod rules;
+pub mod tag_features;
 pub mod tag_filters;
 pub mod taste;

@@ -12,6 +12,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
+    order::{Candidate, MatchedTag, matched_tags, rank},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     tag_filters::{self, TagBadge, TagFilters},
     taste::{self, TasteProfile},
@@ -36,12 +37,8 @@ pub const DEFAULT_LIMIT: i64 = 20;
 pub const MAX_LIMIT: i64 = 50;
 pub const MAX_OFFSET: i64 = 500;
 
-/// Вес вкуса (среднее по жанрам тайтла), качества (оценка и популярность) и бонус продолжения в итоговом порядке.
-const TASTE_WEIGHT: f64 = 1.0;
-const QUALITY_WEIGHT: f64 = 0.35;
+/// Бонус продолжения в итоговом порядке (веса вкуса и качества — в `order`).
 const SEQUEL_BONUS: f64 = 0.5;
-/// Бонус популярности не больше этого значения (логарифм числа участников Shikimori, 100 тыс. участников — максимум).
-const POPULARITY_MAX: f64 = 0.15;
 /// Сколько совпавших любимых жанров показываем.
 const MATCHED_GENRES: usize = 3;
 /// Длина краткого сюжета, знаков.
@@ -115,6 +112,8 @@ pub struct Recommendation {
     pub matched_genres: Vec<String>,
     /// Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.
     pub tags: Vec<TagBadge>,
+    /// Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+    pub matched_tags: Vec<MatchedTag>,
     /// Краткий сюжет из каталога.
     pub synopsis: Option<String>,
     /// Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
@@ -133,15 +132,6 @@ pub struct Recommendations {
     pub profile_ready: bool,
     /// Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).
     pub untagged_hidden: Option<i64>,
-}
-
-#[derive(FromRow)]
-struct Candidate {
-    id: i64,
-    score: Option<f64>,
-    members: i32,
-    genre_ids: Vec<i64>,
-    genre_names: Vec<String>,
 }
 
 /// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, год, вид, жанры.
@@ -165,7 +155,9 @@ async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candid
     Ok(sqlx::query_as(concat!(
         "select t.id, t.score::float8 as score, t.members,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
-                coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names
+                coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names,
+                coalesce((select array_agg(c.tag order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_keys,
+                coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_levels
          from catalog.titles t
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
@@ -208,22 +200,6 @@ async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, 
     .bind(VOCAB_VERSION)
     .fetch_one(db)
     .await?)
-}
-
-/// Итоговая оценка порядка: вкус (среднее веса жанров тайтла; неизвестные жанры дают ноль) и качество (оценка и популярность).
-fn rank(weights: &HashMap<i64, f64>, c: &Candidate) -> f64 {
-    let taste = if c.genre_ids.is_empty() {
-        0.0
-    } else {
-        c.genre_ids
-            .iter()
-            .map(|g| weights.get(g).copied().unwrap_or(0.0))
-            .sum::<f64>()
-            / c.genre_ids.len() as f64
-    };
-    let quality = c.score.map_or(0.0, |s| ((s - 7.0) / 3.0).clamp(-1.0, 1.0));
-    let popularity = ((f64::from(c.members) + 1.0).log10() / 5.0).clamp(0.0, 1.0) * POPULARITY_MAX;
-    TASTE_WEIGHT * taste + QUALITY_WEIGHT * quality + popularity
 }
 
 /// Краткий сюжет: первые предложения до `SYNOPSIS_CHARS` знаков, без переводов строк. Пусто — `None`.
@@ -299,6 +275,11 @@ pub async fn recommend(
         Some(untagged_hidden(db, user_id, filters).await?)
     };
     let weights: HashMap<i64, f64> = profile.genres.iter().map(|g| (g.id, g.weight)).collect();
+    let tag_weights: HashMap<String, f64> = profile
+        .tags
+        .iter()
+        .map(|t| (t.key.clone(), t.weight))
+        .collect();
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -324,7 +305,9 @@ pub async fn recommend(
                 continue;
             };
             let (tag, after, in_progress) = tag_of(label);
-            let base = by_id.get(&id).map_or(0.0, |c| rank(&weights, c));
+            let base = by_id
+                .get(&id)
+                .map_or(0.0, |c| rank(&weights, &tag_weights, c));
             picks.push(Pick {
                 id,
                 rank: base
@@ -375,6 +358,11 @@ pub async fn recommend(
         .into_iter()
         .map(|r| (r.title.t_id, (r.title.into(), r.description)))
         .collect();
+    let love_tags: HashMap<String, f64> = tag_weights
+        .iter()
+        .filter(|(_, w)| **w > 0.0)
+        .map(|(k, w)| (k.clone(), *w))
+        .collect();
     let love: HashMap<i64, f64> = weights
         .iter()
         .filter(|(_, w)| **w > 0.0)
@@ -412,6 +400,9 @@ pub async fn recommend(
             genres,
             matched_genres: matched,
             tags: tags.remove(&p.id).unwrap_or_default(),
+            matched_tags: by_id
+                .get(&p.id)
+                .map_or_else(Vec::new, |c| matched_tags(&love_tags, c)),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
@@ -437,41 +428,6 @@ pub async fn recommend(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn cand(genres: &[i64], score: Option<f64>, members: i32) -> Candidate {
-        Candidate {
-            id: 1,
-            score,
-            members,
-            genre_ids: genres.to_vec(),
-            genre_names: genres.iter().map(|g| format!("g{g}")).collect(),
-        }
-    }
-
-    #[test]
-    fn a_loved_genre_lifts_a_title_and_a_disliked_one_sinks_it() {
-        let w = HashMap::from([(1, 0.8), (2, -0.8)]);
-        let loved = rank(&w, &cand(&[1], Some(7.0), 1000));
-        let neutral = rank(&w, &cand(&[3], Some(7.0), 1000));
-        let disliked = rank(&w, &cand(&[2], Some(7.0), 1000));
-        assert!(loved > neutral && neutral > disliked);
-    }
-
-    #[test]
-    fn quality_breaks_ties_and_a_missing_score_is_neutral() {
-        let w = HashMap::new();
-        assert!(rank(&w, &cand(&[], Some(9.0), 1000)) > rank(&w, &cand(&[], Some(6.0), 1000)));
-        let none = rank(&w, &cand(&[], None, 1000));
-        assert!(rank(&w, &cand(&[], Some(8.0), 1000)) > none);
-    }
-
-    #[test]
-    fn popularity_is_a_small_bonus_only() {
-        let w = HashMap::new();
-        let big = rank(&w, &cand(&[], Some(7.0), 1_000_000));
-        let small = rank(&w, &cand(&[], Some(7.0), 10));
-        assert!(big > small && big - small <= POPULARITY_MAX + 1e-9);
-    }
 
     #[test]
     fn the_synopsis_is_cut_at_a_sentence_or_a_word() {
