@@ -175,20 +175,20 @@ fn general_word(raw: &str, names: &[&str]) -> Option<String> {
     Some(lower)
 }
 
-/// Достаёт JSON-объект из ответа: модель может обернуть его текстом или кодовым блоком.
+/// Достаёт первый JSON-объект из ответа: модель может обернуть его текстом или кодовым блоком, а после него дописать пояснение или второй объект.
+/// Берём ровно один объект с первой `{`, всё после него игнорируем (раньше текст резался до последней `}`, и любой хвост ломал разбор).
 fn json_object(text: &str) -> Result<Value, String> {
-    let (a, b) = (text.find('{'), text.rfind('}'));
-    let (Some(a), Some(b)) = (a, b) else {
+    let Some(start) = text.find('{') else {
         return Err("no JSON object in the answer".into());
     };
-    if b < a {
-        return Err("no JSON object in the answer".into());
-    }
-    let json: Value = serde_json::from_str(&text[a..=b]).map_err(|e| format!("bad JSON: {e}"))?;
-    if json.is_object() {
-        Ok(json)
-    } else {
-        Err("the answer is not an object".into())
+    match serde_json::Deserializer::from_str(&text[start..])
+        .into_iter::<Value>()
+        .next()
+    {
+        Some(Ok(v)) if v.is_object() => Ok(v),
+        Some(Ok(_)) => Err("the answer is not an object".into()),
+        Some(Err(e)) => Err(format!("bad JSON: {e}")),
+        None => Err("no JSON object in the answer".into()),
     }
 }
 
@@ -431,6 +431,24 @@ mod tests {
                 .is_empty()
         );
         assert!(parse_compact("не знаю").is_err());
+    }
+
+    #[test]
+    fn text_or_a_second_object_after_the_json_does_not_break_the_answer() {
+        // это и были 189 ошибок боевого прогона: «trailing characters»
+        let two = "{\"unknown\": false, \"tags\": [\"isekai\"]}\n\n{\"unknown\": true}";
+        assert_eq!(parse_compact(two).unwrap().tags.len(), 1);
+        let prose = "```json\n{\"unknown\": false, \"tags\": [\"harem\", \"comedy:2\"]}\n```\nПоставил по описанию {жанры} источника.";
+        assert_eq!(parse_compact(prose).unwrap().tags.len(), 2);
+        assert_eq!(
+            parse("{\"tags\": []} и ещё {текст}", &[])
+                .unwrap()
+                .tags
+                .len(),
+            0
+        );
+        // оборванный объект по-прежнему ошибка, а не тихо пустой ответ
+        assert!(parse_compact("{\"unknown\": false, \"tags\": [\"isekai\"").is_err());
     }
 
     #[test]
