@@ -35,6 +35,7 @@ function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; pr
     if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady, untagged_hidden: untaggedHidden }); }
     if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
     if (path === '/v1/me/recommendations/continuations') return json({ items: [] });
+    if (path === '/v1/me/recommendations/taste/export') return json({ entries: [{ title_id: 1, name: 'A', status: 'completed', rating: 9, signal: 0.9, features: ['game_world'] }] });
     if (path === '/v1/me/recommendations/taste') return json(taste);
     if (path === '/v1/me/diary/entries' && req.method === 'POST') return json({}, 200);
     return json({}, 404);
@@ -162,5 +163,15 @@ describe('страница «Рекомендации»', () => {
     expect(block).toHaveTextContent('Романтика');
     expect(block).toHaveTextContent('Заходит хуже');
     expect(block).toHaveTextContent('по жанрам и тегам 0,12, по сходству с вашими тайтлами 0,41');
+  });
+
+  it('кнопка «Скопировать данные вкуса» кладёт выгрузку в буфер обмена', async () => {
+    fakeApi({ items: [] });
+    const written: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (v: string) => { written.push(v); } } });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Скопировать данные вкуса' }));
+    expect(await screen.findByText(/Скопировано в буфер обмена/)).toBeInTheDocument();
+    expect(JSON.parse(written[0] ?? '{}').entries[0].name).toBe('A');
   });
 });

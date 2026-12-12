@@ -17,6 +17,7 @@ use crate::{
             facets::{self, Facets},
             rules::Options,
             tag_filters::TagFilters,
+            taste_export::{self, TasteExport},
             taste_summary::{self, TasteSummary},
         },
     },
@@ -204,4 +205,24 @@ pub async fn taste(
 ) -> Result<Json<TasteSummary>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(taste_summary::load(&state.db, ctx.user_id).await?))
+}
+
+/// Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations/taste/export",
+    operation_id = "get_recommendation_taste_export",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = TasteExport),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn taste_export(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<TasteExport>, ApiError> {
+    ensure_enabled(&state)?;
+    Ok(Json(taste_export::load(&state.db, ctx.user_id).await?))
 }

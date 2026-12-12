@@ -141,6 +141,8 @@ pub struct TitleSignal {
     pub signal: f64,
     pub affinity: Affinity,
     pub name: String,
+    pub status: Status,
+    pub rating: Option<i16>,
     /// Признаки тайтла: жанры (`similar::genre_feature`) и теги каталога; по ним считается сходство тайтлов.
     pub features: Vec<String>,
 }
@@ -230,6 +232,8 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
             signal,
             affinity: Affinity::of(signal),
             name: e.name.clone(),
+            status: e.status,
+            rating: e.rating,
             features: e
                 .genres
                 .iter()

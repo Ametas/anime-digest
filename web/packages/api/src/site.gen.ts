@@ -1407,6 +1407,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/taste/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных. */
+        get: operations["get_recommendation_taste_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/referrals": {
         parameters: {
             query?: never;
@@ -2092,6 +2109,33 @@ export interface components {
             items: components["schemas"]["Entry"][];
             /** @description Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть. */
             next_cursor?: string | null;
+        };
+        ExportEntry: {
+            /** @description Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`). */
+            features: string[];
+            name: string;
+            /** Format: int32 */
+            rating?: number | null;
+            /**
+             * Format: double
+             * @description Сигнал вкуса по вашей шкале, −1…1.
+             */
+            signal: number;
+            status: string;
+            /** Format: int64 */
+            title_id: number;
+        };
+        ExportFeature: {
+            feature: string;
+            /**
+             * Format: int64
+             * @description Сколько видимых тайтлов каталога несёт признак.
+             */
+            titles: number;
+        };
+        ExportGenre: {
+            feature: string;
+            name: string;
         };
         Facets: {
             /** @description Жанры, у которых есть видимые тайтлы; самые частые первыми. */
@@ -3332,6 +3376,17 @@ export interface components {
             /** @description `flag` или `level`. */
             kind: string;
             ru: string;
+        };
+        TasteExport: {
+            catalog: components["schemas"]["ExportFeature"][];
+            entries: components["schemas"]["ExportEntry"][];
+            /** @description Названия жанров из признаков. */
+            genres: components["schemas"]["ExportGenre"][];
+            /** @description Шкала оценок относительная (оценок достаточно, чтобы читать их по вашему распределению). */
+            relative_scale: boolean;
+            /** Format: int64 */
+            visible_titles: number;
+            vocab_version: string;
         };
         /**
          * @description Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
@@ -6988,6 +7043,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TasteSummary"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_recommendation_taste_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteExport"];
                 };
             };
             /** @description Функция выключена */

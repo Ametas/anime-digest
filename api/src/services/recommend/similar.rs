@@ -151,8 +151,8 @@ impl Space {
     }
 }
 
-/// Редкость признаков каталога: `ln((N + 1) / (df + 1))`, где `df` — сколько видимых тайтлов несёт признак. Возвращает веса и вес неизвестного признака.
-pub async fn load_idf(db: &PgPool) -> Result<(HashMap<String, f64>, f64), ApiError> {
+/// Сколько видимых тайтлов каталога несёт каждый признак и сколько видимых тайтлов всего.
+pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiError> {
     let total: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
         visible!("t")
@@ -183,6 +183,12 @@ pub async fn load_idf(db: &PgPool) -> Result<(HashMap<String, f64>, f64), ApiErr
     for (tag, level, n) in tags {
         *df.entry(feature_key(&tag, level)).or_default() += n;
     }
+    Ok((df, total))
+}
+
+/// Редкость признаков каталога: `ln((N + 1) / (df + 1))`. Возвращает веса и вес неизвестного признака.
+pub async fn load_idf(db: &PgPool) -> Result<(HashMap<String, f64>, f64), ApiError> {
+    let (df, total) = load_df(db).await?;
     let idf = |n: i64| ((total as f64 + 1.0) / (n as f64 + 1.0)).ln();
     Ok((df.into_iter().map(|(k, n)| (k, idf(n))).collect(), idf(0)))
 }
@@ -211,6 +217,8 @@ mod tests {
             signal,
             affinity: Affinity::of(signal),
             name: name.into(),
+            status: crate::services::diary::Status::Completed,
+            rating: None,
             features: features.iter().map(|f| (*f).to_string()).collect(),
         }
     }

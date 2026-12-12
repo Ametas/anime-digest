@@ -162,3 +162,69 @@ async fn the_taste_summary_is_off_with_the_feature(pool: PgPool) {
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
 }
+
+#[sqlx::test]
+async fn the_taste_export_hands_out_the_diary_with_features_and_the_rarity_of_each_feature(
+    pool: PgPool,
+) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let drama = (11, "Drama", "Драма");
+    let a = add(&app, show(500, "A", drama), "completed", Some(9)).await;
+    let b = add(&app, show(501, "B", drama), "dropped", Some(3)).await;
+    add(&app, show(502, "Planned", drama), "planned", None).await;
+    tagged(
+        &app,
+        a,
+        "batch",
+        &[("game_world", None), ("fanservice", Some(3))],
+    )
+    .await;
+    tagged(&app, b, "batch", &[("romance_main", None)]).await;
+
+    let r = app
+        .get("/v1/me/recommendations/taste/export", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let entries = r.body["entries"].as_array().unwrap();
+    assert_eq!(
+        entries.len(),
+        2,
+        "«в планах» сигнала не даёт и в выгрузку не входит"
+    );
+    let first = entries.iter().find(|e| e["title_id"] == a).unwrap();
+    assert_eq!(
+        (first["status"].as_str(), first["rating"].as_i64()),
+        (Some("completed"), Some(9))
+    );
+    let features: Vec<&str> = first["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap())
+        .collect();
+    assert!(
+        features.contains(&"game_world") && features.contains(&"fanservice:high"),
+        "{features:?}"
+    );
+    assert!(
+        features.iter().any(|f| f.starts_with('g')),
+        "жанры тоже признаки: {features:?}"
+    );
+    let catalog = r.body["catalog"].as_array().unwrap();
+    let titles = |f: &str| {
+        catalog
+            .iter()
+            .find(|c| c["feature"] == f)
+            .and_then(|c| c["titles"].as_i64())
+    };
+    assert_eq!(
+        (titles("game_world"), titles("romance_main")),
+        (Some(1), Some(1))
+    );
+    assert_eq!(r.body["visible_titles"], 3);
+    assert_eq!(
+        r.body["vocab_version"],
+        anime_api::services::tags::vocab::VOCAB_VERSION
+    );
+}

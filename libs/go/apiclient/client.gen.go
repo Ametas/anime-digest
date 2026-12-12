@@ -1034,6 +1034,33 @@ type ErrorReason struct {
 	Reason string `json:"reason"`
 }
 
+// ExportEntry defines model for ExportEntry.
+type ExportEntry struct {
+	// Features Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).
+	Features []string `json:"features"`
+	Name     string   `json:"name"`
+	Rating   *int32   `json:"rating"`
+
+	// Signal Сигнал вкуса по вашей шкале, −1…1.
+	Signal  float64 `json:"signal"`
+	Status  string  `json:"status"`
+	TitleId int64   `json:"title_id"`
+}
+
+// ExportFeature defines model for ExportFeature.
+type ExportFeature struct {
+	Feature string `json:"feature"`
+
+	// Titles Сколько видимых тайтлов каталога несёт признак.
+	Titles int64 `json:"titles"`
+}
+
+// ExportGenre defines model for ExportGenre.
+type ExportGenre struct {
+	Feature string `json:"feature"`
+	Name    string `json:"name"`
+}
+
 // Facets defines model for Facets.
 type Facets struct {
 	// Genres Жанры, у которых есть видимые тайтлы; самые частые первыми.
@@ -2893,6 +2920,20 @@ type TagsOverview struct {
 	TitlesLeftToday int64        `json:"titles_left_today"`
 	VocabVersion    string       `json:"vocab_version"`
 	Vocabulary      []VocabEntry `json:"vocabulary"`
+}
+
+// TasteExport defines model for TasteExport.
+type TasteExport struct {
+	Catalog []ExportFeature `json:"catalog"`
+	Entries []ExportEntry   `json:"entries"`
+
+	// Genres Названия жанров из признаков.
+	Genres []ExportGenre `json:"genres"`
+
+	// RelativeScale Шкала оценок относительная (оценок достаточно, чтобы читать их по вашему распределению).
+	RelativeScale bool   `json:"relative_scale"`
+	VisibleTitles int64  `json:"visible_titles"`
+	VocabVersion  string `json:"vocab_version"`
 }
 
 // TasteFit Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
@@ -5034,6 +5075,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
 	GetRecommendationTaste(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRecommendationTasteExport Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.
+	//
+	// Corresponds with GET /v1/me/recommendations/taste/export (the `GetRecommendationTasteExport` operationId).
+	GetRecommendationTasteExport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetReferrals Мой код приглашения и статистика приглашённых.
 	//
@@ -8196,6 +8242,21 @@ func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...Requ
 // Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
 func (c *Client) GetRecommendationTaste(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRecommendationTasteRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRecommendationTasteExport Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.
+//
+// Corresponds with GET /v1/me/recommendations/taste/export (the `GetRecommendationTasteExport` operationId).
+func (c *Client) GetRecommendationTasteExport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationTasteExportRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -14468,6 +14529,33 @@ func NewGetRecommendationTasteRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetRecommendationTasteExportRequest constructs an http.Request for the GetRecommendationTasteExport method
+func NewGetRecommendationTasteExportRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/taste/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetReferralsRequest constructs an http.Request for the GetReferrals method
 func NewGetReferralsRequest(server string) (*http.Request, error) {
 	var err error
@@ -16446,6 +16534,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/taste (the `GetRecommendationTaste` operationId).
 	GetRecommendationTasteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationTasteResponse, error)
+
+	// GetRecommendationTasteExportWithResponse Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/taste/export (the `GetRecommendationTasteExport` operationId).
+	GetRecommendationTasteExportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationTasteExportResponse, error)
 
 	// GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
 	//
@@ -23961,6 +24056,54 @@ func (r GetRecommendationTasteResponse) ContentType() string {
 	return ""
 }
 
+type GetRecommendationTasteExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TasteExport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRecommendationTasteExportResponse) GetJSON200() *TasteExport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRecommendationTasteExportResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRecommendationTasteExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRecommendationTasteExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRecommendationTasteExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRecommendationTasteExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetReferralsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27304,6 +27447,19 @@ func (c *ClientWithResponses) GetRecommendationTasteWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseGetRecommendationTasteResponse(rsp)
+}
+
+// GetRecommendationTasteExportWithResponse Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/taste/export (the `GetRecommendationTasteExport` operationId).
+func (c *ClientWithResponses) GetRecommendationTasteExportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationTasteExportResponse, error) {
+	rsp, err := c.GetRecommendationTasteExport(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRecommendationTasteExportResponse(rsp)
 }
 
 // GetReferralsWithResponse Мой код приглашения и статистика приглашённых.
@@ -32885,6 +33041,39 @@ func ParseGetRecommendationTasteResponse(rsp *http.Response) (*GetRecommendation
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest TasteSummary
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRecommendationTasteExportResponse parses an HTTP response from a GetRecommendationTasteExportWithResponse call
+func ParseGetRecommendationTasteExportResponse(rsp *http.Response) (*GetRecommendationTasteExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRecommendationTasteExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TasteExport
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
