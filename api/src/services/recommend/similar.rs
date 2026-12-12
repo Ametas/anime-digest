@@ -1,102 +1,171 @@
-//! Порядок по сходству с тем, что пользователь уже оценил: тайтл-кандидат похож на любимые тайтлы дневника — значит, понравится, на нелюбимые — нет.
-//! Сходство — косинус признаков (жанры и теги каталога), где вес признака — его редкость в каталоге: общий признак («взрослые герои» у каждого второго) почти
-//! ничего не значит, а редкий («игровой мир», «турниры») сильно сближает. Предсказание — взвешенное сходством среднее сигналов ближайших тайтлов дневника
-//! со сжатием: слабые соседи дают слабый вывод. Так «мечи и RPG» из топа находят свои аналоги, а не усреднённый «вкус вообще».
+//! Модель вкуса из двух раздельных частей (так устроены рекомендательные системы, где история короткая и однородная):
+//!
+//! * **Интерес** — насколько тайтл похож на то, что пользователь вообще выбирает смотреть. Считается по сходству с франшизами дневника и НЕ использует оценки:
+//!   брошенный тайтл тоже говорит, что тематика привлекла. Единица наблюдения — франшиза, десять сезонов одной истории не равны десяти независимым вкусам.
+//! * **Удовлетворённость** — что нравится внутри интереса. Считается по оценкам похожих франшиз и включается только после проверки: оценки каждой франшизы
+//!   предсказываются по остальным (без неё самой), и если это не лучше случайного, влияние выключается. На однородной истории, где сезоны одной франшизы
+//!   оцениваются от 5 до 10 при одинаковых признаках, оценки по признакам не предсказать, и модель честно отказывается.
+//!
+//! Сходство — косинус признаков (жанры и теги каталога) с весом редкости признака в каталоге, ограниченным сверху: общий признак почти ничего не значит,
+//! редкий сближает сильно, но слишком редкий не должен перевешивать всё (ошибка разметки). Одинаковые понятия в жанрах и тегах сведены к одному признаку.
 
 use std::collections::HashMap;
 
 use sqlx::PgPool;
 
-use super::taste::{LIKED, TitleSignal};
+use super::taste::TitleSignal;
 use crate::{
     error::ApiError,
-    services::tags::{
-        metrics::pearson,
-        vocab::{VOCAB_VERSION, feature_key},
+    services::{
+        diary::Status,
+        tags::{
+            metrics::pearson,
+            vocab::{VOCAB_VERSION, feature_key},
+        },
     },
 };
 
-/// Сколько ближайших тайтлов дневника участвует в предсказании.
-const NEIGHBORS: usize = 10;
-/// Сходство ниже этого соседом не считается.
-const MIN_SIMILARITY: f64 = 0.08;
-/// Сжатие: сколько «нулевого сходства» добавляется к сумме сходств соседей, чтобы слабые соседи не давали уверенный вывод.
-const SHRINK: f64 = 0.5;
-/// Сколько похожих любимых тайтлов называем в объяснении.
+/// Сколько ближайших франшиз участвует в оценке.
+const NEIGHBORS: usize = 5;
+/// Насколько снижается вес франшизы, которую пользователь оценил явно низко (оценка на его шкале −1 → вес на 90% меньше). Сходство с ней — не то, что он ищет.
+const DISLIKE_DISCOUNT: f64 = 0.9;
+/// Потолок веса франшизы в профиле: много сезонов — устойчивый интерес, но не десять независимых вкусов.
+const MAX_FRANCHISE_WEIGHT: f64 = 1.5;
+/// Границы веса редкости признака: общий не обнуляется, сверхредкий не перевешивает.
+const IDF_MIN: f64 = 0.25;
+const IDF_MAX: f64 = 3.0;
+/// Минимум франшиз, чтобы порог интереса считался по истории пользователя, а не брался по умолчанию.
+const MIN_FRANCHISES_FOR_THRESHOLD: usize = 8;
+const DEFAULT_THRESHOLD: f64 = 0.3;
+/// Потолок порога: в очень однородной истории (все франшизы почти одинаковы) квантиль подходит к единице, и «в нише» осталась бы одна копия истории.
+const THRESHOLD_CAP: f64 = 0.5;
+/// Франшизы с оценкой ниже этой (шкала пользователя, −1…1) границу ниши не задают и в «похоже на …» не называются.
+const DISLIKED_BELOW: f64 = -0.3;
+/// Доля франшиз пользователя (от наименее типичных), которой разрешено лежать ниже порога интереса.
+const THRESHOLD_QUANTILE: f64 = 0.25;
+/// Сходство, ниже которого франшиза не помогает предсказывать удовлетворённость, и сжатие этого предсказания.
+const SATISFACTION_FLOOR: f64 = 0.4;
+const SATISFACTION_SHRINK: f64 = 3.0;
+/// Оценённых франшиз, с которых вообще можно проверять модель удовлетворённости.
+const MIN_RATED_FRANCHISES: usize = 8;
+/// Проверка удовлетворённости: корреляция на новых франшизах ниже `VALIDATION_ZERO` — влияния нет, выше `VALIDATION_FULL` — полное.
+const VALIDATION_ZERO: f64 = 0.1;
+const VALIDATION_FULL: f64 = 0.4;
+/// Сколько независимых франшиз нужно «в запасе», чтобы доверять оценкам вдвое.
+const CONFIDENCE_HALF: f64 = 10.0;
+/// Сглаживание частоты признака в истории (в «условных франшизах» с каталожной частотой).
+const LIFT_TAU: f64 = 8.0;
+/// Признак «характерен для истории», если встречается в ней минимум вдвое чаще, чем в каталоге, и минимум у двух франшиз.
+const TYPICAL_LIFT: f64 = 0.693;
+const TYPICAL_MIN_FRANCHISES: usize = 2;
+/// Сколько похожих франшиз называем в объяснении и с какого сходства.
 const NAMED: usize = 2;
-/// Сходство, с которого тайтл дневника называется «похожим».
-const NAMED_MIN_SIMILARITY: f64 = 0.15;
-/// Меньше тайтлов дневника — проверка точности ничего не значит.
-const MIN_FIT_TITLES: usize = 10;
+const NAMED_MIN_SIMILARITY: f64 = 0.35;
 
-/// Признаки тайтла: жанры (`g<id>`) и теги каталога (`vocab::feature_key`).
-pub fn genre_feature(id: i64) -> String {
-    format!("g{id}")
+/// Жанры источников, которые дублируют теги каталога (или друг друга): сводятся к одному признаку, иначе одно понятие весит дважды.
+pub fn canonical_genre(name: &str) -> Option<&'static str> {
+    Some(match name.trim().to_lowercase().as_str() {
+        "исэкай" | "исекай" => "isekai",
+        "гарем" => "harem",
+        "видеоигры" => "game_world",
+        "школа" => "school",
+        "городское фэнтези" => "urban_fantasy",
+        "военное" => "military",
+        "тайна" => "mystery",
+        "спорт" => "sports",
+        "ужасы" => "horror",
+        "меха" => "mecha",
+        _ => return None,
+    })
 }
 
-/// Редкость признаков каталога и их кодирование в числа.
+/// Признак жанра: общий с тегами ключ, если понятие дублируется, иначе `g<id>`.
+pub fn genre_feature(id: i64, name: &str) -> String {
+    canonical_genre(name).map_or_else(|| format!("g{id}"), str::to_string)
+}
+
+/// Редкость и частота признаков каталога и кодирование признаков в числа.
 pub struct Space {
     idf: HashMap<String, f64>,
-    unseen: f64,
+    freq: HashMap<String, f64>,
     index: HashMap<String, usize>,
     weight: Vec<f64>,
+    names: Vec<String>,
 }
 
-/// Тайтл в пространстве признаков: отсортированные уникальные номера признаков и длина вектора.
+/// Тайтл или франшиза в пространстве признаков: номера признаков по возрастанию, значения (редкость × доля) и длина вектора.
 pub struct Item {
     ids: Vec<usize>,
+    vals: Vec<f64>,
     norm: f64,
 }
 
-/// Тайтл дневника с его сигналом.
-pub struct Known {
-    item: Item,
-    signal: f64,
-    name: String,
-}
-
 impl Space {
-    pub fn new(idf: HashMap<String, f64>, unseen: f64) -> Self {
+    /// По числу видимых тайтлов с признаком (`df`) и общему числу: редкость `ln((N+1)/(df+1))` в границах и сглаженная частота.
+    pub fn from_df(df: HashMap<String, i64>, total: i64) -> Self {
+        let n = total as f64;
+        let idf = df
+            .iter()
+            .map(|(k, c)| {
+                (
+                    k.clone(),
+                    (((n + 1.0) / (*c as f64 + 1.0)).ln()).clamp(IDF_MIN, IDF_MAX),
+                )
+            })
+            .collect();
+        let freq = df
+            .iter()
+            .map(|(k, c)| (k.clone(), (*c as f64 + 1.0) / (n + 2.0)))
+            .collect();
         Space {
             idf,
-            unseen,
+            freq,
             index: HashMap::new(),
             weight: Vec::new(),
+            names: Vec::new(),
         }
     }
 
-    fn id_of(&mut self, feature: String) -> usize {
-        if let Some(i) = self.index.get(&feature) {
+    fn id_of(&mut self, feature: &str) -> usize {
+        if let Some(i) = self.index.get(feature) {
             return *i;
         }
-        let w = self.idf.get(&feature).copied().unwrap_or(self.unseen);
+        let w = self.idf.get(feature).copied().unwrap_or(IDF_MAX);
         self.weight.push(w);
-        self.index.insert(feature, self.weight.len() - 1);
+        self.names.push(feature.to_string());
+        self.index
+            .insert(feature.to_string(), self.weight.len() - 1);
         self.weight.len() - 1
     }
 
-    pub fn encode(&mut self, features: impl IntoIterator<Item = String>) -> Item {
-        let mut ids: Vec<usize> = features.into_iter().map(|f| self.id_of(f)).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        let norm = ids
-            .iter()
-            .map(|i| self.weight[*i].powi(2))
-            .sum::<f64>()
-            .sqrt();
-        Item { ids, norm }
-    }
-
-    pub fn known(&mut self, t: &TitleSignal) -> Known {
-        Known {
-            item: self.encode(t.features.iter().cloned()),
-            signal: t.signal,
-            name: t.name.clone(),
+    /// Вектор из признаков с долей (доля франшизы с признаком; у тайтла кандидата — единица). Повторы берутся по максимуму.
+    pub fn encode(&mut self, features: impl IntoIterator<Item = (String, f64)>) -> Item {
+        let mut by_id: HashMap<usize, f64> = HashMap::new();
+        for (f, share) in features {
+            let id = self.id_of(&f);
+            let slot = by_id.entry(id).or_insert(0.0);
+            *slot = slot.max(share);
+        }
+        let mut pairs: Vec<(usize, f64)> = by_id
+            .into_iter()
+            .map(|(i, s)| (i, s * self.weight[i]))
+            .collect();
+        pairs.sort_by_key(|(i, _)| *i);
+        let norm = pairs.iter().map(|(_, v)| v * v).sum::<f64>().sqrt();
+        Item {
+            ids: pairs.iter().map(|(i, _)| *i).collect(),
+            vals: pairs.into_iter().map(|(_, v)| v).collect(),
+            norm,
         }
     }
 
-    /// Косинус признаков с весами редкости; у пустого тайтла сходства нет.
-    fn similarity(&self, a: &Item, b: &Item) -> f64 {
+    /// Тайтл-кандидат: все его признаки с долей единица.
+    pub fn candidate(&mut self, features: impl IntoIterator<Item = String>) -> Item {
+        self.encode(features.into_iter().map(|f| (f, 1.0)))
+    }
+
+    /// Косинус; у пустого вектора сходства нет.
+    fn cosine(a: &Item, b: &Item) -> f64 {
         if a.norm == 0.0 || b.norm == 0.0 {
             return 0.0;
         }
@@ -106,7 +175,7 @@ impl Space {
                 std::cmp::Ordering::Less => i += 1,
                 std::cmp::Ordering::Greater => j += 1,
                 std::cmp::Ordering::Equal => {
-                    dot += self.weight[a.ids[i]].powi(2);
+                    dot += a.vals[i] * b.vals[j];
                     i += 1;
                     j += 1;
                 }
@@ -115,43 +184,379 @@ impl Space {
         dot / (a.norm * b.norm)
     }
 
-    /// Предсказание сигнала для тайтла `item` по ближайшим тайтлам дневника (кроме `skip`) и названия похожих любимых.
-    pub fn predict(&self, known: &[Known], item: &Item, skip: Option<usize>) -> (f64, Vec<String>) {
-        let mut near: Vec<(f64, usize)> = known
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| Some(*i) != skip)
-            .map(|(i, k)| (self.similarity(item, &k.item), i))
-            .filter(|(s, _)| *s >= MIN_SIMILARITY)
-            .collect();
-        near.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        near.truncate(NEIGHBORS);
-        let total: f64 = near.iter().map(|(s, _)| s).sum();
-        let predicted =
-            near.iter().map(|(s, i)| s * known[*i].signal).sum::<f64>() / (total + SHRINK);
-        let named = near
-            .iter()
-            .filter(|(s, i)| *s >= NAMED_MIN_SIMILARITY && known[*i].signal >= LIKED)
-            .take(NAMED)
-            .map(|(_, i)| known[*i].name.clone())
-            .collect();
-        (predicted, named)
+    /// Сходство двух тайтлов (для разнообразия выдачи).
+    pub fn similarity(a: &Item, b: &Item) -> f64 {
+        Self::cosine(a, b)
     }
 
-    /// Проверка точности на дневнике: каждый тайтл предсказывается по остальным, возвращается корреляция с настоящим сигналом.
-    pub fn leave_one_out(&self, known: &[Known]) -> Option<f64> {
-        if known.len() < MIN_FIT_TITLES {
-            return None;
-        }
-        let predicted: Vec<f64> = (0..known.len())
-            .map(|i| self.predict(known, &known[i].item, Some(i)).0)
-            .collect();
-        let actual: Vec<f64> = known.iter().map(|k| k.signal).collect();
-        pearson(&predicted, &actual)
+    fn catalog_freq(&self, feature: &str) -> f64 {
+        self.freq.get(feature).copied().unwrap_or(1.0 / 10_000.0)
     }
 }
 
-/// Сколько видимых тайтлов каталога несёт каждый признак и сколько видимых тайтлов всего.
+/// Франшиза дневника как единица наблюдения.
+struct Franchise {
+    key: i64,
+    item: Item,
+    /// Сила интереса: вес франшизы (много сезонов) на самый сильный статус внутри неё.
+    activity: f64,
+    /// Вес без скидки за низкую оценку: знаменатель интереса, чтобы явно нелюбимая франшиза давала меньше, а не просто меньше весила среди соседей.
+    base: f64,
+    name: String,
+    /// Удовлетворённость франшизой (среднее по оценённым сезонам, −1…1) и достоверность этого числа.
+    satisfaction: Option<(f64, f64)>,
+}
+
+/// Вес статуса как свидетельства интереса: брошенное тоже выбрано, но слабее досмотренного.
+fn status_weight(s: Status) -> f64 {
+    match s {
+        Status::Completed => 1.0,
+        Status::Watching => 0.8,
+        Status::Dropped => 0.65,
+        Status::OnHold => 0.6,
+        Status::Planned => 0.3,
+    }
+}
+
+/// Оценка кандидата моделью.
+pub struct Assessment {
+    /// Сходство с франшизами истории, 0…1: попадает ли тайтл в то, что пользователь смотрит.
+    pub interest: f64,
+    /// На сколько интерес ниже порога «в нише» (0, если не ниже).
+    pub below_niche: f64,
+    /// Надбавка за оценки похожих франшиз с учётом доверия (при непроверенной модели — ноль).
+    pub satisfaction: f64,
+    /// Похожие франшизы истории для объяснения («похоже на …»).
+    pub similar_to: Vec<String>,
+}
+
+/// Признак, характерный для истории: насколько чаще он встречается в ней, чем в каталоге.
+pub struct Typical {
+    pub feature: String,
+    /// `ln(частота в истории / частота в каталоге)` с сглаживанием.
+    pub lift: f64,
+    /// Сколько франшиз несут признак.
+    pub franchises: usize,
+    /// Сила свидетельства: больше при большем числе франшиз.
+    pub score: f64,
+}
+
+pub struct Model {
+    franchises: Vec<Franchise>,
+    mean_satisfaction: f64,
+    threshold: f64,
+    gate: f64,
+    validation: Option<f64>,
+    typical: HashMap<String, Typical>,
+    rated: usize,
+}
+
+impl Model {
+    /// Строит модель по тайтлам профиля: группирует их во франшизы, считает интерес, порог ниши, доверие к удовлетворённости и характерные признаки.
+    pub fn build(space: &mut Space, titles: &[TitleSignal]) -> Model {
+        let mut groups: Vec<(i64, Vec<&TitleSignal>)> = Vec::new();
+        let mut at: HashMap<i64, usize> = HashMap::new();
+        for t in titles {
+            let key = t.franchise.unwrap_or(-t.title_id);
+            let i = *at.entry(key).or_insert_with(|| {
+                groups.push((key, Vec::new()));
+                groups.len() - 1
+            });
+            groups[i].1.push(t);
+        }
+        let mut franchises = Vec::new();
+        let mut shares: Vec<Vec<(String, f64)>> = Vec::new();
+        for (key, ts) in &groups {
+            let n = ts.len() as f64;
+            let mut count: HashMap<&str, f64> = HashMap::new();
+            for t in ts {
+                for f in &t.features {
+                    *count.entry(f.as_str()).or_default() += 1.0;
+                }
+            }
+            let fractions: Vec<(String, f64)> = count
+                .into_iter()
+                .map(|(f, c)| (f.to_string(), c / n))
+                .collect();
+            let activity = (1.0 + 0.2 * n.ln()).min(MAX_FRANCHISE_WEIGHT)
+                * ts.iter()
+                    .map(|t| status_weight(t.status))
+                    .fold(0.0, f64::max);
+            let name = ts
+                .iter()
+                .map(|t| t.name.as_str())
+                .min_by_key(|s| s.chars().count())
+                .unwrap_or("")
+                .to_string();
+            let judged: Vec<(f64, f64)> = ts
+                .iter()
+                .filter(|t| t.rating.is_some() || t.status == Status::Dropped)
+                .map(|t| (t.signal, if t.rating.is_some() { 1.0 } else { 0.6 }))
+                .collect();
+            let satisfaction = (!judged.is_empty()).then(|| {
+                let w: f64 = judged.iter().map(|(_, c)| c).sum();
+                let y = judged.iter().map(|(s, c)| s * c).sum::<f64>() / w;
+                let var = judged.iter().map(|(s, c)| c * (s - y).powi(2)).sum::<f64>() / w;
+                (y, (w / judged.len() as f64) / (1.0 + 2.0 * var))
+            });
+            let base = activity;
+            let activity = activity
+                * satisfaction.map_or(1.0, |(y, _)| 1.0 + DISLIKE_DISCOUNT * y.clamp(-1.0, 0.0));
+            franchises.push(Franchise {
+                key: *key,
+                item: space.encode(fractions.iter().cloned()),
+                activity,
+                base,
+                name,
+                satisfaction,
+            });
+            shares.push(fractions);
+        }
+        let sat: Vec<(f64, f64)> = franchises.iter().filter_map(|f| f.satisfaction).collect();
+        let total_conf: f64 = sat.iter().map(|(_, c)| c).sum();
+        let mean_satisfaction = if total_conf > 0.0 {
+            sat.iter().map(|(y, c)| y * c).sum::<f64>() / total_conf
+        } else {
+            0.0
+        };
+        let mut model = Model {
+            franchises,
+            mean_satisfaction,
+            threshold: DEFAULT_THRESHOLD,
+            gate: 0.0,
+            validation: None,
+            typical: HashMap::new(),
+            rated: sat.len(),
+        };
+        model.calibrate();
+        model.typical = model.typical_features(space, &shares);
+        model
+    }
+
+    /// Порог ниши — по самой истории: интерес каждой франшизы к остальным; ниже порога допускается четверть наименее типичных. Затем проверка модели
+    /// удовлетворённости на новых франшизах и доверие к ней.
+    fn calibrate(&mut self) {
+        let mut own: Vec<f64> = (0..self.franchises.len())
+            .filter(|i| {
+                self.franchises[*i]
+                    .satisfaction
+                    .is_none_or(|(y, _)| y >= DISLIKED_BELOW)
+            })
+            .map(|i| {
+                self.interest_of(&self.franchises[i].item, Some(self.franchises[i].key))
+                    .0
+            })
+            .collect();
+        if own.len() >= MIN_FRANCHISES_FOR_THRESHOLD {
+            own.sort_by(f64::total_cmp);
+            self.threshold = own[((own.len() as f64 - 1.0) * THRESHOLD_QUANTILE).round() as usize]
+                .min(THRESHOLD_CAP);
+        }
+        let rated: Vec<usize> = (0..self.franchises.len())
+            .filter(|i| self.franchises[*i].satisfaction.is_some())
+            .collect();
+        if rated.len() < MIN_RATED_FRANCHISES {
+            return;
+        }
+        let (mut predicted, mut actual) = (Vec::new(), Vec::new());
+        for &i in &rated {
+            let f = &self.franchises[i];
+            let mean = self.mean_excluding(f.key);
+            predicted.push(self.satisfaction_raw(&f.item, Some(f.key), mean));
+            actual.push(f.satisfaction.map_or(0.0, |(y, _)| y) - mean);
+        }
+        self.validation = pearson(&predicted, &actual);
+        let valid = self.validation.map_or(0.0, |r| {
+            ((r - VALIDATION_ZERO) / (VALIDATION_FULL - VALIDATION_ZERO)).clamp(0.0, 1.0)
+        });
+        let confidences: Vec<f64> = rated
+            .iter()
+            .filter_map(|i| self.franchises[*i].satisfaction.map(|(_, c)| c))
+            .collect();
+        let n_eff = confidences.iter().sum::<f64>().powi(2)
+            / confidences.iter().map(|c| c * c).sum::<f64>();
+        self.gate = valid * n_eff / (n_eff + CONFIDENCE_HALF);
+    }
+
+    fn mean_excluding(&self, skip: i64) -> f64 {
+        let (mut num, mut den) = (0.0, 0.0);
+        for f in self.franchises.iter().filter(|f| f.key != skip) {
+            if let Some((y, c)) = f.satisfaction {
+                num += y * c;
+                den += c;
+            }
+        }
+        if den > 0.0 { num / den } else { 0.0 }
+    }
+
+    /// Ближайшие франшизы истории (кроме `skip`): (сходство, индекс), самые похожие первыми.
+    fn nearest(&self, item: &Item, skip: Option<i64>) -> Vec<(f64, usize)> {
+        let mut near: Vec<(f64, usize)> = self
+            .franchises
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| Some(f.key) != skip)
+            .map(|(i, f)| (Space::cosine(item, &f.item), i))
+            .collect();
+        near.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        near.truncate(NEIGHBORS);
+        near
+    }
+
+    fn interest_of(&self, item: &Item, skip: Option<i64>) -> (f64, Vec<(f64, usize)>) {
+        let near = self.nearest(item, skip);
+        let total: f64 = near.iter().map(|(_, i)| self.franchises[*i].base).sum();
+        let interest = if total > 0.0 {
+            near.iter()
+                .map(|(s, i)| s * self.franchises[*i].activity)
+                .sum::<f64>()
+                / total
+        } else {
+            0.0
+        };
+        (interest, near)
+    }
+
+    /// Предсказание отклонения оценки от среднего по оценённым франшизам-соседям (до учёта доверия).
+    fn satisfaction_raw(&self, item: &Item, skip: Option<i64>, mean: f64) -> f64 {
+        let mut near: Vec<(f64, usize)> = self
+            .franchises
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.satisfaction.is_some() && Some(f.key) != skip)
+            .map(|(i, f)| (Space::cosine(item, &f.item), i))
+            .collect();
+        near.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        near.truncate(NEIGHBORS);
+        let (mut num, mut den) = (0.0, 0.0);
+        for (s, i) in near {
+            let (y, c) = self.franchises[i].satisfaction.unwrap_or((0.0, 0.0));
+            let w = c
+                * ((s - SATISFACTION_FLOOR) / (1.0 - SATISFACTION_FLOOR))
+                    .max(0.0)
+                    .powi(2);
+            num += w * (y - mean);
+            den += w;
+        }
+        num / (SATISFACTION_SHRINK + den)
+    }
+
+    /// Оценка кандидата; `skip` — его франшиза, если она уже есть в истории (сама на себя не похожа).
+    pub fn assess(&self, item: &Item, skip: Option<i64>) -> Assessment {
+        let (interest, near) = self.interest_of(item, skip);
+        let satisfaction = if self.gate > 0.0 {
+            self.gate * self.satisfaction_raw(item, skip, self.mean_satisfaction)
+        } else {
+            0.0
+        };
+        Assessment {
+            interest,
+            below_niche: (self.threshold - interest).max(0.0),
+            satisfaction,
+            similar_to: near
+                .iter()
+                .filter(|(s, i)| {
+                    *s >= NAMED_MIN_SIMILARITY
+                        && self.franchises[*i]
+                            .satisfaction
+                            .is_none_or(|(y, _)| y >= DISLIKED_BELOW)
+                })
+                .take(NAMED)
+                .map(|(_, i)| self.franchises[*i].name.clone())
+                .collect(),
+        }
+    }
+
+    /// Признаки, которые в истории встречаются заметно чаще, чем в каталоге.
+    fn typical_features(
+        &self,
+        space: &Space,
+        shares: &[Vec<(String, f64)>],
+    ) -> HashMap<String, Typical> {
+        let total: f64 = self.franchises.iter().map(|f| f.activity).sum();
+        let mut mass: HashMap<&str, (f64, usize)> = HashMap::new();
+        for (f, share) in self.franchises.iter().zip(shares) {
+            for (feature, s) in share {
+                let slot = mass.entry(feature.as_str()).or_default();
+                slot.0 += f.activity * s;
+                if *s >= 0.5 {
+                    slot.1 += 1;
+                }
+            }
+        }
+        mass.into_iter()
+            .map(|(feature, (n, franchises))| {
+                let p = space.catalog_freq(feature);
+                let observed = (n + LIFT_TAU * p) / (total + LIFT_TAU);
+                let lift = (observed / p).ln();
+                let score = n / (n + 3.0) * lift.clamp(0.0, 3.0);
+                (
+                    feature.to_string(),
+                    Typical {
+                        feature: feature.to_string(),
+                        lift,
+                        franchises,
+                        score,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Характерен ли признак для истории (для объяснения: «у вас такое встречается заметно чаще, чем в каталоге»).
+    pub fn is_typical(&self, feature: &str) -> bool {
+        self.typical
+            .get(feature)
+            .is_some_and(|t| t.lift >= TYPICAL_LIFT && t.franchises >= TYPICAL_MIN_FRANCHISES)
+    }
+
+    /// Сила признака в истории (для порядка названий в объяснении); ноль, если признак не характерен.
+    pub fn typical_score(&self, feature: &str) -> f64 {
+        if self.is_typical(feature) {
+            self.typical.get(feature).map_or(0.0, |t| t.score)
+        } else {
+            0.0
+        }
+    }
+
+    /// Самые характерные признаки истории, сильнейшие первыми.
+    pub fn top_typical(&self, n: usize) -> Vec<&Typical> {
+        let mut all: Vec<&Typical> = self
+            .typical
+            .values()
+            .filter(|t| t.lift >= TYPICAL_LIFT && t.franchises >= TYPICAL_MIN_FRANCHISES)
+            .collect();
+        all.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.feature.cmp(&b.feature)));
+        all.truncate(n);
+        all
+    }
+
+    pub fn franchises(&self) -> usize {
+        self.franchises.len()
+    }
+
+    /// Оценённых франшиз (с оценкой или брошенных).
+    pub fn rated_franchises(&self) -> usize {
+        self.rated
+    }
+
+    /// Корреляция предсказания удовлетворённости с настоящей на новых франшизах (`None` — оценённых мало).
+    pub fn validation(&self) -> Option<f64> {
+        self.validation
+    }
+
+    /// Доверие к модели удовлетворённости, 0…1.
+    pub fn trust(&self) -> f64 {
+        self.gate
+    }
+
+    pub fn threshold(&self) -> f64 {
+        self.threshold
+    }
+}
+
+/// Сколько видимых тайтлов каталога несёт каждый признак и сколько видимых тайтлов всего. Жанр и тег об одном понятии (см. `canonical_genre`) считаются одним
+/// признаком; число берётся наибольшее из двух (точное объединение неизвестно).
 pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiError> {
     let total: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
@@ -159,11 +564,11 @@ pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiErro
     ))
     .fetch_one(db)
     .await?;
-    let genres: Vec<(i64, i64)> = sqlx::query_as(concat!(
-        "select tg.genre_id, count(*) from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id and not g.is_adult
+    let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
+        "select tg.genre_id, g.name_ru, count(*) from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          join catalog.titles t on t.id = tg.title_id where ",
         visible!("t"),
-        " group by tg.genre_id"
+        " group by tg.genre_id, g.name_ru"
     ))
     .fetch_all(db)
     .await?;
@@ -177,20 +582,21 @@ pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiErro
     .fetch_all(db)
     .await?;
     let mut df: HashMap<String, i64> = HashMap::new();
-    for (id, n) in genres {
-        *df.entry(genre_feature(id)).or_default() += n;
+    for (id, name, n) in genres {
+        let slot = df.entry(genre_feature(id, &name)).or_default();
+        *slot = (*slot).max(n);
     }
     for (tag, level, n) in tags {
-        *df.entry(feature_key(&tag, level)).or_default() += n;
+        let slot = df.entry(feature_key(&tag, level)).or_default();
+        *slot = (*slot).max(n);
     }
     Ok((df, total))
 }
 
-/// Редкость признаков каталога: `ln((N + 1) / (df + 1))`. Возвращает веса и вес неизвестного признака.
-pub async fn load_idf(db: &PgPool) -> Result<(HashMap<String, f64>, f64), ApiError> {
+/// Пространство признаков по текущему каталогу.
+pub async fn load_space(db: &PgPool) -> Result<Space, ApiError> {
     let (df, total) = load_df(db).await?;
-    let idf = |n: i64| ((total as f64 + 1.0) / (n as f64 + 1.0)).ln();
-    Ok((df.into_iter().map(|(k, n)| (k, idf(n))).collect(), idf(0)))
+    Ok(Space::from_df(df, total))
 }
 
 #[cfg(test)]
@@ -199,86 +605,226 @@ mod tests {
     use crate::services::recommend::taste::Affinity;
 
     fn space() -> Space {
-        // «adult_cast» у половины каталога, «game_world» и «tournament_battles» редкие, «romance_main» средний
-        Space::new(
+        // каталог из 10 000: «взрослые герои» у половины, «игровой мир» и «турниры» редкие, «романтика» средняя
+        Space::from_df(
             HashMap::from([
-                ("adult_cast".to_string(), 0.7),
-                ("game_world".to_string(), 4.0),
-                ("tournament_battles".to_string(), 3.5),
-                ("romance_main".to_string(), 2.0),
+                ("adult_cast".to_string(), 5000),
+                ("game_world".to_string(), 150),
+                ("tournament_battles".to_string(), 900),
+                ("romance_main".to_string(), 1400),
+                ("sports".to_string(), 500),
+                ("isekai".to_string(), 600),
             ]),
-            6.0,
+            10_000,
         )
     }
 
-    fn sig(id: i64, name: &str, signal: f64, features: &[&str]) -> TitleSignal {
+    #[allow(clippy::too_many_arguments)]
+    fn title(
+        id: i64,
+        franchise: i64,
+        name: &str,
+        status: Status,
+        rating: Option<i16>,
+        signal: f64,
+        features: &[&str],
+    ) -> TitleSignal {
         TitleSignal {
             title_id: id,
             signal,
             affinity: Affinity::of(signal),
             name: name.into(),
-            status: crate::services::diary::Status::Completed,
-            rating: None,
+            status,
+            rating,
+            franchise: Some(franchise),
             features: features.iter().map(|f| (*f).to_string()).collect(),
         }
     }
 
-    fn diary(s: &mut Space) -> Vec<Known> {
-        [
-            sig(
-                1,
-                "Sword Online",
-                1.0,
-                &["game_world", "tournament_battles", "adult_cast"],
-            ),
-            sig(
-                2,
-                "Swords Arena",
-                0.9,
-                &["tournament_battles", "adult_cast"],
-            ),
-            sig(3, "Love Story", -0.8, &["romance_main", "adult_cast"]),
-            sig(4, "Another Romance", -0.6, &["romance_main", "adult_cast"]),
-        ]
-        .iter()
-        .map(|t| s.known(t))
-        .collect()
+    fn history() -> Vec<TitleSignal> {
+        let mut t = Vec::new();
+        // десять франшиз «игровой мир и турниры» разной удовлетворённости и три романтические
+        for i in 0..10 {
+            let rpg: &[&str] = if i % 2 == 0 {
+                &["game_world", "tournament_battles", "adult_cast"]
+            } else {
+                &["tournament_battles", "isekai", "adult_cast"]
+            };
+            t.push(title(
+                i,
+                100 + i,
+                &format!("RPG {i}"),
+                Status::Completed,
+                Some(8),
+                0.4,
+                rpg,
+            ));
+        }
+        for i in 0..3 {
+            t.push(title(
+                50 + i,
+                200 + i,
+                &format!("Love {i}"),
+                Status::Completed,
+                Some(8),
+                0.4,
+                &["romance_main", "adult_cast"],
+            ));
+        }
+        t
     }
 
     #[test]
-    fn a_title_like_the_loved_ones_scores_high_and_one_like_the_disliked_scores_low() {
+    fn duplicated_genres_collapse_into_the_tag_they_repeat() {
+        assert_eq!(genre_feature(35, "Исэкай"), "isekai");
+        assert_eq!(genre_feature(224, "Исекай"), "isekai");
+        assert_eq!(genre_feature(182, "Видеоигры"), "game_world");
+        assert_eq!(genre_feature(3, "Фэнтези"), "g3");
+    }
+
+    #[test]
+    fn interest_follows_the_niche_and_the_bar_comes_from_the_history_itself() {
         let mut s = space();
-        let known = diary(&mut s);
-        let rpg = s.encode(["game_world".to_string(), "adult_cast".to_string()]);
-        let romance = s.encode(["romance_main".to_string(), "adult_cast".to_string()]);
-        let (rpg_taste, named) = s.predict(&known, &rpg, None);
-        let (romance_taste, none) = s.predict(&known, &romance, None);
+        let m = Model::build(&mut s, &history());
+        let rpg = s.candidate([
+            "game_world".to_string(),
+            "tournament_battles".to_string(),
+            "adult_cast".to_string(),
+        ]);
+        let romance_sports = s.candidate(["sports".to_string(), "adult_cast".to_string()]);
+        let a = m.assess(&rpg, None);
+        let b = m.assess(&romance_sports, None);
         assert!(
-            rpg_taste > 0.3 && romance_taste < -0.2,
-            "{rpg_taste} {romance_taste}"
+            a.interest > b.interest + 0.2,
+            "{} {}",
+            a.interest,
+            b.interest
         );
+        assert_eq!(a.below_niche, 0.0);
+        assert!(b.below_niche > 0.0, "чужая ниша ниже порога");
+        assert!(
+            !a.similar_to.is_empty() && a.similar_to.iter().all(|n| n.starts_with("RPG")),
+            "{:?}",
+            a.similar_to
+        );
+    }
+
+    #[test]
+    fn many_seasons_of_one_franchise_do_not_count_as_many_tastes() {
+        let love = |id: i64, franchise: i64| {
+            title(
+                id,
+                franchise,
+                &format!("Love {id}"),
+                Status::Completed,
+                Some(9),
+                0.8,
+                &["romance_main", "adult_cast"],
+            )
+        };
+        let probe_interest = |extra: Vec<TitleSignal>| {
+            let mut s = space();
+            let mut h = history();
+            h.extend(extra);
+            let m = Model::build(&mut s, &h);
+            let probe = s.candidate(["romance_main".to_string(), "adult_cast".to_string()]);
+            (m.assess(&probe, None).interest, m.franchises())
+        };
+        let (one, f_one) = probe_interest(vec![love(1000, 300)]);
+        // двадцать сезонов той же франшизы
+        let (long, f_long) = probe_interest((0..20).map(|i| love(1000 + i, 300)).collect());
+        // двадцать разных франшиз
+        let (spread, _) = probe_interest((0..20).map(|i| love(1000 + i, 300 + i)).collect());
+        assert_eq!(f_one, f_long, "сезоны одной франшизы — одна франшиза");
+        assert!(long - one < 0.05, "{one} → {long}");
+        assert!(
+            spread > long + 0.05,
+            "двадцать разных франшиз — вкус, а двадцать сезонов — нет: {long} vs {spread}"
+        );
+    }
+
+    #[test]
+    fn ratings_are_ignored_while_they_do_not_predict_new_franchises() {
+        // оценки франшиз никак не связаны с признаками: модель удовлетворённости отключается (проверка на новых франшизах ≈ 0)
+        let mut s = space();
+        let mut h = history();
+        for (i, t) in h.iter_mut().enumerate() {
+            let y = if (i * 7) % 3 == 0 { 0.9 } else { -0.7 };
+            t.signal = y;
+            t.rating = Some(if y > 0.0 { 10 } else { 4 });
+        }
+        let m = Model::build(&mut s, &h);
+        let probe = s.candidate(["game_world".to_string(), "adult_cast".to_string()]);
         assert_eq!(
-            named[0], "Sword Online",
-            "самый похожий любимый назван первым"
+            m.assess(&probe, None).satisfaction,
+            0.0,
+            "validation {:?}",
+            m.validation()
         );
-        assert!(none.is_empty(), "на нелюбимое «похоже на» не пишем");
     }
 
     #[test]
-    fn a_common_feature_alone_says_almost_nothing() {
+    fn ratings_start_to_matter_when_they_predict_new_franchises() {
+        // игровой мир любим, романтика нет — и так по всем франшизам: проверка проходит, доверие появляется
         let mut s = space();
-        let known = diary(&mut s);
-        let only_common = s.encode(["adult_cast".to_string()]);
-        let (taste, _) = s.predict(&known, &only_common, None);
-        assert!(taste.abs() < 0.25, "{taste}");
+        let mut h = Vec::new();
+        for i in 0..8 {
+            h.push(title(
+                i,
+                100 + i,
+                &format!("RPG {i}"),
+                Status::Completed,
+                Some(9),
+                0.8,
+                &["game_world", "tournament_battles"],
+            ));
+            h.push(title(
+                40 + i,
+                200 + i,
+                &format!("Love {i}"),
+                Status::Completed,
+                Some(4),
+                -0.8,
+                &["romance_main", "sports"],
+            ));
+        }
+        let m = Model::build(&mut s, &h);
+        assert!(m.validation().unwrap() > 0.5, "{:?}", m.validation());
+        let good = m.assess(
+            &s.candidate(["game_world".to_string(), "tournament_battles".to_string()]),
+            None,
+        );
+        let bad = m.assess(
+            &s.candidate(["romance_main".to_string(), "sports".to_string()]),
+            None,
+        );
+        assert!(
+            good.satisfaction > 0.0 && bad.satisfaction < 0.0,
+            "{} {}",
+            good.satisfaction,
+            bad.satisfaction
+        );
     }
 
     #[test]
-    fn no_similar_titles_means_no_opinion_and_the_fit_needs_enough_titles() {
+    fn a_common_feature_is_not_typical_but_a_rare_one_often_seen_is() {
         let mut s = space();
-        let known = diary(&mut s);
-        let alien = s.encode(["something_else".to_string()]);
-        assert_eq!(s.predict(&known, &alien, None).0, 0.0);
-        assert_eq!(s.leave_one_out(&known), None, "четыре тайтла — мало");
+        let m = Model::build(&mut s, &history());
+        assert!(
+            !m.is_typical("adult_cast"),
+            "есть у половины каталога и у всей истории — не характерно"
+        );
+        assert!(m.is_typical("game_world") && m.is_typical("tournament_battles"));
+        let top: Vec<&str> = m
+            .top_typical(3)
+            .iter()
+            .map(|t| t.feature.as_str())
+            .collect();
+        assert!(
+            top.contains(&"game_world")
+                && top.contains(&"tournament_battles")
+                && !top.contains(&"adult_cast"),
+            "{top:?}"
+        );
     }
 }

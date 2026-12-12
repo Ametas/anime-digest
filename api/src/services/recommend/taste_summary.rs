@@ -1,30 +1,31 @@
 //! Сводка вкуса для экрана «Рекомендации»: что алгоритм узнал о пользователе по его дневнику. Нужна, чтобы подбор можно было проверить глазами (если вы любите
-//! мечи и RPG, а в сводке их нет, дело во вкусе, а не в порядке выдачи) и чтобы пользователь видел, на чём построены советы.
+//! мечи и RPG, а в сводке их нет, дело во вкусе, а не в порядке выдачи) и чтобы пользователь видел, на чём построены советы и насколько им можно верить.
+
+use std::collections::HashMap;
 
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{
-    similar::{self, Space},
-    taste::{self, LIKED, TAG_MIN_COUNT},
+    similar::{self, Model, genre_feature},
+    taste,
 };
 use crate::{
     error::ApiError,
-    services::tags::{
-        metrics::loo_correlation,
-        vocab::{self, split_feature},
-    },
+    services::tags::vocab::{self, split_feature},
 };
 
-/// Сколько признаков каждого вида показываем.
-const LOVED: usize = 8;
-const DISLIKED: usize = 5;
+/// Сколько характерных признаков каждого вида показываем.
+const SHOWN_GENRES: usize = 8;
+const SHOWN_TAGS: usize = 10;
+/// Выборка характерных признаков: берём с запасом, потому что жанры и теги делят один список.
+const TYPICAL_POOL: usize = 40;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TasteGenre {
     pub name: String,
-    /// Сколько ваших тайтлов с этим жанром учтено.
+    /// В скольких франшизах вашей истории встречается жанр.
     pub count: i64,
 }
 
@@ -34,17 +35,20 @@ pub struct TasteTag {
     pub key: String,
     pub ru: String,
     pub bucket: Option<String>,
+    /// В скольких франшизах вашей истории встречается тег.
     pub count: i64,
 }
 
-/// Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
-/// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+/// Насколько можно верить оценкам похожих тайтлов: каждая франшиза дневника с оценкой угадывается по остальным франшизам (не по своим сезонам), число — корреляция
+/// предсказания с настоящей оценкой (−1…1; около нуля — не лучше случайного). Пока она не заметно выше нуля, оценки на порядок не влияют вовсе.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TasteFit {
-    /// По весам жанров и тегов.
-    pub by_features: Option<f64>,
-    /// По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
-    pub by_similarity: Option<f64>,
+    /// Корреляция проверки по франшизам; `null` — франшиз с оценкой мало.
+    pub validation: Option<f64>,
+    /// Какая доля влияния оценок включена, 0…1 (0 — порядок строится только по сходству с тем, что вы смотрите).
+    pub trust: f64,
+    /// Сколько франшиз с оценкой участвует в проверке.
+    pub rated_franchises: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -53,73 +57,57 @@ pub struct TasteSummary {
     pub signal_titles: i64,
     /// Сколько из них с оценкой.
     pub rated_titles: i64,
-    pub loved_genres: Vec<TasteGenre>,
-    pub disliked_genres: Vec<TasteGenre>,
-    pub loved_tags: Vec<TasteTag>,
-    pub disliked_tags: Vec<TasteTag>,
+    /// Сколько разных франшиз в вашей истории: сезоны одной франшизы вкус считают один раз.
+    pub franchises: i64,
+    /// Жанры, которые в вашей истории встречаются заметно чаще, чем в каталоге.
+    pub typical_genres: Vec<TasteGenre>,
+    /// Теги, которые в вашей истории встречаются заметно чаще, чем в каталоге.
+    pub typical_tags: Vec<TasteTag>,
     pub fit: TasteFit,
 }
 
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
     let p = taste::load(db, user_id).await?;
-    let genre = |g: &taste::GenreWeight| TasteGenre {
-        name: g.name.clone(),
-        count: g.count as i64,
-    };
-    let tag = |t: &taste::TagWeight| {
-        let (key, bucket) = split_feature(&t.key);
-        vocab::find(key).map(|def| TasteTag {
-            key: key.to_string(),
-            ru: def.ru.to_string(),
-            bucket: bucket.map(str::to_string),
-            count: t.count as i64,
-        })
-    };
-    let (idf, unseen) = similar::load_idf(db).await?;
-    let mut space = Space::new(idf, unseen);
-    let known: Vec<_> = p.titles.iter().map(|t| space.known(t)).collect();
-    let samples: Vec<(f64, Vec<String>)> = p
-        .titles
+    let mut space = similar::load_space(db).await?;
+    let model = Model::build(&mut space, &p.titles);
+    let names: HashMap<String, &str> = p
+        .genres
         .iter()
-        .map(|t| (t.signal, t.features.clone()))
+        .map(|g| (genre_feature(g.id, &g.name), g.name.as_str()))
         .collect();
-    let fit = TasteFit {
-        by_features: loo_correlation(&samples),
-        by_similarity: space.leave_one_out(&known),
-    };
+    let mut typical_genres = Vec::new();
+    let mut typical_tags = Vec::new();
+    for t in model.top_typical(TYPICAL_POOL) {
+        let count = t.franchises as i64;
+        if let Some(name) = names.get(&t.feature) {
+            typical_genres.push(TasteGenre {
+                name: (*name).to_string(),
+                count,
+            });
+            continue;
+        }
+        let (key, bucket) = split_feature(&t.feature);
+        if let Some(def) = vocab::find(key) {
+            typical_tags.push(TasteTag {
+                key: key.to_string(),
+                ru: def.ru.to_string(),
+                bucket: bucket.map(str::to_string),
+                count,
+            });
+        }
+    }
+    typical_genres.truncate(SHOWN_GENRES);
+    typical_tags.truncate(SHOWN_TAGS);
     Ok(TasteSummary {
         signal_titles: p.titles.len() as i64,
         rated_titles: p.scale.rated() as i64,
-        loved_genres: p
-            .genres
-            .iter()
-            .filter(|g| g.weight >= LIKED && g.count >= TAG_MIN_COUNT)
-            .take(LOVED)
-            .map(genre)
-            .collect(),
-        disliked_genres: p
-            .genres
-            .iter()
-            .rev()
-            .filter(|g| g.weight <= -LIKED && g.count >= TAG_MIN_COUNT)
-            .take(DISLIKED)
-            .map(genre)
-            .collect(),
-        loved_tags: p
-            .tags
-            .iter()
-            .filter(|t| t.weight >= LIKED)
-            .take(LOVED)
-            .filter_map(tag)
-            .collect(),
-        fit,
-        disliked_tags: p
-            .tags
-            .iter()
-            .rev()
-            .filter(|t| t.weight <= -LIKED)
-            .take(DISLIKED)
-            .filter_map(tag)
-            .collect(),
+        franchises: model.franchises() as i64,
+        typical_genres,
+        typical_tags,
+        fit: TasteFit {
+            validation: model.validation(),
+            trust: model.trust(),
+            rated_franchises: model.rated_franchises() as i64,
+        },
     })
 }

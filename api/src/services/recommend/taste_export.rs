@@ -17,6 +17,8 @@ pub struct ExportEntry {
     pub name: String,
     pub status: String,
     pub rating: Option<i16>,
+    /// Франшиза каталога (сезоны одной франшизы вкус считает один раз); у тайтла без франшизы пусто.
+    pub franchise: Option<i64>,
     /// Сигнал вкуса по вашей шкале, −1…1.
     pub signal: f64,
     /// Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).
@@ -54,7 +56,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteExport, ApiError> {
     let mut genres: Vec<ExportGenre> = Vec::new();
     for g in &p.genres {
         genres.push(ExportGenre {
-            feature: genre_feature(g.id),
+            feature: genre_feature(g.id, &g.name),
             name: g.name.clone(),
         });
     }
@@ -75,6 +77,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteExport, ApiError> {
                 name: t.name.clone(),
                 status: format!("{:?}", t.status).to_lowercase(),
                 rating: t.rating,
+                franchise: t.franchise,
                 signal: (t.signal * 1000.0).round() / 1000.0,
                 features: t.features.clone(),
             })

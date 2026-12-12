@@ -131,7 +131,8 @@ async fn the_loved_genre_comes_first_and_the_diary_is_not_recommended_back(pool:
 
     let top = &r.body["items"][0];
     assert_eq!(top["tag"], "fresh");
-    assert_eq!(top["matched_genres"], json!(["Драма"]));
+    // «почему подходит» говорит только о том, что у вкуса подтверждено: в дневнике из трёх франшиз характерных жанров ещё нет (см. explanation-тест ниже)
+    assert_eq!(top["matched_genres"], json!([]));
     let planned_item = r.body["items"]
         .as_array()
         .unwrap()
@@ -563,17 +564,10 @@ async fn tags_you_loved_lift_a_title_and_explain_why_while_untagged_titles_keep_
         "любимый тег выше, неразмеченный в середине, нелюбимый ниже"
     );
 
-    // «почему подходит» по тегам: только любимые теги тайтла (высокий фансервис у любимых и нелюбимых поровну, он вкуса не говорит)
-    let top = &r.body["items"][0];
-    assert_eq!(
-        top["matched_tags"],
-        json!([{"key": "isekai", "ru": "Исекай", "bucket": null}])
-    );
-    assert_eq!(
-        r.body["items"][1]["matched_tags"],
-        json!([]),
-        "у неразмеченного совпадений нет"
-    );
+    // в каталоге из восьми тайтлов ничто не «встречается заметно чаще, чем в каталоге»: объяснять по тегам нечем, и выдача этого не выдумывает
+    for i in r.body["items"].as_array().unwrap() {
+        assert_eq!(i["matched_tags"], json!([]), "{i:?}");
+    }
 }
 
 #[sqlx::test]
@@ -653,8 +647,8 @@ async fn titles_like_your_loved_ones_beat_a_catalog_legend_and_are_explained_by_
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
         ids(&r.body),
-        [rpg, legend, romance],
-        "похожее на любимое выше легенды, похожее на нелюбимое ниже"
+        [rpg, romance, legend],
+        "похожее на любимое выше всего; легенда вне ниши уходит вниз, а похожее на нелюбимое идёт после любимого"
     );
     let top = &r.body["items"][0];
     let similar: Vec<&str> = top["similar_to"]
@@ -668,19 +662,94 @@ async fn titles_like_your_loved_ones_beat_a_catalog_legend_and_are_explained_by_
         "{similar:?}"
     );
     assert_eq!(
-        r.body["items"][2]["similar_to"],
+        r.body["items"][1]["similar_to"],
         json!([]),
         "на нелюбимое «похоже на» не пишем"
     );
 
-    // сводка: проверка точности на дневнике считается (достаточно тайтлов), у сходства она положительна
+    // сводка: характерное для истории названо, проверка оценок по франшизам посчитана
     let t = app
         .get("/v1/me/recommendations/taste", TOK_DIARY, USER)
         .await;
     assert_eq!(t.status, StatusCode::OK, "{:?}", t.body);
+    assert_eq!(t.body["franchises"], 12);
     assert!(
-        t.body["fit"]["by_similarity"].as_f64().unwrap() > 0.3,
+        t.body["fit"]["validation"].is_number(),
         "{:?}",
         t.body["fit"]
     );
+}
+
+#[sqlx::test]
+async fn the_explanation_names_only_what_stands_out_of_the_catalog(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    // каталог: тридцать фильмов-комедий (фон), в дневнике три сериала про игровой мир и драму
+    for i in 0..30 {
+        seed(
+            &app,
+            show(300 + i, &format!("Filler {i}"), &[COMEDY]),
+            "movie",
+            "2015-04-01",
+        )
+        .await;
+    }
+    for i in 0..3 {
+        let t = seed(
+            &app,
+            show(100 + i, &format!("Mine {i}"), &[DRAMA]),
+            "tv",
+            "2018-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            t,
+            "batch",
+            &[("game_world", None), ("adult_cast", None)],
+        )
+        .await;
+        watch(&app, t, "completed", Some(9)).await;
+    }
+    let near = seed(&app, show(200, "Near", &[DRAMA]), "tv", "2022-04-01").await;
+    tagged(
+        &app,
+        near,
+        "batch",
+        &[("game_world", None), ("adult_cast", None)],
+    )
+    .await;
+
+    let r = app.get(&format!("{PATH}?kinds=tv"), TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(ids(&r.body), [near]);
+    let top = &r.body["items"][0];
+    assert_eq!(top["matched_genres"], json!(["Драма"]));
+    let keys: Vec<&str> = top["matched_tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert!(keys.contains(&"game_world"), "{keys:?}");
+
+    let t = app
+        .get("/v1/me/recommendations/taste", TOK_DIARY, USER)
+        .await;
+    assert_eq!(t.status, StatusCode::OK, "{:?}", t.body);
+    assert_eq!(t.body["franchises"], 3);
+    let genres: Vec<&str> = t.body["typical_genres"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(genres, ["Драма"], "{:?}", t.body);
+    let tags: Vec<&str> = t.body["typical_tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["key"].as_str().unwrap())
+        .collect();
+    assert!(tags.contains(&"game_world"), "{tags:?}");
 }

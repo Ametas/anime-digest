@@ -9,13 +9,13 @@ import styles from './Recommendations.module.css';
 function useLabels() {
   const { t } = useTranslation('site');
   return {
-    tag: (x: Taste['loved_tags'][number]) => (x.bucket ? t(`recommendations.tags.${x.bucket}`, { tag: x.ru }) : x.ru),
+    tag: (x: Taste['typical_tags'][number]) => (x.bucket ? t(`recommendations.tags.${x.bucket}`, { tag: x.ru }) : x.ru),
   };
 }
 
 /**
- * «Что я знаю о вашем вкусе»: любимое и то, что не заходит, по вашему дневнику (жанры и теги каталога). Подбор строится на этом, поэтому здесь видно, правильно ли он
- * вас понял: если любимого нет в списке, дело во вкусе, а не в порядке выдачи.
+ * «Что я знаю о вашем вкусе»: жанры и теги, которых в вашем дневнике заметно больше, чем в каталоге, и честная строка о том, насколько можно верить оценкам. Подбор строится
+ * на том, что вы смотрите, поэтому здесь видно, правильно ли он вас понял: если привычного нет в списке, дело в данных, а не в порядке выдачи.
  */
 export function TasteBlock() {
   const { t } = useTranslation('site');
@@ -26,10 +26,8 @@ export function TasteBlock() {
   const copy = () => exporter.mutate(undefined, { onSuccess: (json) => navigator.clipboard.writeText(json).then(() => setCopied('ok'), () => setCopied('fail')), onError: () => setCopied('fail') });
   const { tag } = useLabels();
   const { number } = useFormat();
-  // корреляция предсказания с вашими оценками: две цифры после запятой, прочерк, пока тайтлов мало
-  const fit = (v: number | null | undefined) => (v == null ? '—' : number(Math.round(v * 100) / 100));
   const d = taste.data;
-  if (!d || (d.loved_genres.length === 0 && d.loved_tags.length === 0 && d.disliked_genres.length === 0 && d.disliked_tags.length === 0)) return null;
+  if (!d || (d.typical_genres.length === 0 && d.typical_tags.length === 0)) return null;
   const row = (label: string, items: string[]) =>
     items.length > 0 && (
       <div className={styles.group}>
@@ -39,17 +37,18 @@ export function TasteBlock() {
     );
   return (
     <section className={styles.panel} aria-label={t('recommendations.taste.title')}>
-      <p className={styles.label}>{t('recommendations.taste.title')} · {t('recommendations.taste.basis', { count: d.signal_titles })}</p>
-      {row(t('recommendations.taste.lovedGenres'), d.loved_genres.map((g) => g.name))}
-      {row(t('recommendations.taste.lovedTags'), d.loved_tags.map(tag))}
-      {row(t('recommendations.taste.disliked'), [...d.disliked_genres.map((g) => g.name), ...d.disliked_tags.map(tag)])}
+      <p className={styles.label}>{t('recommendations.taste.title')} · {t('recommendations.taste.basis', { count: d.signal_titles, franchises: d.franchises })}</p>
+      {row(t('recommendations.taste.genres'), d.typical_genres.map((g) => g.name))}
+      {row(t('recommendations.taste.tags'), d.typical_tags.map(tag))}
       <div className={styles.chips}>
         <Button size="sm" variant="ghost" loading={exporter.isPending} onClick={copy}>{t('recommendations.taste.export')}</Button>
         {copied && <span className={styles.pool} role="status">{t(copied === 'ok' ? 'recommendations.taste.copied' : 'recommendations.taste.copyFailed')}</span>}
       </div>
-      {(d.fit.by_features != null || d.fit.by_similarity != null) && (
-        <p className={styles.pool}>{t('recommendations.taste.fit', { features: fit(d.fit.by_features), similar: fit(d.fit.by_similarity) })}</p>
-      )}
+      <p className={styles.pool}>
+        {d.fit.validation == null
+          ? t('recommendations.taste.fitFew', { count: d.fit.rated_franchises })
+          : t('recommendations.taste.fit', { trust: Math.round(d.fit.trust * 100), validation: number(Math.round(d.fit.validation * 100) / 100) })}
+      </p>
     </section>
   );
 }

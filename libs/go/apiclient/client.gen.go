@@ -1038,8 +1038,11 @@ type ErrorReason struct {
 type ExportEntry struct {
 	// Features Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).
 	Features []string `json:"features"`
-	Name     string   `json:"name"`
-	Rating   *int32   `json:"rating"`
+
+	// Franchise Франшиза каталога (сезоны одной франшизы вкус считает один раз); у тайтла без франшизы пусто.
+	Franchise *int64 `json:"franchise"`
+	Name      string `json:"name"`
+	Rating    *int32 `json:"rating"`
 
 	// Signal Сигнал вкуса по вашей шкале, −1…1.
 	Signal  float64 `json:"signal"`
@@ -1581,7 +1584,7 @@ type ListView struct {
 	Tracked *bool `json:"tracked,omitempty"`
 }
 
-// MatchedTag Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
+// MatchedTag Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
 type MatchedTag struct {
 	Bucket *string `json:"bucket"`
 	Key    string  `json:"key"`
@@ -2936,47 +2939,56 @@ type TasteExport struct {
 	VocabVersion  string `json:"vocab_version"`
 }
 
-// TasteFit Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
-// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+// TasteFit Насколько можно верить оценкам похожих тайтлов: каждая франшиза дневника с оценкой угадывается по остальным франшизам (не по своим сезонам), число — корреляция
+// предсказания с настоящей оценкой (−1…1; около нуля — не лучше случайного). Пока она не заметно выше нуля, оценки на порядок не влияют вовсе.
 type TasteFit struct {
-	// ByFeatures По весам жанров и тегов.
-	ByFeatures *float64 `json:"by_features"`
+	// RatedFranchises Сколько франшиз с оценкой участвует в проверке.
+	RatedFranchises int64 `json:"rated_franchises"`
 
-	// BySimilarity По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
-	BySimilarity *float64 `json:"by_similarity"`
+	// Trust Какая доля влияния оценок включена, 0…1 (0 — порядок строится только по сходству с тем, что вы смотрите).
+	Trust float64 `json:"trust"`
+
+	// Validation Корреляция проверки по франшизам; `null` — франшиз с оценкой мало.
+	Validation *float64 `json:"validation"`
 }
 
 // TasteGenre defines model for TasteGenre.
 type TasteGenre struct {
-	// Count Сколько ваших тайтлов с этим жанром учтено.
+	// Count В скольких франшизах вашей истории встречается жанр.
 	Count int64  `json:"count"`
 	Name  string `json:"name"`
 }
 
 // TasteSummary defines model for TasteSummary.
 type TasteSummary struct {
-	DislikedGenres []TasteGenre `json:"disliked_genres"`
-	DislikedTags   []TasteTag   `json:"disliked_tags"`
+	// Fit Насколько можно верить оценкам похожих тайтлов: каждая франшиза дневника с оценкой угадывается по остальным франшизам (не по своим сезонам), число — корреляция
+	// предсказания с настоящей оценкой (−1…1; около нуля — не лучше случайного). Пока она не заметно выше нуля, оценки на порядок не влияют вовсе.
+	Fit TasteFit `json:"fit"`
 
-	// Fit Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
-	// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
-	Fit         TasteFit     `json:"fit"`
-	LovedGenres []TasteGenre `json:"loved_genres"`
-	LovedTags   []TasteTag   `json:"loved_tags"`
+	// Franchises Сколько разных франшиз в вашей истории: сезоны одной франшизы вкус считают один раз.
+	Franchises int64 `json:"franchises"`
 
 	// RatedTitles Сколько из них с оценкой.
 	RatedTitles int64 `json:"rated_titles"`
 
 	// SignalTitles Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
 	SignalTitles int64 `json:"signal_titles"`
+
+	// TypicalGenres Жанры, которые в вашей истории встречаются заметно чаще, чем в каталоге.
+	TypicalGenres []TasteGenre `json:"typical_genres"`
+
+	// TypicalTags Теги, которые в вашей истории встречаются заметно чаще, чем в каталоге.
+	TypicalTags []TasteTag `json:"typical_tags"`
 }
 
 // TasteTag Тег вкуса; у тегов-уровней `bucket` — `low` (0–1) или `high` (2–3).
 type TasteTag struct {
 	Bucket *string `json:"bucket"`
-	Count  int64   `json:"count"`
-	Key    string  `json:"key"`
-	Ru     string  `json:"ru"`
+
+	// Count В скольких франшизах вашей истории встречается тег.
+	Count int64  `json:"count"`
+	Key   string `json:"key"`
+	Ru    string `json:"ru"`
 }
 
 // TelegramFieldValue Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).

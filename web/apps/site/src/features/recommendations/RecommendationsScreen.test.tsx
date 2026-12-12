@@ -17,10 +17,10 @@ const facets = {
   tagged_titles: 90, visible_titles: 100,
 };
 const taste = {
-  signal_titles: 40, rated_titles: 38,
-  loved_genres: [{ name: 'Экшен', count: 12 }], disliked_genres: [{ name: 'Романтика', count: 6 }],
-  loved_tags: [{ key: 'game_world', ru: 'Игровой мир', bucket: null, count: 9 }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high', count: 5 }], disliked_tags: [],
-  fit: { by_features: 0.12, by_similarity: 0.41 },
+  signal_titles: 40, rated_titles: 38, franchises: 22,
+  typical_genres: [{ name: 'Экшен', count: 12 }],
+  typical_tags: [{ key: 'game_world', ru: 'Игровой мир', bucket: null, count: 9 }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high', count: 5 }],
+  fit: { validation: 0.04, trust: 0, rated_franchises: 20 },
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
@@ -63,7 +63,7 @@ describe('страница «Рекомендации»', () => {
     expect(await screen.findByText('Подходящих тайтлов: 2')).toBeInTheDocument();
     expect(screen.getAllByText('Лучшее совпадение')).toHaveLength(1);
     expect(screen.getByText('Короткий сюжет.')).toBeInTheDocument();
-    expect(screen.getByText(/вам нравятся жанры: Драма и Комедия/)).toBeInTheDocument();
+    expect(screen.getByText(/жанры, которых у вас в дневнике много: Драма и Комедия/)).toBeInTheDocument();
     expect(screen.getByText(/продолжение того, что вы смотрите: Первый сезон/)).toBeInTheDocument();
     expect(screen.getByText('В ваших планах')).toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe('страница «Рекомендации»', () => {
   it('«почему подходит» называет похожие любимые, любимые жанры и теги, у уровня с корзиной', async () => {
     fakeApi({ items: [rec(1, { similar_to: ['Sword Art Online'], matched_genres: ['Драма'], matched_tags: [{ key: 'isekai', ru: 'Исекай', bucket: null }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high' }] })] });
     await renderScreen();
-    expect(await screen.findByText(/похоже на то, что вам понравилось: Sword Art Online\. вам нравятся жанры: Драма\. вам нравятся теги: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
+    expect(await screen.findByText(/похоже на ваши тайтлы: Sword Art Online\. жанры, которых у вас в дневнике много: Драма\. теги, которых у вас в дневнике много: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
   });
 
   it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {
@@ -152,17 +152,17 @@ describe('страница «Рекомендации»', () => {
     });
   });
 
-  it('«Что я знаю о вашем вкусе» называет любимые жанры и теги и то, что не заходит', async () => {
+  it('«Что я знаю о вашем вкусе» называет характерные для истории жанры и теги и честно говорит, влияют ли оценки', async () => {
     fakeApi({ items: [] });
     await renderScreen();
     const block = await screen.findByRole('region', { name: 'Что я знаю о вашем вкусе' });
-    expect(block).toHaveTextContent('по 40 вашим тайтлам');
+    expect(block).toHaveTextContent('по 40 вашим тайтлам, это 22 франшиз');
     expect(block).toHaveTextContent('Экшен');
     expect(block).toHaveTextContent('Игровой мир');
     expect(block).toHaveTextContent('Фансервис: высокий');
-    expect(block).toHaveTextContent('Романтика');
-    expect(block).toHaveTextContent('Заходит хуже');
-    expect(block).toHaveTextContent('по жанрам и тегам 0,12, по сходству с вашими тайтлами 0,41');
+    expect(block).not.toHaveTextContent('Заходит хуже');
+    expect(block).toHaveTextContent('Оценки влияют на порядок только на 0%: проверка на новых франшизах');
+    expect(block).toHaveTextContent('дала 0,04');
   });
 
   it('кнопка «Скопировать данные вкуса» кладёт выгрузку в буфер обмена', async () => {
