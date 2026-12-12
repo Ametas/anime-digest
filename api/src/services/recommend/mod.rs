@@ -6,6 +6,7 @@ pub mod continuations;
 pub mod dismissals;
 pub mod diversity;
 pub mod facets;
+pub mod on_hold;
 pub mod order;
 pub mod pool;
 pub mod rules;

@@ -1425,6 +1425,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/on-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается. */
+        get: operations["get_on_hold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/taste": {
         parameters: {
             query?: never;
@@ -2691,6 +2708,23 @@ export interface components {
              * @description Наибольшее допустимое значение (минуты).
              */
             max_lead_minutes: number;
+        };
+        /** @description Отложенный тайтл. */
+        OnHoldItem: {
+            /**
+             * Format: date-time
+             * @description Когда запись последний раз менялась (когда отложили).
+             */
+            held_at: string;
+            /**
+             * Format: int32
+             * @description Сколько серий уже просмотрено.
+             */
+            progress: number;
+            title: components["schemas"]["TitleBrief"];
+        };
+        OnHoldTitles: {
+            items: components["schemas"]["OnHoldItem"][];
         };
         /** @description Ответ `navigator.credentials.get`, поля в base64url. */
         PasskeyLoginBody: {
@@ -7165,6 +7199,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Facets"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_on_hold: {
+        parameters: {
+            query?: {
+                /** @description Сколько записей вернуть, 1–50 (по умолчанию 20). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnHoldTitles"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Функция выключена */

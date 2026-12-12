@@ -204,6 +204,7 @@ pub fn router(state: AppState) -> Router {
             "/me/recommendations/dismissed/{title_id}",
             put(recommend::dismiss).delete(recommend::restore),
         )
+        .route("/me/recommendations/on-hold", get(recommend::on_hold))
         .route(
             "/me/recommendations/continuations",
             get(recommend::continuations),

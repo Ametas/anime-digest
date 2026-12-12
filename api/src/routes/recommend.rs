@@ -20,6 +20,7 @@ use crate::{
             continuations::{self, Continuations},
             dismissals::{self, DismissedList},
             facets::{self, Facets},
+            on_hold::{self, OnHoldTitles},
             rules::Options,
             tag_filters::TagFilters,
             taste_export::{self, TasteExport},
@@ -71,6 +72,44 @@ pub async fn continuations(
             state.providers.config(),
             ctx.user_id,
             p.limit.unwrap_or(continuations::DEFAULT_LIMIT),
+        )
+        .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OnHoldParams {
+    /// Сколько записей вернуть, 1–50 (по умолчанию 20).
+    pub limit: Option<i64>,
+}
+
+/// «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations/on-hold",
+    operation_id = "get_on_hold",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(OnHoldParams),
+    responses(
+        (status = 200, body = OnHoldTitles),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn on_hold(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<OnHoldParams>,
+) -> Result<Json<OnHoldTitles>, ApiError> {
+    ensure_enabled(&state)?;
+    Ok(Json(
+        on_hold::list(
+            &state.db,
+            state.providers.config(),
+            ctx.user_id,
+            p.limit.unwrap_or(on_hold::DEFAULT_LIMIT),
         )
         .await?,
     ))

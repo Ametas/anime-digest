@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, EmptyState, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
-import { ContinuationsBlock, useDiarySettings } from '../diary';
+import { ContinuationsBlock, OnHoldBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
 import { EMPTY, type Filters, narrowed, years } from './model';
 import { HiddenBlock } from './HiddenBlock';
@@ -40,6 +40,7 @@ export function RecommendationsScreen() {
   return (
     <div className={styles.screen}>
       <ContinuationsBlock />
+      <OnHoldBlock />
       <TasteBlock />
       <section className={styles.panel} aria-label={t('recommendations.filters.label')}>
         <div className={styles.filters}>
