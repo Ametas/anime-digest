@@ -1056,15 +1056,25 @@ type EvalModel struct {
 
 	// Hit50ByPopularity Доля попаданий в первые 50 отдельно для редких, средних и популярных убранных франшиз (по числу участников); `null` — франшиз мало.
 	Hit50ByPopularity []*float64 `json:"hit50_by_popularity"`
+	Hit50Report       *float64   `json:"hit50_report"`
 
-	// Key `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей), `full` (итоговый порядок подбора без кнопок и бонуса продолжений).
+	// Hit50Tune Доля попаданий в первые 50 на половине «для подбора» и «для отчёта».
+	Hit50Tune *float64 `json:"hit50_tune"`
+
+	// Key `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей, 5 соседей), `interest_k3`, `interest_k10` (другое число соседей),
+	// `interest_pop15`, `interest_pop30`, `interest_pop60` (сходство плюс перцентиль популярности с весом 0,15/0,30/0,60), `full` (итоговый порядок подбора
+	// без кнопок и бонуса продолжений), `full_pop30` (он же плюс популярность с весом 0,30).
 	Key string `json:"key"`
 
 	// MedianRank Медианное место убранной франшизы (1 — лучшее).
 	MedianRank float64 `json:"median_rank"`
 
 	// Percentile Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
-	Percentile float64 `json:"percentile"`
+	Percentile       float64  `json:"percentile"`
+	PercentileReport *float64 `json:"percentile_report"`
+
+	// PercentileTune Он же отдельно на половине франшиз «для подбора варианта» и на половине «для отчёта»; `null` — в половине нет франшиз.
+	PercentileTune *float64 `json:"percentile_tune"`
 }
 
 // Evaluation defines model for Evaluation.
@@ -1078,9 +1088,13 @@ type Evaluation struct {
 
 	// PopularityBounds Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».
 	PopularityBounds []int64 `json:"popularity_bounds"`
+	ReportFolds      int64   `json:"report_folds"`
 
 	// Skipped Сколько пропущено (убранной франшизы нет среди видимых кандидатов каталога).
 	Skipped int64 `json:"skipped"`
+
+	// TuneFolds Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
+	TuneFolds int64 `json:"tune_folds"`
 }
 
 // ExportEntry defines model for ExportEntry.

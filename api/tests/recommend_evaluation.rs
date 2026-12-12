@@ -62,7 +62,23 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
     let keys: Vec<&str> = models.iter().map(|m| m["key"].as_str().unwrap()).collect();
     assert_eq!(
         keys,
-        ["random", "popularity", "quality", "interest", "full"]
+        [
+            "random",
+            "popularity",
+            "quality",
+            "interest_k3",
+            "interest",
+            "interest_k10",
+            "interest_pop15",
+            "interest_pop30",
+            "interest_pop60",
+            "full",
+            "full_pop30"
+        ]
+    );
+    assert_eq!(
+        r.body["tune_folds"].as_i64().unwrap() + r.body["report_folds"].as_i64().unwrap(),
+        9
     );
     let get = |k: &str| models.iter().find(|m| m["key"] == k).unwrap();
     // одинаково размеченные «игровые» тайтлы делят места, поэтому средний перцентиль ниже единицы, а в первую десятку убранная попадает всегда
