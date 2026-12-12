@@ -1,0 +1,1 @@
+export { RecsScreen } from './RecsScreen';

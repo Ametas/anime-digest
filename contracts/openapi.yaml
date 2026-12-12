@@ -907,6 +907,28 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/recommendations/evaluation:
+    get:
+      tags:
+      - admin
+      summary: |-
+        Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+        месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+      operationId: get_recommendation_evaluation
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evaluation'
+        '403':
+          description: Нужна админская сессия сайта
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/site/appearance:
     get:
       tags:
@@ -6481,6 +6503,77 @@ components:
           format: int64
         reason:
           type: string
+    EvalModel:
+      type: object
+      required:
+      - key
+      - percentile
+      - median_rank
+      - hit10
+      - hit50
+      - hit100
+      - hit50_by_popularity
+      properties:
+        hit10:
+          type: number
+          format: double
+          description: Доля убранных франшиз, оказавшихся в первых 10, 50 и 100.
+        hit100:
+          type: number
+          format: double
+        hit50:
+          type: number
+          format: double
+        hit50_by_popularity:
+          type: array
+          items:
+            type:
+            - number
+            - 'null'
+            format: double
+          description: Доля попаданий в первые 50 отдельно для редких, средних и популярных убранных франшиз (по числу участников); `null` — франшиз мало.
+        key:
+          type: string
+          description: '`random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей), `full` (итоговый порядок подбора без кнопок и бонуса продолжений).'
+        median_rank:
+          type: number
+          format: double
+          description: Медианное место убранной франшизы (1 — лучшее).
+        percentile:
+          type: number
+          format: double
+          description: Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
+    Evaluation:
+      type: object
+      required:
+      - folds
+      - skipped
+      - candidates
+      - popularity_bounds
+      - models
+      properties:
+        candidates:
+          type: integer
+          format: int64
+          description: Кандидатов в каталоге (головы франшиз и тайтлы без франшизы).
+        folds:
+          type: integer
+          format: int64
+          description: Сколько франшиз истории оценено.
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalModel'
+        popularity_bounds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 'Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».'
+        skipped:
+          type: integer
+          format: int64
+          description: Сколько пропущено (убранной франшизы нет среди видимых кандидатов каталога).
     ExportEntry:
       type: object
       required:

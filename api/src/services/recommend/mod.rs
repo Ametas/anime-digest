@@ -5,6 +5,7 @@ pub mod browse;
 pub mod continuations;
 pub mod dismissals;
 pub mod diversity;
+pub mod evaluation;
 pub mod facets;
 pub mod on_hold;
 pub mod order;

@@ -1047,6 +1047,42 @@ type ErrorReason struct {
 	Reason string `json:"reason"`
 }
 
+// EvalModel defines model for EvalModel.
+type EvalModel struct {
+	// Hit10 Доля убранных франшиз, оказавшихся в первых 10, 50 и 100.
+	Hit10  float64 `json:"hit10"`
+	Hit100 float64 `json:"hit100"`
+	Hit50  float64 `json:"hit50"`
+
+	// Hit50ByPopularity Доля попаданий в первые 50 отдельно для редких, средних и популярных убранных франшиз (по числу участников); `null` — франшиз мало.
+	Hit50ByPopularity []*float64 `json:"hit50_by_popularity"`
+
+	// Key `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей), `full` (итоговый порядок подбора без кнопок и бонуса продолжений).
+	Key string `json:"key"`
+
+	// MedianRank Медианное место убранной франшизы (1 — лучшее).
+	MedianRank float64 `json:"median_rank"`
+
+	// Percentile Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
+	Percentile float64 `json:"percentile"`
+}
+
+// Evaluation defines model for Evaluation.
+type Evaluation struct {
+	// Candidates Кандидатов в каталоге (головы франшиз и тайтлы без франшизы).
+	Candidates int64 `json:"candidates"`
+
+	// Folds Сколько франшиз истории оценено.
+	Folds  int64       `json:"folds"`
+	Models []EvalModel `json:"models"`
+
+	// PopularityBounds Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».
+	PopularityBounds []int64 `json:"popularity_bounds"`
+
+	// Skipped Сколько пропущено (убранной франшизы нет среди видимых кандидатов каталога).
+	Skipped int64 `json:"skipped"`
+}
+
 // ExportEntry defines model for ExportEntry.
 type ExportEntry struct {
 	// Features Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).
@@ -4216,6 +4252,12 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 	PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRecommendationEvaluation Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+	// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+	//
+	// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
+	GetRecommendationEvaluation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminGet Текущий выбор администратора (то же, что видит сайт).
 	//
 	// Corresponds with GET /v1/admin/site/appearance (the `AdminGet` operationId).
@@ -5972,6 +6014,22 @@ func (c *Client) AdminPasskeysRemove(ctx context.Context, id int64, reqEditors .
 // Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 func (c *Client) PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPaymentsListRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRecommendationEvaluation Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+//
+// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
+func (c *Client) GetRecommendationEvaluation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationEvaluationRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -9947,6 +10005,33 @@ func NewPaymentsListRequest(server string, params *PaymentsListParams) (*http.Re
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRecommendationEvaluationRequest constructs an http.Request for the GetRecommendationEvaluation method
+func NewGetRecommendationEvaluationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/recommendations/evaluation"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -15754,6 +15839,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 	PaymentsListWithResponse(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*PaymentsListResponse, error)
 
+	// GetRecommendationEvaluationWithResponse Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+	// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
+	GetRecommendationEvaluationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error)
+
 	// AdminGetWithResponse Текущий выбор администратора (то же, что видит сайт).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -18640,6 +18733,54 @@ func (r PaymentsListResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PaymentsListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRecommendationEvaluationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Evaluation
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRecommendationEvaluationResponse) GetJSON200() *Evaluation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetRecommendationEvaluationResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRecommendationEvaluationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRecommendationEvaluationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRecommendationEvaluationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRecommendationEvaluationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26023,6 +26164,20 @@ func (c *ClientWithResponses) PaymentsListWithResponse(ctx context.Context, para
 	return ParsePaymentsListResponse(rsp)
 }
 
+// GetRecommendationEvaluationWithResponse Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
+func (c *ClientWithResponses) GetRecommendationEvaluationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error) {
+	rsp, err := c.GetRecommendationEvaluation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRecommendationEvaluationResponse(rsp)
+}
+
 // AdminGetWithResponse Текущий выбор администратора (то же, что видит сайт).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -29474,6 +29629,39 @@ func ParsePaymentsListResponse(rsp *http.Response) (*PaymentsListResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRecommendationEvaluationResponse parses an HTTP response from a GetRecommendationEvaluationWithResponse call
+func ParseGetRecommendationEvaluationResponse(rsp *http.Response) (*GetRecommendationEvaluationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRecommendationEvaluationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Evaluation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest Problem
