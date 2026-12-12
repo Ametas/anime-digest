@@ -93,7 +93,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
         loved_genres: p
             .genres
             .iter()
-            .filter(|g| g.weight >= LIKED)
+            .filter(|g| g.weight >= LIKED && g.count >= TAG_MIN_COUNT)
             .take(LOVED)
             .map(genre)
             .collect(),
@@ -101,7 +101,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
             .genres
             .iter()
             .rev()
-            .filter(|g| g.weight <= -LIKED)
+            .filter(|g| g.weight <= -LIKED && g.count >= TAG_MIN_COUNT)
             .take(DISLIKED)
             .map(genre)
             .collect(),
