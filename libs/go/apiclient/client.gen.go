@@ -2163,6 +2163,9 @@ type Recommendation struct {
 	// MatchedTags Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
 	MatchedTags []MatchedTag `json:"matched_tags"`
 
+	// SimilarTo Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет.
+	SimilarTo []string `json:"similar_to"`
+
 	// Synopsis Краткий сюжет из каталога.
 	Synopsis *string `json:"synopsis"`
 
@@ -2892,6 +2895,16 @@ type TagsOverview struct {
 	Vocabulary      []VocabEntry `json:"vocabulary"`
 }
 
+// TasteFit Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
+// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+type TasteFit struct {
+	// ByFeatures По весам жанров и тегов.
+	ByFeatures *float64 `json:"by_features"`
+
+	// BySimilarity По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
+	BySimilarity *float64 `json:"by_similarity"`
+}
+
 // TasteGenre defines model for TasteGenre.
 type TasteGenre struct {
 	// Count Сколько ваших тайтлов с этим жанром учтено.
@@ -2903,8 +2916,12 @@ type TasteGenre struct {
 type TasteSummary struct {
 	DislikedGenres []TasteGenre `json:"disliked_genres"`
 	DislikedTags   []TasteTag   `json:"disliked_tags"`
-	LovedGenres    []TasteGenre `json:"loved_genres"`
-	LovedTags      []TasteTag   `json:"loved_tags"`
+
+	// Fit Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
+	// (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+	Fit         TasteFit     `json:"fit"`
+	LovedGenres []TasteGenre `json:"loved_genres"`
+	LovedTags   []TasteTag   `json:"loved_tags"`
 
 	// RatedTitles Сколько из них с оценкой.
 	RatedTitles int64 `json:"rated_titles"`

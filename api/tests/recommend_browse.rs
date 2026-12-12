@@ -575,3 +575,112 @@ async fn tags_you_loved_lift_a_title_and_explain_why_while_untagged_titles_keep_
         "у неразмеченного совпадений нет"
     );
 }
+
+#[sqlx::test]
+async fn titles_like_your_loved_ones_beat_a_catalog_legend_and_are_explained_by_them(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    // дневник: шесть любимых тайтлов про игровой мир и турниры и шесть нелюбимых романтики; «взрослые герои» есть у всех
+    for i in 0..6 {
+        let loved = seed(
+            &app,
+            show(70 + i, &format!("Sword Game {i}"), &[DRAMA]),
+            "tv",
+            "2016-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            loved,
+            "batch",
+            &[
+                ("game_world", None),
+                ("tournament_battles", None),
+                ("adult_cast", None),
+            ],
+        )
+        .await;
+        watch(&app, loved, "completed", Some(10)).await;
+        let disliked = seed(
+            &app,
+            show(80 + i, &format!("Love Story {i}"), &[DRAMA]),
+            "tv",
+            "2016-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            disliked,
+            "batch",
+            &[("romance_main", None), ("adult_cast", None)],
+        )
+        .await;
+        watch(&app, disliked, "completed", Some(3)).await;
+    }
+    let rpg = seed(&app, show(90, "New RPG", &[DRAMA]), "tv", "2024-04-01").await;
+    let romance = seed(&app, show(91, "New Romance", &[DRAMA]), "tv", "2024-04-01").await;
+    let legend = seed(&app, show(92, "Legend", &[DRAMA]), "tv", "2024-04-01").await;
+    tagged(
+        &app,
+        rpg,
+        "batch",
+        &[("game_world", None), ("adult_cast", None)],
+    )
+    .await;
+    tagged(
+        &app,
+        romance,
+        "batch",
+        &[("romance_main", None), ("adult_cast", None)],
+    )
+    .await;
+    tagged(&app, legend, "batch", &[("sports", None)]).await;
+    for (id, score, members) in [
+        (rpg, 7.4_f64, 20_000),
+        (romance, 8.6, 200_000),
+        (legend, 9.3, 900_000),
+    ] {
+        sqlx::query("update catalog.titles set score = $2, members = $3 where id = $1")
+            .bind(id)
+            .bind(score)
+            .bind(members)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        ids(&r.body),
+        [rpg, legend, romance],
+        "похожее на любимое выше легенды, похожее на нелюбимое ниже"
+    );
+    let top = &r.body["items"][0];
+    let similar: Vec<&str> = top["similar_to"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap())
+        .collect();
+    assert!(
+        !similar.is_empty() && similar.iter().all(|n| n.starts_with("Sword Game")),
+        "{similar:?}"
+    );
+    assert_eq!(
+        r.body["items"][2]["similar_to"],
+        json!([]),
+        "на нелюбимое «похоже на» не пишем"
+    );
+
+    // сводка: проверка точности на дневнике считается (достаточно тайтлов), у сходства она положительна
+    let t = app
+        .get("/v1/me/recommendations/taste", TOK_DIARY, USER)
+        .await;
+    assert_eq!(t.status, StatusCode::OK, "{:?}", t.body);
+    assert!(
+        t.body["fit"]["by_similarity"].as_f64().unwrap() > 0.3,
+        "{:?}",
+        t.body["fit"]
+    );
+}

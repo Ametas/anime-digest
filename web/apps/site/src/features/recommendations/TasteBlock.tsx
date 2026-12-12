@@ -1,4 +1,4 @@
-import { useTranslation } from '@anime-hub/i18n';
+import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge } from '@anime-hub/ui';
 import { useRecTaste } from './hooks';
 import type { Taste } from './model';
@@ -20,6 +20,9 @@ export function TasteBlock() {
   const { t } = useTranslation('site');
   const taste = useRecTaste();
   const { tag } = useLabels();
+  const { number } = useFormat();
+  // корреляция предсказания с вашими оценками: две цифры после запятой, прочерк, пока тайтлов мало
+  const fit = (v: number | null | undefined) => (v == null ? '—' : number(Math.round(v * 100) / 100));
   const d = taste.data;
   if (!d || (d.loved_genres.length === 0 && d.loved_tags.length === 0 && d.disliked_genres.length === 0 && d.disliked_tags.length === 0)) return null;
   const row = (label: string, items: string[]) =>
@@ -35,6 +38,9 @@ export function TasteBlock() {
       {row(t('recommendations.taste.lovedGenres'), d.loved_genres.map((g) => g.name))}
       {row(t('recommendations.taste.lovedTags'), d.loved_tags.map(tag))}
       {row(t('recommendations.taste.disliked'), [...d.disliked_genres.map((g) => g.name), ...d.disliked_tags.map(tag)])}
+      {(d.fit.by_features != null || d.fit.by_similarity != null) && (
+        <p className={styles.pool}>{t('recommendations.taste.fit', { features: fit(d.fit.by_features), similar: fit(d.fit.by_similarity) })}</p>
+      )}
     </section>
   );
 }

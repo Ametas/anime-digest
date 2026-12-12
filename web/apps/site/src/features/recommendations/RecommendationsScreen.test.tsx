@@ -10,7 +10,7 @@ import site from '../../../locales/ru/site.json';
 import { RecommendationsScreen } from './RecommendationsScreen';
 
 const brief = (id: number, name: string, extra: object = {}) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2024, score: 8.1, sources: [], ...extra });
-const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], matched_tags: [], tags: [], approximate: false, synopsis: null, ...extra });
+const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], matched_tags: [], similar_to: [], tags: [], approximate: false, synopsis: null, ...extra });
 const facets = {
   kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }],
   tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
@@ -20,6 +20,7 @@ const taste = {
   signal_titles: 40, rated_titles: 38,
   loved_genres: [{ name: 'Экшен', count: 12 }], disliked_genres: [{ name: 'Романтика', count: 6 }],
   loved_tags: [{ key: 'game_world', ru: 'Игровой мир', bucket: null, count: 9 }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high', count: 5 }], disliked_tags: [],
+  fit: { by_features: 0.12, by_similarity: 0.41 },
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
@@ -117,10 +118,10 @@ describe('страница «Рекомендации»', () => {
     expect(await screen.findByText('Рекомендации пока недоступны')).toBeInTheDocument();
     expect(api.queries).toHaveLength(0);
   });
-  it('«почему подходит» называет любимые теги, у уровня с корзиной', async () => {
-    fakeApi({ items: [rec(1, { matched_genres: ['Драма'], matched_tags: [{ key: 'isekai', ru: 'Исекай', bucket: null }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high' }] })] });
+  it('«почему подходит» называет похожие любимые, любимые жанры и теги, у уровня с корзиной', async () => {
+    fakeApi({ items: [rec(1, { similar_to: ['Sword Art Online'], matched_genres: ['Драма'], matched_tags: [{ key: 'isekai', ru: 'Исекай', bucket: null }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high' }] })] });
     await renderScreen();
-    expect(await screen.findByText(/вам нравятся жанры: Драма\. вам нравятся теги: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
+    expect(await screen.findByText(/похоже на то, что вам понравилось: Sword Art Online\. вам нравятся жанры: Драма\. вам нравятся теги: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
   });
 
   it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {
@@ -159,5 +160,7 @@ describe('страница «Рекомендации»', () => {
     expect(block).toHaveTextContent('Игровой мир');
     expect(block).toHaveTextContent('Фансервис: высокий');
     expect(block).toHaveTextContent('Романтика');
+    expect(block).toHaveTextContent('Заходит хуже');
+    expect(block).toHaveTextContent('по жанрам и тегам 0,12, по сходству с вашими тайтлами 0,41');
   });
 });

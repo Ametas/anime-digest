@@ -2837,6 +2837,8 @@ export interface components {
             matched_genres: string[];
             /** @description Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми. */
             matched_tags: components["schemas"]["MatchedTag"][];
+            /** @description Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет. */
+            similar_to: string[];
             /** @description Краткий сюжет из каталога. */
             synopsis?: string | null;
             tag: components["schemas"]["Tag"];
@@ -3331,6 +3333,22 @@ export interface components {
             kind: string;
             ru: string;
         };
+        /**
+         * @description Насколько хорошо вкус предсказывает ваши же оценки: каждый тайтл дневника угадывается по остальным, число — корреляция предсказания с настоящей оценкой
+         *     (−1…1; около нуля — не лучше случайного). `null` — тайтлов мало. Две модели рядом, чтобы видеть, какая из них вас понимает.
+         */
+        TasteFit: {
+            /**
+             * Format: double
+             * @description По весам жанров и тегов.
+             */
+            by_features?: number | null;
+            /**
+             * Format: double
+             * @description По сходству с вашими тайтлами (на этом строится порядок выдачи вместе с весами).
+             */
+            by_similarity?: number | null;
+        };
         TasteGenre: {
             /**
              * Format: int64
@@ -3342,6 +3360,7 @@ export interface components {
         TasteSummary: {
             disliked_genres: components["schemas"]["TasteGenre"][];
             disliked_tags: components["schemas"]["TasteTag"][];
+            fit: components["schemas"]["TasteFit"];
             loved_genres: components["schemas"]["TasteGenre"][];
             loved_tags: components["schemas"]["TasteTag"][];
             /**
