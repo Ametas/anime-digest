@@ -498,6 +498,15 @@ impl Model {
         num / (SATISFACTION_SHRINK + den)
     }
 
+    /// Ближайшие франшизы истории к тайтлу: название и сходство 0…1, самые похожие первыми (для разбора ошибок офлайн-оценки).
+    pub fn neighbors(&self, item: &Item, n: usize) -> Vec<(String, f64)> {
+        let mut near = self.nearest(item, None);
+        near.truncate(n);
+        near.into_iter()
+            .map(|(sim, i)| (self.franchises[i].name.clone(), sim))
+            .collect()
+    }
+
     /// Оценка кандидата; `skip` — его франшиза, если она уже есть в истории (сама на себя не похожа).
     pub fn assess(&self, item: &Item, skip: Option<i64>) -> Assessment {
         let (interest, near) = self.interest_of(item, skip);

@@ -8,6 +8,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const model = (key: string, extra: object = {}) => ({ key, percentile: 0.5, percentile_tune: 0.5, percentile_report: 0.5, median_rank: 100, hit10: 0.1, hit50: 0.2, hit50_tune: 0.2, hit50_report: 0.2, hit100: 0.3, hit50_by_popularity: [null, null, null], ...extra });
 const report = {
+  median_lookalikes: 37,
+  franchises: [
+    { name: 'Re:Zero', place: 812, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
+    { name: 'Frieren', place: 4, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
+  ],
   folds: 30, tune_folds: 14, report_folds: 16, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000],
   models: [
     model('random'),
@@ -35,10 +40,16 @@ describe('оценка подбора в админке', () => {
     expect(screen.getByText('30')).toBeInTheDocument();
     expect(screen.getByText('14 / 16')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeInTheDocument();
+    const breakdown = screen.getByRole('table', { name: 'Разбор по франшизам' });
+    expect(breakdown).toHaveTextContent('Re:Zero');
+    expect(breakdown).toHaveTextContent('812 / 4 800');
+    expect(breakdown).toHaveTextContent('Shield Hero (0,71)');
+    expect(breakdown).toHaveTextContent('Политика и интриги');
+    expect(screen.getByText('37')).toBeInTheDocument();
   });
 
   it('при коротком дневнике говорит, что оценивать нечего', async () => {
-    stubApi(() => ({ body: { folds: 0, skipped: 1, candidates: 8000, popularity_bounds: [], models: [] } }));
+    stubApi(() => ({ body: { folds: 0, tune_folds: 0, report_folds: 0, skipped: 1, candidates: 8000, popularity_bounds: [], models: [], franchises: [], median_lookalikes: 0 } }));
     await renderApp(<RecsScreen />);
     await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
     expect(await screen.findByText(/слишком мало для оценки/)).toBeInTheDocument();

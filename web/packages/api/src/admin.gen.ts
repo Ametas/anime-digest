@@ -1146,6 +1146,13 @@ export interface components {
              * @description Сколько франшиз истории оценено.
              */
             folds: number;
+            /** @description Разбор каждой убранной франшизы, самые неудачные первыми. */
+            franchises: components["schemas"]["FranchiseReport"][];
+            /**
+             * Format: int64
+             * @description Медианное число двойников по франшизам.
+             */
+            median_lookalikes: number;
             models: components["schemas"]["EvalModel"][];
             /** @description Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя». */
             popularity_bounds: number[];
@@ -1248,6 +1255,42 @@ export interface components {
              * @description Из них лежат в какой-нибудь франшизе (возможно, из одного тайтла).
              */
             with_franchise: number;
+        };
+        /** @description Ближайшая к убранной франшиза истории и сходство с ней, 0…1. */
+        FranchiseNeighbor: {
+            name: string;
+            /** Format: double */
+            similarity: number;
+        };
+        /** @description Разбор одной убранной франшизы: что с ней вышло и почему. Нужен, чтобы видеть, чего не хватает словарю тегов, а не гадать. */
+        FranchiseReport: {
+            /**
+             * Format: int64
+             * @description Сколько кандидатов неотличимы от неё по сходству с историей (интерес с точностью до 0,005): двойники по признакам. Много двойников — словарь слишком грубый.
+             */
+            lookalikes: number;
+            name: string;
+            /** @description Три ближайшие франшизы остальной истории. */
+            neighbors: components["schemas"]["FranchiseNeighbor"][];
+            /**
+             * Format: int64
+             * @description Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
+             */
+            place: number;
+            /** Format: int64 */
+            pool: number;
+            /**
+             * Format: double
+             * @description Перцентиль популярности убранной франшизы по каталогу, 0…1.
+             */
+            popularity: number;
+            /** @description Теги франшизы из словаря (без жанров источников). */
+            tags: components["schemas"]["FranchiseTag"][];
+        };
+        /** @description Тег убранной франшизы: русское название и встречается ли он в остальной истории характерно (иначе франшиза несёт то, чего у вас больше нигде нет). */
+        FranchiseTag: {
+            ru: string;
+            typical: boolean;
         };
         GrantRequest: {
             /**

@@ -1083,8 +1083,14 @@ type Evaluation struct {
 	Candidates int64 `json:"candidates"`
 
 	// Folds Сколько франшиз истории оценено.
-	Folds  int64       `json:"folds"`
-	Models []EvalModel `json:"models"`
+	Folds int64 `json:"folds"`
+
+	// Franchises Разбор каждой убранной франшизы, самые неудачные первыми.
+	Franchises []FranchiseReport `json:"franchises"`
+
+	// MedianLookalikes Медианное число двойников по франшизам.
+	MedianLookalikes int64       `json:"median_lookalikes"`
+	Models           []EvalModel `json:"models"`
 
 	// PopularityBounds Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».
 	PopularityBounds []int64 `json:"popularity_bounds"`
@@ -1278,6 +1284,12 @@ type FranchiseGroup struct {
 	Titles int64 `json:"titles"`
 }
 
+// FranchiseNeighbor Ближайшая к убранной франшиза истории и сходство с ней, 0…1.
+type FranchiseNeighbor struct {
+	Name       string  `json:"name"`
+	Similarity float64 `json:"similarity"`
+}
+
 // FranchiseOffer Предложение применить выбор ко всей франшизе тайтла.
 type FranchiseOffer struct {
 	// Id Франшиза каталога.
@@ -1326,6 +1338,26 @@ type FranchisePage struct {
 	YearTo   *int32 `json:"year_to"`
 }
 
+// FranchiseReport Разбор одной убранной франшизы: что с ней вышло и почему. Нужен, чтобы видеть, чего не хватает словарю тегов, а не гадать.
+type FranchiseReport struct {
+	// Lookalikes Сколько кандидатов неотличимы от неё по сходству с историей (интерес с точностью до 0,005): двойники по признакам. Много двойников — словарь слишком грубый.
+	Lookalikes int64  `json:"lookalikes"`
+	Name       string `json:"name"`
+
+	// Neighbors Три ближайшие франшизы остальной истории.
+	Neighbors []FranchiseNeighbor `json:"neighbors"`
+
+	// Place Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
+	Place int64 `json:"place"`
+	Pool  int64 `json:"pool"`
+
+	// Popularity Перцентиль популярности убранной франшизы по каталогу, 0…1.
+	Popularity float64 `json:"popularity"`
+
+	// Tags Теги франшизы из словаря (без жанров источников).
+	Tags []FranchiseTag `json:"tags"`
+}
+
 // FranchiseSourceResult defines model for FranchiseSourceResult.
 type FranchiseSourceResult struct {
 	// Missing Сколько тайтлов остались без данных этого источника (он их не знает или недоступен): у них показаны общие данные.
@@ -1333,6 +1365,12 @@ type FranchiseSourceResult struct {
 
 	// Updated Сколько тайтлов франшизы теперь используют этот источник (включая те, где он уже был выбран).
 	Updated int64 `json:"updated"`
+}
+
+// FranchiseTag Тег убранной франшизы: русское название и встречается ли он в остальной истории характерно (иначе франшиза несёт то, чего у вас больше нигде нет).
+type FranchiseTag struct {
+	Ru      string `json:"ru"`
+	Typical bool   `json:"typical"`
 }
 
 // FranchiseTitle Тайтл франшизы каталога с отметкой дневника пользователя.

@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DataTable, Panel, SkeletonTiles, Stat } from '@anime-hub/ui';
+import { Badge, Button, DataTable, Panel, SkeletonTiles, Stat } from '@anime-hub/ui';
 import { usePercent } from '../../shared/format';
 import { Tiles } from '../../shared/Tiles';
 import { useEvaluate } from './hooks';
@@ -36,6 +36,7 @@ export function RecsScreen() {
             <Stat compact label={t('recs.folds')} value={number(e.folds)} hint={e.skipped ? t('recs.skipped', { n: e.skipped }) : undefined} />
             <Stat compact label={t('recs.halves')} value={`${number(e.tune_folds)} / ${number(e.report_folds)}`} hint={t('recs.halvesHint')} />
             <Stat compact label={t('recs.candidates')} value={number(e.candidates)} />
+            <Stat compact label={t('recs.lookalikes')} value={number(e.median_lookalikes)} hint={t('recs.lookalikesHint')} />
           </Tiles>
           <DataTable
             aria-label={t('recs.title')}
@@ -67,6 +68,37 @@ export function RecsScreen() {
             }))}
           />
           <p className={styles.hint}>{t('recs.reading')}</p>
+        </>
+      )}
+      {e && e.franchises.length > 0 && (
+        <>
+          <h3 className={styles.sub}>{t('recs.breakdown.title')}</h3>
+          <p className={styles.hint}>{t('recs.breakdown.how')}</p>
+          <DataTable
+            aria-label={t('recs.breakdown.title')}
+            minWidth={900}
+            columns={[
+              { key: 'name', label: t('recs.breakdown.franchise') },
+              { key: 'place', label: t('recs.breakdown.place') },
+              { key: 'twins', label: t('recs.breakdown.lookalikes') },
+              { key: 'pop', label: t('recs.breakdown.popularity') },
+              { key: 'near', label: t('recs.breakdown.neighbors') },
+              { key: 'tags', label: t('recs.breakdown.tags') },
+            ]}
+            rows={e.franchises.map((f, i) => ({
+              key: `${i}-${f.name}`,
+              cells: [
+                f.name,
+                `${number(f.place)} / ${number(f.pool)}`,
+                number(f.lookalikes),
+                percent(f.popularity),
+                f.neighbors.map((n) => `${n.name} (${dec.format(n.similarity)})`).join(', ') || '—',
+                <span key="t" className={styles.tags}>
+                  {f.tags.length === 0 ? '—' : f.tags.map((tag) => <Badge key={tag.ru} tone={tag.typical ? 'ok' : 'neutral'}>{tag.ru}</Badge>)}
+                </span>,
+              ],
+            }))}
+          />
         </>
       )}
     </Panel>
