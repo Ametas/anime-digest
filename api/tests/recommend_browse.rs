@@ -516,3 +516,81 @@ async fn facets_list_the_tags_of_the_catalog_with_counts_and_the_coverage(pool: 
         "тегов, которых нет в каталоге, в списке нет"
     );
 }
+
+#[sqlx::test]
+async fn tags_you_loved_lift_a_title_and_explain_why_while_untagged_titles_keep_their_place(
+    pool: PgPool,
+) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    // в дневнике три любимых тайтла с «исекаем» и три нелюбимых со «школой»; жанр у всех один, поэтому разницу дают только теги
+    for i in 0..3 {
+        let loved = seed(
+            &app,
+            show(40 + i, &format!("L{i}"), &[DRAMA]),
+            "tv",
+            "2018-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            loved,
+            "batch",
+            &[("isekai", None), ("fanservice", Some(3))],
+        )
+        .await;
+        watch(&app, loved, "completed", Some(10)).await;
+        let disliked = seed(
+            &app,
+            show(50 + i, &format!("D{i}"), &[DRAMA]),
+            "tv",
+            "2018-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            disliked,
+            "batch",
+            &[("school", None), ("fanservice", Some(3))],
+        )
+        .await;
+        watch(&app, disliked, "completed", Some(4)).await;
+    }
+    let isekai = seed(&app, show(60, "X", &[DRAMA]), "tv", "2020-04-01").await;
+    let school = seed(&app, show(61, "Y", &[DRAMA]), "tv", "2020-04-01").await;
+    let untagged = seed(&app, show(62, "Z", &[DRAMA]), "tv", "2020-04-01").await;
+    tagged(
+        &app,
+        isekai,
+        "batch",
+        &[("isekai", None), ("fanservice", Some(0))],
+    )
+    .await;
+    tagged(
+        &app,
+        school,
+        "batch",
+        &[("school", None), ("fanservice", Some(0))],
+    )
+    .await;
+
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        ids(&r.body),
+        [isekai, untagged, school],
+        "любимый тег выше, неразмеченный в середине, нелюбимый ниже"
+    );
+
+    // «почему подходит» по тегам: только любимые теги тайтла (высокий фансервис у любимых и нелюбимых поровну, он вкуса не говорит)
+    let top = &r.body["items"][0];
+    assert_eq!(
+        top["matched_tags"],
+        json!([{"key": "isekai", "ru": "Исекай", "bucket": null}])
+    );
+    assert_eq!(
+        r.body["items"][1]["matched_tags"],
+        json!([]),
+        "у неразмеченного совпадений нет"
+    );
+}

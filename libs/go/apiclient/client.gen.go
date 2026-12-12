@@ -1554,6 +1554,13 @@ type ListView struct {
 	Tracked *bool `json:"tracked,omitempty"`
 }
 
+// MatchedTag Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
+type MatchedTag struct {
+	Bucket *string `json:"bucket"`
+	Key    string  `json:"key"`
+	Ru     string  `json:"ru"`
+}
+
 // MissingNote defines model for MissingNote.
 type MissingNote struct {
 	Missing string `json:"missing"`
@@ -2152,6 +2159,9 @@ type Recommendation struct {
 
 	// MatchedGenres Из них любимые у пользователя (по его оценкам), самые весомые первыми.
 	MatchedGenres []string `json:"matched_genres"`
+
+	// MatchedTags Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+	MatchedTags []MatchedTag `json:"matched_tags"`
 
 	// Synopsis Краткий сюжет из каталога.
 	Synopsis *string `json:"synopsis"`

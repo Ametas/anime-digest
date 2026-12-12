@@ -7269,6 +7269,21 @@ components:
           type: boolean
           description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
       additionalProperties: false
+    MatchedTag:
+      type: object
+      description: 'Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
+      required:
+      - key
+      - ru
+      properties:
+        bucket:
+          type:
+          - string
+          - 'null'
+        key:
+          type: string
+        ru:
+          type: string
     MissingNote:
       type: object
       required:
@@ -8468,6 +8483,7 @@ components:
       - genres
       - matched_genres
       - tags
+      - matched_tags
       - approximate
       properties:
         after:
@@ -8491,6 +8507,11 @@ components:
           items:
             type: string
           description: Из них любимые у пользователя (по его оценкам), самые весомые первыми.
+        matched_tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchedTag'
+          description: Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
         synopsis:
           type:
           - string

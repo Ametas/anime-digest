@@ -298,6 +298,23 @@ pub fn find(key: &str) -> Option<&'static Tag> {
     TAGS.iter().find(|t| t.key == key)
 }
 
+/// Признак тега для вкуса и метрик: флаг — его ключ, уровень — ключ с корзиной «low» (0–1) или «high» (2–3), как и в фильтрах подбора. Точные значения 0–3
+/// слишком редки, чтобы по ним учиться; две корзины видны и в фильтре, и в профиле.
+pub fn feature_key(tag: &str, level: Option<i16>) -> String {
+    match level {
+        None => tag.to_string(),
+        Some(l) => format!("{tag}:{}", if l >= 2 { "high" } else { "low" }),
+    }
+}
+
+/// Обратно: ключ тега и корзина уровня (`low`/`high`), если это признак-уровень.
+pub fn split_feature(feature: &str) -> (&str, Option<&str>) {
+    match feature.split_once(':') {
+        Some((tag, bucket)) => (tag, Some(bucket)),
+        None => (feature, None),
+    }
+}
+
 /// Текст словаря для системного промпта: определения флагов и ступени уровней.
 pub fn vocabulary_text() -> String {
     let mut out = String::from("ФЛАГИ (ставь, только если тег явно подходит):\n");
@@ -317,6 +334,18 @@ pub fn vocabulary_text() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_level_becomes_a_low_or_high_feature_and_back() {
+        assert_eq!(feature_key("isekai", None), "isekai");
+        assert_eq!(feature_key("fanservice", Some(1)), "fanservice:low");
+        assert_eq!(feature_key("fanservice", Some(2)), "fanservice:high");
+        assert_eq!(
+            split_feature("fanservice:high"),
+            ("fanservice", Some("high"))
+        );
+        assert_eq!(split_feature("isekai"), ("isekai", None));
+    }
 
     #[test]
     fn keys_are_unique_snake_case_and_levels_have_four_steps() {

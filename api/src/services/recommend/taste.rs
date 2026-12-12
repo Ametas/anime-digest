@@ -31,8 +31,10 @@ pub const UNRATED_WATCHING: f64 = 0.05;
 pub const UNRATED_DROPPED: f64 = -0.6;
 /// Брошенный тайтл с оценкой не бывает «лучше» этого значения: оценка редко отменяет само бросание.
 pub const DROPPED_CEILING: f64 = -0.3;
-/// Сглаживание жанрового веса: сколько «нулевых» тайтлов добавляется к каждому жанру.
+/// Сглаживание жанрового веса: сколько «нулевых» тайтлов добавляется к каждому жанру (и к каждому тегу).
 pub const GENRE_SMOOTHING: f64 = 2.0;
+/// Сколько тайтлов дневника должно нести тег, чтобы он вошёл в профиль: один-два тайтла о вкусе не говорят (так же устроена метрика пользы тегов).
+pub const TAG_MIN_COUNT: usize = 3;
 
 /// Отношение пользователя к тайтлу.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +126,8 @@ pub struct ProfileEntry {
     pub rating: Option<i16>,
     /// Жанры тайтла (идентификатор и название); взрослые жанры сюда не попадают.
     pub genres: Vec<(i64, String)>,
+    /// Признаки по тегам каталога (`vocab::feature_key`); пусто, если тайтл не размечен.
+    pub tags: Vec<String>,
 }
 
 /// Сигнал одной записи.
@@ -145,6 +149,16 @@ pub struct GenreWeight {
     pub count: usize,
 }
 
+/// Вес признака-тега у пользователя (флаг или корзина уровня): так же, как у жанра.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagWeight {
+    /// Ключ признака: `isekai` или `fanservice:high`.
+    pub key: String,
+    /// Сглаженное среднее сигнала по тайтлам с этим признаком, примерно −1..+1.
+    pub weight: f64,
+    pub count: usize,
+}
+
 /// Профиль вкуса пользователя.
 #[derive(Debug, Clone)]
 pub struct TasteProfile {
@@ -153,6 +167,8 @@ pub struct TasteProfile {
     pub titles: Vec<TitleSignal>,
     /// Жанры от самых любимых к самым нелюбимым.
     pub genres: Vec<GenreWeight>,
+    /// Теги каталога от самых любимых к самым нелюбимым; только признаки, встретившиеся не меньше `TAG_MIN_COUNT` раз.
+    pub tags: Vec<TagWeight>,
 }
 
 impl TasteProfile {
@@ -175,6 +191,15 @@ impl TasteProfile {
             .collect()
     }
 
+    /// Любимые теги: положительный вес, не больше `n`.
+    pub fn loved_tags(&self, n: usize) -> Vec<&TagWeight> {
+        self.tags
+            .iter()
+            .filter(|t| t.weight > 0.0)
+            .take(n)
+            .collect()
+    }
+
     /// Тайтлы с заданным отношением (например, любимые — основа для «похожего»).
     pub fn titles_with(&self, affinity: Affinity) -> impl Iterator<Item = &TitleSignal> {
         self.titles.iter().filter(move |t| t.affinity == affinity)
@@ -187,6 +212,8 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
     let mut titles = Vec::new();
     // жанр → (сумма сигналов, число тайтлов, название)
     let mut by_genre: BTreeMap<i64, (f64, usize, String)> = BTreeMap::new();
+    // признак-тег → (сумма сигналов, число тайтлов)
+    let mut by_tag: BTreeMap<&str, (f64, usize)> = BTreeMap::new();
     for e in entries {
         let Some(signal) = entry_signal(&scale, e.status, e.rating) else {
             continue;
@@ -201,7 +228,27 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
             slot.0 += signal;
             slot.1 += 1;
         }
+        for key in &e.tags {
+            let slot = by_tag.entry(key.as_str()).or_insert((0.0, 0));
+            slot.0 += signal;
+            slot.1 += 1;
+        }
     }
+    let mut tags: Vec<TagWeight> = by_tag
+        .into_iter()
+        .filter(|(_, (_, count))| *count >= TAG_MIN_COUNT)
+        .map(|(key, (sum, count))| TagWeight {
+            key: key.to_string(),
+            weight: sum / (count as f64 + GENRE_SMOOTHING),
+            count,
+        })
+        .collect();
+    tags.sort_by(|a, b| {
+        b.weight
+            .total_cmp(&a.weight)
+            .then(b.count.cmp(&a.count))
+            .then(a.key.cmp(&b.key))
+    });
     let mut genres: Vec<GenreWeight> = by_genre
         .into_iter()
         .map(|(id, (sum, count, name))| GenreWeight {
@@ -221,6 +268,7 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
         scale,
         titles,
         genres,
+        tags,
     }
 }
 
@@ -251,6 +299,8 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
     .bind(user_id)
     .fetch_all(db)
     .await?;
+    let ids: Vec<i64> = rows.iter().map(|r| r.title_id).collect();
+    let mut tags = super::tag_features::of_titles(db, &ids).await?;
     let entries: Vec<ProfileEntry> = rows
         .into_iter()
         .map(|r| ProfileEntry {
@@ -258,6 +308,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
             status: r.status,
             rating: r.rating,
             genres: r.genre_ids.into_iter().zip(r.genre_names).collect(),
+            tags: tags.remove(&r.title_id).unwrap_or_default(),
         })
         .collect();
     Ok(build(&entries))
@@ -363,7 +414,56 @@ mod tests {
             status,
             rating,
             genres: genres.iter().map(|(g, n)| (*g, (*n).to_string())).collect(),
+            tags: Vec::new(),
         }
+    }
+
+    fn with_tags(mut e: ProfileEntry, tags: &[&str]) -> ProfileEntry {
+        e.tags = tags.iter().map(|t| (*t).to_string()).collect();
+        e
+    }
+
+    #[test]
+    fn tag_weights_follow_the_signals_and_a_tag_needs_enough_titles_to_count() {
+        let mut entries = Vec::new();
+        // десять оценок: «исекай» у любимых, «школа» у нелюбимых, «гарем» только у одного любимого тайтла
+        for i in 0..5 {
+            entries.push(with_tags(
+                entry(i, Status::Completed, Some(10), &[]),
+                &["isekai", "fanservice:high"],
+            ));
+            entries.push(with_tags(
+                entry(100 + i, Status::Completed, Some(4), &[]),
+                &["school", "fanservice:high"],
+            ));
+        }
+        entries.push(with_tags(
+            entry(200, Status::Completed, Some(10), &[]),
+            &["harem"],
+        ));
+        entries.push(with_tags(
+            entry(300, Status::Planned, None, &[]),
+            &["school"],
+        ));
+        let p = build(&entries);
+        let weight = |k: &str| p.tags.iter().find(|t| t.key == k).map(|t| t.weight);
+        assert!(weight("isekai").unwrap() > 0.2 && weight("school").unwrap() < -0.2, "{:?}", p.tags);
+        // фансервис у любимых и нелюбимых поровну: вес около нуля, он ничего о вкусе не говорит
+        assert!(weight("fanservice:high").unwrap().abs() < 0.15, "{:?}", p.tags);
+        assert_eq!(weight("harem"), None, "один тайтл — мало");
+        assert_eq!(
+            p.tags.iter().find(|t| t.key == "school").unwrap().count,
+            5,
+            "«в планах» не считается"
+        );
+        assert_eq!(p.tags[0].key, "isekai", "любимые первыми");
+        assert_eq!(
+            p.loved_tags(5)
+                .iter()
+                .map(|t| t.key.as_str())
+                .collect::<Vec<_>>(),
+            ["isekai"]
+        );
     }
 
     #[test]

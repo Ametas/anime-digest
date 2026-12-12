@@ -24,7 +24,7 @@ use crate::{
             personal,
         },
         providers::ProvidersConfig,
-        tags::vocab::VOCAB_VERSION,
+        tags::vocab::{self, VOCAB_VERSION, feature_key, split_feature},
     },
 };
 
@@ -44,6 +44,10 @@ const SEQUEL_BONUS: f64 = 0.5;
 const POPULARITY_MAX: f64 = 0.15;
 /// Сколько совпавших любимых жанров показываем.
 const MATCHED_GENRES: usize = 3;
+/// Сколько совпавших любимых тегов показываем.
+const MATCHED_TAGS: usize = 3;
+/// Доля тегов во вкусе, когда у тайтла они есть (остальное — жанры). У неразмеченного тайтла вкус — только жанры, без штрафа за отсутствие тегов.
+const TAG_SHARE: f64 = 0.5;
 /// Длина краткого сюжета, знаков.
 const SYNOPSIS_CHARS: usize = 240;
 
@@ -115,10 +119,20 @@ pub struct Recommendation {
     pub matched_genres: Vec<String>,
     /// Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.
     pub tags: Vec<TagBadge>,
+    /// Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+    pub matched_tags: Vec<MatchedTag>,
     /// Краткий сюжет из каталога.
     pub synopsis: Option<String>,
     /// Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
     pub approximate: bool,
+}
+
+/// Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MatchedTag {
+    pub key: String,
+    pub ru: String,
+    pub bucket: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -142,6 +156,9 @@ struct Candidate {
     members: i32,
     genre_ids: Vec<i64>,
     genre_names: Vec<String>,
+    /// Теги тайтла (текущая разметка) и их уровни: параллельные массивы, у флагов уровень пуст.
+    tag_keys: Vec<String>,
+    tag_levels: Vec<Option<i16>>,
 }
 
 /// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, год, вид, жанры.
@@ -165,7 +182,9 @@ async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candid
     Ok(sqlx::query_as(concat!(
         "select t.id, t.score::float8 as score, t.members,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
-                coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names
+                coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names,
+                coalesce((select array_agg(c.tag order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_keys,
+                coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_levels
          from catalog.titles t
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
@@ -210,9 +229,25 @@ async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, 
     .await?)
 }
 
-/// Итоговая оценка порядка: вкус (среднее веса жанров тайтла; неизвестные жанры дают ноль) и качество (оценка и популярность).
-fn rank(weights: &HashMap<i64, f64>, c: &Candidate) -> f64 {
-    let taste = if c.genre_ids.is_empty() {
+/// Признаки кандидата по тегам (`vocab::feature_key`): флаг — ключ, уровень — ключ с корзиной.
+fn tag_features_of(c: &Candidate) -> impl Iterator<Item = String> + '_ {
+    c.tag_keys
+        .iter()
+        .zip(&c.tag_levels)
+        .map(|(tag, level)| feature_key(tag, *level))
+}
+
+/// Среднее весов известных признаков; `None`, если ни один не известен профилю.
+fn mean_weight(weights: impl Iterator<Item = Option<f64>>) -> Option<f64> {
+    let known: Vec<f64> = weights.flatten().collect();
+    (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
+}
+
+/// Итоговая оценка порядка: вкус и качество (оценка и популярность). Вкус — среднее веса жанров тайтла (неизвестные жанры дают ноль), а у размеченного
+/// тайтла — смесь со средним веса его тегов, которые профиль знает (`TAG_SHARE`): жанры у источников неполны, теги закрывают этот пробел. Нет известных
+/// тегов — вкус только по жанрам, без штрафа за отсутствие разметки.
+fn rank(weights: &HashMap<i64, f64>, tags: &HashMap<String, f64>, c: &Candidate) -> f64 {
+    let genre_taste = if c.genre_ids.is_empty() {
         0.0
     } else {
         c.genre_ids
@@ -221,9 +256,33 @@ fn rank(weights: &HashMap<i64, f64>, c: &Candidate) -> f64 {
             .sum::<f64>()
             / c.genre_ids.len() as f64
     };
+    let taste = match mean_weight(tag_features_of(c).map(|f| tags.get(&f).copied())) {
+        Some(tag_taste) => (1.0 - TAG_SHARE) * genre_taste + TAG_SHARE * tag_taste,
+        None => genre_taste,
+    };
     let quality = c.score.map_or(0.0, |s| ((s - 7.0) / 3.0).clamp(-1.0, 1.0));
     let popularity = ((f64::from(c.members) + 1.0).log10() / 5.0).clamp(0.0, 1.0) * POPULARITY_MAX;
     TASTE_WEIGHT * taste + QUALITY_WEIGHT * quality + popularity
+}
+
+/// Любимые теги кандидата для «почему подходит»: положительный вес профиля, самые весомые первыми.
+fn matched_tags(love: &HashMap<String, f64>, c: &Candidate) -> Vec<MatchedTag> {
+    let mut m: Vec<(f64, String)> = tag_features_of(c)
+        .filter_map(|f| love.get(&f).map(|w| (*w, f)))
+        .collect();
+    m.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    m.into_iter()
+        .take(MATCHED_TAGS)
+        .filter_map(|(_, feature)| {
+            let (key, bucket) = split_feature(&feature);
+            let def = vocab::find(key)?;
+            Some(MatchedTag {
+                key: key.to_string(),
+                ru: def.ru.to_string(),
+                bucket: bucket.map(str::to_string),
+            })
+        })
+        .collect()
 }
 
 /// Краткий сюжет: первые предложения до `SYNOPSIS_CHARS` знаков, без переводов строк. Пусто — `None`.
@@ -299,6 +358,11 @@ pub async fn recommend(
         Some(untagged_hidden(db, user_id, filters).await?)
     };
     let weights: HashMap<i64, f64> = profile.genres.iter().map(|g| (g.id, g.weight)).collect();
+    let tag_weights: HashMap<String, f64> = profile
+        .tags
+        .iter()
+        .map(|t| (t.key.clone(), t.weight))
+        .collect();
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -324,7 +388,9 @@ pub async fn recommend(
                 continue;
             };
             let (tag, after, in_progress) = tag_of(label);
-            let base = by_id.get(&id).map_or(0.0, |c| rank(&weights, c));
+            let base = by_id
+                .get(&id)
+                .map_or(0.0, |c| rank(&weights, &tag_weights, c));
             picks.push(Pick {
                 id,
                 rank: base
@@ -375,6 +441,11 @@ pub async fn recommend(
         .into_iter()
         .map(|r| (r.title.t_id, (r.title.into(), r.description)))
         .collect();
+    let love_tags: HashMap<String, f64> = tag_weights
+        .iter()
+        .filter(|(_, w)| **w > 0.0)
+        .map(|(k, w)| (k.clone(), *w))
+        .collect();
     let love: HashMap<i64, f64> = weights
         .iter()
         .filter(|(_, w)| **w > 0.0)
@@ -412,6 +483,9 @@ pub async fn recommend(
             genres,
             matched_genres: matched,
             tags: tags.remove(&p.id).unwrap_or_default(),
+            matched_tags: by_id
+                .get(&p.id)
+                .map_or_else(Vec::new, |c| matched_tags(&love_tags, c)),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
@@ -445,31 +519,84 @@ mod tests {
             members,
             genre_ids: genres.to_vec(),
             genre_names: genres.iter().map(|g| format!("g{g}")).collect(),
+            tag_keys: Vec::new(),
+            tag_levels: Vec::new(),
         }
+    }
+
+    fn tagged(mut c: Candidate, tags: &[(&str, Option<i16>)]) -> Candidate {
+        c.tag_keys = tags.iter().map(|(t, _)| (*t).to_string()).collect();
+        c.tag_levels = tags.iter().map(|(_, l)| *l).collect();
+        c
     }
 
     #[test]
     fn a_loved_genre_lifts_a_title_and_a_disliked_one_sinks_it() {
         let w = HashMap::from([(1, 0.8), (2, -0.8)]);
-        let loved = rank(&w, &cand(&[1], Some(7.0), 1000));
-        let neutral = rank(&w, &cand(&[3], Some(7.0), 1000));
-        let disliked = rank(&w, &cand(&[2], Some(7.0), 1000));
+        let loved = rank(&w, &HashMap::new(), &cand(&[1], Some(7.0), 1000));
+        let neutral = rank(&w, &HashMap::new(), &cand(&[3], Some(7.0), 1000));
+        let disliked = rank(&w, &HashMap::new(), &cand(&[2], Some(7.0), 1000));
         assert!(loved > neutral && neutral > disliked);
+    }
+
+    #[test]
+    fn a_loved_tag_lifts_a_tagged_title_and_an_untagged_one_is_not_punished() {
+        let genres = HashMap::new();
+        let tags = HashMap::from([
+            ("isekai".to_string(), 0.8),
+            ("school".to_string(), -0.8),
+            ("fanservice:high".to_string(), 0.6),
+        ]);
+        let base = || cand(&[], Some(7.0), 1000);
+        let loved = rank(&genres, &tags, &tagged(base(), &[("isekai", None)]));
+        let disliked = rank(&genres, &tags, &tagged(base(), &[("school", None)]));
+        let untagged = rank(&genres, &tags, &base());
+        assert!(loved > untagged && untagged > disliked);
+        // уровень читается корзиной: высокий фансервис любим, низкий профилю неизвестен
+        let high = rank(&genres, &tags, &tagged(base(), &[("fanservice", Some(3))]));
+        let low = rank(&genres, &tags, &tagged(base(), &[("fanservice", Some(0))]));
+        assert!(high > low);
+        assert!(
+            (low - untagged).abs() < 1e-9,
+            "неизвестные профилю теги вкус не меняют"
+        );
+    }
+
+    #[test]
+    fn matched_tags_are_the_loved_ones_of_the_title_strongest_first() {
+        let love = HashMap::from([
+            ("isekai".to_string(), 0.4),
+            ("fanservice:high".to_string(), 0.9),
+        ]);
+        let c = tagged(
+            cand(&[], Some(7.0), 1000),
+            &[("isekai", None), ("harem", None), ("fanservice", Some(3))],
+        );
+        let m = matched_tags(&love, &c);
+        let got: Vec<(&str, Option<&str>)> = m
+            .iter()
+            .map(|t| (t.key.as_str(), t.bucket.as_deref()))
+            .collect();
+        assert_eq!(got, [("fanservice", Some("high")), ("isekai", None)]);
+        assert_eq!(m[1].ru, "Исекай");
     }
 
     #[test]
     fn quality_breaks_ties_and_a_missing_score_is_neutral() {
         let w = HashMap::new();
-        assert!(rank(&w, &cand(&[], Some(9.0), 1000)) > rank(&w, &cand(&[], Some(6.0), 1000)));
-        let none = rank(&w, &cand(&[], None, 1000));
-        assert!(rank(&w, &cand(&[], Some(8.0), 1000)) > none);
+        assert!(
+            rank(&w, &HashMap::new(), &cand(&[], Some(9.0), 1000))
+                > rank(&w, &HashMap::new(), &cand(&[], Some(6.0), 1000))
+        );
+        let none = rank(&w, &HashMap::new(), &cand(&[], None, 1000));
+        assert!(rank(&w, &HashMap::new(), &cand(&[], Some(8.0), 1000)) > none);
     }
 
     #[test]
     fn popularity_is_a_small_bonus_only() {
         let w = HashMap::new();
-        let big = rank(&w, &cand(&[], Some(7.0), 1_000_000));
-        let small = rank(&w, &cand(&[], Some(7.0), 10));
+        let big = rank(&w, &HashMap::new(), &cand(&[], Some(7.0), 1_000_000));
+        let small = rank(&w, &HashMap::new(), &cand(&[], Some(7.0), 10));
         assert!(big > small && big - small <= POPULARITY_MAX + 1e-9);
     }
 

@@ -2541,6 +2541,12 @@ export interface components {
             /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
             tracked?: boolean;
         };
+        /** @description Любимый тег пользователя, который есть у тайтла. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам. */
+        MatchedTag: {
+            bucket?: string | null;
+            key: string;
+            ru: string;
+        };
         /** @description Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника. */
         MonthPoint: {
             /** Format: int64 */
@@ -2812,6 +2818,8 @@ export interface components {
             in_progress: boolean;
             /** @description Из них любимые у пользователя (по его оценкам), самые весомые первыми. */
             matched_genres: string[];
+            /** @description Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми. */
+            matched_tags: components["schemas"]["MatchedTag"][];
             /** @description Краткий сюжет из каталога. */
             synopsis?: string | null;
             tag: components["schemas"]["Tag"];

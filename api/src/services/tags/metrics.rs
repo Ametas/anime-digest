@@ -266,9 +266,7 @@ async fn predictability(
     for (title, tag, level) in tags {
         t.entry(title)
             .or_default()
-            .push(level.map_or(tag.clone(), |l| {
-                format!("{tag}:{}", if l >= 2 { "high" } else { "low" })
-            }));
+            .push(vocab::feature_key(&tag, level));
     }
     let build = |features: &HashMap<i64, Vec<String>>| -> Vec<(f64, Vec<String>)> {
         ids.iter()
