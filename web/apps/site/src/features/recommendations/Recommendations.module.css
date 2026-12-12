@@ -39,6 +39,12 @@
 
 .add, .added { position: relative; z-index: 1; }
 
+.rate { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 1; }
+
+.hiddenCard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--muted); list-style: none; }
+
+.hiddenList { display: grid; gap: 8px; margin: 0; padding: 0; }
+
 .more { align-self: center; }
 
 @media (max-width: 45rem) {

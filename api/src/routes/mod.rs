@@ -197,6 +197,14 @@ pub fn router(state: AppState) -> Router {
             get(recommend::taste_export),
         )
         .route(
+            "/me/recommendations/dismissed",
+            get(recommend::dismissed_list),
+        )
+        .route(
+            "/me/recommendations/dismissed/{title_id}",
+            put(recommend::dismiss).delete(recommend::restore),
+        )
+        .route(
             "/me/recommendations/continuations",
             get(recommend::continuations),
         )

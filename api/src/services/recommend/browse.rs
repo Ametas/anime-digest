@@ -13,8 +13,10 @@ use utoipa::ToSchema;
 
 use super::{
     diversity::diversify,
-    order::{Candidate, MatchedTag, features_of, matched_genres, matched_tags, rank},
-    pool::{candidates, untagged_hidden},
+    order::{
+        Candidate, MatchedTag, dismissed_penalty, features_of, matched_genres, matched_tags, rank,
+    },
+    pool::{candidates, dismissed, untagged_hidden},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     similar::{self, Item, Model, Space},
     tag_filters::{self, TagBadge, TagFilters},
@@ -213,6 +215,11 @@ pub async fn recommend(
     };
     let mut space: Space = similar::load_space(db).await?;
     let model = Model::build(&mut space, &profile.titles);
+    let rejected: Vec<Item> = dismissed(db, user_id)
+        .await?
+        .iter()
+        .map(|c| space.candidate(features_of(c)))
+        .collect();
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
@@ -246,6 +253,12 @@ pub async fn recommend(
             picks.push(Pick {
                 id,
                 rank: rank(&a, c)
+                    - dismissed_penalty(
+                        rejected
+                            .iter()
+                            .map(|r| Space::similarity(&item, r))
+                            .fold(0.0, f64::max),
+                    )
                     + if tag == Tag::Sequel {
                         SEQUEL_BONUS
                     } else {

@@ -4488,6 +4488,78 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/dismissed:
+    get:
+      tags:
+      - recommendations
+      summary: Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+      operationId: list_recommendation_dismissed
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DismissedList'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/recommendations/dismissed/{title_id}:
+    put:
+      tags:
+      - recommendations
+      summary: '«Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.'
+      operationId: dismiss_recommendation
+      parameters:
+      - name: title_id
+        in: path
+        description: Тайтл каталога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Скрыто
+        '404':
+          description: Нет такого тайтла или функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    delete:
+      tags:
+      - recommendations
+      summary: 'Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.'
+      operationId: restore_recommendation
+      parameters:
+      - name: title_id
+        in: path
+        description: Тайтл каталога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Возвращено
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/recommendations/facets:
     get:
       tags:
@@ -6136,6 +6208,27 @@ components:
           - string
           - 'null'
           format: date-time
+    Dismissed:
+      type: object
+      description: Скрытый тайтл в списке «Скрытое».
+      required:
+      - title
+      - dismissed_at
+      properties:
+        dismissed_at:
+          type: string
+          format: date-time
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    DismissedList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dismissed'
     DissolveResult:
       type: object
       description: Результат роспуска франшизы.

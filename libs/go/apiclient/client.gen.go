@@ -922,6 +922,19 @@ type DiarySettings struct {
 	UpdatedAt       *time.Time `json:"updated_at"`
 }
 
+// Dismissed Скрытый тайтл в списке «Скрытое».
+type Dismissed struct {
+	DismissedAt time.Time `json:"dismissed_at"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// DismissedList defines model for DismissedList.
+type DismissedList struct {
+	Items []Dismissed `json:"items"`
+}
+
 // DissolveResult Результат роспуска франшизы.
 type DissolveResult struct {
 	FranchiseId int64 `json:"franchise_id"`
@@ -5078,6 +5091,21 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+	//
+	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
+	ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestoreRecommendation Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
+	//
+	// Corresponds with DELETE /v1/me/recommendations/dismissed/{title_id} (the `RestoreRecommendation` operationId).
+	RestoreRecommendation(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissRecommendation «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.
+	//
+	// Corresponds with PUT /v1/me/recommendations/dismissed/{title_id} (the `DismissRecommendation` operationId).
+	DismissRecommendation(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
@@ -8224,6 +8252,51 @@ func (c *Client) GetRecommendations(ctx context.Context, params *GetRecommendati
 // Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetContinuationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+//
+// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
+func (c *Client) ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRecommendationDismissedRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RestoreRecommendation Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
+//
+// Corresponds with DELETE /v1/me/recommendations/dismissed/{title_id} (the `RestoreRecommendation` operationId).
+func (c *Client) RestoreRecommendation(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestoreRecommendationRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissRecommendation «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.
+//
+// Corresponds with PUT /v1/me/recommendations/dismissed/{title_id} (the `DismissRecommendation` operationId).
+func (c *Client) DismissRecommendation(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissRecommendationRequest(c.Server, titleId)
 	if err != nil {
 		return nil, err
 	}
@@ -14487,6 +14560,101 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 	return req, nil
 }
 
+// NewListRecommendationDismissedRequest constructs an http.Request for the ListRecommendationDismissed method
+func NewListRecommendationDismissedRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/dismissed"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRestoreRecommendationRequest constructs an http.Request for the RestoreRecommendation method
+func NewRestoreRecommendationRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/dismissed/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDismissRecommendationRequest constructs an http.Request for the DismissRecommendation method
+func NewDismissRecommendationRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/dismissed/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetRecommendationFacetsRequest constructs an http.Request for the GetRecommendationFacets method
 func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
 	var err error
@@ -16532,6 +16700,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuationsWithResponse(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*GetContinuationsResponse, error)
+
+	// ListRecommendationDismissedWithResponse Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
+	ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error)
+
+	// RestoreRecommendationWithResponse Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/recommendations/dismissed/{title_id} (the `RestoreRecommendation` operationId).
+	RestoreRecommendationWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*RestoreRecommendationResponse, error)
+
+	// DismissRecommendationWithResponse «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/recommendations/dismissed/{title_id} (the `DismissRecommendation` operationId).
+	DismissRecommendationWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DismissRecommendationResponse, error)
 
 	// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
@@ -23972,6 +24161,136 @@ func (r GetContinuationsResponse) ContentType() string {
 	return ""
 }
 
+type ListRecommendationDismissedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DismissedList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRecommendationDismissedResponse) GetJSON200() *DismissedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRecommendationDismissedResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRecommendationDismissedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRecommendationDismissedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRecommendationDismissedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRecommendationDismissedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RestoreRecommendationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RestoreRecommendationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RestoreRecommendationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestoreRecommendationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestoreRecommendationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestoreRecommendationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissRecommendationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DismissRecommendationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissRecommendationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissRecommendationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissRecommendationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissRecommendationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetRecommendationFacetsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27433,6 +27752,45 @@ func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetContinuationsResponse(rsp)
+}
+
+// ListRecommendationDismissedWithResponse Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
+func (c *ClientWithResponses) ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error) {
+	rsp, err := c.ListRecommendationDismissed(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRecommendationDismissedResponse(rsp)
+}
+
+// RestoreRecommendationWithResponse Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/recommendations/dismissed/{title_id} (the `RestoreRecommendation` operationId).
+func (c *ClientWithResponses) RestoreRecommendationWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*RestoreRecommendationResponse, error) {
+	rsp, err := c.RestoreRecommendation(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestoreRecommendationResponse(rsp)
+}
+
+// DismissRecommendationWithResponse «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/recommendations/dismissed/{title_id} (the `DismissRecommendation` operationId).
+func (c *ClientWithResponses) DismissRecommendationWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*DismissRecommendationResponse, error) {
+	rsp, err := c.DismissRecommendation(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissRecommendationResponse(rsp)
 }
 
 // GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
@@ -32991,6 +33349,97 @@ func ParseGetContinuationsResponse(rsp *http.Response) (*GetContinuationsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRecommendationDismissedResponse parses an HTTP response from a ListRecommendationDismissedWithResponse call
+func ParseListRecommendationDismissedResponse(rsp *http.Response) (*ListRecommendationDismissedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRecommendationDismissedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DismissedList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestoreRecommendationResponse parses an HTTP response from a RestoreRecommendationWithResponse call
+func ParseRestoreRecommendationResponse(rsp *http.Response) (*RestoreRecommendationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestoreRecommendationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissRecommendationResponse parses an HTTP response from a DismissRecommendationWithResponse call
+func ParseDismissRecommendationResponse(rsp *http.Response) (*DismissRecommendationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissRecommendationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

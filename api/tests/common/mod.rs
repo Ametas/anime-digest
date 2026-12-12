@@ -249,6 +249,11 @@ impl TestApp {
             .await
     }
 
+    pub async fn delete(&self, path: &str, token: &str, user: i64) -> Resp {
+        self.call(Method::DELETE, path, Some(token), Some(user), None)
+            .await
+    }
+
     pub async fn put(&self, path: &str, token: &str, user: i64, body: Value) -> Resp {
         self.call(Method::PUT, path, Some(token), Some(user), Some(body))
             .await
