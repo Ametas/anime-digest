@@ -40,7 +40,7 @@ describe('оценка подбора в админке', () => {
     expect(screen.getByText('30')).toBeInTheDocument();
     expect(screen.getByText('14 / 16')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeInTheDocument();
-    const breakdown = screen.getByRole('table', { name: 'Разбор по франшизам' });
+    const breakdown = screen.getByRole('table', { name: 'Разбор по франшизам: что модель находила хуже всего' });
     expect(breakdown).toHaveTextContent('Re:Zero');
     expect(breakdown).toHaveTextContent('812 / 4 800');
     expect(breakdown).toHaveTextContent('Shield Hero (0,71)');

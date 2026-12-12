@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use super::{
     order::{Candidate, features_of, quality, rank, rank_with},
     pool::{self, Popularity},
-    similar::{self, Item, Model, Params, Space},
+    similar::{self, FeatureWeights, Item, Model, Params, Space},
     taste::{self, TitleSignal},
 };
 use crate::{error::ApiError, services::tags::vocab};
@@ -33,7 +33,7 @@ const FEW_NEIGHBORS: usize = 5;
 const MANY_NEIGHBORS: usize = 20;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 12] = [
+const VARIANTS: [&str; 17] = [
     "popularity",
     "quality",
     "interest_k5",
@@ -46,13 +46,48 @@ const VARIANTS: [&str; 12] = [
     "full_k20",
     "full_pop15",
     "full_pop60",
+    "full_no_levels",
+    "full_levels_half",
+    "full_no_genres",
+    "full_no_art",
+    "full_flags_only",
+];
+
+/// Опыты с классами признаков для боевого порядка (`full`): какие из них помогают сходству, а какие шумят.
+const CLASS_VARIANTS: [FeatureWeights; 5] = [
+    FeatureWeights {
+        genres: 1.0,
+        levels: 0.0,
+        art: 1.0,
+    },
+    FeatureWeights {
+        genres: 1.0,
+        levels: 0.5,
+        art: 1.0,
+    },
+    FeatureWeights {
+        genres: 0.0,
+        levels: 1.0,
+        art: 1.0,
+    },
+    FeatureWeights {
+        genres: 1.0,
+        levels: 1.0,
+        art: 0.0,
+    },
+    FeatureWeights {
+        genres: 0.0,
+        levels: 0.0,
+        art: 0.0,
+    },
 ];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalModel {
     /// `random`, `popularity`, `quality` (оценка каталога), `interest_k5/k10/k20` (сходство с историей при 5, 10 и 20 соседях), `interest_pop15/30/60` (сходство при
     /// 10 соседях плюс перцентиль популярности с весом 0,15/0,30/0,60), `full` (боевой порядок подбора: 10 соседей, популярность 0,30, качество каталога, ниша, без кнопок и
-    /// бонуса продолжений), `full_k20` (он же при 20 соседях), `full_pop15`, `full_pop60` (он же с другим весом популярности).
+    /// бонуса продолжений), `full_k20` (он же при 20 соседях), `full_pop15`, `full_pop60` (он же с другим весом популярности), `full_no_levels`,
+    /// `full_levels_half`, `full_no_genres`, `full_no_art`, `full_flags_only` (он же без уровней, с уровнями вполсилы, без жанров источников, без флагов рисовки, только флаги).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -167,7 +202,8 @@ fn scores_of(
         at(Params::default().neighbors),
         at(MANY_NEIGHBORS),
     );
-    let mut out: Vec<Vec<f64>> = vec![Vec::with_capacity(set.len()); VARIANTS.len()];
+    let mut out: Vec<Vec<f64>> =
+        vec![Vec::with_capacity(set.len()); VARIANTS.len() - CLASS_VARIANTS.len()];
     for &i in set {
         let c = &pool[i];
         let a = base.assess(&items[i], None);
@@ -203,6 +239,16 @@ pub(super) fn evaluate(
         .iter()
         .map(|c| space.candidate(features_of(c)))
         .collect();
+    let class_items: Vec<Vec<Item>> = CLASS_VARIANTS
+        .iter()
+        .map(|w| {
+            space.set_classes(*w);
+            pool.iter()
+                .map(|c| space.candidate(features_of(c)))
+                .collect()
+        })
+        .collect();
+    space.set_classes(FeatureWeights::default());
     let pool_keys: Vec<i64> = pool.iter().map(|c| key_of(c.franchise, c.id)).collect();
     let mut by_key: Vec<i64> = Vec::new();
     let mut seen: HashSet<i64> = HashSet::new();
@@ -241,7 +287,17 @@ pub(super) fn evaluate(
                 skipped += 1;
                 continue;
             };
-            let scores = scores_of(&set, pool, &items, &models);
+            let mut scores = scores_of(&set, pool, &items, &models);
+            for (w, masked) in CLASS_VARIANTS.iter().zip(&class_items) {
+                space.set_classes(*w);
+                let model = Model::build(space, &rest);
+                scores.push(
+                    set.iter()
+                        .map(|&i| rank(&model.assess(&masked[i], None), &pool[i]))
+                        .collect(),
+                );
+            }
+            space.set_classes(FeatureWeights::default());
             let places: Vec<f64> = scores.iter().map(|s| place(s, target)).collect();
             let base = &models
                 .iter()
@@ -616,6 +672,43 @@ mod tests {
         assert!(keys.contains(&"Игровой мир"), "{keys:?}");
         // у десяти одинаково размеченных франшиз A есть двойники (остальные A с теми же тегами)
         assert!(e.median_lookalikes >= 4, "{}", e.median_lookalikes);
+    }
+
+    #[test]
+    fn dropping_a_noisy_feature_class_changes_the_ranking_of_the_full_order() {
+        // у «шумных» уровней у кандидатов случайные значения, у истории они противоположны; без уровней убранная франшиза находится лучше
+        let (_, mut history, mut pool) = scenario();
+        for (i, t) in history.iter_mut().enumerate() {
+            t.features.push(format!("darkness#{}", (i % 2) * 3));
+        }
+        for (i, c) in pool.iter_mut().enumerate() {
+            c.tag_keys.push("darkness".into());
+            c.tag_levels.push(Some(((i * 7) % 4) as i16));
+        }
+        let mut df = HashMap::new();
+        for f in [
+            "game_world",
+            "tournament_battles",
+            "isekai",
+            "school",
+            "romance_main",
+            "slice_of_life",
+        ] {
+            df.insert(f.to_string(), 30);
+        }
+        for l in 0..4 {
+            df.insert(format!("darkness#{l}"), 15);
+        }
+        let mut space = Space::from_df(df, 60);
+        let e = evaluate(&mut space, &history, &pool);
+        let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
+        assert!(
+            get("full_no_levels").percentile >= get("full").percentile,
+            "{} {}",
+            get("full_no_levels").percentile,
+            get("full").percentile
+        );
+        assert!(get("full_flags_only").percentile > 0.8);
     }
 
     #[test]

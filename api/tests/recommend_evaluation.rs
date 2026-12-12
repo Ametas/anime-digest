@@ -75,7 +75,12 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
             "full",
             "full_k20",
             "full_pop15",
-            "full_pop60"
+            "full_pop60",
+            "full_no_levels",
+            "full_levels_half",
+            "full_no_genres",
+            "full_no_art",
+            "full_flags_only"
         ]
     );
     assert_eq!(

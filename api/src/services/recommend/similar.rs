@@ -88,8 +88,46 @@ pub fn genre_feature(id: i64, name: &str) -> String {
     canonical_genre(name).map_or_else(|| format!("g{id}"), str::to_string)
 }
 
+/// Вес классов признаков при кодировании: жанры источников, порядковые уровни, флаги рисовки. Нужен офлайн-оценке, чтобы проверять, помогает ли класс или мешает
+/// (вес 0 убирает его из сходства). Боевой подбор берёт единицы.
+#[derive(Debug, Clone, Copy)]
+pub struct FeatureWeights {
+    pub genres: f64,
+    pub levels: f64,
+    pub art: f64,
+}
+
+impl Default for FeatureWeights {
+    fn default() -> Self {
+        FeatureWeights {
+            genres: 1.0,
+            levels: 1.0,
+            art: 1.0,
+        }
+    }
+}
+
+impl FeatureWeights {
+    /// Вес класса, к которому относится признак. Жанр без тега-двойника — `g<id>`; флаги словаря — единица.
+    fn of(&self, feature: &str) -> f64 {
+        if vocab::split_level_feature(feature).is_some() {
+            self.levels
+        } else if feature.starts_with("art_") {
+            self.art
+        } else if feature.len() > 1
+            && feature.starts_with('g')
+            && feature[1..].bytes().all(|b| b.is_ascii_digit())
+        {
+            self.genres
+        } else {
+            1.0
+        }
+    }
+}
+
 /// Редкость и частота признаков каталога и кодирование признаков в числа.
 pub struct Space {
+    classes: FeatureWeights,
     idf: HashMap<String, f64>,
     freq: HashMap<String, f64>,
     index: HashMap<String, usize>,
@@ -122,6 +160,7 @@ impl Space {
             .map(|(k, c)| (k.clone(), (*c as f64 + 1.0) / (n + 2.0)))
             .collect();
         Space {
+            classes: FeatureWeights::default(),
             idf,
             freq,
             index: HashMap::new(),
@@ -140,6 +179,11 @@ impl Space {
         self.index
             .insert(feature.to_string(), self.weight.len() - 1);
         self.weight.len() - 1
+    }
+
+    /// Вес классов признаков для следующих `encode` (уже построенные векторы не меняются).
+    pub fn set_classes(&mut self, classes: FeatureWeights) {
+        self.classes = classes;
     }
 
     /// Вектор из признаков с долей (доля франшизы с признаком; у тайтла кандидата — единица). Повторы берутся по максимуму.
@@ -161,8 +205,12 @@ impl Space {
         }
         let mut by_id: HashMap<usize, f64> = HashMap::new();
         for (f, share) in &kept {
-            let scale =
-                vocab::family(f).map_or(1.0, |fam| 1.0 / (family_keys[fam].len() as f64).sqrt());
+            let class = self.classes.of(f);
+            if class <= 0.0 {
+                continue;
+            }
+            let scale = class
+                * vocab::family(f).map_or(1.0, |fam| 1.0 / (family_keys[fam].len() as f64).sqrt());
             let spread: Vec<(String, f64)> = match vocab::split_level_feature(f) {
                 Some((tag, level)) => (0..=3_i16)
                     .filter(|l| (l - level).abs() <= 1)
