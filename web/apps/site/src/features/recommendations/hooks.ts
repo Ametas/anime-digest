@@ -1,5 +1,5 @@
 import { createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
 
 const KEY = ['recommendations'] as const;
@@ -65,5 +65,42 @@ export function useRecommendations(filters: Filters, side: boolean, enabled: boo
       const next = last.offset + last.items.length;
       return last.items.length === PAGE && next < last.pool && next <= MAX_OFFSET ? next : undefined;
     },
+  });
+}
+
+/** Скрытое из подбора («Не интересно»); недоступность не мешает странице. */
+export function useDismissed() {
+  return useQuery({
+    queryKey: [...KEY, 'dismissed'],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/dismissed');
+      if (!data) throw error ?? new Error('dismissed');
+      return data;
+    },
+  });
+}
+
+/** «Не интересно»: скрыть тайтл и его франшизу. Выдачу не перезапрашиваем: карточка сама сворачивается с кнопкой «Отменить». */
+export function useDismiss() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (titleId: number) => {
+      const { error } = await createSiteClient().PUT('/v1/me/recommendations/dismissed/{title_id}', { params: { path: { title_id: titleId } } });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'dismissed'] }),
+  });
+}
+
+/** Вернуть скрытое в подбор: обновляем и список скрытого, и выдачу (тайтл должен вернуться на своё место). */
+export function useRestore() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (titleId: number) => {
+      const { error } = await createSiteClient().DELETE('/v1/me/recommendations/dismissed/{title_id}', { params: { path: { title_id: titleId } } });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] === 'dismissed' || q.queryKey[1] === 'list' }),
   });
 }

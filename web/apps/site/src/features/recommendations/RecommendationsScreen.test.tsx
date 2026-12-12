@@ -1,7 +1,7 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
@@ -24,23 +24,27 @@ const taste = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
-function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null } = {}) {
-  const { enabled = true, items = [], pool = items.length, profileReady = true, untaggedHidden = null } = opts;
+function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null; hidden?: unknown[] } = {}) {
+  const { enabled = true, items = [], pool = items.length, profileReady = true, untaggedHidden = null, hidden = [] } = opts;
   const queries: URLSearchParams[] = [];
+  const calls: { method: string; path: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
     const url = new URL(req.url);
     const path = url.pathname.replace('/api', '');
+    if (req.method !== 'GET') calls.push({ method: req.method, path, body: await req.clone().json().catch(() => null) });
     if (path === '/v1/me/recommendations/facets') return enabled ? json(facets) : json({}, 404);
     if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady, untagged_hidden: untaggedHidden }); }
     if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
     if (path === '/v1/me/recommendations/continuations') return json({ items: [] });
     if (path === '/v1/me/recommendations/taste/export') return json({ entries: [{ title_id: 1, name: 'A', status: 'completed', rating: 9, signal: 0.9, features: ['game_world'] }] });
     if (path === '/v1/me/recommendations/taste') return json(taste);
+    if (path === '/v1/me/recommendations/dismissed' && req.method === 'GET') return json({ items: hidden });
+    if (path.startsWith('/v1/me/recommendations/dismissed/')) return new Response(null, { status: 204 });
     if (path === '/v1/me/diary/entries' && req.method === 'POST') return json({}, 200);
     return json({}, 404);
   });
-  return { queries };
+  return { queries, calls };
 }
 
 async function renderScreen() {
@@ -173,5 +177,57 @@ describe('страница «Рекомендации»', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Скопировать данные вкуса' }));
     expect(await screen.findByText(/Скопировано в буфер обмена/)).toBeInTheDocument();
     expect(JSON.parse(written[0] ?? '{}').entries[0].name).toBe('A');
+  });
+
+  it('«Уже смотрел» добавляет тайтл как просмотренный с выбранной оценкой', async () => {
+    const api = fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Уже смотрел' }));
+    await userEvent.click(screen.getByRole('radio', { name: '9' }));
+    expect(await screen.findByText('В дневнике')).toBeInTheDocument();
+    const post = api.calls.find((c) => c.path === '/v1/me/diary/entries');
+    expect(post?.body).toMatchObject({ title_id: 1, status: 'completed', rating: 9 });
+  });
+
+  it('«Уже смотрел» без оценки и «Отмена» не добавляют лишнего', async () => {
+    const api = fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Уже смотрел' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(api.calls.filter((c) => c.path === '/v1/me/diary/entries')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Уже смотрел' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Без оценки' }));
+    await screen.findByText('В дневнике');
+    const post = api.calls.find((c) => c.path === '/v1/me/diary/entries');
+    expect(post?.body).toMatchObject({ title_id: 1, status: 'completed' });
+    expect((post?.body as { rating?: number }).rating).toBeUndefined();
+  });
+
+  it('«Не интересно» сворачивает карточку, «Отменить» возвращает её', async () => {
+    const api = fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Не интересно' }));
+    expect(await screen.findByText(/и его франшиза скрыты из подбора/)).toBeInTheDocument();
+    expect(api.calls).toContainEqual(expect.objectContaining({ method: 'PUT', path: '/v1/me/recommendations/dismissed/1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Отменить' }));
+    expect(await screen.findByRole('button', { name: 'Тайтл 1' })).toBeInTheDocument();
+    expect(api.calls).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/v1/me/recommendations/dismissed/1' }));
+  });
+
+  it('у тайтла из «планов» кнопок «Уже смотрел» и «Не интересно» нет', async () => {
+    fakeApi({ items: [rec(1, { tag: 'in_plans' })] });
+    await renderScreen();
+    await screen.findByText('В ваших планах');
+    expect(screen.queryByRole('button', { name: 'Уже смотрел' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Не интересно' })).toBeNull();
+  });
+
+  it('«Скрытое из подбора» показывает скрытые тайтлы и возвращает их', async () => {
+    const api = fakeApi({ items: [], hidden: [{ title: brief(7, 'Скрытый тайтл'), dismissed_at: '2026-12-12T10:00:00Z' }] });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: /Скрытое из подбора \(1\)/ }));
+    expect(screen.getByText('Скрытый тайтл')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Вернуть' }));
+    await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/v1/me/recommendations/dismissed/7' })));
   });
 });

@@ -18,6 +18,9 @@ const NICHE_PENALTY: f64 = 2.0;
 /// Сглаживание оценки каталога: сколько «средних голосов» добавляется к числу участников, и среднее каталога.
 const QUALITY_PRIOR: f64 = 300.0;
 const QUALITY_MEAN: f64 = 7.0;
+/// Отторжение: чем ближе кандидат к скрытому кнопкой «Не интересно» тайтлу (косинус признаков), тем ниже он в выдаче; ниже порога сходства штрафа нет.
+const DISMISS_WEIGHT: f64 = 0.3;
+const DISMISS_FLOOR: f64 = 0.3;
 /// Сколько совпавших характерных жанров и тегов показываем.
 const MATCHED_GENRES: usize = 3;
 const MATCHED_TAGS: usize = 3;
@@ -76,6 +79,11 @@ pub(super) fn quality(c: &Candidate) -> f64 {
 pub(super) fn rank(a: &Assessment, c: &Candidate) -> f64 {
     a.interest + SATISFACTION_WEIGHT * a.satisfaction + QUALITY_WEIGHT * (quality(c) - 0.5)
         - NICHE_PENALTY * a.below_niche
+}
+
+/// Штраф за сходство `max_similarity` (0…1) с самым близким из скрытых пользователем тайтлов.
+pub(super) fn dismissed_penalty(max_similarity: f64) -> f64 {
+    DISMISS_WEIGHT * ((max_similarity - DISMISS_FLOOR) / (1.0 - DISMISS_FLOOR)).clamp(0.0, 1.0)
 }
 
 /// Характерные для истории жанры кандидата для «почему подходит», самые сильные первыми.
@@ -179,6 +187,21 @@ mod tests {
             quality(&cand(None, 0)),
             (QUALITY_MEAN - 6.0) / 3.0,
             "без оценки — средняя"
+        );
+    }
+
+    #[test]
+    fn the_penalty_for_a_dismissed_lookalike_grows_with_similarity_and_is_bounded() {
+        assert_eq!(
+            dismissed_penalty(0.2),
+            0.0,
+            "далёкое скрытому не штрафуется"
+        );
+        assert!(dismissed_penalty(0.65) > dismissed_penalty(0.5));
+        assert!((dismissed_penalty(1.0) - DISMISS_WEIGHT).abs() < 1e-9);
+        assert!(
+            dismissed_penalty(1.0) < NICHE_PENALTY,
+            "скрытое не бьёт сильнее, чем выход из ниши"
         );
     }
 

@@ -1,7 +1,9 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, useRise } from '@anime-hub/ui';
+import { useState } from 'react';
 import { TitleCover, useOpenTitle } from '../diary';
-import { useAddToDiary } from '../search';
+import { CardActions } from './CardActions';
+import { useDismiss, useRestore } from './hooks';
 import type { Recommendation } from './model';
 import styles from './Recommendations.module.css';
 
@@ -27,7 +29,9 @@ function useWhy() {
 export function RecommendationCard({ rec, index, best }: { rec: Recommendation; index: number; best: boolean }) {
   const { t } = useTranslation('site');
   const rise = useRise();
-  const add = useAddToDiary();
+  const dismiss = useDismiss();
+  const restore = useRestore();
+  const [hidden, setHidden] = useState(false);
   const { openTitle } = useOpenTitle();
   const why = useWhy()(rec);
   const { title } = rec;
@@ -40,7 +44,14 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
     rec.tag === 'side_story' && <Badge key="t" tone="lav">{t('recommendations.tag.sideStory')}</Badge>,
     rec.tag === 'sequel' && <Badge key="t" tone="lav">{t('recommendations.tag.sequel')}</Badge>,
   ].filter(Boolean);
-  const inDiary = rec.tag === 'in_plans' || add.isSuccess;
+  if (hidden) {
+    return (
+      <li className={styles.hiddenCard}>
+        <span>{t('recommendations.hidden.done', { name: title.name })}</span>
+        <Button size="sm" variant="ghost" loading={restore.isPending} onClick={() => restore.mutate(title.id, { onSuccess: () => setHidden(false) })}>{t('recommendations.hidden.undo')}</Button>
+      </li>
+    );
+  }
   return (
     <li {...rise} data-row className={styles.card}>
       <span className={styles.num} aria-hidden="true">{index + 1}</span>
@@ -59,9 +70,7 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
         {rec.approximate && <p className={styles.meta}>{t('recommendations.approximate')}</p>}
         <div className={styles.foot}>
           {title.score != null && <span className={styles.score}>{t('recommendations.score', { value: title.score.toFixed(1) })}</span>}
-          {inDiary
-            ? <Badge className={styles.added}>{rec.tag === 'in_plans' ? t('recommendations.tag.planned') : t('recommendations.added')}</Badge>
-            : <Button size="sm" className={styles.add} loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id: title.id })}>{t('diary.preview.add')}</Button>}
+          <CardActions rec={rec} dismissing={dismiss.isPending} onDismiss={() => dismiss.mutate(title.id, { onSuccess: () => setHidden(true) })} />
         </div>
       </div>
     </li>

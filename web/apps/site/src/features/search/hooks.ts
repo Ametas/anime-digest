@@ -1,4 +1,4 @@
-import { createSiteClient } from '@anime-hub/api/site';
+import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type AddTarget, CATALOG, fromCatalogItem, fromSourceHit, groupCatalogHits, type Group, type Hit, MIN_QUERY, toGroups } from './model';
 
@@ -63,14 +63,14 @@ function refreshAfterAdd(queryClient: ReturnType<typeof useQueryClient>) {
   ]);
 }
 
-/** Добавление в дневник. */
+/** Добавление в дневник; по умолчанию «в планах». Для тайтла каталога можно сразу задать статус и оценку («Уже смотрел»). */
 export function useAddToDiary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (target: AddTarget) => {
+    mutationFn: async (target: AddTarget & { status?: components['schemas']['Status']; rating?: number }) => {
       const client = createSiteClient();
-      const body = { status: 'planned' as const };
-      if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, title_id: target.id } })).data!;
+      const body = { status: target.status ?? ('planned' as const) };
+      if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, rating: target.rating, title_id: target.id } })).data!;
       return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId } })).data!;
     },
     onSuccess: () => refreshAfterAdd(queryClient),

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ContinuationsBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
 import { EMPTY, type Filters, narrowed, years } from './model';
+import { HiddenBlock } from './HiddenBlock';
 import { TagFilters } from './TagFilters';
 import { TasteBlock } from './TasteBlock';
 import { RecommendationCard } from './RecommendationCard';
@@ -100,6 +101,7 @@ export function RecommendationsScreen() {
           {list.hasNextPage && <Button className={styles.more} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('recommendations.more')}</Button>}
         </>
       )}
+      <HiddenBlock />
     </div>
   );
 }

@@ -1,7 +1,11 @@
 //! Персональные рекомендации для сайта. Хендлеры тонкие, правила — в `services::recommend`. Пока функция выключена (`recommendations`
 //! в админке), все ручки отвечают `404`, как у остальных функций за флагом.
 
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -14,6 +18,7 @@ use crate::{
         recommend::{
             browse::{self, Filters, Recommendations},
             continuations::{self, Continuations},
+            dismissals::{self, DismissedList},
             facets::{self, Facets},
             rules::Options,
             tag_filters::TagFilters,
@@ -225,4 +230,72 @@ pub async fn taste_export(
 ) -> Result<Json<TasteExport>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(taste_export::load(&state.db, ctx.user_id).await?))
+}
+
+/// Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations/dismissed",
+    operation_id = "list_recommendation_dismissed",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = DismissedList),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn dismissed_list(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<DismissedList>, ApiError> {
+    ensure_enabled(&state)?;
+    Ok(Json(
+        dismissals::list(&state.db, state.providers.config(), ctx.user_id).await?,
+    ))
+}
+
+/// «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется.
+#[utoipa::path(
+    put,
+    path = "/v1/me/recommendations/dismissed/{title_id}",
+    operation_id = "dismiss_recommendation",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "Тайтл каталога")),
+    responses(
+        (status = 204, description = "Скрыто"),
+        (status = 404, description = "Нет такого тайтла или функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn dismiss(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    Path(title_id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    ensure_enabled(&state)?;
+    dismissals::dismiss(&state.db, ctx.user_id, title_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
+#[utoipa::path(
+    delete,
+    path = "/v1/me/recommendations/dismissed/{title_id}",
+    operation_id = "restore_recommendation",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "Тайтл каталога")),
+    responses(
+        (status = 204, description = "Возвращено"),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn restore(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    Path(title_id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    ensure_enabled(&state)?;
+    dismissals::restore(&state.db, ctx.user_id, title_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

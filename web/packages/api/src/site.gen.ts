@@ -1373,6 +1373,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/dismissed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть. */
+        get: operations["list_recommendation_dismissed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/recommendations/dismissed/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Не интересно»: скрыть тайтл и его франшизу из подбора (бессрочно, до отмены). Повтор не ошибка; в дневник и статистику это не пишется. */
+        put: operations["dismiss_recommendation"];
+        post?: never;
+        /** Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка. */
+        delete: operations["restore_recommendation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/facets": {
         parameters: {
             query?: never;
@@ -2011,6 +2046,15 @@ export interface components {
             preferred_source?: string | null;
             /** Format: date-time */
             updated_at?: string | null;
+        };
+        /** @description Скрытый тайтл в списке «Скрытое». */
+        Dismissed: {
+            /** Format: date-time */
+            dismissed_at: string;
+            title: components["schemas"]["TitleBrief"];
+        };
+        DismissedList: {
+            items: components["schemas"]["Dismissed"][];
         };
         DubSubscribeResult: {
             /** @description `true` — подписка создана сейчас, `false` — уже была. */
@@ -7006,6 +7050,94 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_recommendation_dismissed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedList"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_recommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Тайтл каталога */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Скрыто */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет такого тайтла или функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_recommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Тайтл каталога */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Возвращено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Функция выключена */
             404: {
