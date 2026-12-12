@@ -28,34 +28,31 @@ const TOP: [usize; 3] = [10, 50, 100];
 const POP_MEDIUM: f64 = 0.30;
 const POP_MORE: f64 = 0.45;
 const POP_HEAVY: f64 = 0.60;
-/// Варианты числа соседей рядом с боевым.
-const FEW_NEIGHBORS: usize = 5;
+/// Варианты числа соседей рядом с боевым (оно задаётся `Params::default()`).
+const FEW_NEIGHBORS: usize = 10;
 const MANY_NEIGHBORS: usize = 20;
 /// «Все франшизы истории» для ядерных вариантов (больше любой истории).
 const ALL_NEIGHBORS: usize = 1000;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 20] = [
+const VARIANTS: [&str; 17] = [
     "popularity",
     "quality",
-    "interest_k5",
     "interest_k10",
-    "interest_k20",
+    "interest",
     "interest_pop30",
     "full",
+    "full_k10",
     "full_k20",
+    "full_pop45",
     "full_pop60",
-    "full_no_levels",
     "full_levels_half",
-    "full_no_genres",
-    "full_no_art",
-    "full_flags_only",
-    "full_k40",
-    "full_k20_levels_half",
-    "full_k20_pop45",
-    "full_k20_levels_half_pop45",
+    "full_levels_quarter",
+    "full_no_levels",
+    "full_genres_x2",
+    "full_levels_half_genres_x2",
     "full_kernel2",
-    "full_kernel4",
+    "full_kernel2_levels_half",
 ];
 
 /// Опыт над боевым порядком: другие веса классов признаков, число соседей и степень ядра в сходстве, вес популярности.
@@ -71,107 +68,79 @@ const ALL_CLASSES: FeatureWeights = FeatureWeights {
     art: 1.0,
 };
 const HALF_LEVELS: FeatureWeights = FeatureWeights {
-    genres: 1.0,
     levels: 0.5,
-    art: 1.0,
+    ..ALL_CLASSES
 };
-const DEFAULT_PARAMS: Params = Params {
-    neighbors: 10,
-    power: 0.0,
+const DOUBLE_GENRES: FeatureWeights = FeatureWeights {
+    genres: 2.0,
+    ..ALL_CLASSES
 };
-const K20: Params = Params {
-    neighbors: MANY_NEIGHBORS,
-    power: 0.0,
+const KERNEL2: Params = Params {
+    neighbors: ALL_NEIGHBORS,
+    power: 2.0,
 };
+const POP: f64 = crate::services::recommend::order::POPULARITY_WEIGHT;
 
-/// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке).
-const EXPERIMENTS: [Experiment; 11] = [
+/// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке). Число соседей по умолчанию — боевое.
+const EXPERIMENTS: [Experiment; 7] = [
+    Experiment {
+        classes: HALF_LEVELS,
+        params: DEFAULT_PARAMS,
+        pop: POP,
+    },
+    Experiment {
+        classes: FeatureWeights {
+            levels: 0.25,
+            ..ALL_CLASSES
+        },
+        params: DEFAULT_PARAMS,
+        pop: POP,
+    },
     Experiment {
         classes: FeatureWeights {
             levels: 0.0,
             ..ALL_CLASSES
         },
         params: DEFAULT_PARAMS,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
+        pop: POP,
     },
     Experiment {
-        classes: HALF_LEVELS,
+        classes: DOUBLE_GENRES,
         params: DEFAULT_PARAMS,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
+        pop: POP,
     },
     Experiment {
         classes: FeatureWeights {
-            genres: 0.0,
-            ..ALL_CLASSES
+            levels: 0.5,
+            ..DOUBLE_GENRES
         },
         params: DEFAULT_PARAMS,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
-    },
-    Experiment {
-        classes: FeatureWeights {
-            art: 0.0,
-            ..ALL_CLASSES
-        },
-        params: DEFAULT_PARAMS,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
-    },
-    Experiment {
-        classes: FeatureWeights {
-            genres: 0.0,
-            levels: 0.0,
-            art: 0.0,
-        },
-        params: DEFAULT_PARAMS,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
+        pop: POP,
     },
     Experiment {
         classes: ALL_CLASSES,
-        params: Params {
-            neighbors: 40,
-            power: 0.0,
-        },
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
+        params: KERNEL2,
+        pop: POP,
     },
     Experiment {
         classes: HALF_LEVELS,
-        params: K20,
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
-    },
-    Experiment {
-        classes: ALL_CLASSES,
-        params: K20,
-        pop: POP_MORE,
-    },
-    Experiment {
-        classes: HALF_LEVELS,
-        params: K20,
-        pop: POP_MORE,
-    },
-    Experiment {
-        classes: ALL_CLASSES,
-        params: Params {
-            neighbors: ALL_NEIGHBORS,
-            power: 2.0,
-        },
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
-    },
-    Experiment {
-        classes: ALL_CLASSES,
-        params: Params {
-            neighbors: ALL_NEIGHBORS,
-            power: 4.0,
-        },
-        pop: crate::services::recommend::order::POPULARITY_WEIGHT,
+        params: KERNEL2,
+        pop: POP,
     },
 ];
 
+const DEFAULT_PARAMS: Params = Params {
+    neighbors: crate::services::recommend::similar::NEIGHBORS,
+    power: 0.0,
+};
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalModel {
-    /// `random`, `popularity`, `quality` (оценка каталога), `interest_k5/k10/k20` (сходство с историей при 5, 10 и 20 соседях), `interest_pop30` (сходство при
-    /// 10 соседях плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: 10 соседей, популярность 0,30, качество каталога, ниша, без кнопок и бонуса
-    /// продолжений), `full_k20`, `full_pop60` (он же при 20 соседях и с весом популярности 0,60), `full_no_levels`, `full_levels_half`, `full_no_genres`,
-    /// `full_no_art`, `full_flags_only` (он же без уровней, с уровнями вполсилы, без жанров источников, без флагов рисовки, только флаги), `full_k40` (40 соседей),
-    /// `full_k20_levels_half`, `full_k20_pop45`, `full_k20_levels_half_pop45` (сочетания), `full_kernel2`, `full_kernel4` (вся история с весом соседа «сходство в степени 2 и 4»).
+    /// `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
+    /// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
+    /// и бонуса продолжений), `full_k10`, `full_k20` (он же при 10 и 20 соседях), `full_pop45`, `full_pop60` (он же с другим весом популярности),
+    /// `full_levels_half`, `full_levels_quarter`, `full_no_levels` (уровни вполсилы, вчетверть и без них), `full_genres_x2` (жанры источников вдвое сильнее),
+    /// `full_levels_half_genres_x2` (оба изменения), `full_kernel2`, `full_kernel2_levels_half` (вся история с весом соседа «сходство в степени 2», со вполсилы уровнями).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -291,16 +260,18 @@ fn scores_of(
     for &i in set {
         let c = &pool[i];
         let a = base.assess(&items[i], None);
+        let a_few = few.assess(&items[i], None);
         let a_many = many.assess(&items[i], None);
         let row = [
             f64::from(c.members),
             quality(c),
-            few.assess(&items[i], None).interest,
+            a_few.interest,
             a.interest,
-            a_many.interest,
             a.interest + POP_MEDIUM * c.popularity,
             rank(&a, c),
+            rank(&a_few, c),
             rank(&a_many, c),
+            rank_with(&a, c, POP_MORE),
             rank_with(&a, c, POP_HEAVY),
         ];
         for (col, v) in out.iter_mut().zip(row) {
@@ -422,7 +393,7 @@ pub(super) fn evaluate(
 
 /// Индексы вариантов в [`VARIANTS`] (после `random`), нужные разбору.
 const INTEREST: usize = 3;
-const FULL: usize = 6;
+const FULL: usize = 5;
 
 /// Разбор убранной франшизы `held`: её теги, ближайшие франшизы остальной истории и число «двойников» среди кандидатов.
 #[allow(clippy::too_many_arguments)]
@@ -709,19 +680,15 @@ mod tests {
             get("popularity").percentile
         );
         assert!(
-            get("interest_k10").percentile > 0.85,
+            get("interest").percentile > 0.85,
             "{}",
-            get("interest_k10").percentile
+            get("interest").percentile
         );
         assert!(get("full").percentile > 0.85);
         // среди кандидатов 11 франшиз A (убранная и десять других) и 40 B: убранная A почти всегда в первой десятке и всегда в первых пятидесяти
-        assert!(
-            get("interest_k10").hit10 >= 0.8,
-            "{}",
-            get("interest_k10").hit10
-        );
-        assert!((get("interest_k10").hit50 - 1.0).abs() < 1e-9);
-        assert!(get("random").hit10 < 0.3 && get("interest_k10").hit10 > get("random").hit10 + 0.5);
+        assert!(get("interest").hit10 >= 0.8, "{}", get("interest").hit10);
+        assert!((get("interest").hit50 - 1.0).abs() < 1e-9);
+        assert!(get("random").hit10 < 0.3 && get("interest").hit10 > get("random").hit10 + 0.5);
     }
 
     #[test]
@@ -740,7 +707,7 @@ mod tests {
             e.report_folds
         );
         // средний перцентиль целого — взвешенное среднее перцентилей половин
-        let m = e.models.iter().find(|m| m.key == "interest_k10").unwrap();
+        let m = e.models.iter().find(|m| m.key == "interest").unwrap();
         let mix = (m.percentile_tune.unwrap() * e.tune_folds as f64
             + m.percentile_report.unwrap() * e.report_folds as f64)
             / e.folds as f64;
@@ -801,7 +768,7 @@ mod tests {
             get("full_no_levels").percentile,
             get("full").percentile
         );
-        assert!(get("full_flags_only").percentile > 0.8);
+        assert!(get("full_levels_half").percentile > 0.8);
     }
 
     #[test]
@@ -827,10 +794,10 @@ mod tests {
         let e = evaluate(&mut space, &history, &pool);
         let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
         assert!(
-            get("interest_pop30").percentile > get("interest_k10").percentile + 0.02,
+            get("interest_pop30").percentile > get("interest").percentile + 0.02,
             "{} {}",
             get("interest_pop30").percentile,
-            get("interest_k10").percentile
+            get("interest").percentile
         );
     }
 
