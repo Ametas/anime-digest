@@ -69,18 +69,21 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
             "interest_k5",
             "interest_k10",
             "interest_k20",
-            "interest_pop15",
             "interest_pop30",
-            "interest_pop60",
             "full",
             "full_k20",
-            "full_pop15",
             "full_pop60",
             "full_no_levels",
             "full_levels_half",
             "full_no_genres",
             "full_no_art",
-            "full_flags_only"
+            "full_flags_only",
+            "full_k40",
+            "full_k20_levels_half",
+            "full_k20_pop45",
+            "full_k20_levels_half_pop45",
+            "full_kernel2",
+            "full_kernel4"
         ]
     );
     assert_eq!(

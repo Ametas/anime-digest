@@ -329,18 +329,22 @@ pub struct Typical {
 pub struct Params {
     /// Сколько ближайших франшиз истории участвует в интересе.
     pub neighbors: usize,
+    /// Степень, в которой вес соседа растёт со сходством: 0 — все соседи поровну (среднее сходство), больше — ближе к «ближайшему соседу».
+    pub power: f64,
 }
 
 impl Default for Params {
     fn default() -> Self {
         Params {
             neighbors: NEIGHBORS,
+            power: 0.0,
         }
     }
 }
 
 pub struct Model {
     neighbors: usize,
+    power: f64,
     franchises: Vec<Franchise>,
     mean_satisfaction: f64,
     threshold: f64,
@@ -425,6 +429,7 @@ impl Model {
         };
         let mut model = Model {
             neighbors: params.neighbors.max(1),
+            power: params.power.max(0.0),
             franchises,
             mean_satisfaction,
             threshold: DEFAULT_THRESHOLD,
@@ -510,10 +515,21 @@ impl Model {
 
     fn interest_of(&self, item: &Item, skip: Option<i64>) -> (f64, Vec<(f64, usize)>) {
         let near = self.nearest(item, skip);
-        let total: f64 = near.iter().map(|(_, i)| self.franchises[*i].base).sum();
+        // вес соседа — сходство в степени `power` (0 — поровну); при нуле формула та же, что и без степени
+        let kernel = |s: f64| {
+            if self.power == 0.0 {
+                1.0
+            } else {
+                s.powf(self.power)
+            }
+        };
+        let total: f64 = near
+            .iter()
+            .map(|(s, i)| self.franchises[*i].base * kernel(*s))
+            .sum();
         let interest = if total > 0.0 {
             near.iter()
-                .map(|(s, i)| s * self.franchises[*i].activity)
+                .map(|(s, i)| s * self.franchises[*i].activity * kernel(*s))
                 .sum::<f64>()
                 / total
         } else {
@@ -1021,5 +1037,39 @@ mod tests {
             a < b - 0.1,
             "два общих признака одной семьи весят меньше двух независимых: {a} vs {b}"
         );
+    }
+
+    #[test]
+    fn a_similarity_power_leans_on_the_closest_franchises() {
+        let mut s = space();
+        let h = history();
+        let flat = Model::build_with(
+            &mut s,
+            &h,
+            Params {
+                neighbors: 100,
+                power: 0.0,
+            },
+        );
+        let sharp = Model::build_with(
+            &mut s,
+            &h,
+            Params {
+                neighbors: 100,
+                power: 4.0,
+            },
+        );
+        // кандидат совпадает с RPG-франшизами и далёк от романтических: при степени интерес ближе к сходству с ближайшими, а не к среднему по всей истории
+        let probe = s.candidate([
+            "game_world".to_string(),
+            "tournament_battles".to_string(),
+            "adult_cast".to_string(),
+        ]);
+        let a = flat.assess(&probe, None).interest;
+        let b = sharp.assess(&probe, None).interest;
+        assert!(b > a + 0.05, "{a} → {b}");
+        // у далёкого от всех кандидата степень интерес не поднимает
+        let far = s.candidate(["sports".to_string()]);
+        assert!(sharp.assess(&far, None).interest <= flat.assess(&far, None).interest + 1e-9);
     }
 }
