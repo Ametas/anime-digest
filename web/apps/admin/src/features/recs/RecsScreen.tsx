@@ -5,8 +5,8 @@ import { Tiles } from '../../shared/Tiles';
 import { useEvaluate } from './hooks';
 import styles from './Recs.module.css';
 
-/** Порядок строк: простые правила, потом модель. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
-const KEYS = ['random', 'popularity', 'quality', 'interest', 'full'] as const;
+/** Порядок строк: простые правила, потом варианты модели (число соседей, примесь популярности), потом порядок подбора целиком. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
+const KEYS = ['random', 'popularity', 'quality', 'interest_k3', 'interest', 'interest_k10', 'interest_pop15', 'interest_pop30', 'interest_pop60', 'full', 'full_pop30'] as const;
 
 /**
  * Офлайн-оценка подбора: каждая франшиза вашей истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком месте среди каталога оказалась убранная.
@@ -19,6 +19,7 @@ export function RecsScreen() {
   const run = useEvaluate();
   const e = run.data;
   const dec = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const half = (v: number | null | undefined) => (v == null ? '—' : dec.format(v));
   const models = e ? KEYS.flatMap((k) => e.models.find((m) => m.key === k) ?? []) : [];
   return (
     <Panel title={t('recs.title')} aside={t('recs.aside')} flow>
@@ -33,18 +34,21 @@ export function RecsScreen() {
         <>
           <Tiles dense>
             <Stat compact label={t('recs.folds')} value={number(e.folds)} hint={e.skipped ? t('recs.skipped', { n: e.skipped }) : undefined} />
+            <Stat compact label={t('recs.halves')} value={`${number(e.tune_folds)} / ${number(e.report_folds)}`} hint={t('recs.halvesHint')} />
             <Stat compact label={t('recs.candidates')} value={number(e.candidates)} />
           </Tiles>
           <DataTable
             aria-label={t('recs.title')}
-            minWidth={640}
+            minWidth={900}
             columns={[
               { key: 'model', label: t('recs.model') },
               { key: 'pct', label: t('recs.percentile') },
+              { key: 'halves', label: t('recs.percentileHalves') },
               { key: 'median', label: t('recs.median') },
               { key: 'h10', label: t('recs.hit', { k: 10 }) },
               { key: 'h50', label: t('recs.hit', { k: 50 }) },
               { key: 'h100', label: t('recs.hit', { k: 100 }) },
+              { key: 'h50halves', label: t('recs.hit50Halves') },
               ...['rare', 'mid', 'popular'].map((p) => ({ key: p, label: t(`recs.byPopularity.${p}`) })),
             ]}
             rows={models.map((m) => ({
@@ -52,10 +56,12 @@ export function RecsScreen() {
               cells: [
                 <span key="n" className={m.key === 'full' ? styles.best : undefined}>{t(`recs.models.${m.key}`)}</span>,
                 dec.format(m.percentile),
+                `${half(m.percentile_tune)} / ${half(m.percentile_report)}`,
                 number(Math.round(m.median_rank)),
                 percent(m.hit10),
                 percent(m.hit50),
                 percent(m.hit100),
+                `${percent(m.hit50_tune)} / ${percent(m.hit50_report)}`,
                 ...m.hit50_by_popularity.map((v) => percent(v)),
               ],
             }))}

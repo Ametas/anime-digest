@@ -1104,7 +1104,18 @@ export interface components {
             hit50: number;
             /** @description Доля попаданий в первые 50 отдельно для редких, средних и популярных убранных франшиз (по числу участников); `null` — франшиз мало. */
             hit50_by_popularity: (number | null)[];
-            /** @description `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей), `full` (итоговый порядок подбора без кнопок и бонуса продолжений). */
+            /** Format: double */
+            hit50_report?: number | null;
+            /**
+             * Format: double
+             * @description Доля попаданий в первые 50 на половине «для подбора» и «для отчёта».
+             */
+            hit50_tune?: number | null;
+            /**
+             * @description `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей, 5 соседей), `interest_k3`, `interest_k10` (другое число соседей),
+             *     `interest_pop15`, `interest_pop30`, `interest_pop60` (сходство плюс перцентиль популярности с весом 0,15/0,30/0,60), `full` (итоговый порядок подбора
+             *     без кнопок и бонуса продолжений), `full_pop30` (он же плюс популярность с весом 0,30).
+             */
             key: string;
             /**
              * Format: double
@@ -1116,6 +1127,13 @@ export interface components {
              * @description Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
              */
             percentile: number;
+            /** Format: double */
+            percentile_report?: number | null;
+            /**
+             * Format: double
+             * @description Он же отдельно на половине франшиз «для подбора варианта» и на половине «для отчёта»; `null` — в половине нет франшиз.
+             */
+            percentile_tune?: number | null;
         };
         Evaluation: {
             /**
@@ -1131,11 +1149,18 @@ export interface components {
             models: components["schemas"]["EvalModel"][];
             /** @description Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя». */
             popularity_bounds: number[];
+            /** Format: int64 */
+            report_folds: number;
             /**
              * Format: int64
              * @description Сколько пропущено (убранной франшизы нет среди видимых кандидатов каталога).
              */
             skipped: number;
+            /**
+             * Format: int64
+             * @description Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
+             */
+            tune_folds: number;
         };
         /** @description Состояние функции для админки. */
         FeatureStatus: {

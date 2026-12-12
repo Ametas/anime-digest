@@ -274,7 +274,23 @@ pub struct Typical {
     pub score: f64,
 }
 
+/// Настраиваемые части модели; нужны офлайн-оценке, чтобы сравнивать варианты. Боевой подбор берёт значения по умолчанию.
+#[derive(Debug, Clone, Copy)]
+pub struct Params {
+    /// Сколько ближайших франшиз истории участвует в интересе.
+    pub neighbors: usize,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Params {
+            neighbors: NEIGHBORS,
+        }
+    }
+}
+
 pub struct Model {
+    neighbors: usize,
     franchises: Vec<Franchise>,
     mean_satisfaction: f64,
     threshold: f64,
@@ -287,6 +303,11 @@ pub struct Model {
 impl Model {
     /// Строит модель по тайтлам профиля: группирует их во франшизы, считает интерес, порог ниши, доверие к удовлетворённости и характерные признаки.
     pub fn build(space: &mut Space, titles: &[TitleSignal]) -> Model {
+        Self::build_with(space, titles, Params::default())
+    }
+
+    /// То же с явными параметрами (офлайн-оценка).
+    pub fn build_with(space: &mut Space, titles: &[TitleSignal], params: Params) -> Model {
         let mut groups: Vec<(i64, Vec<&TitleSignal>)> = Vec::new();
         let mut at: HashMap<i64, usize> = HashMap::new();
         for t in titles {
@@ -353,6 +374,7 @@ impl Model {
             0.0
         };
         let mut model = Model {
+            neighbors: params.neighbors.max(1),
             franchises,
             mean_satisfaction,
             threshold: DEFAULT_THRESHOLD,
@@ -432,7 +454,7 @@ impl Model {
             .map(|(i, f)| (Space::cosine(item, &f.item), i))
             .collect();
         near.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        near.truncate(NEIGHBORS);
+        near.truncate(self.neighbors);
         near
     }
 
