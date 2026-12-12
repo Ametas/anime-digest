@@ -607,7 +607,11 @@ mod tests {
         assert!(e.franchises.windows(2).all(|w| w[0].place >= w[1].place));
         let f = &e.franchises[0];
         assert_eq!(f.neighbors.len(), 3);
-        assert!(f.neighbors.iter().all(|n| n.name.starts_with('t')), "{:?}", f.neighbors);
+        assert!(
+            f.neighbors.iter().all(|n| n.name.starts_with('t')),
+            "{:?}",
+            f.neighbors
+        );
         let keys: Vec<&str> = f.tags.iter().map(|t| t.ru.as_str()).collect();
         assert!(keys.contains(&"Игровой мир"), "{keys:?}");
         // у десяти одинаково размеченных франшиз A есть двойники (остальные A с теми же тегами)
