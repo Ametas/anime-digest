@@ -6571,6 +6571,8 @@ components:
     Evaluation:
       type: object
       required:
+      - franchises
+      - median_lookalikes
       - folds
       - tune_folds
       - report_folds
@@ -6587,6 +6589,15 @@ components:
           type: integer
           format: int64
           description: Сколько франшиз истории оценено.
+        franchises:
+          type: array
+          items:
+            $ref: '#/components/schemas/FranchiseReport'
+          description: Разбор каждой убранной франшизы, самые неудачные первыми.
+        median_lookalikes:
+          type: integer
+          format: int64
+          description: Медианное число двойников по франшизам.
         models:
           type: array
           items:
@@ -6937,6 +6948,18 @@ components:
           type: integer
           format: int64
           description: Сколько тайтлов страницы вошло в группу.
+    FranchiseNeighbor:
+      type: object
+      description: Ближайшая к убранной франшиза истории и сходство с ней, 0…1.
+      required:
+      - name
+      - similarity
+      properties:
+        name:
+          type: string
+        similarity:
+          type: number
+          format: double
     FranchiseOffer:
       type: object
       description: Предложение применить выбор ко всей франшизе тайтла.
@@ -7032,6 +7055,45 @@ components:
           - integer
           - 'null'
           format: int32
+    FranchiseReport:
+      type: object
+      description: 'Разбор одной убранной франшизы: что с ней вышло и почему. Нужен, чтобы видеть, чего не хватает словарю тегов, а не гадать.'
+      required:
+      - name
+      - place
+      - pool
+      - popularity
+      - lookalikes
+      - neighbors
+      - tags
+      properties:
+        lookalikes:
+          type: integer
+          format: int64
+          description: 'Сколько кандидатов неотличимы от неё по сходству с историей (интерес с точностью до 0,005): двойники по признакам. Много двойников — словарь слишком грубый.'
+        name:
+          type: string
+        neighbors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FranchiseNeighbor'
+          description: Три ближайшие франшизы остальной истории.
+        place:
+          type: integer
+          format: int64
+          description: Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
+        pool:
+          type: integer
+          format: int64
+        popularity:
+          type: number
+          format: double
+          description: Перцентиль популярности убранной франшизы по каталогу, 0…1.
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/FranchiseTag'
+          description: Теги франшизы из словаря (без жанров источников).
     FranchiseSourceResult:
       type: object
       required:
@@ -7046,6 +7108,17 @@ components:
           type: integer
           format: int64
           description: Сколько тайтлов франшизы теперь используют этот источник (включая те, где он уже был выбран).
+    FranchiseTag:
+      type: object
+      description: 'Тег убранной франшизы: русское название и встречается ли он в остальной истории характерно (иначе франшиза несёт то, чего у вас больше нигде нет).'
+      required:
+      - ru
+      - typical
+      properties:
+        ru:
+          type: string
+        typical:
+          type: boolean
     FranchiseTitle:
       type: object
       description: Тайтл франшизы каталога с отметкой дневника пользователя.

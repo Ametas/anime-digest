@@ -16,10 +16,12 @@ use super::{
     similar::{self, Item, Model, Params, Space},
     taste::{self, TitleSignal},
 };
-use crate::error::ApiError;
+use crate::{error::ApiError, services::tags::vocab};
 
 /// Минимум франшиз истории, с которых оценка осмысленна.
 const MIN_FOLDS: usize = 8;
+/// Насколько близко интерес двух кандидатов к истории, чтобы считать их двойниками.
+const LOOKALIKE_TOLERANCE: f64 = 0.005;
 /// Пороги «попал в первые k».
 const TOP: [usize; 3] = [10, 50, 100];
 /// Веса популярности (перцентиль числа участников по каталогу) в вариантах с примесью.
@@ -70,8 +72,43 @@ pub struct EvalModel {
     pub hit50_by_popularity: Vec<Option<f64>>,
 }
 
+/// Тег убранной франшизы: русское название и встречается ли он в остальной истории характерно (иначе франшиза несёт то, чего у вас больше нигде нет).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FranchiseTag {
+    pub ru: String,
+    pub typical: bool,
+}
+
+/// Ближайшая к убранной франшиза истории и сходство с ней, 0…1.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FranchiseNeighbor {
+    pub name: String,
+    pub similarity: f64,
+}
+
+/// Разбор одной убранной франшизы: что с ней вышло и почему. Нужен, чтобы видеть, чего не хватает словарю тегов, а не гадать.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FranchiseReport {
+    pub name: String,
+    /// Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
+    pub place: i64,
+    pub pool: i64,
+    /// Перцентиль популярности убранной франшизы по каталогу, 0…1.
+    pub popularity: f64,
+    /// Сколько кандидатов неотличимы от неё по сходству с историей (интерес с точностью до 0,005): двойники по признакам. Много двойников — словарь слишком грубый.
+    pub lookalikes: i64,
+    /// Три ближайшие франшизы остальной истории.
+    pub neighbors: Vec<FranchiseNeighbor>,
+    /// Теги франшизы из словаря (без жанров источников).
+    pub tags: Vec<FranchiseTag>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Evaluation {
+    /// Разбор каждой убранной франшизы, самые неудачные первыми.
+    pub franchises: Vec<FranchiseReport>,
+    /// Медианное число двойников по франшизам.
+    pub median_lookalikes: i64,
     /// Сколько франшиз истории оценено.
     pub folds: i64,
     /// Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
@@ -109,6 +146,7 @@ struct Fold {
     pool: usize,
     members: i64,
     tune: bool,
+    detail: FranchiseReport,
 }
 
 fn scores_of(
@@ -204,15 +242,104 @@ pub(super) fn evaluate(
                 continue;
             };
             let scores = scores_of(&set, pool, &items, &models);
+            let places: Vec<f64> = scores.iter().map(|s| place(s, target)).collect();
+            let base = &models
+                .iter()
+                .find(|(n, _)| *n == Params::default().neighbors)
+                .expect("base model is built")
+                .1;
+            let detail = franchise_report(
+                titles,
+                *held,
+                base,
+                &items[target_in_pool],
+                &pool[target_in_pool],
+                &scores[INTEREST],
+                target,
+                places[FULL],
+                set.len(),
+            );
             folds.push(Fold {
-                places: scores.iter().map(|s| place(s, target)).collect(),
+                places,
                 pool: set.len(),
                 members: i64::from(pool[target_in_pool].members),
                 tune: is_tune(*held),
+                detail,
             });
         }
     }
     report(&folds, skipped, pool.len())
+}
+
+/// Индексы вариантов в [`VARIANTS`] (после `random`), нужные разбору.
+const INTEREST: usize = 3;
+const FULL: usize = 8;
+
+/// Разбор убранной франшизы `held`: её теги, ближайшие франшизы остальной истории и число «двойников» среди кандидатов.
+#[allow(clippy::too_many_arguments)]
+fn franchise_report(
+    titles: &[TitleSignal],
+    held: i64,
+    model: &Model,
+    item: &Item,
+    candidate: &Candidate,
+    interest: &[f64],
+    target: usize,
+    place: f64,
+    pool: usize,
+) -> FranchiseReport {
+    let own: Vec<&TitleSignal> = titles
+        .iter()
+        .filter(|t| key_of(t.franchise, t.title_id) == held)
+        .collect();
+    let name = own
+        .iter()
+        .map(|t| t.name.as_str())
+        .min_by_key(|n| n.chars().count())
+        .unwrap_or("")
+        .to_string();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut tags = Vec::new();
+    for f in own.iter().flat_map(|t| t.features.iter()) {
+        // порядковые признаки нужны только сходству: уровень описываем корзиной (`darkness:high`)
+        if vocab::split_level_feature(f).is_some() {
+            continue;
+        }
+        let (key, bucket) = vocab::split_feature(f);
+        let Some(def) = vocab::find(key) else {
+            continue;
+        };
+        if !seen.insert(f.as_str()) {
+            continue;
+        }
+        let ru = match bucket {
+            Some("high") => format!("{} ↑", def.ru),
+            Some("low") => format!("{} ↓", def.ru),
+            _ => def.ru.to_string(),
+        };
+        tags.push(FranchiseTag {
+            ru,
+            typical: model.is_typical(f),
+        });
+    }
+    let own_interest = interest[target];
+    FranchiseReport {
+        name,
+        place: place.round() as i64,
+        pool: pool as i64,
+        popularity: candidate.popularity,
+        lookalikes: interest
+            .iter()
+            .enumerate()
+            .filter(|(i, v)| *i != target && (**v - own_interest).abs() <= LOOKALIKE_TOLERANCE)
+            .count() as i64,
+        neighbors: model
+            .neighbors(item, 3)
+            .into_iter()
+            .map(|(name, similarity)| FranchiseNeighbor { name, similarity })
+            .collect(),
+        tags,
+    }
 }
 
 fn percentile(place: f64, pool: usize) -> f64 {
@@ -296,7 +423,13 @@ fn model_report(
 
 fn report(folds: &[Fold], skipped: usize, candidates: usize) -> Evaluation {
     let tune_folds = folds.iter().filter(|f| f.tune).count() as i64;
+    let mut franchises: Vec<FranchiseReport> = folds.iter().map(|f| f.detail.clone()).collect();
+    franchises.sort_by(|a, b| b.place.cmp(&a.place).then(a.name.cmp(&b.name)));
+    let median_lookalikes =
+        median(folds.iter().map(|f| f.detail.lookalikes as f64).collect()).round() as i64;
     let mut out = Evaluation {
+        franchises,
+        median_lookalikes,
         folds: folds.len() as i64,
         tune_folds,
         report_folds: folds.len() as i64 - tune_folds,
@@ -463,6 +596,26 @@ mod tests {
             + m.percentile_report.unwrap() * e.report_folds as f64)
             / e.folds as f64;
         assert!((mix - m.percentile).abs() < 1e-9, "{mix} {}", m.percentile);
+    }
+
+    #[test]
+    fn each_held_out_franchise_gets_a_breakdown_with_lookalikes_neighbours_and_tags() {
+        let (mut space, history, pool) = scenario();
+        let e = evaluate(&mut space, &history, &pool);
+        assert_eq!(e.franchises.len() as i64, e.folds);
+        // самые неудачные первыми
+        assert!(e.franchises.windows(2).all(|w| w[0].place >= w[1].place));
+        let f = &e.franchises[0];
+        assert_eq!(f.neighbors.len(), 3);
+        assert!(
+            f.neighbors.iter().all(|n| n.name.starts_with('t')),
+            "{:?}",
+            f.neighbors
+        );
+        let keys: Vec<&str> = f.tags.iter().map(|t| t.ru.as_str()).collect();
+        assert!(keys.contains(&"Игровой мир"), "{keys:?}");
+        // у десяти одинаково размеченных франшиз A есть двойники (остальные A с теми же тегами)
+        assert!(e.median_lookalikes >= 4, "{}", e.median_lookalikes);
     }
 
     #[test]
