@@ -1,0 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(resolve(process.cwd(), 'src/base.css'), 'utf8');
+
+describe('наведение на строку списка (base.css)', () => {
+  it('последняя колонка с растяжкой не сдвигается: transform на предке сжимает кликабельную область до колонки', () => {
+    const rule = css.split('\n').find((l) => l.includes('[data-row]:hover > :last-child'));
+    expect(rule, 'правило сдвига последней колонки').toBeDefined();
+    // без исключения карточка, где колонка с кнопкой идёт последней, открывается только по тексту (обложка и номер мертвы)
+    expect(rule).toContain(':not(:has([data-row-link]))');
+  });
+});

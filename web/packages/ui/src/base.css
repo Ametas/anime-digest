@@ -52,7 +52,7 @@ html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animat
  * Строка списка (`data-row`): по наведению проявляется подложка, а содержимое «отъезжает» от краёв transform-ом (размеры строки не меняются,
  * текст не переносится заново): обложка и подписи вправо, последняя колонка влево. Колонка, внутри которой лежит кнопка-растяжка
  * (`data-row-link`, `Button variant="row"`), сама не двигается: transform на предке сжал бы растяжку до этой колонки. Вместо неё сдвигаются
- * её соседи и подпись внутри кнопки (`data-row-label`). `data-row-fixed` — колонка остаётся на месте.
+ * её соседи и подпись внутри кнопки (`data-row-label`); это относится и к последней колонке (ей «влево» не двигаться, пока в ней растяжка). `data-row-fixed` — колонка остаётся на месте.
  */
 [data-row] { position: relative; isolation: isolate; }
 
@@ -67,7 +67,7 @@ html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animat
   [data-row]:hover > :has([data-row-link]) > :not([data-row-link]),
   [data-row]:hover [data-row-label] { transform: translateX(12px); }
 
-  [data-row]:hover > :last-child { transform: translateX(-12px); }
+  [data-row]:hover > :last-child:not(:has([data-row-link])) { transform: translateX(-12px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
