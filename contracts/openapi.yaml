@@ -4581,6 +4581,40 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/on-hold:
+    get:
+      tags:
+      - recommendations
+      summary: '«Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.'
+      operationId: get_on_hold
+      parameters:
+      - name: limit
+        in: query
+        description: Сколько записей вернуть, 1–50 (по умолчанию 20).
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnHold'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/recommendations/taste:
     get:
       tags:
@@ -7540,6 +7574,33 @@ components:
           type: integer
           format: int32
           description: Наибольшее допустимое значение (минуты).
+    OnHold:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnHoldItem'
+    OnHoldItem:
+      type: object
+      description: Отложенный тайтл.
+      required:
+      - title
+      - progress
+      - held_at
+      properties:
+        held_at:
+          type: string
+          format: date-time
+          description: Когда запись последний раз менялась (когда отложили).
+        progress:
+          type: integer
+          format: int32
+          description: Сколько серий уже просмотрено.
+        title:
+          $ref: '#/components/schemas/TitleBrief'
     Overview:
       type: object
       required:

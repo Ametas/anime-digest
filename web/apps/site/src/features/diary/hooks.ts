@@ -100,6 +100,20 @@ export function useContinuations() {
   });
 }
 
+/** «Вернуться к отложенному»: записи в статусе «отложено», лучшие франшизы первыми. Пока функция выключена, API отвечает `404`: блока просто нет. */
+export function useOnHold() {
+  return useQuery({
+    queryKey: [...KEY, 'on-hold'],
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/on-hold');
+      if (!data) throw error ?? new Error('on-hold');
+      return data;
+    },
+  });
+}
+
 /** Настройки дневника; сайту нужна «по франшизам». Остальные поля при сохранении уходят как есть. */
 export function useDiarySettings() {
   return useQuery({

@@ -1,4 +1,5 @@
 export { ContinuationsBlock } from './ContinuationsBlock';
+export { OnHoldBlock } from './OnHoldBlock';
 export { ContinueSlab } from './ContinueSlab';
 export { TitleCover } from './TitleCover';
 export { TitleSheetHost } from './TitleSheetHost';
