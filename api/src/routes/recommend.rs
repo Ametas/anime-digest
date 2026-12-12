@@ -27,6 +27,7 @@ use crate::{
             taste_export::{self, TasteExport},
             taste_summary::{self, TasteSummary},
         },
+        tags::vocab,
     },
     state::AppState,
 };
@@ -340,6 +341,15 @@ pub async fn restore(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct EvaluationQuery {
+    /// Словарь тегов: `v2` (действующий, по умолчанию) или `v3` (кандидат).
+    pub vocab: Option<String>,
+    /// Ограничить каталог тайтлами, размеченными боевым прогоном этой версии (сравнение словарей на одной выборке пилота).
+    pub only_tagged_in: Option<String>,
+}
+
 /// Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
 /// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 #[utoipa::path(
@@ -348,6 +358,7 @@ pub async fn restore(
     operation_id = "get_recommendation_evaluation",
     tag = "admin",
     security(("service_token" = [])),
+    params(EvaluationQuery),
     responses(
         (status = 200, body = Evaluation),
         (status = 403, description = "Нужна админская сессия сайта", body = Problem, content_type = "application/problem+json"),
@@ -356,7 +367,19 @@ pub async fn restore(
 pub async fn evaluation(
     State(state): State<AppState>,
     admin: Option<Extension<AdminUser>>,
+    ApiQuery(q): ApiQuery<EvaluationQuery>,
 ) -> Result<Json<Evaluation>, ApiError> {
     let user_id = super::arena::owner(&state, admin).await?;
-    Ok(Json(evaluation::run(&state.db, user_id).await?))
+    let known =
+        |v: &str| vocab::known(v).ok_or_else(|| ApiError::invalid("vocab must be v2 or v3"));
+    let vocab = q
+        .vocab
+        .as_deref()
+        .map(known)
+        .transpose()?
+        .unwrap_or(vocab::VOCAB_VERSION);
+    let only = q.only_tagged_in.as_deref().map(known).transpose()?;
+    Ok(Json(
+        evaluation::run(&state.db, user_id, vocab, only).await?,
+    ))
 }

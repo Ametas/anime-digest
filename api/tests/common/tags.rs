@@ -5,10 +5,28 @@ use super::TestApp;
 
 /// Теги тайтла от прогона заданного вида (`batch` — боевой, `pilot` — пилот владельца): запись прогона, тайтла в нём и сами теги.
 pub async fn tagged(app: &TestApp, title: i64, mode: &str, tags: &[(&str, Option<i16>)]) {
+    tagged_in(
+        app,
+        title,
+        anime_api::services::tags::vocab::VOCAB_VERSION,
+        mode,
+        tags,
+    )
+    .await;
+}
+
+/// То же для словаря заданной версии.
+pub async fn tagged_in(
+    app: &TestApp,
+    title: i64,
+    vocab: &str,
+    mode: &str,
+    tags: &[(&str, Option<i16>)],
+) {
     let run: i64 = sqlx::query_scalar(
         "insert into catalog.tag_runs (model, vocab_version, mode, planned, status) values ('m', $1, $2, 1, 'done') returning id",
     )
-    .bind(anime_api::services::tags::vocab::VOCAB_VERSION)
+    .bind(vocab)
     .bind(mode)
     .fetch_one(&app.pool)
     .await

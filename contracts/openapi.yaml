@@ -915,6 +915,19 @@ paths:
         Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
         месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
       operationId: get_recommendation_evaluation
+      parameters:
+      - name: vocab
+        in: query
+        description: 'Словарь тегов: `v2` (действующий, по умолчанию) или `v3` (кандидат).'
+        required: false
+        schema:
+          type: string
+      - name: only_tagged_in
+        in: query
+        description: Ограничить каталог тайтлами, размеченными боевым прогоном этой версии (сравнение словарей на одной выборке пилота).
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           content:
@@ -1100,6 +1113,19 @@ paths:
       - name: limit
         in: query
         description: Сколько тайтлов взять; без значения — все ещё не размеченные.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: vocab_version
+        in: query
+        description: Версия словаря (`v2` или `v3`); без значения — действующая.
+        required: false
+        schema:
+          type: string
+      - name: sample_heads
+        in: query
+        description: 'Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.'
         required: false
         schema:
           type: integer
@@ -6548,9 +6574,9 @@ components:
           description: |-
             `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
             `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
-            и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x3` (жанры источников
-            вдвое слабее и в полтора раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_peak30`, `full_peak50`,
-            `full_peak30_levels_half` (интерес со вкладом «пика» — трёх ближайших франшиз — 0,3 или 0,5, и с уровнями вполсилы).
+            и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
+            (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
+            `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях).
         median_rank:
           type: number
           format: double
@@ -6582,6 +6608,7 @@ components:
       - candidates
       - popularity_bounds
       - models
+      - vocab_version
       properties:
         candidates:
           type: integer
@@ -6604,6 +6631,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EvalModel'
+        only_tagged_in:
+          type:
+          - string
+          - 'null'
+          description: Если задано, кандидаты и частоты признаков ограничены тайтлами, размеченными прогоном этой версии (сравнение словарей на одной выборке).
         popularity_bounds:
           type: array
           items:
@@ -6621,6 +6653,9 @@ components:
           type: integer
           format: int64
           description: Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
+        vocab_version:
+          type: string
+          description: Словарь тегов, по которому считалась оценка (`v2` или `v3`).
     ExportEntry:
       type: object
       required:
@@ -9699,6 +9734,17 @@ components:
         model:
           type: string
           description: Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
+        sample_heads:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.'
+        vocab_version:
+          type:
+          - string
+          - 'null'
+          description: Версия словаря (`v2` или `v3`); `null` — действующая.
       additionalProperties: false
     StartImport:
       type: object

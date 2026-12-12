@@ -96,6 +96,8 @@ pub struct FeatureWeights {
     pub genres: f64,
     pub levels: f64,
     pub art: f64,
+    /// Показатель семьи: признаки одной семьи из `n` активных весят `n^(-family)`; 0,5 — вклад семьи как одного признака, 0 — семьи выключены.
+    pub family: f64,
 }
 
 impl Default for FeatureWeights {
@@ -106,6 +108,7 @@ impl Default for FeatureWeights {
             genres: 2.0,
             levels: 1.0,
             art: 1.0,
+            family: 0.5,
         }
     }
 }
@@ -130,6 +133,8 @@ impl FeatureWeights {
 
 /// Редкость и частота признаков каталога и кодирование признаков в числа.
 pub struct Space {
+    /// Версия словаря, по которой заданы семьи признаков.
+    vocab: &'static str,
     classes: FeatureWeights,
     idf: HashMap<String, f64>,
     freq: HashMap<String, f64>,
@@ -163,6 +168,7 @@ impl Space {
             .map(|(k, c)| (k.clone(), (*c as f64 + 1.0) / (n + 2.0)))
             .collect();
         Space {
+            vocab: VOCAB_VERSION,
             classes: FeatureWeights::default(),
             idf,
             freq,
@@ -170,6 +176,12 @@ impl Space {
             weight: Vec::new(),
             names: Vec::new(),
         }
+    }
+
+    /// Словарь, по которому берутся семьи признаков (по умолчанию действующий).
+    pub fn with_vocab(mut self, vocab: &'static str) -> Self {
+        self.vocab = vocab;
+        self
     }
 
     fn id_of(&mut self, feature: &str) -> usize {
@@ -201,7 +213,7 @@ impl Space {
             .collect();
         let mut family_keys: HashMap<&'static str, HashSet<&str>> = HashMap::new();
         for (f, _) in &kept {
-            if let Some(fam) = vocab::family(f) {
+            if let Some(fam) = vocab::family_in(self.vocab, f) {
                 let key = f.split_once([':', '#']).map_or(f.as_str(), |(tag, _)| tag);
                 family_keys.entry(fam).or_default().insert(key);
             }
@@ -213,7 +225,9 @@ impl Space {
                 continue;
             }
             let scale = class
-                * vocab::family(f).map_or(1.0, |fam| 1.0 / (family_keys[fam].len() as f64).sqrt());
+                * vocab::family_in(self.vocab, f).map_or(1.0, |fam| {
+                    (family_keys[fam].len() as f64).powf(-self.classes.family)
+                });
             let spread: Vec<(String, f64)> = match vocab::split_level_feature(f) {
                 Some((tag, level)) => (0..=3_i16)
                     .filter(|l| (l - level).abs() <= 1)
@@ -711,27 +725,47 @@ impl Model {
 /// Сколько видимых тайтлов каталога несёт каждый признак и сколько видимых тайтлов всего. Жанр и тег об одном понятии (см. `canonical_genre`) считаются одним
 /// признаком; число берётся наибольшее из двух (точное объединение неизвестно).
 pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiError> {
+    load_df_in(db, VOCAB_VERSION, None).await
+}
+
+/// То же для словаря заданной версии; `only_tagged_in` сужает каталог до тайтлов, размеченных боевым прогоном этой версии (пилот на выборке: частоты считаются по ней,
+/// иначе редкость признаков завышена).
+pub async fn load_df_in(
+    db: &PgPool,
+    vocab: &str,
+    only_tagged_in: Option<&str>,
+) -> Result<(HashMap<String, i64>, i64), ApiError> {
     let total: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
-        visible!("t")
+        visible!("t"),
+        " and ($1::text is null or ",
+        tagged_in!("t", "$1"),
+        ")"
     ))
+    .bind(only_tagged_in)
     .fetch_one(db)
     .await?;
     let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         "select tg.genre_id, g.name_ru, count(*) from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          join catalog.titles t on t.id = tg.title_id where ",
         visible!("t"),
-        " group by tg.genre_id, g.name_ru"
+        " and ($1::text is null or ",
+        tagged_in!("t", "$1"),
+        ") group by tg.genre_id, g.name_ru"
     ))
+    .bind(only_tagged_in)
     .fetch_all(db)
     .await?;
     let tags: Vec<(String, Option<i16>, i64)> = sqlx::query_as(concat!(
         "select c.tag, c.level, count(*) from catalog.current_title_tags c join catalog.titles t on t.id = c.title_id
          where c.vocab_version = $1 and ",
         visible!("t"),
-        " group by c.tag, c.level"
+        " and ($2::text is null or ",
+        tagged_in!("t", "$2"),
+        ") group by c.tag, c.level"
     ))
-    .bind(VOCAB_VERSION)
+    .bind(vocab)
+    .bind(only_tagged_in)
     .fetch_all(db)
     .await?;
     let mut df: HashMap<String, i64> = HashMap::new();
@@ -754,6 +788,16 @@ pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiErro
 pub async fn load_space(db: &PgPool) -> Result<Space, ApiError> {
     let (df, total) = load_df(db).await?;
     Ok(Space::from_df(df, total))
+}
+
+/// Пространство признаков для словаря заданной версии (см. [`load_df_in`]).
+pub async fn load_space_in(
+    db: &PgPool,
+    vocab: &'static str,
+    only_tagged_in: Option<&str>,
+) -> Result<Space, ApiError> {
+    let (df, total) = load_df_in(db, vocab, only_tagged_in).await?;
+    Ok(Space::from_df(df, total).with_vocab(vocab))
 }
 
 #[cfg(test)]
@@ -1133,5 +1177,29 @@ mod tests {
             },
         );
         assert!((zero.assess(&probe, None).interest - a).abs() < 1e-12);
+    }
+
+    #[test]
+    fn v3_families_share_one_contribution_and_the_exponent_can_switch_them_off() {
+        let df = HashMap::from([
+            ("level_system".to_string(), 100),
+            ("loot_equipment".to_string(), 100),
+            ("boss_battles".to_string(), 100),
+        ]);
+        let feats = || ["level_system", "loot_equipment", "boss_battles"].map(String::from);
+        let on = Space::from_df(df.clone(), 10_000)
+            .with_vocab("v3")
+            .candidate(feats());
+        let mut off_space = Space::from_df(df.clone(), 10_000).with_vocab("v3");
+        off_space.set_classes(FeatureWeights {
+            family: 0.0,
+            ..FeatureWeights::default()
+        });
+        let off = off_space.candidate(feats());
+        // три признака одной семьи весят как один; без семей — каждый сам по себе
+        assert!((off.norm / on.norm - 3f64.sqrt()).abs() < 1e-9);
+        // действующий словарь семей v3 не знает, поэтому ничего не склеивает
+        let v2 = Space::from_df(df, 10_000).candidate(feats());
+        assert!((v2.norm - off.norm).abs() < 1e-9);
     }
 }

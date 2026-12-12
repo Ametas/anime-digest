@@ -25,6 +25,16 @@ macro_rules! visible {
     };
 }
 
+/// SQL-условие «тайтл размечен боевым прогоном словаря этой версии без ошибки» (псевдоним `catalog.titles` и номер параметра версии — аргументы).
+macro_rules! tagged_in {
+    ($t:literal, $v:literal) => {
+        concat!(
+            "exists (select 1 from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
+                      where rt.title_id = ", $t, ".id and r.mode = 'batch' and r.vocab_version = ", $v, " and rt.error is null)"
+        )
+    };
+}
+
 /// SQL-предикат «тайтл — голова своей франшизы»: самый ранний по дате выхода (затем по id) тайтл франшизы либо тайтл без франшизы (псевдоним `catalog.titles` — аргумент).
 /// Единственное место правила: по головам считаются кандидаты офлайн-оценки и выборка пилота разметки.
 macro_rules! franchise_head {

@@ -319,6 +319,15 @@ struct Row {
 
 /// Профиль пользователя по его дневнику. Берутся только видимые тайтлы (единый предикат `visible!`) и невзрослые жанры.
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
+    load_in(db, user_id, crate::services::tags::vocab::VOCAB_VERSION).await
+}
+
+/// Профиль с тегами словаря заданной версии.
+pub async fn load_in(
+    db: &PgPool,
+    user_id: i64,
+    vocab_version: &str,
+) -> Result<TasteProfile, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, ft.franchise_id as franchise, e.status, e.rating,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
@@ -337,7 +346,7 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
     .fetch_all(db)
     .await?;
     let ids: Vec<i64> = rows.iter().map(|r| r.title_id).collect();
-    let mut tags = super::tag_features::of_titles(db, &ids).await?;
+    let mut tags = super::tag_features::of_titles_in(db, &ids, vocab_version).await?;
     let entries: Vec<ProfileEntry> = rows
         .into_iter()
         .map(|r| ProfileEntry {

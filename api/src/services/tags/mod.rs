@@ -7,3 +7,4 @@ pub mod prompt;
 pub mod review;
 pub mod runs;
 pub mod vocab;
+pub mod vocab_v3;

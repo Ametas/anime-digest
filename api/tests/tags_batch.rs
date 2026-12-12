@@ -275,3 +275,84 @@ async fn gemini_cannot_run_a_batch_and_an_empty_catalog_has_nothing_to_tag(pool:
         .await;
     assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
 }
+
+#[sqlx::test]
+async fn a_v3_sample_run_uses_the_v3_prompt_and_keeps_the_v2_tags_of_the_same_titles(pool: PgPool) {
+    let rig = rig(pool).await;
+    let diary = rig.seed_diary(8101, "D", "Д", 9).await;
+    let other = rig.catalog_title(8102, 100).await;
+    common::tags::tagged(&rig.app, diary, "batch", &[("isekai", None)]).await;
+
+    for bad in [
+        json!({"model": SONNET, "effort": null, "limit": null, "vocab_version": "v9", "sample_heads": null}),
+        json!({"model": SONNET, "effort": null, "limit": null, "vocab_version": "v3", "sample_heads": 0}),
+    ] {
+        let r = rig.post("/v1/admin/tags/batch", bad).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{:?}", r.body);
+    }
+
+    provider(
+        &rig,
+        vec![
+            line(
+                diary,
+                r#"{"unknown": false, "tags": ["level_system", "fanservice", "pace:1", "urban_fantasy"]}"#,
+            ),
+            line(other, r#"{"unknown": false, "tags": ["monster_hunting"]}"#),
+        ],
+    );
+    let p = rig
+        .get(&format!(
+            "/v1/admin/tags/batch/preview?model={SONNET}&vocab_version=v3&sample_heads=5"
+        ))
+        .await;
+    assert_eq!(p.body["titles"], 2, "{:?}", p.body);
+    let r = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": "low", "limit": null, "vocab_version": "v3", "sample_heads": 5}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let run = finished(&rig, r.body["id"].as_i64().unwrap()).await;
+    assert_eq!(run["status"], "done", "{run}");
+    assert_eq!(run["vocab_version"], "v3");
+
+    // системная часть — словарь v3: флаги без уровней
+    let created = rig.requests("POST /v1/messages/batches");
+    let system = created[0]["requests"][0]["params"]["system"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        system.contains("level_system:")
+            && system.contains("monster_hunting:")
+            && !system.contains("pace:")
+    );
+
+    // разбор по словарю v3: чужой ключ (urban_fantasy из v2) и уровень отброшены, fanservice — флаг
+    let tags: Vec<(String, String, Option<i16>)> = sqlx::query_as(
+        "select c.vocab_version, c.tag, c.level from catalog.current_title_tags c where c.title_id = $1 order by 1, 2",
+    )
+    .bind(diary)
+    .fetch_all(&rig.app.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        tags,
+        [
+            ("v2".to_string(), "isekai".to_string(), None),
+            ("v3".to_string(), "fanservice".to_string(), None),
+            ("v3".to_string(), "level_system".to_string(), None),
+        ],
+        "прогон v3 не должен прятать теги v2"
+    );
+
+    // уже размеченное в v3 повторно не уходит
+    let again = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null, "vocab_version": "v3", "sample_heads": 5}),
+        )
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "{:?}", again.body);
+}
