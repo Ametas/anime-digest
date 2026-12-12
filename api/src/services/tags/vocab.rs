@@ -27,7 +27,7 @@ pub struct Tag {
     pub levels: [&'static str; 4],
 }
 
-const fn flag(key: &'static str, ru: &'static str, help: &'static str) -> Tag {
+pub(super) const fn flag(key: &'static str, ru: &'static str, help: &'static str) -> Tag {
     Tag {
         key,
         ru,
@@ -294,8 +294,30 @@ pub const TAGS: &[Tag] = &[
     ),
 ];
 
+/// Каноничное имя версии словаря (`'static`), если такая версия есть.
+pub fn known(version: &str) -> Option<&'static str> {
+    [VOCAB_VERSION, super::vocab_v3::VOCAB_V3]
+        .into_iter()
+        .find(|v| *v == version)
+}
+
+/// Теги словаря заданной версии; `None` — такой версии нет.
+pub fn tags_of(version: &str) -> Option<&'static [Tag]> {
+    match version {
+        VOCAB_VERSION => Some(TAGS),
+        super::vocab_v3::VOCAB_V3 => Some(super::vocab_v3::TAGS_V3),
+        _ => None,
+    }
+}
+
+/// Тег по ключу в словаре заданной версии: вид тега (флаг или уровень) у одного ключа в разных версиях может различаться (`fanservice`).
+pub fn find_in(version: &str, key: &str) -> Option<&'static Tag> {
+    tags_of(version)?.iter().find(|t| t.key == key)
+}
+
+/// Тег по ключу для показа (название): сначала боевой словарь, затем `v3`, если ключ только в нём. Для разбора ответа модели и вида тега — `find_in`.
 pub fn find(key: &str) -> Option<&'static Tag> {
-    TAGS.iter().find(|t| t.key == key)
+    find_in(VOCAB_VERSION, key).or_else(|| find_in(super::vocab_v3::VOCAB_V3, key))
 }
 
 /// Признак тега для вкуса и метрик: флаг — его ключ, уровень — ключ с корзиной «low» (0–1) или «high» (2–3), как и в фильтрах подбора. Точные значения 0–3
@@ -334,6 +356,14 @@ pub fn is_level_bucket(feature: &str) -> bool {
 /// Семья связанных признаков: они ходят вместе, и в сходстве вносят вклад как один (иначе «исекай + игровой мир + гарем» считались бы трижды). Семьи заданы
 /// вручную по словарю и жанрам, сведённым к тегам (`similar::canonical_genre`); признак — ключ тега, корзина или порядковый уровень.
 pub fn family(feature: &str) -> Option<&'static str> {
+    family_in(VOCAB_VERSION, feature)
+}
+
+/// Семья признака в словаре заданной версии: связи у версий разные (в `v3` нет уровней, но есть свои группы).
+pub fn family_in(version: &str, feature: &str) -> Option<&'static str> {
+    if version == super::vocab_v3::VOCAB_V3 {
+        return super::vocab_v3::family(feature);
+    }
     let key = feature
         .split_once([':', '#'])
         .map_or(feature, |(tag, _)| tag);
@@ -355,6 +385,14 @@ pub fn family(feature: &str) -> Option<&'static str> {
 
 /// Текст словаря для системного промпта: определения флагов и ступени уровней.
 pub fn vocabulary_text() -> String {
+    vocabulary_text_of(VOCAB_VERSION)
+}
+
+/// Текст словаря заданной версии для системного промпта.
+pub fn vocabulary_text_of(version: &str) -> String {
+    if version == super::vocab_v3::VOCAB_V3 {
+        return super::vocab_v3::vocabulary_text();
+    }
     let mut out = String::from("ФЛАГИ (ставь, только если тег явно подходит):\n");
     for t in TAGS.iter().filter(|t| t.kind == Kind::Flag) {
         out.push_str(&format!("- {}: {}\n", t.key, t.help));

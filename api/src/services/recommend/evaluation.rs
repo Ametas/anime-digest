@@ -32,7 +32,7 @@ const FEW_NEIGHBORS: usize = 10;
 const MANY_NEIGHBORS: usize = 20;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 15] = [
+const VARIANTS: [&str; 17] = [
     "popularity",
     "quality",
     "interest_k10",
@@ -42,12 +42,14 @@ const VARIANTS: [&str; 15] = [
     "full_k20",
     "full_pop45",
     "full_genres_x1",
+    "full_genres_x15",
     "full_genres_x3",
     "full_levels_half",
     "full_no_levels",
-    "full_peak30",
-    "full_peak50",
-    "full_peak30_levels_half",
+    "full_no_families",
+    "full_family_035",
+    "full_k10",
+    "full_k5",
 ];
 
 /// Опыт над боевым порядком: другие веса классов признаков, параметры интереса, вес популярности.
@@ -62,10 +64,7 @@ const PRODUCTION: FeatureWeights = FeatureWeights {
     genres: 2.0,
     levels: 1.0,
     art: 1.0,
-};
-const HALF_LEVELS: FeatureWeights = FeatureWeights {
-    levels: 0.5,
-    ..PRODUCTION
+    family: 0.5,
 };
 const POP: f64 = crate::services::recommend::order::POPULARITY_WEIGHT;
 const DEFAULT_PARAMS: Params = Params {
@@ -74,70 +73,50 @@ const DEFAULT_PARAMS: Params = Params {
     peak: 0.0,
 };
 
+const fn classes(genres: f64, levels: f64, family: f64) -> Experiment {
+    Experiment {
+        classes: FeatureWeights {
+            genres,
+            levels,
+            family,
+            ..PRODUCTION
+        },
+        params: DEFAULT_PARAMS,
+        pop: POP,
+    }
+}
+
+const fn neighbors(n: usize) -> Experiment {
+    Experiment {
+        classes: PRODUCTION,
+        params: Params {
+            neighbors: n,
+            ..DEFAULT_PARAMS
+        },
+        pop: POP,
+    }
+}
+
 /// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке).
-const EXPERIMENTS: [Experiment; 7] = [
-    Experiment {
-        classes: FeatureWeights {
-            genres: 1.0,
-            ..PRODUCTION
-        },
-        params: DEFAULT_PARAMS,
-        pop: POP,
-    },
-    Experiment {
-        classes: FeatureWeights {
-            genres: 3.0,
-            ..PRODUCTION
-        },
-        params: DEFAULT_PARAMS,
-        pop: POP,
-    },
-    Experiment {
-        classes: HALF_LEVELS,
-        params: DEFAULT_PARAMS,
-        pop: POP,
-    },
-    Experiment {
-        classes: FeatureWeights {
-            levels: 0.0,
-            ..PRODUCTION
-        },
-        params: DEFAULT_PARAMS,
-        pop: POP,
-    },
-    Experiment {
-        classes: PRODUCTION,
-        params: Params {
-            peak: 0.3,
-            ..DEFAULT_PARAMS
-        },
-        pop: POP,
-    },
-    Experiment {
-        classes: PRODUCTION,
-        params: Params {
-            peak: 0.5,
-            ..DEFAULT_PARAMS
-        },
-        pop: POP,
-    },
-    Experiment {
-        classes: HALF_LEVELS,
-        params: Params {
-            peak: 0.3,
-            ..DEFAULT_PARAMS
-        },
-        pop: POP,
-    },
+const EXPERIMENTS: [Experiment; 9] = [
+    classes(1.0, 1.0, 0.5),
+    classes(1.5, 1.0, 0.5),
+    classes(3.0, 1.0, 0.5),
+    classes(2.0, 0.5, 0.5),
+    classes(2.0, 0.0, 0.5),
+    classes(2.0, 1.0, 0.0),
+    classes(2.0, 1.0, 0.35),
+    neighbors(10),
+    neighbors(5),
 ];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalModel {
     /// `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
     /// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
-    /// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x3` (жанры источников
-    /// вдвое слабее и в полтора раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_peak30`, `full_peak50`,
-    /// `full_peak30_levels_half` (интерес со вкладом «пика» — трёх ближайших франшиз — 0,3 или 0,5, и с уровнями вполсилы).
+    /// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
+    /// (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
+    /// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -206,6 +185,10 @@ pub struct Evaluation {
     /// Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».
     pub popularity_bounds: Vec<i64>,
     pub models: Vec<EvalModel>,
+    /// Словарь тегов, по которому считалась оценка (`v2` или `v3`).
+    pub vocab_version: String,
+    /// Если задано, кандидаты и частоты признаков ограничены тайтлами, размеченными прогоном этой версии (сравнение словарей на одной выборке).
+    pub only_tagged_in: Option<String>,
 }
 
 fn key_of(franchise: Option<i64>, title_id: i64) -> i64 {
@@ -552,6 +535,8 @@ fn report(folds: &[Fold], skipped: usize, candidates: usize) -> Evaluation {
         candidates: candidates as i64,
         popularity_bounds: Vec::new(),
         models: Vec::new(),
+        vocab_version: String::new(),
+        only_tagged_in: None,
     };
     if folds.is_empty() {
         return out;
@@ -596,15 +581,24 @@ fn report(folds: &[Fold], skipped: usize, candidates: usize) -> Evaluation {
     out
 }
 
-/// Оценка для пользователя: профиль и каталог из БД, расчёт на отдельном потоке (секунды на реальном каталоге).
-pub async fn run(db: &PgPool, user_id: i64) -> Result<Evaluation, ApiError> {
-    let profile = taste::load(db, user_id).await?;
-    let mut space = similar::load_space(db).await?;
-    let mut pool = pool::catalog_heads(db).await?;
+/// Оценка для пользователя: профиль и каталог из БД, расчёт на отдельном потоке (секунды на реальном каталоге). `vocab` — словарь тегов; `only_tagged_in`
+/// ограничивает каталог тайтлами, размеченными прогоном этой версии: так два словаря сравниваются на одной выборке.
+pub async fn run(
+    db: &PgPool,
+    user_id: i64,
+    vocab: &'static str,
+    only_tagged_in: Option<&'static str>,
+) -> Result<Evaluation, ApiError> {
+    let profile = taste::load_in(db, user_id, vocab).await?;
+    let mut space = similar::load_space_in(db, vocab, only_tagged_in).await?;
+    let mut pool = pool::catalog_heads(db, vocab, only_tagged_in).await?;
     Popularity::load(db).await?.apply(&mut pool);
-    tokio::task::spawn_blocking(move || evaluate(&mut space, &profile.titles, &pool))
+    let mut out = tokio::task::spawn_blocking(move || evaluate(&mut space, &profile.titles, &pool))
         .await
-        .map_err(|e| ApiError::Internal(anyhow::anyhow!("evaluation task failed: {e}")))
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("evaluation task failed: {e}")))?;
+    out.vocab_version = vocab.to_string();
+    out.only_tagged_in = only_tagged_in.map(str::to_string);
+    Ok(out)
 }
 
 #[cfg(test)]

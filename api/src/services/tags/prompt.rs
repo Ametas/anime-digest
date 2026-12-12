@@ -92,8 +92,31 @@ pub fn system_blocks() -> Vec<String> {
     vec![format!("{rules}{}", vocab::vocabulary_text())]
 }
 
+/// Правила разметки словарём `v3`: только флаги, границы тегов — в их определениях.
+const V3_RULES: &str = "- Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
+- Размечай устойчивую концепцию всей франшизы и повторяющиеся механики сюжета, а не эпизоды, вступления и отдельные арки. Для сезонов одной истории теги общие.\n\
+- Флаг ставь, только если есть положительное основание: описание, жанр источника или твёрдое знание тайтла. Узкие механики не выводи из широких жанров: \
+фэнтези не значит прокачку, школа не значит гарем, экшен не значит турниры.\n\
+- Читай определение целиком: часть после тире (когда тега нет) важнее названия. Близкие теги независимы: игровой мир, система уровней, подземелья, рост героя, \
+мастерство героя ставь каждый по своему определению, а не набором.\n\
+- Жанры источников — сильный сигнал («Гарем» — harem, «Этти» — fanservice), но если жанр явно противоречит описанию, опирайся на описание.\n\
+- Обычно 5–10 флагов. Не добирай до нормы, слабые предположения не ставь. Только ключи словаря, по алфавиту.\n";
+
 /// Системная часть боевой разметки: те же правила и словарь, ответ только списком тегов (мало выходных токенов, значит дёшево).
 pub fn system_blocks_compact() -> Vec<String> {
+    system_blocks_compact_in(vocab::VOCAB_VERSION)
+}
+
+/// То же для словаря заданной версии; `v3` без уровней и со своими правилами.
+pub fn system_blocks_compact_in(version: &str) -> Vec<String> {
+    if version == super::vocab_v3::VOCAB_V3 {
+        let rules = format!(
+            "{INTRO}{V3_RULES}\
+- Ничего не пиши вне JSON.\n\n\
+Ответ — один JSON-объект: {{\"unknown\": false, \"tags\": [\"dungeon_crawl\", \"level_system\"]}}. Каждый тег — ключ из словаря.\n\n"
+        );
+        return vec![format!("{rules}{}", vocab::vocabulary_text_of(version))];
+    }
     let rules = format!(
         "{INTRO}\
 - Ставь только то, что можешь честно обосновать: не уверен — не ставь тег.\n\
@@ -269,6 +292,11 @@ pub fn parse(text: &str, names: &[&str]) -> Result<Parsed, String> {
 /// Разбирает компактный ответ боевой разметки: `{"unknown": false, "tags": ["isekai", "fanservice:2"]}`. Чужие ключи, уровни вне 0–3, уровень-тег
 /// без уровня и повторы отбрасываются; `unknown` — тегов нет.
 pub fn parse_compact(text: &str) -> Result<Parsed, String> {
+    parse_compact_in(vocab::VOCAB_VERSION, text)
+}
+
+/// Разбор компактного ответа по словарю заданной версии: ключи и вид тегов (флаг или уровень) берутся из него.
+pub fn parse_compact_in(version: &str, text: &str) -> Result<Parsed, String> {
     let json = json_object(text)?;
     let unknown = json
         .get("unknown")
@@ -287,7 +315,7 @@ pub fn parse_compact(text: &str) -> Result<Parsed, String> {
                 Some((k, l)) => (k.trim(), l.trim().parse::<i64>().ok()),
                 None => (item.trim(), None),
             };
-            let Some(def) = vocab::find(key) else {
+            let Some(def) = vocab::find_in(version, key) else {
                 continue;
             };
             if tags.iter().any(|t| t.tag == def.key) {
@@ -480,5 +508,27 @@ mod tests {
                 && blocks[0].contains("fanservice:")
                 && blocks[0].contains("unknown=true")
         );
+    }
+
+    #[test]
+    fn the_v3_answer_is_flags_only_and_read_by_the_v3_vocabulary() {
+        let text = r#"{"unknown": false, "tags": ["level_system", "fanservice", "pace:1", "fanservice:2", "urban_fantasy"]}"#;
+        let v3 = parse_compact_in("v3", text).unwrap();
+        let keys: Vec<_> = v3.tags.iter().map(|t| (t.tag, t.level)).collect();
+        assert_eq!(keys, [("level_system", None), ("fanservice", None)]);
+        // в v2 тот же ключ — шкала: без числа его не принимаем, с числом принимаем
+        let v2 = parse_compact_in("v2", text).unwrap();
+        let keys: Vec<_> = v2.tags.iter().map(|t| (t.tag, t.level)).collect();
+        assert_eq!(
+            keys,
+            [
+                ("pace", Some(1)),
+                ("fanservice", Some(2)),
+                ("urban_fantasy", None)
+            ]
+        );
+        let v3_prompt = &system_blocks_compact_in("v3")[0];
+        assert!(v3_prompt.contains("level_system:") && !v3_prompt.contains("pace:"));
+        assert!(system_blocks_compact()[0].contains("pace:"));
     }
 }

@@ -1114,9 +1114,9 @@ export interface components {
             /**
              * @description `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
              *     `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
-             *     и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x3` (жанры источников
-             *     вдвое слабее и в полтора раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_peak30`, `full_peak50`,
-             *     `full_peak30_levels_half` (интерес со вкладом «пика» — трёх ближайших франшиз — 0,3 или 0,5, и с уровнями вполсилы).
+             *     и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
+             *     (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
+             *     `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях).
              */
             key: string;
             /**
@@ -1156,6 +1156,8 @@ export interface components {
              */
             median_lookalikes: number;
             models: components["schemas"]["EvalModel"][];
+            /** @description Если задано, кандидаты и частоты признаков ограничены тайтлами, размеченными прогоном этой версии (сравнение словарей на одной выборке). */
+            only_tagged_in?: string | null;
             /** @description Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя». */
             popularity_bounds: number[];
             /** Format: int64 */
@@ -1170,6 +1172,8 @@ export interface components {
              * @description Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
              */
             tune_folds: number;
+            /** @description Словарь тегов, по которому считалась оценка (`v2` или `v3`). */
+            vocab_version: string;
         };
         /** @description Состояние функции для админки. */
         FeatureStatus: {
@@ -1673,6 +1677,13 @@ export interface components {
             limit?: number | null;
             /** @description Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic. */
             model: string;
+            /**
+             * Format: int64
+             * @description Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.
+             */
+            sample_heads?: number | null;
+            /** @description Версия словаря (`v2` или `v3`); `null` — действующая. */
+            vocab_version?: string | null;
         };
         StartRun: {
             /**
@@ -3080,7 +3091,12 @@ export interface operations {
     };
     get_recommendation_evaluation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Словарь тегов: `v2` (действующий, по умолчанию) или `v3` (кандидат). */
+                vocab?: string;
+                /** @description Ограничить каталог тайтлами, размеченными боевым прогоном этой версии (сравнение словарей на одной выборке пилота). */
+                only_tagged_in?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3320,6 +3336,10 @@ export interface operations {
                 model: string;
                 /** @description Сколько тайтлов взять; без значения — все ещё не размеченные. */
                 limit?: number;
+                /** @description Версия словаря (`v2` или `v3`); без значения — действующая. */
+                vocab_version?: string;
+                /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз. */
+                sample_heads?: number;
             };
             header?: never;
             path?: never;

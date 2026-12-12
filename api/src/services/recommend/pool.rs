@@ -112,18 +112,24 @@ pub(super) async fn dismissed(db: &PgPool, user_id: i64) -> Result<Vec<Candidate
 }
 
 /// Кандидаты для офлайн-оценки: видимые тайтлы каталога, по франшизе — только голова (самый ранний по дате выхода, затем по id); тайтл без франшизы — сам себе голова.
-pub(super) async fn catalog_heads(db: &PgPool) -> Result<Vec<Candidate>, ApiError> {
+/// Кандидаты с тегами словаря заданной версии; `only_tagged_in` оставляет только тайтлы, размеченные боевым прогоном этой версии (сравнение словарей на одной выборке).
+pub(super) async fn catalog_heads(
+    db: &PgPool,
+    vocab: &str,
+    only_tagged_in: Option<&str>,
+) -> Result<Vec<Candidate>, ApiError> {
     Ok(sqlx::query_as(concat!(
         candidate_select!("$1"),
         visible!("t"),
-        " and (not exists (select 1 from catalog.franchise_titles f0 where f0.title_id = t.id)
-               or t.id = (select f2.title_id from catalog.franchise_titles f1
-                          join catalog.franchise_titles f2 on f2.franchise_id = f1.franchise_id
-                          join catalog.titles t2 on t2.id = f2.title_id
-                          where f1.title_id = t.id order by t2.aired_on nulls last, t2.id limit 1))
+        " and ",
+        franchise_head!("t"),
+        " and ($2::text is null or ",
+        tagged_in!("t", "$2"),
+        ")
           group by t.id"
     ))
-    .bind(VOCAB_VERSION)
+    .bind(vocab)
+    .bind(only_tagged_in)
     .fetch_all(db)
     .await?)
 }

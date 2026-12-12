@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use super::{
     prompt,
     runs::{self, MAX_TOKENS, TagRunView},
-    vocab::VOCAB_VERSION,
+    vocab::{self, VOCAB_VERSION},
 };
 use crate::{
     error::ApiError,
@@ -40,7 +40,41 @@ pub struct StartBatch {
     pub effort: Option<String>,
     /// Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
     pub limit: Option<i64>,
+    /// Версия словаря (`v2` или `v3`); `null` — действующая.
+    pub vocab_version: Option<String>,
+    /// Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.
+    pub sample_heads: Option<i64>,
 }
+
+/// Что размечаем: версия словаря и, если задана, пилотная выборка.
+#[derive(Debug, Clone)]
+pub struct Scope {
+    pub vocab: &'static str,
+    pub sample_heads: Option<i64>,
+}
+
+impl Scope {
+    /// Разбирает версию словаря и размер выборки из запроса.
+    pub fn parse(vocab_version: Option<&str>, sample_heads: Option<i64>) -> Result<Self, ApiError> {
+        let vocab = match vocab_version {
+            None => VOCAB_VERSION,
+            Some(v) => vocab::known(v)
+                .ok_or_else(|| ApiError::invalid("vocab_version must be v2 or v3"))?,
+        };
+        if sample_heads.is_some_and(|n| !(1..=SAMPLE_MAX_HEADS).contains(&n)) {
+            return Err(ApiError::invalid(format!(
+                "sample_heads must be 1..{SAMPLE_MAX_HEADS}"
+            )));
+        }
+        Ok(Scope {
+            vocab,
+            sample_heads,
+        })
+    }
+}
+
+/// Потолок пилотной выборки голов франшиз.
+const SAMPLE_MAX_HEADS: i64 = 5000;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BatchPreview {
@@ -58,21 +92,34 @@ pub struct BatchPreview {
 /// а каждая попытка стоит денег.
 const MAX_ATTEMPTS: i64 = 2;
 
-/// Видимые тайтлы без боевой разметки текущей версии словаря, самые популярные первыми; тайтлы, не давшиеся `MAX_ATTEMPTS` раз, пропускаются.
-async fn pending(db: &PgPool, limit: i64) -> Result<Vec<i64>, ApiError> {
+/// Видимые тайтлы без боевой разметки этой версии словаря, самые популярные первыми; тайтлы, не давшиеся `MAX_ATTEMPTS` раз, пропускаются. С выборкой — только
+/// франшизы дневника `owner` (все их тайтлы: профиль и «франшиза без одной» нужны целиком) и `heads` случайных голов франшиз.
+async fn pending(db: &PgPool, scope: &Scope, owner: i64, limit: i64) -> Result<Vec<i64>, ApiError> {
     Ok(sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t
          where ",
         visible!("t"),
-        " and not exists (select 1 from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
-                           where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is null)
-           and (select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
+        " and not ",
+        tagged_in!("t", "$1"),
+        " and (select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
                 where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is not null) < $3
+           and ($4::bigint is null
+                or t.id in (select e.title_id from diary.entries e where e.user_id = $5)
+                or t.id in (select m.title_id from diary.entries e
+                            join catalog.franchise_titles f on f.title_id = e.title_id
+                            join catalog.franchise_titles m on m.franchise_id = f.franchise_id where e.user_id = $5)
+                or t.id in (select h.id from catalog.titles h where ",
+        visible!("h"),
+        " and ",
+        franchise_head!("h"),
+        " order by md5(h.id::text) limit $4))
          order by t.members desc nulls last, t.id limit $2"
     ))
-    .bind(VOCAB_VERSION)
+    .bind(scope.vocab)
     .bind(limit)
     .bind(MAX_ATTEMPTS)
+    .bind(scope.sample_heads)
+    .bind(owner)
     .fetch_all(db)
     .await?)
 }
@@ -112,12 +159,14 @@ fn wanted(llm: &Llm, limit: Option<i64>) -> Result<i64, ApiError> {
 pub async fn preview(
     db: &PgPool,
     llm: &Llm,
+    owner: i64,
     model_id: &str,
     limit: Option<i64>,
+    scope: &Scope,
 ) -> Result<BatchPreview, ApiError> {
     let model = model_for_batch(llm, model_id, None)?;
     let max = llm.config().tags_batch_max_titles;
-    let all = pending(db, max).await?;
+    let all = pending(db, scope, owner, max).await?;
     let take = wanted(llm, limit)?.min(i64::try_from(all.len()).unwrap_or(i64::MAX));
     let per_title = model.price.map(|p| {
         (EST_CARD_TOKENS * p.input
@@ -152,7 +201,8 @@ pub async fn start(
             "a batch run is already in progress".into(),
         ));
     }
-    let ids = pending(db, wanted(llm, req.limit)?).await?;
+    let scope = Scope::parse(req.vocab_version.as_deref(), req.sample_heads)?;
+    let ids = pending(db, &scope, owner, wanted(llm, req.limit)?).await?;
     if ids.is_empty() {
         return Err(ApiError::Conflict(
             "every visible title is already tagged".into(),
@@ -163,7 +213,7 @@ pub async fn start(
     )
     .bind(&req.model)
     .bind(&req.effort)
-    .bind(VOCAB_VERSION)
+    .bind(scope.vocab)
     .bind(i32::try_from(ids.len()).map_err(ApiError::internal)?)
     .bind(owner)
     .fetch_one(db)
@@ -171,17 +221,17 @@ pub async fn start(
     let run = runs::get(db, id).await?;
     let (db, llm, effort) = (db.clone(), llm.clone(), req.effort.clone());
     tokio::spawn(async move {
-        submit(&db, &llm, id, &model, effort, ids).await;
-        wait(&db, &llm, id, &model).await;
+        submit(&db, &llm, id, &model, effort, scope.vocab, ids).await;
+        wait(&db, &llm, id, &model, scope.vocab).await;
     });
     Ok(run)
 }
 
-fn request_for(t: &prompt::TitleInput, effort: &Option<String>) -> BatchRequest {
+fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> BatchRequest {
     BatchRequest {
         custom_id: format!("t{}", t.id),
         req: ChatRequest {
-            system: prompt::system_blocks_compact(),
+            system: prompt::system_blocks_compact_in(vocab),
             turns: vec![Turn {
                 role: Role::User,
                 text: prompt::user_text(t),
@@ -199,6 +249,7 @@ async fn submit(
     run_id: i64,
     model: &ModelSpec,
     effort: Option<String>,
+    vocab: &str,
     ids: Vec<i64>,
 ) {
     for chunk in ids.chunks(CHUNK) {
@@ -209,7 +260,10 @@ async fn submit(
                 continue;
             }
         };
-        let items: Vec<BatchRequest> = titles.iter().map(|t| request_for(t, &effort)).collect();
+        let items: Vec<BatchRequest> = titles
+            .iter()
+            .map(|t| request_for(t, &effort, vocab))
+            .collect();
         match llm.batch_create(model, &items).await {
             Ok(batch_id) => {
                 let saved = sqlx::query("insert into catalog.tag_run_batches (run_id, batch_id, requests) values ($1, $2, $3)")
@@ -243,7 +297,7 @@ async fn submit(
 }
 
 /// Ждёт окончания всех пакетов прогона, забирает результаты и закрывает прогон.
-async fn wait(db: &PgPool, llm: &Llm, run_id: i64, model: &ModelSpec) {
+async fn wait(db: &PgPool, llm: &Llm, run_id: i64, model: &ModelSpec, vocab: &str) {
     let pause = Duration::from_secs(llm.config().tags_batch_poll_secs);
     loop {
         let open: Vec<String> = sqlx::query_scalar("select batch_id from catalog.tag_run_batches where run_id = $1 and state = 'in_progress' order by batch_id")
@@ -257,7 +311,7 @@ async fn wait(db: &PgPool, llm: &Llm, run_id: i64, model: &ModelSpec) {
         for batch_id in &open {
             match llm.batch_ended(batch_id).await {
                 Ok(true) => {
-                    if let Err(e) = ingest(db, llm, run_id, model, batch_id).await {
+                    if let Err(e) = ingest(db, llm, run_id, model, vocab, batch_id).await {
                         tracing::warn!(run = run_id, batch = %batch_id, error = %e, "cannot ingest a batch");
                     }
                 }
@@ -286,6 +340,7 @@ async fn ingest(
     llm: &Llm,
     run_id: i64,
     model: &ModelSpec,
+    vocab: &str,
     batch_id: &str,
 ) -> Result<(), ApiError> {
     let lines = llm
@@ -313,7 +368,7 @@ async fn ingest(
         let saved = match line.outcome {
             Outcome::Done(reply) => {
                 let cost = reply.usage.cost(model.price).map(|c| c * DISCOUNT);
-                match prompt::parse_compact(&reply.text) {
+                match prompt::parse_compact_in(vocab, &reply.text) {
                     Ok(parsed) => {
                         runs::store(
                             db,
@@ -368,13 +423,13 @@ async fn finish(db: &PgPool, run_id: i64) {
 
 /// После перезапуска API продолжает ждать пакетные прогоны, которые ещё не закрыты: пакеты живут у поставщика.
 pub async fn resume(db: &PgPool, llm: &Llm) -> Result<usize, ApiError> {
-    let runs: Vec<(i64, String)> = sqlx::query_as(
-        "select id, model from catalog.tag_runs where mode = 'batch' and status = 'running'",
+    let runs: Vec<(i64, String, String)> = sqlx::query_as(
+        "select id, model, vocab_version from catalog.tag_runs where mode = 'batch' and status = 'running'",
     )
     .fetch_all(db)
     .await?;
     let mut resumed = 0;
-    for (id, model_id) in runs {
+    for (id, model_id, vocab_version) in runs {
         let Some(model) = llm.config().model(&model_id).cloned() else {
             sqlx::query("update catalog.tag_runs set status = 'failed', error = 'the model is no longer configured', finished_at = now() where id = $1")
                 .bind(id)
@@ -382,8 +437,9 @@ pub async fn resume(db: &PgPool, llm: &Llm) -> Result<usize, ApiError> {
                 .await?;
             continue;
         };
+        let vocab = Scope::parse(Some(&vocab_version), None)?.vocab;
         let (db, llm) = (db.clone(), llm.clone());
-        tokio::spawn(async move { wait(&db, &llm, id, &model).await });
+        tokio::spawn(async move { wait(&db, &llm, id, &model, vocab).await });
         resumed += 1;
     }
     Ok(resumed)

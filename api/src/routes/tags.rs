@@ -11,7 +11,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::tags::{
-        batch::{self, BatchPreview, StartBatch},
+        batch::{self, BatchPreview, Scope, StartBatch},
         metrics::{self, TagRunMetrics},
         review::{self, PutTagReview, TagReviewItem, TagReviewPage},
         runs::{self, MAX_RUN_TITLES, StartRun, TagRunView},
@@ -101,6 +101,10 @@ pub struct BatchPreviewQuery {
     pub model: String,
     /// Сколько тайтлов взять; без значения — все ещё не размеченные.
     pub limit: Option<i64>,
+    /// Версия словаря (`v2` или `v3`); без значения — действующая.
+    pub vocab_version: Option<String>,
+    /// Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.
+    pub sample_heads: Option<i64>,
 }
 
 /// Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
@@ -115,9 +119,10 @@ pub async fn batch_preview(
     admin: Option<Extension<AdminUser>>,
     ApiQuery(q): ApiQuery<BatchPreviewQuery>,
 ) -> Result<Json<BatchPreview>, ApiError> {
-    owner(&state, admin).await?;
+    let owner = owner(&state, admin).await?;
+    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads)?;
     Ok(Json(
-        batch::preview(&state.db, &state.llm, &q.model, q.limit).await?,
+        batch::preview(&state.db, &state.llm, owner, &q.model, q.limit, &scope).await?,
     ))
 }
 

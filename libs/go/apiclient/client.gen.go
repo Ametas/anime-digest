@@ -1063,9 +1063,9 @@ type EvalModel struct {
 
 	// Key `random`, `popularity`, `quality` (оценка каталога), `interest_k10` (сходство с историей при 10 соседях), `interest` (то же при боевом числе соседей),
 	// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
-	// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x3` (жанры источников
-	// вдвое слабее и в полтора раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_peak30`, `full_peak50`,
-	// `full_peak30_levels_half` (интерес со вкладом «пика» — трёх ближайших франшиз — 0,3 или 0,5, и с уровнями вполсилы).
+	// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
+	// (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
+	// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях).
 	Key string `json:"key"`
 
 	// MedianRank Медианное место убранной франшизы (1 — лучшее).
@@ -1094,6 +1094,9 @@ type Evaluation struct {
 	MedianLookalikes int64       `json:"median_lookalikes"`
 	Models           []EvalModel `json:"models"`
 
+	// OnlyTaggedIn Если задано, кандидаты и частоты признаков ограничены тайтлами, размеченными прогоном этой версии (сравнение словарей на одной выборке).
+	OnlyTaggedIn *string `json:"only_tagged_in"`
+
 	// PopularityBounds Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя».
 	PopularityBounds []int64 `json:"popularity_bounds"`
 	ReportFolds      int64   `json:"report_folds"`
@@ -1103,6 +1106,9 @@ type Evaluation struct {
 
 	// TuneFolds Из них в половине «для подбора варианта» и «для отчёта» (деление по хешу франшизы, одно и то же при каждом запуске).
 	TuneFolds int64 `json:"tune_folds"`
+
+	// VocabVersion Словарь тегов, по которому считалась оценка (`v2` или `v3`).
+	VocabVersion string `json:"vocab_version"`
 }
 
 // ExportEntry defines model for ExportEntry.
@@ -2694,6 +2700,12 @@ type StartBatch struct {
 
 	// Model Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
 	Model string `json:"model"`
+
+	// SampleHeads Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.
+	SampleHeads *int64 `json:"sample_heads"`
+
+	// VocabVersion Версия словаря (`v2` или `v3`); `null` — действующая.
+	VocabVersion *string `json:"vocab_version"`
 }
 
 // StartImport defines model for StartImport.
@@ -3469,12 +3481,27 @@ type PaymentsListParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetRecommendationEvaluationParams defines parameters for GetRecommendationEvaluation.
+type GetRecommendationEvaluationParams struct {
+	// Vocab Словарь тегов: `v2` (действующий, по умолчанию) или `v3` (кандидат).
+	Vocab *string `form:"vocab,omitempty" json:"vocab,omitempty"`
+
+	// OnlyTaggedIn Ограничить каталог тайтлами, размеченными боевым прогоном этой версии (сравнение словарей на одной выборке пилота).
+	OnlyTaggedIn *string `form:"only_tagged_in,omitempty" json:"only_tagged_in,omitempty"`
+}
+
 // TagsBatchPreviewParams defines parameters for TagsBatchPreview.
 type TagsBatchPreviewParams struct {
 	Model string `form:"model" json:"model"`
 
 	// Limit Сколько тайтлов взять; без значения — все ещё не размеченные.
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// VocabVersion Версия словаря (`v2` или `v3`); без значения — действующая.
+	VocabVersion *string `form:"vocab_version,omitempty" json:"vocab_version,omitempty"`
+
+	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.
+	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
 }
 
 // TagsRunMetricsParams defines parameters for TagsRunMetrics.
@@ -4310,7 +4337,7 @@ type ClientInterface interface {
 	// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 	//
 	// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
-	GetRecommendationEvaluation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetRecommendationEvaluation(ctx context.Context, params *GetRecommendationEvaluationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminGet Текущий выбор администратора (то же, что видит сайт).
 	//
@@ -6082,8 +6109,8 @@ func (c *Client) PaymentsList(ctx context.Context, params *PaymentsListParams, r
 // месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 //
 // Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
-func (c *Client) GetRecommendationEvaluation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetRecommendationEvaluationRequest(c.Server)
+func (c *Client) GetRecommendationEvaluation(ctx context.Context, params *GetRecommendationEvaluationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationEvaluationRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10070,7 +10097,7 @@ func NewPaymentsListRequest(server string, params *PaymentsListParams) (*http.Re
 }
 
 // NewGetRecommendationEvaluationRequest constructs an http.Request for the GetRecommendationEvaluation method
-func NewGetRecommendationEvaluationRequest(server string) (*http.Request, error) {
+func NewGetRecommendationEvaluationRequest(server string, params *GetRecommendationEvaluationParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -10086,6 +10113,45 @@ func NewGetRecommendationEvaluationRequest(server string) (*http.Request, error)
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Vocab != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vocab", *params.Vocab, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.OnlyTaggedIn != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "only_tagged_in", *params.OnlyTaggedIn, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -10330,6 +10396,30 @@ func NewTagsBatchPreviewRequest(server string, params *TagsBatchPreviewParams) (
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.VocabVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vocab_version", *params.VocabVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SampleHeads != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sample_heads", *params.SampleHeads, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -15899,7 +15989,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
-	GetRecommendationEvaluationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error)
+	GetRecommendationEvaluationWithResponse(ctx context.Context, params *GetRecommendationEvaluationParams, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error)
 
 	// AdminGetWithResponse Текущий выбор администратора (то же, что видит сайт).
 	//
@@ -26224,8 +26314,8 @@ func (c *ClientWithResponses) PaymentsListWithResponse(ctx context.Context, para
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/admin/recommendations/evaluation (the `GetRecommendationEvaluation` operationId).
-func (c *ClientWithResponses) GetRecommendationEvaluationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error) {
-	rsp, err := c.GetRecommendationEvaluation(ctx, reqEditors...)
+func (c *ClientWithResponses) GetRecommendationEvaluationWithResponse(ctx context.Context, params *GetRecommendationEvaluationParams, reqEditors ...RequestEditorFn) (*GetRecommendationEvaluationResponse, error) {
+	rsp, err := c.GetRecommendationEvaluation(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

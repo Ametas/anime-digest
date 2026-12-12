@@ -22,11 +22,20 @@ pub struct TitleTags {
 
 /// Теги по тайтлам; у неразмеченных записи нет.
 pub async fn of_titles(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, TitleTags>, ApiError> {
+    of_titles_in(db, ids, VOCAB_VERSION).await
+}
+
+/// То же для словаря заданной версии.
+pub async fn of_titles_in(
+    db: &PgPool,
+    ids: &[i64],
+    vocab_version: &str,
+) -> Result<HashMap<i64, TitleTags>, ApiError> {
     let rows: Vec<(i64, String, Option<i16>)> = sqlx::query_as(
         "select title_id, tag, level from catalog.current_title_tags where title_id = any($1) and vocab_version = $2 order by title_id, tag",
     )
     .bind(ids)
-    .bind(VOCAB_VERSION)
+    .bind(vocab_version)
     .fetch_all(db)
     .await?;
     let mut out: HashMap<i64, TitleTags> = HashMap::new();

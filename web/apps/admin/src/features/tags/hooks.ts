@@ -38,19 +38,31 @@ export function useStartRun() {
 }
 
 /** Предпросмотр боевой разметки пакетом: сколько тайтлов уйдёт и примерная цена. Запрашиваем по кнопке, а не на каждый символ в поле. */
-export function useBatchPreview(model: string, limit: number | null, enabled: boolean) {
+/** Словарь и пилотная выборка пакетной разметки; без них — действующий словарь и весь каталог. */
+export type BatchScope = { vocab: 'v2' | 'v3'; sampleHeads: number | null };
+
+/** Поля запроса про словарь и выборку: у действующего словаря на всём каталоге их нет. */
+function scopeFields(scope: BatchScope) {
+  return {
+    ...(scope.vocab === 'v3' ? { vocab_version: scope.vocab } : {}),
+    ...(scope.sampleHeads ? { sample_heads: scope.sampleHeads } : {}),
+  };
+}
+
+export function useBatchPreview(model: string, limit: number | null, scope: BatchScope, enabled: boolean) {
   return useQuery({
-    queryKey: [...KEY, 'batch-preview', model, limit],
+    queryKey: [...KEY, 'batch-preview', model, limit, scope],
     enabled: enabled && model !== '',
     retry: false,
-    queryFn: async () => ok(await adminApi.GET('/v1/admin/tags/batch/preview', { params: { query: limit ? { model, limit } : { model } } })),
+    queryFn: async () => ok(await adminApi.GET('/v1/admin/tags/batch/preview', { params: { query: { model, ...(limit ? { limit } : {}), ...scopeFields(scope) } } })),
   });
 }
 
 export function useStartBatch() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { model: string; effort: string | null; limit: number | null }) => ok(await adminApi.POST('/v1/admin/tags/batch', { body })),
+    mutationFn: async ({ scope, ...body }: { model: string; effort: string | null; limit: number | null; scope: BatchScope }) =>
+      ok(await adminApi.POST('/v1/admin/tags/batch', { body: { ...body, ...scopeFields(scope) } })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...KEY, 'runs'] });
       void qc.invalidateQueries({ queryKey: [...KEY, 'batch-preview'] });

@@ -20,13 +20,17 @@ export function BatchForm() {
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('low');
   const [limit, setLimit] = useState('');
+  const [vocab, setVocab] = useState<'v2' | 'v3'>('v2');
+  const [sample, setSample] = useState('');
   // что именно оценено: смена любого поля сбрасывает оценку, запускать можно только оценённое
   const [asked, setAsked] = useState<string | null>(null);
   const models = overview.data?.models ?? [];
   const chosen = model || models[0] || '';
   const count = limit.trim() === '' ? null : Math.max(1, Math.floor(Number(limit)) || 1);
-  const key = `${chosen}|${effort}|${count ?? ''}`;
-  const preview = useBatchPreview(chosen, count, asked === key);
+  const sampleHeads = sample.trim() === '' ? null : Math.max(1, Math.floor(Number(sample)) || 1);
+  const scope = { vocab, sampleHeads };
+  const key = `${chosen}|${effort}|${count ?? ''}|${vocab}|${sampleHeads ?? ''}`;
+  const preview = useBatchPreview(chosen, count, scope, asked === key);
   const error = (start.error ?? (asked === key ? preview.error : null)) as TagsError | null;
   const effortOptions = [{ value: DEFAULT, label: t('arena.settings.default') }, ...EFFORTS.map((e) => ({ value: e, label: t(`arena.settings.effort.${e}`) }))];
   const p = asked === key ? preview.data : undefined;
@@ -34,9 +38,17 @@ export function BatchForm() {
     <section className={styles.batch} aria-label={t('tags.batch.title')}>
       <h3 className={styles.batchTitle}>{t('tags.batch.title')}</h3>
       <p className={styles.hint}>{t('tags.batch.hint')}</p>
+      <p className={styles.hint}>{t('tags.batch.sampleHint')}</p>
       <div className={styles.form}>
         <Select label={t('tags.start.model')} options={models.map((m) => ({ value: m, label: m }))} value={chosen} onValueChange={setModel} />
         <Select label={t('tags.start.effort')} options={effortOptions} value={effort} onValueChange={setEffort} />
+        <Select
+          label={t('tags.batch.vocab')}
+          options={[{ value: 'v2', label: t('tags.batch.vocabV2') }, { value: 'v3', label: t('tags.batch.vocabV3') }]}
+          value={vocab}
+          onValueChange={(v) => setVocab(v === 'v3' ? 'v3' : 'v2')}
+        />
+        <Field label={t('tags.batch.sample')} type="number" min={1} value={sample} onChange={(e) => setSample(e.target.value)} placeholder={t('tags.batch.all')} />
         <Field label={t('tags.batch.limit')} type="number" min={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder={t('tags.batch.all')} />
         <Button type="button" variant="ghost" loading={preview.isFetching} disabled={!chosen} onClick={() => setAsked(key)}>{t('tags.batch.estimate')}</Button>
         {p && (
@@ -46,7 +58,7 @@ export function BatchForm() {
               type="button"
               loading={start.isPending}
               disabled={p.titles < 1}
-              onClick={() => start.mutate({ model: chosen, effort: effort === DEFAULT ? null : effort, limit: count })}
+              onClick={() => start.mutate({ model: chosen, effort: effort === DEFAULT ? null : effort, limit: count, scope })}
             >
               {t('tags.batch.go', { titles: p.titles })}
             </Button>
