@@ -4530,6 +4530,27 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/taste/export:
+    get:
+      tags:
+      - recommendations
+      summary: 'Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.'
+      operationId: get_recommendation_taste_export
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasteExport'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/referrals:
     get:
       tags:
@@ -6332,6 +6353,58 @@ components:
           type: integer
           format: int64
         reason:
+          type: string
+    ExportEntry:
+      type: object
+      required:
+      - title_id
+      - name
+      - status
+      - signal
+      - features
+      properties:
+        features:
+          type: array
+          items:
+            type: string
+          description: 'Признаки: жанры (`g<id>`) и теги каталога (`isekai`, `fanservice:high`).'
+        name:
+          type: string
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        signal:
+          type: number
+          format: double
+          description: Сигнал вкуса по вашей шкале, −1…1.
+        status:
+          type: string
+        title_id:
+          type: integer
+          format: int64
+    ExportFeature:
+      type: object
+      required:
+      - feature
+      - titles
+      properties:
+        feature:
+          type: string
+        titles:
+          type: integer
+          format: int64
+          description: Сколько видимых тайтлов каталога несёт признак.
+    ExportGenre:
+      type: object
+      required:
+      - feature
+      - name
+      properties:
+        feature:
+          type: string
+        name:
           type: string
     Facets:
       type: object
@@ -10018,6 +10091,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VocabEntry'
+    TasteExport:
+      type: object
+      required:
+      - vocab_version
+      - visible_titles
+      - relative_scale
+      - entries
+      - catalog
+      - genres
+      properties:
+        catalog:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportFeature'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportEntry'
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportGenre'
+          description: Названия жанров из признаков.
+        relative_scale:
+          type: boolean
+          description: Шкала оценок относительная (оценок достаточно, чтобы читать их по вашему распределению).
+        visible_titles:
+          type: integer
+          format: int64
+        vocab_version:
+          type: string
     TasteFit:
       type: object
       description: |-

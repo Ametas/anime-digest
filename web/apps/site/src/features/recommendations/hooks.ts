@@ -1,5 +1,5 @@
 import { createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
 
 const KEY = ['recommendations'] as const;
@@ -31,6 +31,17 @@ export function useRecTaste() {
       const { data, error } = await createSiteClient().GET('/v1/me/recommendations/taste');
       if (!data) throw error ?? new Error('taste');
       return data;
+    },
+  });
+}
+
+/** Выгрузка данных вкуса (JSON строкой) для сверки подбора вне сервера; запрашивается по кнопке. */
+export function useTasteExport() {
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/taste/export');
+      if (!data) throw error ?? new Error('taste export');
+      return JSON.stringify(data);
     },
   });
 }
