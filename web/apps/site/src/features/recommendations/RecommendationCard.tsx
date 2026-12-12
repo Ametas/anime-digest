@@ -43,6 +43,11 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
         <Button variant="row" className={styles.name} onClick={() => openTitle(title.id)}>{title.name}</Button>
         {tag.length > 0 && <div className={styles.tags}>{tag}</div>}
         {meta && <p className={styles.meta}>{meta}</p>}
+        {rec.tags.length > 0 && (
+          <div className={styles.tags} aria-label={t('recommendations.tags.of')}>
+            {rec.tags.map((tag) => <Badge key={tag.key}>{tag.level == null ? tag.ru : t('recommendations.tags.level', { tag: tag.ru, level: tag.level })}</Badge>)}
+          </div>
+        )}
         {rec.synopsis && <p className={styles.synopsis}>{rec.synopsis}</p>}
         {why && <p className={styles.why}><b>{t('recommendations.whyLabel')}</b> {why}</p>}
         {rec.approximate && <p className={styles.meta}>{t('recommendations.approximate')}</p>}

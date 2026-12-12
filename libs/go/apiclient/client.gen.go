@@ -1040,9 +1040,16 @@ type Facets struct {
 	Genres []GenreOption `json:"genres"`
 
 	// Kinds Виды тайтлов каталога (`tv`, `movie`, `ova`…).
-	Kinds   []string `json:"kinds"`
-	YearMax *int32   `json:"year_max"`
-	YearMin *int32   `json:"year_min"`
+	Kinds []string `json:"kinds"`
+
+	// TaggedTitles Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
+	TaggedTitles int64 `json:"tagged_titles"`
+
+	// Tags Теги каталога в порядке словаря; пусто, пока каталог не размечен.
+	Tags          []TagOption `json:"tags"`
+	VisibleTitles int64       `json:"visible_titles"`
+	YearMax       *int32      `json:"year_max"`
+	YearMin       *int32      `json:"year_min"`
 }
 
 // FeatureState defines model for FeatureState.
@@ -2152,6 +2159,9 @@ type Recommendation struct {
 	// Tag Пометка карточки.
 	Tag Tag `json:"tag"`
 
+	// Tags Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.
+	Tags []TagBadge `json:"tags"`
+
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
 }
@@ -2169,6 +2179,9 @@ type Recommendations struct {
 
 	// Truncated Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке).
 	Truncated bool `json:"truncated"`
+
+	// UntaggedHidden Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).
+	UntaggedHidden *int64 `json:"untagged_hidden"`
 }
 
 // RecordedPayment defines model for RecordedPayment.
@@ -2710,6 +2723,23 @@ type TagAgreement struct {
 	// LevelExact Доля уровней, которые в обоих прогонах поставлены одинаково.
 	LevelExact *float64 `json:"level_exact"`
 	WithRun    int64    `json:"with_run"`
+}
+
+// TagBadge Тег на карточке: ключ, название, уровень (у тегов-уровней).
+type TagBadge struct {
+	Key   string `json:"key"`
+	Level *int32 `json:"level"`
+	Ru    string `json:"ru"`
+}
+
+// TagOption Тег каталога для фильтра: ключ, название, вид и сколько видимых тайтлов его имеют.
+type TagOption struct {
+	Count int64  `json:"count"`
+	Key   string `json:"key"`
+
+	// Kind `flag` или `level`.
+	Kind string `json:"kind"`
+	Ru   string `json:"ru"`
 }
 
 // TagPrecision defines model for TagPrecision.
@@ -3418,6 +3448,15 @@ type GetRecommendationsParams struct {
 
 	// Genres Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые.
 	Genres *string `form:"genres,omitempty" json:"genres,omitempty"`
+
+	// Tags Теги каталога через запятую (`isekai,harem`); нужны все указанные. Не задано — любые.
+	Tags *string `form:"tags,omitempty" json:"tags,omitempty"`
+
+	// TagsNot Теги через запятую, которых не должно быть у тайтла (`ecchi_free`…).
+	TagsNot *string `form:"tags_not,omitempty" json:"tags_not,omitempty"`
+
+	// Levels Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
+	Levels *string `form:"levels,omitempty" json:"levels,omitempty"`
 
 	// IncludeSide Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
 	IncludeSide *bool `form:"include_side,omitempty" json:"include_side,omitempty"`
@@ -4930,7 +4969,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuations(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
 	GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8076,7 +8115,7 @@ func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsP
 	return c.Client.Do(req)
 }
 
-// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 //
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
 func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14135,6 +14174,42 @@ func NewGetRecommendationsRequest(server string, params *GetRecommendationsParam
 
 		}
 
+		if params.Tags != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tags", *params.Tags, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.TagsNot != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tags_not", *params.TagsNot, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Levels != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "levels", *params.Levels, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.IncludeSide != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_side", *params.IncludeSide, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
@@ -16255,7 +16330,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/recommendations/continuations (the `GetContinuations` operationId).
 	GetContinuationsWithResponse(ctx context.Context, params *GetContinuationsParams, reqEditors ...RequestEditorFn) (*GetContinuationsResponse, error)
 
-	// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+	// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -27047,7 +27122,7 @@ func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, 
 	return ParseGetContinuationsResponse(rsp)
 }
 
-// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры.
+// GetRecommendationFacetsWithResponse Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 //
 // Returns a wrapper object for the known response body format(s).
 //

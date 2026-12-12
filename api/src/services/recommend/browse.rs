@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     rules::{self, Decision, HideReason, Label, Options, Verdict},
+    tag_filters::{self, TagBadge, TagFilters},
     taste::{self, TasteProfile},
 };
 use crate::{
@@ -23,6 +24,7 @@ use crate::{
             personal,
         },
         providers::ProvidersConfig,
+        tags::vocab::VOCAB_VERSION,
     },
 };
 
@@ -54,6 +56,8 @@ pub struct Filters {
     pub kinds: Vec<String>,
     /// Нужны все перечисленные жанры каталога; пусто — любые.
     pub genres: Vec<i64>,
+    /// Фильтры по тегам каталога (R10).
+    pub tags: TagFilters,
 }
 
 impl Filters {
@@ -75,6 +79,7 @@ impl Filters {
         }) {
             return Err(ApiError::invalid("invalid kind"));
         }
+        self.tags.validate()?;
         Ok(())
     }
 }
@@ -108,6 +113,8 @@ pub struct Recommendation {
     pub genres: Vec<String>,
     /// Из них любимые у пользователя (по его оценкам), самые весомые первыми.
     pub matched_genres: Vec<String>,
+    /// Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен.
+    pub tags: Vec<TagBadge>,
     /// Краткий сюжет из каталога.
     pub synopsis: Option<String>,
     /// Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
@@ -124,6 +131,8 @@ pub struct Recommendations {
     pub truncated: bool,
     /// Есть ли у пользователя профиль вкуса (оценки и жанры); без него порядок только по оценке и популярности.
     pub profile_ready: bool,
+    /// Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).
+    pub untagged_hidden: Option<i64>,
 }
 
 #[derive(FromRow)]
@@ -135,7 +144,24 @@ struct Candidate {
     genre_names: Vec<String>,
 }
 
+/// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, год, вид, жанры.
+macro_rules! base_filters {
+    () => {
+        concat!(
+            visible!("t"),
+            "
+           and not exists (select 1 from diary.entries e where e.user_id = $1 and e.title_id = t.id and e.status <> 'planned')
+           and ($2::int is null or extract(year from t.aired_on) >= $2)
+           and ($3::int is null or extract(year from t.aired_on) <= $3)
+           and (cardinality($4::text[]) = 0 or t.kind = any($4))
+           and (cardinality($5::bigint[]) = 0 or
+                (select count(distinct x.genre_id) from catalog.title_genres x where x.title_id = t.id and x.genre_id = any($5)) = cardinality($5))"
+        )
+    };
+}
+
 async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candidate>, ApiError> {
+    let (level_tags, level_min, level_max) = f.tags.level_arrays();
     Ok(sqlx::query_as(concat!(
         "select t.id, t.score::float8 as score, t.members,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
@@ -144,14 +170,9 @@ async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candid
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          where ",
-        visible!("t"),
+        base_filters!(),
+        tag_filters::tag_sql!(),
         "
-           and not exists (select 1 from diary.entries e where e.user_id = $1 and e.title_id = t.id and e.status <> 'planned')
-           and ($2::int is null or extract(year from t.aired_on) >= $2)
-           and ($3::int is null or extract(year from t.aired_on) <= $3)
-           and (cardinality($4::text[]) = 0 or t.kind = any($4))
-           and (cardinality($5::bigint[]) = 0 or
-                (select count(distinct x.genre_id) from catalog.title_genres x where x.title_id = t.id and x.genre_id = any($5)) = cardinality($5))
          group by t.id
          order by t.score desc nulls last, t.members desc, t.id
          limit $6"
@@ -162,7 +183,30 @@ async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candid
     .bind(&f.kinds)
     .bind(&f.genres)
     .bind(MAX_CANDIDATES + 1)
+    .bind(&f.tags.with)
+    .bind(&f.tags.without)
+    .bind(&level_tags)
+    .bind(&level_min)
+    .bind(&level_max)
+    .bind(VOCAB_VERSION)
     .fetch_all(db)
+    .await?)
+}
+
+/// Сколько тайтлов подошло бы под остальные фильтры, но не показано, потому что без тегов фильтр по ним не применить.
+async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, ApiError> {
+    Ok(sqlx::query_scalar(concat!(
+        "select count(*) from catalog.titles t where ",
+        base_filters!(),
+        " and not exists (select 1 from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $6)"
+    ))
+    .bind(user_id)
+    .bind(f.year_from)
+    .bind(f.year_to)
+    .bind(&f.kinds)
+    .bind(&f.genres)
+    .bind(VOCAB_VERSION)
+    .fetch_one(db)
     .await?)
 }
 
@@ -249,6 +293,11 @@ pub async fn recommend(
         )));
     }
     let profile: TasteProfile = taste::load(db, user_id).await?;
+    let hidden = if filters.tags.is_empty() {
+        None
+    } else {
+        Some(untagged_hidden(db, user_id, filters).await?)
+    };
     let weights: HashMap<i64, f64> = profile.genres.iter().map(|g| (g.id, g.weight)).collect();
     let mut cands = candidates(db, user_id, filters).await?;
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
@@ -305,6 +354,7 @@ pub async fn recommend(
             offset,
             truncated,
             profile_ready: !profile.genres.is_empty(),
+            untagged_hidden: hidden,
         });
     }
     let mut ids: Vec<i64> = page
@@ -330,6 +380,8 @@ pub async fn recommend(
         .filter(|(_, w)| **w > 0.0)
         .map(|(g, w)| (*g, *w))
         .collect();
+    let page_ids: Vec<i64> = page.iter().map(|p| p.id).collect();
+    let mut tags = tag_filters::badges(db, &page_ids).await?;
     let mut items = Vec::new();
     for p in page {
         let after = p.after.and_then(|a| loaded.get(&a).map(|t| t.0.clone()));
@@ -359,6 +411,7 @@ pub async fn recommend(
             in_progress: p.in_progress,
             genres,
             matched_genres: matched,
+            tags: tags.remove(&p.id).unwrap_or_default(),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
@@ -377,6 +430,7 @@ pub async fn recommend(
         offset,
         truncated,
         profile_ready: !profile.genres.is_empty(),
+        untagged_hidden: hidden,
     })
 }
 

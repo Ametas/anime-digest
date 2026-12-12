@@ -10,19 +10,23 @@ import site from '../../../locales/ru/site.json';
 import { RecommendationsScreen } from './RecommendationsScreen';
 
 const brief = (id: number, name: string, extra: object = {}) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2024, score: 8.1, sources: [], ...extra });
-const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], approximate: false, synopsis: null, ...extra });
-const facets = { kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }] };
+const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], tags: [], approximate: false, synopsis: null, ...extra });
+const facets = {
+  kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }],
+  tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
+  tagged_titles: 90, visible_titles: 100,
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
-function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean } = {}) {
-  const { enabled = true, items = [], pool = items.length, profileReady = true } = opts;
+function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null } = {}) {
+  const { enabled = true, items = [], pool = items.length, profileReady = true, untaggedHidden = null } = opts;
   const queries: URLSearchParams[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
     const url = new URL(req.url);
     const path = url.pathname.replace('/api', '');
     if (path === '/v1/me/recommendations/facets') return enabled ? json(facets) : json({}, 404);
-    if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady }); }
+    if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady, untagged_hidden: untaggedHidden }); }
     if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
     if (path === '/v1/me/recommendations/continuations') return json({ items: [] });
     if (path === '/v1/me/diary/entries' && req.method === 'POST') return json({}, 200);
@@ -106,5 +110,31 @@ describe('страница «Рекомендации»', () => {
     await renderScreen();
     expect(await screen.findByText('Рекомендации пока недоступны')).toBeInTheDocument();
     expect(api.queries).toHaveLength(0);
+  });
+  it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {
+    const { queries } = fakeApi({ items: [rec(1, { tags: [{ key: 'isekai', ru: 'Исекай', level: null }, { key: 'fanservice', ru: 'Фансервис', level: 3 }] })], untaggedHidden: 7 });
+    await renderScreen();
+    expect(await screen.findByText('Теги поставлены у 90 из 100 тайтлов каталога.')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Теги тайтла')).toHaveTextContent('Фансервис: 3');
+    expect(screen.getByText(/Ещё 7 тайтлов подошли бы по остальным условиям, но у них нет тегов/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Исекай' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Уровни и исключения' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Фансервис: высокий' }));
+    const harems = screen.getAllByRole('button', { name: 'Гарем' });
+    await userEvent.click(harems[harems.length - 1]!);
+    await vi.waitFor(() => {
+      const q = queries[queries.length - 1]!;
+      expect(q.get('tags')).toBe('isekai');
+      expect(q.get('tags_not')).toBe('harem');
+      expect(q.get('levels')).toBe('fanservice:2-3');
+    });
+    // выбранный как нужный тег снимается из исключённых и наоборот
+    await userEvent.click(screen.getAllByRole('button', { name: 'Гарем' })[0]!);
+    await vi.waitFor(() => {
+      const q = queries[queries.length - 1]!;
+      expect(q.get('tags')).toBe('isekai,harem');
+      expect(q.get('tags_not')).toBeNull();
+    });
   });
 });

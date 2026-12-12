@@ -4,12 +4,25 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use crate::error::ApiError;
+use crate::{
+    error::ApiError,
+    services::tags::vocab::{self, Kind, VOCAB_VERSION},
+};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct GenreOption {
     pub id: i64,
     pub name: String,
+}
+
+/// Тег каталога для фильтра: ключ, название, вид и сколько видимых тайтлов его имеют.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagOption {
+    pub key: String,
+    pub ru: String,
+    /// `flag` или `level`.
+    pub kind: String,
+    pub count: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -20,6 +33,11 @@ pub struct Facets {
     pub year_max: Option<i32>,
     /// Жанры, у которых есть видимые тайтлы; самые частые первыми.
     pub genres: Vec<GenreOption>,
+    /// Теги каталога в порядке словаря; пусто, пока каталог не размечен.
+    pub tags: Vec<TagOption>,
+    /// Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
+    pub tagged_titles: i64,
+    pub visible_titles: i64,
 }
 
 pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
@@ -47,6 +65,40 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
     ))
     .fetch_all(db)
     .await?;
+    let counts: Vec<(String, i64)> = sqlx::query_as(concat!(
+        "select c.tag, count(*) from catalog.current_title_tags c join catalog.titles t on t.id = c.title_id
+         where c.vocab_version = $1 and ",
+        visible!("t"),
+        " group by c.tag"
+    ))
+    .bind(VOCAB_VERSION)
+    .fetch_all(db)
+    .await?;
+    let (tagged_titles, visible_titles): (i64, i64) = sqlx::query_as(concat!(
+        "select count(*) filter (where exists (select 1 from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $1)), count(*)
+         from catalog.titles t where ",
+        visible!("t")
+    ))
+    .bind(VOCAB_VERSION)
+    .fetch_one(db)
+    .await?;
+    let tags = vocab::TAGS
+        .iter()
+        .filter_map(|def| {
+            let count = counts.iter().find(|(k, _)| k == def.key)?.1;
+            Some(TagOption {
+                key: def.key.to_string(),
+                ru: def.ru.to_string(),
+                kind: if def.kind == Kind::Level {
+                    "level"
+                } else {
+                    "flag"
+                }
+                .to_string(),
+                count,
+            })
+        })
+        .collect();
     Ok(Facets {
         kinds,
         year_min,
@@ -55,5 +107,8 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
             .into_iter()
             .map(|(id, name)| GenreOption { id, name })
             .collect(),
+        tags,
+        tagged_titles,
+        visible_titles,
     })
 }

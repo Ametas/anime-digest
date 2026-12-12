@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ContinuationsBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
 import { EMPTY, type Filters, narrowed, years } from './model';
+import { TagFilters } from './TagFilters';
 import { RecommendationCard } from './RecommendationCard';
 import styles from './Recommendations.module.css';
 
@@ -61,6 +62,7 @@ export function RecommendationsScreen() {
             )}
           </div>
         </div>
+        <TagFilters facets={facets.data} filters={filters} set={set} />
         <div className={styles.group}>
           <p className={styles.label}>{t('recommendations.rules.label')}</p>
           <div className={styles.chips}>
@@ -80,10 +82,11 @@ export function RecommendationsScreen() {
           <p className={styles.pool} aria-live="polite">{t('recommendations.pool', { formatted: number(head.pool) })}</p>
           {!head.profile_ready && <p className={styles.pool}>{t('recommendations.noProfile')}</p>}
           {head.truncated && <p className={styles.pool}>{t('recommendations.truncated')}</p>}
+          {head.untagged_hidden != null && head.untagged_hidden > 0 && <p className={styles.pool}>{t('recommendations.tags.untaggedHidden', { formatted: number(head.untagged_hidden) })}</p>}
           {items.length === 0 ? (
             <EmptyState
               title={t('recommendations.empty.title')}
-              action={narrowed(filters) ? <Button onClick={() => set({ yearFrom: '', yearTo: '', kinds: [], genres: [] })}>{t('recommendations.empty.reset')}</Button> : undefined}
+              action={narrowed(filters) ? <Button onClick={() => set({ yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {} })}>{t('recommendations.empty.reset')}</Button> : undefined}
             >
               {t('recommendations.empty.hint')}
             </EmptyState>

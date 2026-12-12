@@ -1380,7 +1380,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры. */
+        /** Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки. */
         get: operations["get_recommendation_facets"];
         put?: never;
         post?: never;
@@ -2081,6 +2081,15 @@ export interface components {
             genres: components["schemas"]["GenreOption"][];
             /** @description Виды тайтлов каталога (`tv`, `movie`, `ova`…). */
             kinds: string[];
+            /**
+             * Format: int64
+             * @description Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
+             */
+            tagged_titles: number;
+            /** @description Теги каталога в порядке словаря; пусто, пока каталог не размечен. */
+            tags: components["schemas"]["TagOption"][];
+            /** Format: int64 */
+            visible_titles: number;
             /** Format: int32 */
             year_max?: number | null;
             /** Format: int32 */
@@ -2806,6 +2815,8 @@ export interface components {
             /** @description Краткий сюжет из каталога. */
             synopsis?: string | null;
             tag: components["schemas"]["Tag"];
+            /** @description Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен. */
+            tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleBrief"];
         };
         Recommendations: {
@@ -2821,6 +2832,11 @@ export interface components {
             profile_ready: boolean;
             /** @description Пул считан не весь: в каталоге по фильтрам больше `MAX_CANDIDATES` тайтлов (берутся лучшие по оценке). */
             truncated: boolean;
+            /**
+             * Format: int64
+             * @description Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).
+             */
+            untagged_hidden?: number | null;
         };
         RecordedPayment: {
             /** @description Платёж сохранён без выдачи доступа: `bad_signature`, `malformed_payload`, `user_mismatch`, `currency_mismatch`, `unknown_plan`. */
@@ -3274,6 +3290,22 @@ export interface components {
          * @enum {string}
          */
         Tag: "fresh" | "in_plans" | "sequel" | "prequel" | "side_story";
+        /** @description Тег на карточке: ключ, название, уровень (у тегов-уровней). */
+        TagBadge: {
+            key: string;
+            /** Format: int32 */
+            level?: number | null;
+            ru: string;
+        };
+        /** @description Тег каталога для фильтра: ключ, название, вид и сколько видимых тайтлов его имеют. */
+        TagOption: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+            /** @description `flag` или `level`. */
+            kind: string;
+            ru: string;
+        };
         /**
          * @description Значение поля входа, как его присылает Telegram: строка (`first_name`, `hash`) или целое число (`id`, `auth_date`).
          *     Только для описания контракта: тело разбирается как JSON и проверяется в [`login_fields`].
@@ -6748,6 +6780,12 @@ export interface operations {
                 kinds?: string;
                 /** @description Идентификаторы жанров через запятую; нужны все указанные. Не задано — любые. */
                 genres?: string;
+                /** @description Теги каталога через запятую (`isekai,harem`); нужны все указанные. Не задано — любые. */
+                tags?: string;
+                /** @description Теги через запятую, которых не должно быть у тайтла (`ecchi_free`…). */
+                tags_not?: string;
+                /** @description Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень). */
+                levels?: string;
                 /** @description Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история». */
                 include_side?: boolean;
                 /** @description Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да). */
