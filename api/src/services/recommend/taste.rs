@@ -8,7 +8,8 @@
 //! * Все оценки одинаковы — разброса нет, сигнал оценок равен нулю (сказать нечего, а не «всё любимое»).
 //! * Без оценки сигнал задаёт статус: просмотрено — слегка положительный, брошено — отрицательный, «в планах» — сигнала нет.
 //!
-//! Жанровые веса — сглаженное среднее сигнала по жанру: жанр с одним тайтлом не перевешивает жанр с десятью.
+//! Веса жанров и тегов — сглаженное отклонение среднего сигнала признака от среднего сигнала самого пользователя: общий признак не становится любимым только
+//! потому, что пользователь в целом оценивает положительно, а признак с одним тайтлом не перевешивает признак с десятью.
 
 use std::collections::BTreeMap;
 
@@ -234,12 +235,21 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
             slot.1 += 1;
         }
     }
+    // вес — насколько тайтлы признака выше или ниже ВАШЕГО среднего: общий признак («взрослые герои» есть почти у всего) не считается любимым только потому,
+    // что вы в целом оцениваете положительно
+    let mean = if titles.is_empty() {
+        0.0
+    } else {
+        titles.iter().map(|t| t.signal).sum::<f64>() / titles.len() as f64
+    };
+    let weight_of =
+        |sum: f64, count: usize| (sum - count as f64 * mean) / (count as f64 + GENRE_SMOOTHING);
     let mut tags: Vec<TagWeight> = by_tag
         .into_iter()
         .filter(|(_, (_, count))| *count >= TAG_MIN_COUNT)
         .map(|(key, (sum, count))| TagWeight {
             key: key.to_string(),
-            weight: sum / (count as f64 + GENRE_SMOOTHING),
+            weight: weight_of(sum, count),
             count,
         })
         .collect();
@@ -254,7 +264,7 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
         .map(|(id, (sum, count, name))| GenreWeight {
             id,
             name,
-            weight: sum / (count as f64 + GENRE_SMOOTHING),
+            weight: weight_of(sum, count),
             count,
         })
         .collect();
@@ -471,6 +481,26 @@ mod tests {
                 .map(|t| t.key.as_str())
                 .collect::<Vec<_>>(),
             ["isekai"]
+        );
+    }
+
+    #[test]
+    fn a_feature_every_title_has_weighs_nothing_even_when_the_user_is_generous() {
+        // шесть просмотренных без оценки (сигнал у всех +0,1): общий тег и жанр есть у каждого, о вкусе они не говорят
+        let entries: Vec<ProfileEntry> = (0..6)
+            .map(|i| {
+                with_tags(
+                    entry(i, Status::Completed, None, &[(1, "Драма")]),
+                    &["adult_cast"],
+                )
+            })
+            .collect();
+        let p = build(&entries);
+        assert!(
+            p.tags[0].weight.abs() < 1e-9 && p.genres[0].weight.abs() < 1e-9,
+            "{:?} {:?}",
+            p.tags,
+            p.genres
         );
     }
 

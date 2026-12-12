@@ -17,6 +17,7 @@ use crate::{
             facets::{self, Facets},
             rules::Options,
             tag_filters::TagFilters,
+            taste_summary::{self, TasteSummary},
         },
     },
     state::AppState,
@@ -183,4 +184,24 @@ pub async fn facets(
 ) -> Result<Json<Facets>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(facets::load(&state.db).await?))
+}
+
+/// Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
+#[utoipa::path(
+    get,
+    path = "/v1/me/recommendations/taste",
+    operation_id = "get_recommendation_taste",
+    tag = "recommendations",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = TasteSummary),
+        (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn taste(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<TasteSummary>, ApiError> {
+    ensure_enabled(&state)?;
+    Ok(Json(taste_summary::load(&state.db, ctx.user_id).await?))
 }

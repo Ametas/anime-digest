@@ -3,6 +3,7 @@ import type { components } from '@anime-hub/api/site';
 export type Recommendation = components['schemas']['Recommendation'];
 export type Facets = components['schemas']['Facets'];
 export type TagOption = components['schemas']['TagOption'];
+export type Taste = components['schemas']['TasteSummary'];
 
 /** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
 export const PAGE = 20;

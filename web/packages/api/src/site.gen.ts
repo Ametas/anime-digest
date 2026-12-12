@@ -1390,6 +1390,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/taste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить. */
+        get: operations["get_recommendation_taste"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/referrals": {
         parameters: {
             query?: never;
@@ -3312,6 +3329,38 @@ export interface components {
             key: string;
             /** @description `flag` или `level`. */
             kind: string;
+            ru: string;
+        };
+        TasteGenre: {
+            /**
+             * Format: int64
+             * @description Сколько ваших тайтлов с этим жанром учтено.
+             */
+            count: number;
+            name: string;
+        };
+        TasteSummary: {
+            disliked_genres: components["schemas"]["TasteGenre"][];
+            disliked_tags: components["schemas"]["TasteTag"][];
+            loved_genres: components["schemas"]["TasteGenre"][];
+            loved_tags: components["schemas"]["TasteTag"][];
+            /**
+             * Format: int64
+             * @description Сколько из них с оценкой.
+             */
+            rated_titles: number;
+            /**
+             * Format: int64
+             * @description Сколько ваших тайтлов дали сигнал вкусу (без «в планах»).
+             */
+            signal_titles: number;
+        };
+        /** @description Тег вкуса; у тегов-уровней `bucket` — `low` (0–1) или `high` (2–3). */
+        TasteTag: {
+            bucket?: string | null;
+            /** Format: int64 */
+            count: number;
+            key: string;
             ru: string;
         };
         /**
@@ -6892,6 +6941,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Facets"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_recommendation_taste: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteSummary"];
                 };
             };
             /** @description Функция выключена */

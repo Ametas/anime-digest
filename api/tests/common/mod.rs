@@ -30,6 +30,7 @@ pub mod admin_session;
 pub mod authenticator;
 pub mod mock;
 pub mod shiki;
+pub mod tags;
 
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
 pub const TOK_DIARY: &str = "tok-diary";

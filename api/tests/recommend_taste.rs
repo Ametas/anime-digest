@@ -5,7 +5,7 @@ mod common;
 
 use anime_api::services::recommend::taste::{self, Affinity};
 use axum::http::StatusCode;
-use common::{TOK_DIARY, TestApp, shiki::Fixture};
+use common::{TOK_DIARY, TestApp, shiki::Fixture, tags::tagged};
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -83,4 +83,82 @@ async fn an_empty_diary_gives_an_empty_profile(pool: PgPool) {
     let p = taste::load(&app.pool, user_id).await.unwrap();
     assert!(p.titles.is_empty() && p.genres.is_empty());
     assert!(!p.scale.is_relative());
+}
+
+#[sqlx::test]
+async fn the_taste_summary_names_what_you_love_and_leaves_out_what_every_title_has(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let drama = (11, "Drama", "Драма");
+    // шесть любимых тайтлов с RPG и мечами и шесть нелюбимых с романтикой; «взрослые герои» есть у всех двенадцати
+    for i in 0..6 {
+        let loved = add(
+            &app,
+            show(300 + i, &format!("L{i}"), drama),
+            "completed",
+            Some(10),
+        )
+        .await;
+        tagged(
+            &app,
+            loved,
+            "batch",
+            &[
+                ("game_world", None),
+                ("tournament_battles", None),
+                ("adult_cast", None),
+            ],
+        )
+        .await;
+        let disliked = add(
+            &app,
+            show(400 + i, &format!("D{i}"), drama),
+            "completed",
+            Some(4),
+        )
+        .await;
+        tagged(
+            &app,
+            disliked,
+            "batch",
+            &[("romance_main", None), ("adult_cast", None)],
+        )
+        .await;
+    }
+    let r = app
+        .get("/v1/me/recommendations/taste", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let keys = |field: &str| -> Vec<String> {
+        r.body[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["key"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        keys("loved_tags"),
+        ["game_world", "tournament_battles"],
+        "общий тег вкуса не задаёт"
+    );
+    assert_eq!(keys("disliked_tags"), ["romance_main"]);
+    assert_eq!(r.body["loved_tags"][0]["ru"], "Игровой мир");
+    assert_eq!(
+        (
+            r.body["signal_titles"].as_i64(),
+            r.body["rated_titles"].as_i64()
+        ),
+        (Some(12), Some(12))
+    );
+}
+
+#[sqlx::test]
+async fn the_taste_summary_is_off_with_the_feature(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    app.user_id(USER).await;
+    let r = app
+        .get("/v1/me/recommendations/taste", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
 }

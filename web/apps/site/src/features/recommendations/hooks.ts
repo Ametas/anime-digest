@@ -21,6 +21,20 @@ export function useRecFacets() {
   });
 }
 
+/** Что подбор знает о вкусе пользователя (для блока «Что я знаю о вашем вкусе»); недоступность не мешает странице. */
+export function useRecTaste() {
+  return useQuery({
+    queryKey: [...KEY, 'taste'],
+    retry: false,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/taste');
+      if (!data) throw error ?? new Error('taste');
+      return data;
+    },
+  });
+}
+
 /** Подбор по страницам; при смене фильтров прежний список остаётся на экране, пока грузится новый. */
 export function useRecommendations(filters: Filters, side: boolean, enabled: boolean) {
   const query = toQuery(filters, side);

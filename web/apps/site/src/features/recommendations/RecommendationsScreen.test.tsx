@@ -16,6 +16,11 @@ const facets = {
   tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
   tagged_titles: 90, visible_titles: 100,
 };
+const taste = {
+  signal_titles: 40, rated_titles: 38,
+  loved_genres: [{ name: 'Экшен', count: 12 }], disliked_genres: [{ name: 'Романтика', count: 6 }],
+  loved_tags: [{ key: 'game_world', ru: 'Игровой мир', bucket: null, count: 9 }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high', count: 5 }], disliked_tags: [],
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
 function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null } = {}) {
@@ -29,6 +34,7 @@ function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; pr
     if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady, untagged_hidden: untaggedHidden }); }
     if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
     if (path === '/v1/me/recommendations/continuations') return json({ items: [] });
+    if (path === '/v1/me/recommendations/taste') return json(taste);
     if (path === '/v1/me/diary/entries' && req.method === 'POST') return json({}, 200);
     return json({}, 404);
   });
@@ -142,5 +148,16 @@ describe('страница «Рекомендации»', () => {
       expect(q.get('tags')).toBe('isekai,harem');
       expect(q.get('tags_not')).toBeNull();
     });
+  });
+
+  it('«Что я знаю о вашем вкусе» называет любимые жанры и теги и то, что не заходит', async () => {
+    fakeApi({ items: [] });
+    await renderScreen();
+    const block = await screen.findByRole('region', { name: 'Что я знаю о вашем вкусе' });
+    expect(block).toHaveTextContent('по 40 вашим тайтлам');
+    expect(block).toHaveTextContent('Экшен');
+    expect(block).toHaveTextContent('Игровой мир');
+    expect(block).toHaveTextContent('Фансервис: высокий');
+    expect(block).toHaveTextContent('Романтика');
   });
 });

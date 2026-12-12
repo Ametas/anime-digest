@@ -5,6 +5,7 @@ import { ContinuationsBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
 import { EMPTY, type Filters, narrowed, years } from './model';
 import { TagFilters } from './TagFilters';
+import { TasteBlock } from './TasteBlock';
 import { RecommendationCard } from './RecommendationCard';
 import styles from './Recommendations.module.css';
 
@@ -38,6 +39,7 @@ export function RecommendationsScreen() {
   return (
     <div className={styles.screen}>
       <ContinuationsBlock />
+      <TasteBlock />
       <section className={styles.panel} aria-label={t('recommendations.filters.label')}>
         <div className={styles.filters}>
           <Select label={t('recommendations.year.from')} options={yearOptions} value={filters.yearFrom} onValueChange={(yearFrom) => set({ yearFrom })} />
