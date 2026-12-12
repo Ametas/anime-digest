@@ -1,0 +1,5 @@
+.hint { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
+
+.error { margin: 0; color: var(--bad); }
+
+.best { font-weight: 600; }

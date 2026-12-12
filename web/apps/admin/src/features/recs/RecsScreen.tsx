@@ -1,0 +1,68 @@
+import { useFormat, useTranslation } from '@anime-hub/i18n';
+import { Button, DataTable, Panel, SkeletonTiles, Stat } from '@anime-hub/ui';
+import { usePercent } from '../../shared/format';
+import { Tiles } from '../../shared/Tiles';
+import { useEvaluate } from './hooks';
+import styles from './Recs.module.css';
+
+/** Порядок строк: простые правила, потом модель. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
+const KEYS = ['random', 'popularity', 'quality', 'interest', 'full'] as const;
+
+/**
+ * Офлайн-оценка подбора: каждая франшиза вашей истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком месте среди каталога оказалась убранная.
+ * Рядом простые правила, чтобы видеть, что модель даёт сверх них; редкие, средние и популярные тайтлы — отдельно, чтобы выигрыш не был только на хитах.
+ */
+export function RecsScreen() {
+  const { t, i18n } = useTranslation('admin');
+  const { number } = useFormat();
+  const percent = usePercent();
+  const run = useEvaluate();
+  const e = run.data;
+  const dec = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const models = e ? KEYS.flatMap((k) => e.models.find((m) => m.key === k) ?? []) : [];
+  return (
+    <Panel title={t('recs.title')} aside={t('recs.aside')} flow>
+      <p className={styles.hint}>{t('recs.how')}</p>
+      <div>
+        <Button loading={run.isPending} onClick={() => run.mutate()}>{e ? t('recs.rerun') : t('recs.run')}</Button>
+      </div>
+      {run.isPending && <SkeletonTiles count={4} compact aria-label={t('common.loading')} />}
+      {run.isError && <p className={styles.error} role="alert">{t('recs.failed')}</p>}
+      {e && e.folds === 0 && <p className={styles.hint} role="status">{t('recs.tooFew', { skipped: e.skipped })}</p>}
+      {e && e.folds > 0 && (
+        <>
+          <Tiles dense>
+            <Stat compact label={t('recs.folds')} value={number(e.folds)} hint={e.skipped ? t('recs.skipped', { n: e.skipped }) : undefined} />
+            <Stat compact label={t('recs.candidates')} value={number(e.candidates)} />
+          </Tiles>
+          <DataTable
+            aria-label={t('recs.title')}
+            minWidth={640}
+            columns={[
+              { key: 'model', label: t('recs.model') },
+              { key: 'pct', label: t('recs.percentile') },
+              { key: 'median', label: t('recs.median') },
+              { key: 'h10', label: t('recs.hit', { k: 10 }) },
+              { key: 'h50', label: t('recs.hit', { k: 50 }) },
+              { key: 'h100', label: t('recs.hit', { k: 100 }) },
+              ...['rare', 'mid', 'popular'].map((p) => ({ key: p, label: t(`recs.byPopularity.${p}`) })),
+            ]}
+            rows={models.map((m) => ({
+              key: m.key,
+              cells: [
+                <span key="n" className={m.key === 'full' ? styles.best : undefined}>{t(`recs.models.${m.key}`)}</span>,
+                dec.format(m.percentile),
+                number(Math.round(m.median_rank)),
+                percent(m.hit10),
+                percent(m.hit50),
+                percent(m.hit100),
+                ...m.hit50_by_popularity.map((v) => percent(v)),
+              ],
+            }))}
+          />
+          <p className={styles.hint}>{t('recs.reading')}</p>
+        </>
+      )}
+    </Panel>
+  );
+}

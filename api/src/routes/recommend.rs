@@ -2,7 +2,7 @@
 //! в админке), все ручки отвечают `404`, как у остальных функций за флагом.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::StatusCode,
 };
@@ -10,7 +10,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::{
-    auth::AuthContext,
+    auth::{AdminUser, AuthContext},
     error::{ApiError, Problem},
     http::extract::ApiQuery,
     services::{
@@ -19,6 +19,7 @@ use crate::{
             browse::{self, Filters, Recommendations},
             continuations::{self, Continuations},
             dismissals::{self, DismissedList},
+            evaluation::{self, Evaluation},
             facets::{self, Facets},
             on_hold::{self, OnHoldTitles},
             rules::Options,
@@ -337,4 +338,25 @@ pub async fn restore(
     ensure_enabled(&state)?;
     dismissals::restore(&state.db, ctx.user_id, title_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+/// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/recommendations/evaluation",
+    operation_id = "get_recommendation_evaluation",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses(
+        (status = 200, body = Evaluation),
+        (status = 403, description = "Нужна админская сессия сайта", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn evaluation(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+) -> Result<Json<Evaluation>, ApiError> {
+    let user_id = super::arena::owner(&state, admin).await?;
+    Ok(Json(evaluation::run(&state.db, user_id).await?))
 }

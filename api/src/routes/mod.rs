@@ -281,6 +281,10 @@ pub fn router(state: AppState) -> Router {
             put(tags::review_save),
         )
         .route("/admin/tags/runs/{id}/metrics", get(tags::run_metrics))
+        .route(
+            "/admin/recommendations/evaluation",
+            get(recommend::evaluation),
+        )
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
         .route(

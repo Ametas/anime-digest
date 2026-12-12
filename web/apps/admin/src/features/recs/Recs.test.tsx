@@ -1,0 +1,51 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderApp, stubApi } from '../../test-utils';
+import { RecsScreen } from './RecsScreen';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const model = (key: string, extra: object = {}) => ({ key, percentile: 0.5, median_rank: 100, hit10: 0.1, hit50: 0.2, hit100: 0.3, hit50_by_popularity: [null, null, null], ...extra });
+const report = {
+  folds: 30, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000],
+  models: [
+    model('random'),
+    model('popularity', { percentile: 0.7, hit50: 0.25 }),
+    model('quality', { percentile: 0.66 }),
+    model('interest', { percentile: 0.9, median_rank: 40, hit10: 0.4, hit50: 0.62, hit100: 0.8, hit50_by_popularity: [0.5, 0.6, 0.75] }),
+    model('full', { percentile: 0.92, median_rank: 32, hit10: 0.45, hit50: 0.66, hit100: 0.83, hit50_by_popularity: [0.55, 0.66, 0.77] }),
+  ],
+};
+
+describe('оценка подбора в админке', () => {
+  it('по кнопке считает оценку и показывает модель рядом с простыми правилами', async () => {
+    const calls = stubApi((c) => (c.path === '/v1/admin/recommendations/evaluation' ? { body: report } : { status: 404, body: {} }));
+    await renderApp(<RecsScreen />);
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
+    const table = await screen.findByRole('table', { name: 'Оценка подбора' });
+    expect(calls.some((c) => c.path === '/v1/admin/recommendations/evaluation')).toBe(true);
+    for (const name of ['Случайно', 'По популярности', 'По оценке каталога', 'Только сходство с историей', 'Подбор целиком']) {
+      expect(table).toHaveTextContent(name);
+    }
+    expect(table).toHaveTextContent('0,92');
+    expect(table).toHaveTextContent(/66\s%/);
+    expect(screen.getByText('30')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeInTheDocument();
+  });
+
+  it('при коротком дневнике говорит, что оценивать нечего', async () => {
+    stubApi(() => ({ body: { folds: 0, skipped: 1, candidates: 8000, popularity_bounds: [], models: [] } }));
+    await renderApp(<RecsScreen />);
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
+    expect(await screen.findByText(/слишком мало для оценки/)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('показывает ошибку, если расчёт не удался', async () => {
+    stubApi(() => ({ status: 500, body: { detail: 'boom' } }));
+    await renderApp(<RecsScreen />);
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось посчитать оценку');
+  });
+});

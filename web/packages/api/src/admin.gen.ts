@@ -450,6 +450,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recommendations/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
+         *     месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
+         */
+        get: operations["get_recommendation_evaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/site/appearance": {
         parameters: {
             query?: never;
@@ -1071,6 +1091,51 @@ export interface components {
             /** Format: int64 */
             count: number;
             reason: string;
+        };
+        EvalModel: {
+            /**
+             * Format: double
+             * @description Доля убранных франшиз, оказавшихся в первых 10, 50 и 100.
+             */
+            hit10: number;
+            /** Format: double */
+            hit100: number;
+            /** Format: double */
+            hit50: number;
+            /** @description Доля попаданий в первые 50 отдельно для редких, средних и популярных убранных франшиз (по числу участников); `null` — франшиз мало. */
+            hit50_by_popularity: (number | null)[];
+            /** @description `random`, `popularity`, `quality` (оценка каталога), `interest` (сходство с историей), `full` (итоговый порядок подбора без кнопок и бонуса продолжений). */
+            key: string;
+            /**
+             * Format: double
+             * @description Медианное место убранной франшизы (1 — лучшее).
+             */
+            median_rank: number;
+            /**
+             * Format: double
+             * @description Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
+             */
+            percentile: number;
+        };
+        Evaluation: {
+            /**
+             * Format: int64
+             * @description Кандидатов в каталоге (головы франшиз и тайтлы без франшизы).
+             */
+            candidates: number;
+            /**
+             * Format: int64
+             * @description Сколько франшиз истории оценено.
+             */
+            folds: number;
+            models: components["schemas"]["EvalModel"][];
+            /** @description Границы терцилей популярности убранных франшиз: число участников, ниже которого франшиза «редкая», и ниже которого «средняя». */
+            popularity_bounds: number[];
+            /**
+             * Format: int64
+             * @description Сколько пропущено (убранной франшизы нет среди видимых кандидатов каталога).
+             */
+            skipped: number;
         };
         /** @description Состояние функции для админки. */
         FeatureStatus: {
@@ -2933,6 +2998,34 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_recommendation_evaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            /** @description Нужна админская сессия сайта */
             403: {
                 headers: {
                     [name: string]: unknown;
