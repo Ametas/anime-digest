@@ -16,7 +16,7 @@ use super::{
     order::{
         Candidate, MatchedTag, dismissed_penalty, features_of, matched_genres, matched_tags, rank,
     },
-    pool::{candidates, dismissed, untagged_hidden},
+    pool::{Popularity, candidates, dismissed, untagged_hidden},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     similar::{self, Item, Model, Space},
     tag_filters::{self, TagBadge, TagFilters},
@@ -221,6 +221,7 @@ pub async fn recommend(
         .map(|c| space.candidate(features_of(c)))
         .collect();
     let mut cands = candidates(db, user_id, filters).await?;
+    Popularity::load(db).await?.apply(&mut cands);
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
     let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();

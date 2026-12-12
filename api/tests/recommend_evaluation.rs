@@ -66,14 +66,16 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
             "random",
             "popularity",
             "quality",
-            "interest_k3",
-            "interest",
+            "interest_k5",
             "interest_k10",
+            "interest_k20",
             "interest_pop15",
             "interest_pop30",
             "interest_pop60",
             "full",
-            "full_pop30"
+            "full_k20",
+            "full_pop15",
+            "full_pop60"
         ]
     );
     assert_eq!(
@@ -83,11 +85,16 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
     let get = |k: &str| models.iter().find(|m| m["key"] == k).unwrap();
     // одинаково размеченные «игровые» тайтлы делят места, поэтому средний перцентиль ниже единицы, а в первую десятку убранная попадает всегда
     assert!(
-        get("interest")["percentile"].as_f64().unwrap() > 0.8,
+        get("interest_k10")["percentile"].as_f64().unwrap() > 0.8,
         "{:?}",
-        get("interest")
+        get("interest_k10")
     );
-    assert_eq!(get("interest")["hit10"], 1.0, "{:?}", get("interest"));
+    assert_eq!(
+        get("interest_k10")["hit10"],
+        1.0,
+        "{:?}",
+        get("interest_k10")
+    );
     // школьные тайтлы популярнее «игровых», поэтому по популярности убранная франшиза оказывается в конце
     assert!(
         get("popularity")["percentile"].as_f64().unwrap() < 0.5,
