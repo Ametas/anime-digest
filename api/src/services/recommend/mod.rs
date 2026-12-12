@@ -6,6 +6,7 @@ pub mod continuations;
 pub mod diversity;
 pub mod facets;
 pub mod order;
+pub mod pool;
 pub mod rules;
 pub mod similar;
 pub mod tag_features;

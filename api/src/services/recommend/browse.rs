@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use super::{
     diversity::diversify,
     order::{Candidate, MatchedTag, features_of, matched_genres, matched_tags, rank},
+    pool::{candidates, untagged_hidden},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     similar::{self, Item, Model, Space},
     tag_filters::{self, TagBadge, TagFilters},
@@ -27,7 +28,6 @@ use crate::{
             personal,
         },
         providers::ProvidersConfig,
-        tags::vocab::VOCAB_VERSION,
     },
 };
 
@@ -134,75 +134,6 @@ pub struct Recommendations {
     pub profile_ready: bool,
     /// Задан фильтр по тегам: сколько тайтлов в остальных рамках не показано из-за отсутствия разметки (`null` — фильтра по тегам нет).
     pub untagged_hidden: Option<i64>,
-}
-
-/// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, год, вид, жанры.
-macro_rules! base_filters {
-    () => {
-        concat!(
-            visible!("t"),
-            "
-           and not exists (select 1 from diary.entries e where e.user_id = $1 and e.title_id = t.id and e.status <> 'planned')
-           and ($2::int is null or extract(year from t.aired_on) >= $2)
-           and ($3::int is null or extract(year from t.aired_on) <= $3)
-           and (cardinality($4::text[]) = 0 or t.kind = any($4))
-           and (cardinality($5::bigint[]) = 0 or
-                (select count(distinct x.genre_id) from catalog.title_genres x where x.title_id = t.id and x.genre_id = any($5)) = cardinality($5))"
-        )
-    };
-}
-
-async fn candidates(db: &PgPool, user_id: i64, f: &Filters) -> Result<Vec<Candidate>, ApiError> {
-    let (level_tags, level_min, level_max) = f.tags.level_arrays();
-    Ok(sqlx::query_as(concat!(
-        "select t.id, t.score::float8 as score, t.members,
-                coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
-                coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names,
-                coalesce((select array_agg(c.tag order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_keys,
-                coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $12), '{}') as tag_levels,
-                (select ft.franchise_id from catalog.franchise_titles ft where ft.title_id = t.id limit 1) as franchise
-         from catalog.titles t
-         left join catalog.title_genres tg on tg.title_id = t.id
-         left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
-         where ",
-        base_filters!(),
-        tag_filters::tag_sql!(),
-        "
-         group by t.id
-         order by t.score desc nulls last, t.members desc, t.id
-         limit $6"
-    ))
-    .bind(user_id)
-    .bind(f.year_from)
-    .bind(f.year_to)
-    .bind(&f.kinds)
-    .bind(&f.genres)
-    .bind(MAX_CANDIDATES + 1)
-    .bind(&f.tags.with)
-    .bind(&f.tags.without)
-    .bind(&level_tags)
-    .bind(&level_min)
-    .bind(&level_max)
-    .bind(VOCAB_VERSION)
-    .fetch_all(db)
-    .await?)
-}
-
-/// Сколько тайтлов подошло бы под остальные фильтры, но не показано, потому что без тегов фильтр по ним не применить.
-async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, ApiError> {
-    Ok(sqlx::query_scalar(concat!(
-        "select count(*) from catalog.titles t where ",
-        base_filters!(),
-        " and not exists (select 1 from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $6)"
-    ))
-    .bind(user_id)
-    .bind(f.year_from)
-    .bind(f.year_to)
-    .bind(&f.kinds)
-    .bind(&f.genres)
-    .bind(VOCAB_VERSION)
-    .fetch_one(db)
-    .await?)
 }
 
 /// Краткий сюжет: первые предложения до `SYNOPSIS_CHARS` знаков, без переводов строк. Пусто — `None`.
