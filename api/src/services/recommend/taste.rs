@@ -130,6 +130,8 @@ pub struct ProfileEntry {
     pub genres: Vec<(i64, String)>,
     /// Признаки по тегам каталога (`vocab::feature_key`); пусто, если тайтл не размечен.
     pub tags: Vec<String>,
+    /// Порядковые признаки точных уровней (`vocab::level_feature`): нужны только сходству.
+    pub levels: Vec<String>,
     /// Название для «похоже на …».
     pub name: String,
     /// Франшиза каталога: единица наблюдения для интереса и проверки; у тайтла без франшизы — `None` (он сам себе франшиза).
@@ -243,6 +245,7 @@ pub fn build(entries: &[ProfileEntry]) -> TasteProfile {
                 .iter()
                 .map(|(id, name)| super::similar::genre_feature(*id, name))
                 .chain(e.tags.iter().cloned())
+                .chain(e.levels.iter().cloned())
                 .collect(),
         });
         for (gid, name) in &e.genres {
@@ -342,7 +345,14 @@ pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
             status: r.status,
             rating: r.rating,
             genres: r.genre_ids.into_iter().zip(r.genre_names).collect(),
-            tags: tags.remove(&r.title_id).unwrap_or_default(),
+            tags: tags
+                .get_mut(&r.title_id)
+                .map(|t| std::mem::take(&mut t.tags))
+                .unwrap_or_default(),
+            levels: tags
+                .get_mut(&r.title_id)
+                .map(|t| std::mem::take(&mut t.levels))
+                .unwrap_or_default(),
             name: r.name,
             franchise: r.franchise,
         })
@@ -451,6 +461,7 @@ mod tests {
             rating,
             genres: genres.iter().map(|(g, n)| (*g, (*n).to_string())).collect(),
             tags: Vec::new(),
+            levels: Vec::new(),
             name: format!("t{id}"),
             franchise: None,
         }

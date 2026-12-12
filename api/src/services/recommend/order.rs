@@ -7,7 +7,7 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::similar::{Assessment, Model, genre_feature};
-use crate::services::tags::vocab::{self, feature_key, split_feature};
+use crate::services::tags::vocab::{self, feature_key, level_feature, split_feature};
 
 /// Вес надбавки за оценки похожих франшиз (она уже умножена на доверие, поэтому реальный вклад обычно меньше).
 const SATISFACTION_WEIGHT: f64 = 0.20;
@@ -55,13 +55,22 @@ fn tag_features_of(c: &Candidate) -> impl Iterator<Item = String> + '_ {
         .map(|(tag, level)| feature_key(tag, *level))
 }
 
-/// Все признаки кандидата: жанры (дублирующие теги сведены к ним) и теги.
+/// Порядковые признаки точных уровней кандидата (`vocab::level_feature`): по ним сходство видит, что уровни 2 и 3 ближе, чем 0 и 3.
+fn level_features_of(c: &Candidate) -> impl Iterator<Item = String> + '_ {
+    c.tag_keys
+        .iter()
+        .zip(&c.tag_levels)
+        .filter_map(|(tag, level)| level.map(|l| level_feature(tag, l)))
+}
+
+/// Все признаки кандидата для сходства: жанры (дублирующие теги сведены к ним), теги и порядковые уровни.
 pub(super) fn features_of(c: &Candidate) -> Vec<String> {
     c.genre_ids
         .iter()
         .zip(&c.genre_names)
         .map(|(id, name)| genre_feature(*id, name))
         .chain(tag_features_of(c))
+        .chain(level_features_of(c))
         .collect()
 }
 
