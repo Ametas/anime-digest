@@ -1,12 +1,16 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, DataTable, Panel, SkeletonTiles, Stat } from '@anime-hub/ui';
+import { Badge, Button, DataTable, Panel, Select, SkeletonTiles, Stat } from '@anime-hub/ui';
+import { useState } from 'react';
 import { usePercent } from '../../shared/format';
 import { Tiles } from '../../shared/Tiles';
-import { useEvaluate } from './hooks';
+import { type EvaluationScope, useEvaluate } from './hooks';
 import styles from './Recs.module.css';
 
 /** Порядок строк: простые правила, потом варианты модели (число соседей, примесь популярности), потом порядок подбора целиком. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
-const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_peak30', 'full_peak50', 'full_peak30_levels_half'] as const;
+const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x15', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_no_families', 'full_family_035', 'full_k10', 'full_k5'] as const;
+
+/** Режимы оценки: действующий словарь на всём каталоге либо два словаря на одной выборке пилота (тайтлы, размеченные v3). */
+const SCOPES: Record<string, EvaluationScope> = { v2: { vocab: 'v2' }, 'v2-sample': { vocab: 'v2', onlyTaggedIn: 'v3' }, 'v3-sample': { vocab: 'v3', onlyTaggedIn: 'v3' } };
 
 /**
  * Офлайн-оценка подбора: каждая франшиза вашей истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком месте среди каталога оказалась убранная.
@@ -17,6 +21,7 @@ export function RecsScreen() {
   const { number } = useFormat();
   const percent = usePercent();
   const run = useEvaluate();
+  const [scope, setScope] = useState('v2');
   const e = run.data;
   const dec = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const half = (v: number | null | undefined) => (v == null ? '—' : dec.format(v));
@@ -24,8 +29,14 @@ export function RecsScreen() {
   return (
     <Panel title={t('recs.title')} aside={t('recs.aside')} flow>
       <p className={styles.hint}>{t('recs.how')}</p>
-      <div>
-        <Button loading={run.isPending} onClick={() => run.mutate()}>{e ? t('recs.rerun') : t('recs.run')}</Button>
+      <div className={styles.controls}>
+        <Select
+          label={t('recs.scope.label')}
+          options={Object.keys(SCOPES).map((k) => ({ value: k, label: t(`recs.scope.${k}`) }))}
+          value={scope}
+          onValueChange={setScope}
+        />
+        <Button loading={run.isPending} onClick={() => run.mutate(SCOPES[scope] ?? SCOPES.v2!)}>{e ? t('recs.rerun') : t('recs.run')}</Button>
       </div>
       {run.isPending && <SkeletonTiles count={4} compact aria-label={t('common.loading')} />}
       {run.isError && <p className={styles.error} role="alert">{t('recs.failed')}</p>}
