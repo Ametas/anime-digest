@@ -68,6 +68,13 @@ html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animat
   [data-row]:hover [data-row-label] { transform: translateX(12px); }
 
   [data-row]:hover > :last-child:not(:has([data-row-link])) { transform: translateX(-12px); }
+
+  /* Сдвинутые по наведению блоки лежат в порядке разметки ВЫШЕ растяжки кнопки-строки (transform ставит блок в слой позиционированных) и перехватывали бы клик
+     по тексту: пропускаем клик сквозь них к растяжке. Кнопки и поля внутри остаются кликабельными. */
+  [data-row]:hover > :not(:has([data-row-link])),
+  [data-row]:hover > :has([data-row-link]) > :not([data-row-link]) { pointer-events: none; }
+
+  [data-row]:hover :is(a, button, input, select, textarea, label, [role='button'], [tabindex]) { pointer-events: auto; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
