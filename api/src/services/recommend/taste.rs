@@ -447,9 +447,17 @@ mod tests {
         ));
         let p = build(&entries);
         let weight = |k: &str| p.tags.iter().find(|t| t.key == k).map(|t| t.weight);
-        assert!(weight("isekai").unwrap() > 0.2 && weight("school").unwrap() < -0.2, "{:?}", p.tags);
+        assert!(
+            weight("isekai").unwrap() > 0.2 && weight("school").unwrap() < -0.2,
+            "{:?}",
+            p.tags
+        );
         // фансервис у любимых и нелюбимых поровну: вес около нуля, он ничего о вкусе не говорит
-        assert!(weight("fanservice:high").unwrap().abs() < 0.15, "{:?}", p.tags);
+        assert!(
+            weight("fanservice:high").unwrap().abs() < 0.15,
+            "{:?}",
+            p.tags
+        );
         assert_eq!(weight("harem"), None, "один тайтл — мало");
         assert_eq!(
             p.tags.iter().find(|t| t.key == "school").unwrap().count,
