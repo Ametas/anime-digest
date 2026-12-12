@@ -170,19 +170,45 @@ async fn a_batch_run_sends_every_pending_title_once_and_stores_compact_answers_a
     let m = rig.get(&format!("/v1/admin/tags/runs/{id}/metrics")).await;
     assert_eq!(m.status, StatusCode::OK, "{:?}", m.body);
     assert!(m.body["memory_share"].is_null());
+    // ошибки сгруппированы по причине: тайтл, на который поставщик ответил ошибкой, виден с текстом
+    assert_eq!(m.body["error_reasons"][0]["reason"], "boom");
+    assert_eq!(m.body["error_reasons"][0]["count"], 1);
     assert!((m.body["avg_tags"].as_f64().unwrap() - 2.0).abs() < 1e-9);
 }
 
 #[sqlx::test]
-async fn a_second_batch_takes_only_what_failed_or_is_new(pool: PgPool) {
+async fn a_failed_title_gets_one_more_try_and_is_then_left_alone(pool: PgPool) {
     let rig = rig(pool).await;
     let a = rig.catalog_title(8101, 300).await;
     let b = rig.catalog_title(8102, 200).await;
-    provider(
-        &rig,
+    // два пакета подряд: у каждого свои состояние и результаты
+    for (n, results) in [
+        (
+            1,
+            vec![
+                line(a, r#"{"unknown": false, "tags": ["isekai"]}"#),
+                failed_line(b),
+            ],
+        ),
+        (2, vec![failed_line(b)]),
+    ] {
+        rig.llm
+            .on(
+                &format!("GET /v1/messages/batches/msgbatch_{n}/results"),
+                vec![Reply::json(&results.join("\n"))],
+            )
+            .on(
+                &format!("GET /v1/messages/batches/msgbatch_{n}"),
+                vec![Reply::json(&format!(
+                    r#"{{"id":"msgbatch_{n}","processing_status":"ended"}}"#
+                ))],
+            );
+    }
+    rig.llm.on(
+        "POST /v1/messages/batches",
         vec![
-            line(a, r#"{"unknown": false, "tags": ["isekai"]}"#),
-            failed_line(b),
+            Reply::json(r#"{"id":"msgbatch_1","processing_status":"in_progress"}"#),
+            Reply::json(r#"{"id":"msgbatch_2","processing_status":"in_progress"}"#),
         ],
     );
     let first = rig
@@ -203,6 +229,24 @@ async fn a_second_batch_takes_only_what_failed_or_is_new(pool: PgPool) {
         (p.body["titles"].as_i64(), p.body["pending_total"].as_i64()),
         (Some(1), Some(1))
     );
+
+    // вторая попытка снова неудачна; третьей не будет: сбой, который повторяется, повтором не лечится, а попытка стоит денег
+    let second = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(second.body["planned"], 1, "{:?}", second.body);
+    finished(&rig, second.body["id"].as_i64().unwrap()).await;
+    let none = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
+
     let wrong = rig.get("/v1/admin/tags/batch/preview?model=nope").await;
     assert_eq!(wrong.status, StatusCode::NOT_FOUND, "{:?}", wrong.body);
     let bad = rig

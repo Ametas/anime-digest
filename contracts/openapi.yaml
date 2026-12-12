@@ -6282,6 +6282,18 @@ components:
           - string
           - 'null'
           description: 'Курсор следующей страницы; пусто на последней. Непрозрачная строка: передавайте как есть.'
+    ErrorReason:
+      type: object
+      description: Причина ошибки тайтлов прогона и сколько тайтлов она задела.
+      required:
+      - reason
+      - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        reason:
+          type: string
     Facets:
       type: object
       required:
@@ -9706,6 +9718,7 @@ components:
       required:
       - titles
       - failed
+      - error_reasons
       - unknown
       - cost
       - reviewed_titles
@@ -9747,6 +9760,11 @@ components:
           - number
           - 'null'
           format: double
+        error_reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorReason'
+          description: Самые частые причины ошибок (по началу текста ошибки), чаще первыми.
         failed:
           type: integer
           format: int64

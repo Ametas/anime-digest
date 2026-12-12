@@ -1028,6 +1028,12 @@ type EntryPage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// ErrorReason Причина ошибки тайтлов прогона и сколько тайтлов она задела.
+type ErrorReason struct {
+	Count  int64  `json:"count"`
+	Reason string `json:"reason"`
+}
+
 // Facets defines model for Facets.
 type Facets struct {
 	// Genres Жанры, у которых есть видимые тайтлы; самые частые первыми.
@@ -2786,7 +2792,10 @@ type TagRunMetrics struct {
 	CacheShare   *float64 `json:"cache_share"`
 	Cost         float64  `json:"cost"`
 	CostPerTitle *float64 `json:"cost_per_title"`
-	Failed       int64    `json:"failed"`
+
+	// ErrorReasons Самые частые причины ошибок (по началу текста ошибки), чаще первыми.
+	ErrorReasons []ErrorReason `json:"error_reasons"`
+	Failed       int64         `json:"failed"`
 
 	// MemoryShare Доля тегов, поставленных по памяти, а не по описанию.
 	MemoryShare  *float64      `json:"memory_share"`

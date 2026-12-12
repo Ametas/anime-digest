@@ -54,7 +54,11 @@ pub struct BatchPreview {
     pub estimated_cost: Option<f64>,
 }
 
-/// Видимые тайтлы без боевой разметки текущей версии словаря, самые популярные первыми.
+/// Сколько раз тайтл может закончиться ошибкой в боевых прогонах, прежде чем перестанет попадать в выборку: сбой, который повторяется, не лечится повтором,
+/// а каждая попытка стоит денег.
+const MAX_ATTEMPTS: i64 = 2;
+
+/// Видимые тайтлы без боевой разметки текущей версии словаря, самые популярные первыми; тайтлы, не давшиеся `MAX_ATTEMPTS` раз, пропускаются.
 async fn pending(db: &PgPool, limit: i64) -> Result<Vec<i64>, ApiError> {
     Ok(sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t
@@ -62,10 +66,13 @@ async fn pending(db: &PgPool, limit: i64) -> Result<Vec<i64>, ApiError> {
         visible!("t"),
         " and not exists (select 1 from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
                            where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is null)
+           and (select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
+                where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is not null) < $3
          order by t.members desc nulls last, t.id limit $2"
     ))
     .bind(VOCAB_VERSION)
     .bind(limit)
+    .bind(MAX_ATTEMPTS)
     .fetch_all(db)
     .await?)
 }

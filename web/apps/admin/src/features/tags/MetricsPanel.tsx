@@ -49,6 +49,17 @@ export function MetricsPanel({ runId }: { runId: number }) {
               />
             )}
           </Tiles>
+          {m.error_reasons.length > 0 && (
+            <DataTable
+              aria-label={t('tags.metrics.errors')}
+              minWidth={420}
+              columns={[
+                { key: 'reason', label: t('tags.metrics.errorReason') },
+                { key: 'count', label: t('tags.metrics.errorCount'), numeric: true },
+              ]}
+              rows={m.error_reasons.map((r) => ({ key: r.reason, cells: [r.reason, number(r.count)] }))}
+            />
+          )}
           <Select
             label={t('tags.metrics.compare')}
             options={[{ value: NONE, label: t('tags.metrics.compareNone') }, ...others.map((r) => ({ value: String(r.id), label: `№ ${r.id} · ${r.model}${r.effort ? ` · ${r.effort}` : ''}` }))]}
