@@ -9,7 +9,7 @@
 //! Сходство — косинус признаков (жанры и теги каталога) с весом редкости признака в каталоге, ограниченным сверху: общий признак почти ничего не значит,
 //! редкий сближает сильно, но слишком редкий не должен перевешивать всё (ошибка разметки). Одинаковые понятия в жанрах и тегах сведены к одному признаку.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use sqlx::PgPool;
 
@@ -20,11 +20,13 @@ use crate::{
         diary::Status,
         tags::{
             metrics::pearson,
-            vocab::{VOCAB_VERSION, feature_key},
+            vocab::{self, VOCAB_VERSION, feature_key},
         },
     },
 };
 
+/// Насколько слабее соседний уровень (0–3) в векторе порядкового признака: уровни 2 и 3 близки, 0 и 3 нет.
+const LEVEL_SPREAD: f64 = 0.5;
 /// Сколько ближайших франшиз участвует в оценке.
 const NEIGHBORS: usize = 5;
 /// Насколько снижается вес франшизы, которую пользователь оценил явно низко (оценка на его шкале −1 → вес на 90% меньше). Сходство с ней — не то, что он ищет.
@@ -139,12 +141,43 @@ impl Space {
     }
 
     /// Вектор из признаков с долей (доля франшизы с признаком; у тайтла кандидата — единица). Повторы берутся по максимуму.
+    ///
+    /// Корзины уровней (`darkness:high`) в вектор не входят: их заменяют порядковые признаки (`darkness#2`), и каждый размывается на соседние уровни
+    /// (вдвое слабее), поэтому уровни 2 и 3 ближе, чем 0 и 3. Связанные признаки одной семьи (`vocab::family`) делят вклад: у тайтла с тремя признаками семьи
+    /// каждый весит `1/√3`, так что вместе они дают вклад одного.
     pub fn encode(&mut self, features: impl IntoIterator<Item = (String, f64)>) -> Item {
+        let kept: Vec<(String, f64)> = features
+            .into_iter()
+            .filter(|(f, _)| !vocab::is_level_bucket(f))
+            .collect();
+        let mut family_keys: HashMap<&'static str, HashSet<&str>> = HashMap::new();
+        for (f, _) in &kept {
+            if let Some(fam) = vocab::family(f) {
+                let key = f.split_once([':', '#']).map_or(f.as_str(), |(tag, _)| tag);
+                family_keys.entry(fam).or_default().insert(key);
+            }
+        }
         let mut by_id: HashMap<usize, f64> = HashMap::new();
-        for (f, share) in features {
-            let id = self.id_of(&f);
-            let slot = by_id.entry(id).or_insert(0.0);
-            *slot = slot.max(share);
+        for (f, share) in &kept {
+            let scale =
+                vocab::family(f).map_or(1.0, |fam| 1.0 / (family_keys[fam].len() as f64).sqrt());
+            let spread: Vec<(String, f64)> = match vocab::split_level_feature(f) {
+                Some((tag, level)) => (0..=3_i16)
+                    .filter(|l| (l - level).abs() <= 1)
+                    .map(|l| {
+                        (
+                            vocab::level_feature(tag, l),
+                            if l == level { 1.0 } else { LEVEL_SPREAD },
+                        )
+                    })
+                    .collect(),
+                None => vec![(f.clone(), 1.0)],
+            };
+            for (feature, k) in spread {
+                let id = self.id_of(&feature);
+                let slot = by_id.entry(id).or_insert(0.0);
+                *slot = slot.max(share * scale * k);
+            }
         }
         let mut pairs: Vec<(usize, f64)> = by_id
             .into_iter()
@@ -476,7 +509,11 @@ impl Model {
         let total: f64 = self.franchises.iter().map(|f| f.activity).sum();
         let mut mass: HashMap<&str, (f64, usize)> = HashMap::new();
         for (f, share) in self.franchises.iter().zip(shares) {
-            for (feature, s) in share {
+            // порядковые признаки нужны только сходству; «характерное» считается по понятным признакам (корзины уровней, флаги, жанры)
+            for (feature, s) in share
+                .iter()
+                .filter(|(f, _)| vocab::split_level_feature(f).is_none())
+            {
                 let slot = mass.entry(feature.as_str()).or_default();
                 slot.0 += f.activity * s;
                 if *s >= 0.5 {
@@ -589,6 +626,10 @@ pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiErro
     for (tag, level, n) in tags {
         let slot = df.entry(feature_key(&tag, level)).or_default();
         *slot = (*slot).max(n);
+        // порядковый признак: сколько тайтлов с этим точным уровнем (по нему считается редкость уровня в векторе сходства)
+        if let Some(l) = level {
+            *df.entry(vocab::level_feature(&tag, l)).or_default() += n;
+        }
     }
     Ok((df, total))
 }
@@ -825,6 +866,79 @@ mod tests {
                 && top.contains(&"tournament_battles")
                 && !top.contains(&"adult_cast"),
             "{top:?}"
+        );
+    }
+
+    fn level_space() -> Space {
+        let mut df = HashMap::new();
+        for l in 0..=3 {
+            df.insert(format!("darkness#{l}"), 2500);
+        }
+        for f in [
+            "isekai",
+            "game_world",
+            "sports",
+            "mecha",
+            "school",
+            "romance_main",
+        ] {
+            df.insert(f.to_string(), 500);
+        }
+        Space::from_df(df, 10_000)
+    }
+
+    #[test]
+    fn adjacent_levels_are_closer_than_distant_ones() {
+        let mut s = level_space();
+        let l = |s: &mut Space, n: i16| s.candidate([format!("darkness#{n}")]);
+        let (l0, l2, l3) = (l(&mut s, 0), l(&mut s, 2), l(&mut s, 3));
+        let near = Space::similarity(&l2, &l3);
+        let far = Space::similarity(&l0, &l3);
+        assert!(near > 0.5, "соседние уровни близки: {near}");
+        assert_eq!(far, 0.0, "крайние уровни не пересекаются: {far}");
+        assert!(Space::similarity(&l2, &l2) > 0.999);
+    }
+
+    #[test]
+    fn a_level_bucket_does_not_count_twice_next_to_its_ordinal_feature() {
+        let mut s = level_space();
+        let with_bucket = s.candidate(["darkness:high".to_string(), "darkness#3".to_string()]);
+        let ordinal_only = s.candidate(["darkness#3".to_string()]);
+        assert!((Space::similarity(&with_bucket, &ordinal_only) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn related_features_of_one_family_count_as_one() {
+        let mut s = level_space();
+        let shared_family = (
+            s.candidate([
+                "isekai".to_string(),
+                "game_world".to_string(),
+                "school".to_string(),
+            ]),
+            s.candidate([
+                "isekai".to_string(),
+                "game_world".to_string(),
+                "mecha".to_string(),
+            ]),
+        );
+        let shared_unrelated = (
+            s.candidate([
+                "sports".to_string(),
+                "school".to_string(),
+                "mecha".to_string(),
+            ]),
+            s.candidate([
+                "sports".to_string(),
+                "school".to_string(),
+                "romance_main".to_string(),
+            ]),
+        );
+        let a = Space::similarity(&shared_family.0, &shared_family.1);
+        let b = Space::similarity(&shared_unrelated.0, &shared_unrelated.1);
+        assert!(
+            a < b - 0.1,
+            "два общих признака одной семьи весят меньше двух независимых: {a} vs {b}"
         );
     }
 }

@@ -315,6 +315,44 @@ pub fn split_feature(feature: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Порядковый признак уровня для сходства: точный уровень 0–3 (`darkness#2`). Соседние уровни ближе далёких, чего две корзины `low`/`high` не дают.
+pub fn level_feature(tag: &str, level: i16) -> String {
+    format!("{tag}#{level}")
+}
+
+/// Обратно: ключ тега и точный уровень, если это порядковый признак.
+pub fn split_level_feature(feature: &str) -> Option<(&str, i16)> {
+    let (tag, level) = feature.split_once('#')?;
+    Some((tag, level.parse().ok().filter(|l| (0..=3).contains(l))?))
+}
+
+/// Признак — корзина уровня (`darkness:high`): в сходстве её заменяют порядковые признаки, в профиле, объяснениях и фильтрах она остаётся.
+pub fn is_level_bucket(feature: &str) -> bool {
+    matches!(split_feature(feature), (_, Some("low" | "high")))
+}
+
+/// Семья связанных признаков: они ходят вместе, и в сходстве вносят вклад как один (иначе «исекай + игровой мир + гарем» считались бы трижды). Семьи заданы
+/// вручную по словарю и жанрам, сведённым к тегам (`similar::canonical_genre`); признак — ключ тега, корзина или порядковый уровень.
+pub fn family(feature: &str) -> Option<&'static str> {
+    let key = feature
+        .split_once([':', '#'])
+        .map_or(feature, |(tag, _)| tag);
+    Some(match key {
+        "isekai" | "game_world" => "other_world",
+        "weak_to_strong" | "overpowered_hero" | "tournament_battles" => "power_fantasy",
+        "harem" | "reverse_harem" | "fanservice" => "harem_fanservice",
+        "romance_main" | "slow_burn" | "romance" => "romance",
+        "dark_fantasy" | "horror" | "survival" | "post_apocalypse" | "darkness" | "violence" => {
+            "dark"
+        }
+        "politics_intrigue" | "military" | "crime" | "mystery" | "tension" => "intrigue",
+        "slice_of_life" | "cozy_healing" | "comedy" => "cozy",
+        "ensemble_cast" | "found_family" => "ensemble",
+        "art_modern_glossy" | "art_classic" | "art_retro" | "art_stylized" => "art",
+        _ => return None,
+    })
+}
+
 /// Текст словаря для системного промпта: определения флагов и ступени уровней.
 pub fn vocabulary_text() -> String {
     let mut out = String::from("ФЛАГИ (ставь, только если тег явно подходит):\n");
@@ -345,6 +383,36 @@ mod tests {
             ("fanservice", Some("high"))
         );
         assert_eq!(split_feature("isekai"), ("isekai", None));
+    }
+
+    #[test]
+    fn ordinal_level_features_round_trip_and_buckets_are_recognised() {
+        assert_eq!(level_feature("darkness", 2), "darkness#2");
+        assert_eq!(split_level_feature("darkness#2"), Some(("darkness", 2)));
+        assert_eq!(split_level_feature("darkness#7"), None);
+        assert_eq!(split_level_feature("darkness:high"), None);
+        assert!(
+            is_level_bucket("darkness:low")
+                && !is_level_bucket("darkness#1")
+                && !is_level_bucket("isekai")
+        );
+    }
+
+    #[test]
+    fn families_group_related_features_whatever_their_form() {
+        assert_eq!(family("isekai"), family("game_world"));
+        assert_eq!(family("fanservice:high"), family("harem"));
+        assert_eq!(family("darkness#3"), family("violence"));
+        assert_eq!(family("sports"), None);
+        // семьи собраны только из ключей словаря
+        for (a, b) in [
+            ("isekai", "game_world"),
+            ("harem", "fanservice"),
+            ("darkness", "violence"),
+            ("tension", "crime"),
+        ] {
+            assert!(find(a).is_some() && find(b).is_some());
+        }
     }
 
     #[test]

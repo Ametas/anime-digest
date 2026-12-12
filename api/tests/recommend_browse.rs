@@ -538,23 +538,12 @@ async fn tags_you_loved_lift_a_title_and_explain_why_while_untagged_titles_keep_
         .await;
         watch(&app, disliked, "completed", Some(4)).await;
     }
+    // у кандидатов только свой тег: общий для всей истории уровень фансервиса был бы признаком «похож на всё, что вы смотрите» и поднимал бы любой размеченный тайтл
     let isekai = seed(&app, show(60, "X", &[DRAMA]), "tv", "2020-04-01").await;
     let school = seed(&app, show(61, "Y", &[DRAMA]), "tv", "2020-04-01").await;
     let untagged = seed(&app, show(62, "Z", &[DRAMA]), "tv", "2020-04-01").await;
-    tagged(
-        &app,
-        isekai,
-        "batch",
-        &[("isekai", None), ("fanservice", Some(0))],
-    )
-    .await;
-    tagged(
-        &app,
-        school,
-        "batch",
-        &[("school", None), ("fanservice", Some(0))],
-    )
-    .await;
+    tagged(&app, isekai, "batch", &[("isekai", None)]).await;
+    tagged(&app, school, "batch", &[("school", None)]).await;
 
     let r = app.get(PATH, TOK_DIARY, USER).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
@@ -752,4 +741,48 @@ async fn the_explanation_names_only_what_stands_out_of_the_catalog(pool: PgPool)
         .map(|g| g["key"].as_str().unwrap())
         .collect();
     assert!(tags.contains(&"game_world"), "{tags:?}");
+}
+
+#[sqlx::test]
+async fn a_neighbouring_level_is_closer_to_your_history_than_a_distant_one(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    // в дневнике три тайтла с мрачностью 1; кандидаты отличаются только уровнем: 2 (рядом, хотя корзина другая) и 3 (далеко)
+    for i in 0..3 {
+        let mine = seed(
+            &app,
+            show(80 + i, &format!("M{i}"), &[DRAMA]),
+            "tv",
+            "2018-04-01",
+        )
+        .await;
+        tagged(
+            &app,
+            mine,
+            "batch",
+            &[("sports", None), ("darkness", Some(1))],
+        )
+        .await;
+        watch(&app, mine, "completed", Some(9)).await;
+    }
+    let far = seed(&app, show(90, "Far", &[DRAMA]), "tv", "2022-04-01").await;
+    let near = seed(&app, show(91, "Near", &[DRAMA]), "tv", "2022-04-01").await;
+    tagged(
+        &app,
+        far,
+        "batch",
+        &[("sports", None), ("darkness", Some(3))],
+    )
+    .await;
+    tagged(
+        &app,
+        near,
+        "batch",
+        &[("sports", None), ("darkness", Some(2))],
+    )
+    .await;
+
+    let r = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(ids(&r.body), [near, far], "{:?}", r.body);
 }
