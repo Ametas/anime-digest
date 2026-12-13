@@ -95,14 +95,14 @@ jobs:
       # Модули проверяем по одному: каталог bots/_template не попадает под ./... из корня.
       - name: go vet
         run: |
-          for m in libs/go bots/*; do
+          for m in libs/go bots/*/; do
             echo "::group::vet $m"; (cd "$m" && go vet ./...); echo "::endgroup::"
           done
       - name: go test
         env:
           TEST_REDIS_URL: redis://localhost:6379
         run: |
-          for m in libs/go bots/*; do
+          for m in libs/go bots/*/; do
             echo "::group::test $m"; (cd "$m" && go test -race ./...); echo "::endgroup::"
           done
 
