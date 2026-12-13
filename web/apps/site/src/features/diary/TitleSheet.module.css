@@ -1,7 +1,7 @@
 /* блоки выезжают по очереди при открытии шторки (`rise` из ui); при смене тайтла внутри шторки они не прыгают: анимация идёт только при монтировании */
 .sheet { display: flex; flex-direction: column; gap: 22px; }
 
-.sheet > * { animation: rise 0.5s var(--out) backwards; animation-delay: calc(var(--i, 0) * 55ms + 90ms); }
+.sheet > * { animation: rise 0.24s var(--out) backwards; animation-delay: calc(var(--i, 0) * 15ms); }
 
 .sheet h4 { margin: 0 0 10px; color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 

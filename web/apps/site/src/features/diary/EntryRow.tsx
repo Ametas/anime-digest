@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Progress, useRise } from '@anime-hub/ui';
 import { EntryStepper } from './EntryStepper';
@@ -5,10 +6,11 @@ import { RatingBadge } from './RatingBadge';
 import { type Entry, episodesTotal, percent } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
+import { sheetIntent } from './loadContent';
 import styles from './rows.module.css';
 
 /** Строка записи для режима «Список»: маленькая обложка, название, «N из M» с полосой и кнопки серии. */
-export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: boolean }) {
+export const EntryRow = memo(function EntryRow({ saving, entry, showStatus }: { saving: boolean; entry: Entry; showStatus: boolean }) {
   const { t } = useTranslation('site');
   const total = episodesTotal(entry);
   const { openTitle } = useOpenTitle();
@@ -17,7 +19,7 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
     <li {...rise} data-row className={showStatus ? `${styles.row} ${styles.withStatus}` : styles.row}>
       <TitleCover className={styles.thumb} title={entry.title} bare compact />
       <div className={styles.main}>
-        <Button variant="row" className={styles.name} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
+        <Button variant="row" className={styles.name} {...sheetIntent} onClick={() => openTitle(entry.title.id)}>{entry.title.name}</Button>
         <span className={styles.sub}>
           <span className={styles.orig}>{entry.title.name_orig}</span>
           <RatingBadge value={entry.rating} />
@@ -28,7 +30,7 @@ export function EntryRow({ entry, showStatus }: { entry: Entry; showStatus: bool
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
       </div>
-      <span className={styles.actions}>{entry.status === 'watching' && <EntryStepper entry={entry} variant="outline" />}</span>
+      <span className={styles.actions}>{entry.status === 'watching' && <EntryStepper saving={saving} entry={entry} variant="outline" />}</span>
     </li>
   );
-}
+});

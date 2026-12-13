@@ -15,7 +15,7 @@ function dist(files, pages) {
 }
 
 const html = (src) => `<script type="module" crossorigin src="/assets/${src}"></script>`;
-const lazyFiles = { 'festive-AAA.js': 'export const a=1', 'FestStrip-BBB.js': 'export const b=1' };
+const lazyFiles = { 'festive-AAA.js': 'export const a=1', 'FestStrip-BBB.js': 'export const b=1', 'SheetContent-CCC.js': 'export default function SheetContent(){}' };
 
 test('начальные скрипты берутся из script и modulepreload', () => {
   assert.deepEqual(initialScripts('<script type="module" src="/assets/a.js"></script><link rel="modulepreload" href="/assets/b.js">'), ['/assets/a.js', '/assets/b.js']);
@@ -43,4 +43,9 @@ test('кусок подключён через общий файл: наруше
 test('кусок слился с бандлом (нет отдельного файла): нарушение', () => {
   const d = dist({ 'main-1.js': 'export const x=1' }, { 'index.html': html('main-1.js') });
   assert.match(lazyViolations(d).join('\n'), /нет ленивого куска/);
+});
+
+test('модуль содержимого шторки не должен предзагружаться на старте', () => {
+  const d = dist(lazyFiles, { 'index.html': '<link rel="modulepreload" href="/assets/SheetContent-CCC.js">' });
+  assert.match(lazyViolations(d).join('\n'), /SheetContent-CCC\.js грузится сразу/);
 });

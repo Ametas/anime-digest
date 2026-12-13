@@ -17,7 +17,24 @@ export default defineConfig({
     sourcemap: false,
     // Шрифты и картинки только файлами: CSP без data: в font-src (docs/web-design.md, §6.5).
     assetsInlineLimit: 0,
-    rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), login: resolve(import.meta.dirname, 'login.html') } },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Отделяем стабильные зависимости. В общие файлы входят только начальные модули,
+          // иначе, например, Select и код шторки загрузятся даже на главной.
+          groups: [
+            { name: 'vendor-react', test: /node_modules\/(react|react-dom|scheduler)\// },
+            { name: 'vendor-router', test: /node_modules\/react-router\// },
+            { name: 'vendor-i18n', test: /node_modules\/(i18next|react-i18next)\// },
+            { name: 'vendor-query', test: /node_modules\/@tanstack\//, tags: ['$initial'] },
+            { name: 'vendor-common', test: /node_modules\//, tags: ['$initial'] },
+            { name: 'shared', test: /packages\//, tags: ['$initial'] },
+            { name: 'catalog-ui', test: /packages\/ui\/src\/primitives\/(Cover|ExternalLink|Chip|Progress)\// },
+          ],
+        },
+      },
+      input: { main: resolve(import.meta.dirname, 'index.html'), login: resolve(import.meta.dirname, 'login.html') },
+    },
   },
   test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test-setup.ts'], css: false },
 });

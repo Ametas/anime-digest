@@ -132,6 +132,50 @@ describe('экран дневника', () => {
     await vi.waitFor(() => expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ progress: 4 }));
   });
 
+  it('показывает серию сразу на карточке и в «Продолжить», при отказе API возвращает прежнюю', async () => {
+    const api = fakeApi();
+    const inner = api.fetchImpl;
+    let reject!: () => void;
+    const pending = new Promise<Response>((resolve) => {
+      reject = () => resolve(new Response('{}', { status: 409, headers: { 'content-type': 'application/problem+json' } }));
+    });
+    api.fetchImpl = (input) => (input as Request).method === 'PATCH' ? pending : inner(input);
+    await renderScreen(api);
+    const [plus] = await listButtons('Серией больше: Бездомный бог');
+    await userEvent.click(plus!);
+    expect(await screen.findByText('4 из 12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отметить серию 5' })).toBeEnabled();
+    expect(plus).toBeEnabled();
+    reject();
+    expect(await screen.findByText('3 из 12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отметить серию 4' })).toBeEnabled();
+    expect(plus).toBeEnabled();
+  });
+
+  it('выстраивает быстрые шаги одного тайтла в очередь и обновляет список один раз', async () => {
+    const api = fakeApi();
+    const inner = api.fetchImpl;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    api.fetchImpl = async (input) => {
+      const response = await inner(input);
+      if ((input as Request).method === 'PATCH') await wait;
+      return response;
+    };
+    await renderScreen(api);
+    const [plus] = await listButtons('Серией больше: Бездомный бог');
+    const before = api.calls.length;
+    await userEvent.dblClick(plus!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Отметить серию 6' }));
+    expect(await screen.findByText('6 из 12')).toBeInTheDocument();
+    const updates = () => api.calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
+    expect(updates()).toEqual([{ progress: 4 }]);
+    release();
+    const reloads = () => api.calls.slice(before).filter((c) => c.path.endsWith('/groups'));
+    await vi.waitFor(() => expect(reloads()).toHaveLength(1));
+    expect(updates()).toEqual([{ progress: 4 }, { progress: 5 }, { progress: 6 }]);
+  });
+
   it('предел серий — общее число, дальше «+» заблокирован', async () => {
     const api = fakeApi({ pages: [{ items: [{ entry: entry(1, 'Бездомный бог', 12, 12) }], next_cursor: null }] });
     await renderScreen(api);

@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Cover, Highlight, useRise } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
 import { type Hit, seedOf } from './model';
+import { sheetIntent } from '../diary/loadContent';
 import styles from './HitRow.module.css';
 
 interface Props {
@@ -27,7 +28,7 @@ export function HitRow({ hit, query, adding, onAdd, onOpen }: Props) {
         <Cover className={styles.thumb} src={hit.image} seed={seedOf(hit.key)} glyph={glyphOf(hit.name)} />
       </div>
       <div className={styles.main}>
-        <Button variant="row" className={styles.name} onClick={() => onOpen(hit)}><Highlight text={hit.name} query={query} /></Button>
+        <Button variant="row" className={styles.name} {...sheetIntent} onClick={() => onOpen(hit)}><Highlight text={hit.name} query={query} /></Button>
         <span className={styles.orig}>{[hit.original && <Highlight key="o" text={hit.original} query={query} />, meta].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</span>
         {!hit.canAdd && !hit.inDiary && <span className={styles.orig}>{t(`search.cannotAdd.${hit.reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</span>}
       </div>

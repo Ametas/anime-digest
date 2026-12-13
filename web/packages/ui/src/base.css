@@ -44,9 +44,10 @@ html[data-fest='1'] [data-snow]::after {
 /* блок, появившийся позже входа на экран (данные подгрузились, раскрылся список), проявляется мягко и без задержки очереди */
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
 
-[data-rise], [data-appear] { animation: appear 0.4s var(--out) backwards; }
+[data-rise], [data-appear] { animation: appear 0.24s var(--out) backwards; }
 
-html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+/* Сохраняем имя анимации: снятие data-enter не должно повторно скрывать уже видимые карточки. */
+html[data-enter] [data-rise] { animation-delay: min(120ms, calc(var(--i, 0) * 20ms)); }
 
 /*
  * Строка списка (`data-row`): по наведению проявляется подложка, а содержимое «отъезжает» от краёв transform-ом (размеры строки не меняются,
@@ -82,5 +83,5 @@ html[data-enter] [data-rise] { animation: rise 0.6s var(--out) backwards; animat
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-delay: 0ms !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -23,14 +23,14 @@ export interface CoverProps {
 
 /** Обложка тайтла 2:3. Постер приходит с адреса источника (хосты разрешает CSP), запасная — рисуется из токенов. Одна на весь проект. */
 export function Cover({ src, glyph, seed, meta, title, fill, className }: CoverProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
   const n = Math.abs(seed);
   // Адрес постера — данные внешнего источника: берём только https (как у ExternalLink), иначе рисуем запасную обложку.
-  const showPoster = Boolean(src) && isSafeExternalUrl(src ?? '') && !failed;
+  const showPoster = Boolean(src) && isSafeExternalUrl(src ?? '') && src !== failedSrc;
   return (
     <div className={clsx(styles.cover, styles[`tone${n % TONES}`], styles[`pat${Math.floor(n / TONES) % PATTERNS}`], fill && styles.fill, className)}>
       {showPoster ? (
-        <img className={styles.poster} src={src ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+        <img className={styles.poster} src={src ?? undefined} alt="" loading={fill ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer" onError={() => setFailedSrc(src ?? undefined)} />
       ) : (
         <>
           <span className={styles.meta}>{meta}</span>

@@ -1,9 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Sheet } from '@anime-hub/ui';
-import { SourceCardContent, SourceFranchiseContent } from '../search';
-import { FranchiseSheetContent } from './FranchiseSheet';
+import { useQuery } from '@tanstack/react-query';
+import { Sheet, SkeletonRows } from '@anime-hub/ui';
 import { useEntry, useFranchise } from './hooks';
-import { TitleSheetContent } from './TitleSheet';
+import { sheetContent } from './loadContent';
 import { useOpenTitle } from './useOpenTitle';
 
 /**
@@ -16,14 +15,16 @@ export function TitleSheetHost() {
   const entry = useEntry(titleId);
   const franchise = useFranchise(franchiseId);
   const open = titleId != null || franchiseId != null || sourceRef != null || sourceFranchiseRef != null;
+  // Запрос записи идёт параллельно с импортом. При сбое шторку по-прежнему можно закрыть.
+  const content = useQuery({ ...sheetContent, enabled: open });
+  const Content = content.data?.default;
   const card = titleId != null || (titleId == null && franchiseId == null && sourceRef != null);
   const title = titleId != null ? (entry.data?.title.name ?? t('diary.sheet.card')) : franchiseId != null ? (franchise.data?.name ?? t('diary.sheet.franchiseCard')) : sourceRef != null ? t('diary.sheet.card') : t('diary.sheet.franchiseCard');
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')} variant={card ? 'hero' : 'plain'}>
-      {titleId != null && <TitleSheetContent id={titleId} />}
-      {titleId == null && franchiseId != null && <FranchiseSheetContent id={franchiseId} />}
-      {titleId == null && franchiseId == null && sourceRef != null && <SourceCardContent source={sourceRef.source} externalId={sourceRef.externalId} />}
-      {titleId == null && franchiseId == null && sourceRef == null && sourceFranchiseRef != null && <SourceFranchiseContent source={sourceFranchiseRef.source} externalId={sourceFranchiseRef.externalId} />}
+      {open && content.isPending && <SkeletonRows rows={5} aria-label={t('diary.loading')} />}
+      {open && content.isError && <p role="alert">{t('diary.error')}</p>}
+      {open && Content && <Content titleId={titleId} franchiseId={franchiseId} sourceRef={sourceRef} sourceFranchiseRef={sourceFranchiseRef} />}
     </Sheet>
   );
 }
