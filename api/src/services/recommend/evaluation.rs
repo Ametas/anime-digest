@@ -32,7 +32,7 @@ const FEW_NEIGHBORS: usize = 10;
 const MANY_NEIGHBORS: usize = 20;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 17] = [
+const VARIANTS: [&str; 18] = [
     "popularity",
     "quality",
     "interest_k10",
@@ -50,6 +50,7 @@ const VARIANTS: [&str; 17] = [
     "full_family_035",
     "full_k10",
     "full_k5",
+    "full_pop15",
 ];
 
 /// Опыт над боевым порядком: другие веса классов признаков, параметры интереса, вес популярности.
@@ -97,8 +98,16 @@ const fn neighbors(n: usize) -> Experiment {
     }
 }
 
+const fn popularity(pop: f64) -> Experiment {
+    Experiment {
+        classes: PRODUCTION,
+        params: DEFAULT_PARAMS,
+        pop,
+    }
+}
+
 /// Опыты, идущие в [`VARIANTS`] после основных (в том же порядке).
-const EXPERIMENTS: [Experiment; 9] = [
+const EXPERIMENTS: [Experiment; 10] = [
     classes(1.0, 1.0, 0.5),
     classes(1.5, 1.0, 0.5),
     classes(3.0, 1.0, 0.5),
@@ -108,6 +117,7 @@ const EXPERIMENTS: [Experiment; 9] = [
     classes(2.0, 1.0, 0.35),
     neighbors(10),
     neighbors(5),
+    popularity(0.15),
 ];
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -116,7 +126,7 @@ pub struct EvalModel {
     /// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
     /// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
     /// (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
-    /// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях).
+    /// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -156,6 +166,8 @@ pub struct FranchiseReport {
     pub name: String,
     /// Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
     pub place: i64,
+    /// Место только по сходству с историей, без примеси популярности и качества (`interest`): разделяет «словарь не различает» и «популярность тянет вниз».
+    pub place_interest: i64,
     pub pool: i64,
     /// Перцентиль популярности убранной франшизы по каталогу, 0…1.
     pub popularity: f64,
@@ -355,6 +367,7 @@ pub(super) fn evaluate(
                 &scores[INTEREST],
                 target,
                 places[FULL],
+                places[INTEREST],
                 set.len(),
             );
             folds.push(Fold {
@@ -384,6 +397,7 @@ fn franchise_report(
     interest: &[f64],
     target: usize,
     place: f64,
+    place_interest: f64,
     pool: usize,
 ) -> FranchiseReport {
     let own: Vec<&TitleSignal> = titles
@@ -424,6 +438,7 @@ fn franchise_report(
     FranchiseReport {
         name,
         place: place.round() as i64,
+        place_interest: place_interest.round() as i64,
         pool: pool as i64,
         popularity: candidate.popularity,
         lookalikes: interest

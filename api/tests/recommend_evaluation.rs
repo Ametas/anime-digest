@@ -81,6 +81,7 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
             "full_family_035",
             "full_k10",
             "full_k5",
+            "full_pop15",
         ]
     );
     assert_eq!(
