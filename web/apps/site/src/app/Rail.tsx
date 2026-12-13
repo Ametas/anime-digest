@@ -6,7 +6,6 @@ import { NavLink } from 'react-router';
 import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
-import { useRecFacets } from '../features/recommendations';
 import { preloadPage } from './pages';
 import styles from './Rail.module.css';
 
@@ -30,9 +29,8 @@ export function Rail() {
   const { fest } = useLookState();
   const nav = useRef<HTMLElement>(null);
   useSlider(nav, "[aria-current='page']:not([data-logo])", null);
-  // пока функция «Рекомендации» выключена (API отвечает 404), пункта в меню нет
-  const hasRecs = useRecFacets().isSuccess;
-  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' || hasRecs));
+  // «Рекомендации» заморожены (решение владельца 13.12.2026, `docs/recommendations-state.md`): пункта в меню нет, экран по прямой ссылке остаётся за флагом API
+  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations'));
   const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
     if (path !== '/recommendations') preloadPage(path);
   };
