@@ -25,3 +25,5 @@
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .notes { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; font-size: 0.875rem; }
+
+.manualBlock { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }

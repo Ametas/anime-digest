@@ -98,3 +98,26 @@ export function useRunMetrics(runId: number | null, compare: number | null) {
     queryFn: async () => (await adminApi.GET('/v1/admin/tags/runs/{id}/metrics', { params: { path: { id: runId! }, query: compare ? { compare } : {} } })).data!,
   });
 }
+
+/** Ручной пилот без API поставщика: инструкция для чата, порция карточек и внесение ответа модели. Всегда словарь v3 (кандидат). */
+export function useManualInstructions() {
+  return useMutation({ mutationFn: async () => ok(await adminApi.GET('/v1/admin/tags/manual/instructions', { params: { query: { vocab_version: 'v3' } } })) });
+}
+
+export function useManualNext() {
+  return useMutation({
+    mutationFn: async (v: { sampleHeads: number; limit: number }) =>
+      ok(await adminApi.GET('/v1/admin/tags/manual/next', { params: { query: { vocab_version: 'v3', sample_heads: v.sampleHeads, limit: v.limit } } })),
+  });
+}
+
+export function useManualImport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { text: string; label: string }) =>
+      ok(await adminApi.POST('/v1/admin/tags/manual/import', { body: { vocab_version: 'v3', text: v.text, ...(v.label.trim() ? { label: v.label.trim() } : {}) } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, 'runs'] });
+    },
+  });
+}

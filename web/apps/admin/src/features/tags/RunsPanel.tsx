@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMoney } from '../../shared/format';
 import { EFFORTS } from '../arena/SettingsPanel';
 import { BatchForm } from './BatchForm';
+import { ManualPilot } from './ManualPilot';
 import { type TagsError, useStartRun, useTagRuns, useTagsOverview } from './hooks';
 import styles from './Tags.module.css';
 
@@ -52,6 +53,7 @@ export function RunsPanel({ selected, onOpen }: { selected: number | null; onOpe
     <Panel title={t('tags.title')} aside={t('tags.aside')} flow>
       <StartForm />
       <BatchForm />
+      <ManualPilot />
       {runs.isPending && <SkeletonRows rows={2} aria-label={t('common.loading')} />}
       {runs.data && items.length === 0 && <EmptyState title={t('tags.noRuns')} />}
       {items.length > 0 && (
