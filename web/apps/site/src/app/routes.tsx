@@ -1,4 +1,5 @@
 import { Navigate, type RouteObject } from 'react-router';
+import { pages } from './pages';
 import { Layout } from './Layout';
 
 /** Маршруты сайта. Экраны грузятся лениво: у каждого свой чанк. */
@@ -7,17 +8,17 @@ export const routes: RouteObject[] = [
     // Всё внутри — только по сессии (SessionGate); страница входа — отдельный HTML, не маршрут.
     Component: Layout,
     children: [
-      { path: '/', lazy: async () => ({ Component: (await import('../pages/home')).HomePage }) },
-      { path: '/diary', lazy: async () => ({ Component: (await import('../pages/diary')).DiaryPage }) },
-      { path: '/schedule', lazy: async () => ({ Component: (await import('../pages/schedule')).SchedulePage }) },
+      { path: '/', lazy: pages['/'] },
+      { path: '/diary', lazy: pages['/diary'] },
+      { path: '/schedule', lazy: pages['/schedule'] },
       { path: '/recommendations', lazy: async () => ({ Component: (await import('../pages/recommendations')).RecommendationsPage }) },
-      { path: '/search', lazy: async () => ({ Component: (await import('../pages/search')).SearchPage }) },
-      { path: '/stats', lazy: async () => ({ Component: (await import('../pages/stats')).StatsPage }) },
-      { path: '/friends', lazy: async () => ({ Component: (await import('../pages/friends')).FriendsPage }) },
+      { path: '/search', lazy: pages['/search'] },
+      { path: '/stats', lazy: pages['/stats'] },
+      { path: '/friends', lazy: pages['/friends'] },
       { path: '/friends/:linkId', lazy: async () => ({ Component: (await import('../pages/friends')).FriendPage }) },
-      { path: '/settings', lazy: async () => ({ Component: (await import('../pages/settings')).SettingsPage }) },
+      { path: '/settings', lazy: pages['/settings'] },
       { path: '/admin/*', lazy: async () => ({ Component: (await import('../pages/admin')).AdminPage }) },
-      { path: '/pro', lazy: async () => ({ Component: (await import('../pages/pro')).ProPage }) },
+      { path: '/pro', lazy: pages['/pro'] },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

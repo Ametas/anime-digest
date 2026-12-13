@@ -26,6 +26,9 @@ export function SeasonFx({ season, light, on }: Props) {
     let ps: Particle[] = [];
     let raf = 0;
     let last = performance.now();
+    // Декоративный фон не требует 120–240 перерисовок в секунду на быстрых дисплеях.
+    const interval = 1000 / 60;
+    let next = last;
     const size = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = window.innerWidth;
@@ -35,20 +38,26 @@ export function SeasonFx({ season, light, on }: Props) {
       ps = build(season, light, w, h);
     };
     const loop = (ts: number) => {
-      const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+      raf = requestAnimationFrame(loop);
+      if (ts + 0.5 < next) return;
+      next = ts - next >= interval ? ts + interval : next + interval;
+      const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000));
       last = ts;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       step(ps, dt, season, light, w, h);
       ps.forEach((p) => draw(ctx, p, season, ts / 1000, light));
-      raf = requestAnimationFrame(loop);
     };
     const onVisibility = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); }
+      if (!document.hidden) {
+        last = performance.now();
+        next = last;
+        raf = requestAnimationFrame(loop);
+      }
     };
     size();
-    raf = requestAnimationFrame(loop);
+    onVisibility();
     window.addEventListener('resize', size);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {

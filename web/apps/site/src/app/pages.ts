@@ -1,0 +1,17 @@
+import { preload } from '../preload';
+
+/** Роутер и меню используют одни импорты. Загрузка модуля не запускает запросы страницы. */
+export const pages = {
+  '/': async () => ({ Component: (await import('../pages/home')).HomePage }),
+  '/diary': async () => ({ Component: (await import('../pages/diary')).DiaryPage }),
+  '/schedule': async () => ({ Component: (await import('../pages/schedule')).SchedulePage }),
+  '/search': async () => ({ Component: (await import('../pages/search')).SearchPage }),
+  '/stats': async () => ({ Component: (await import('../pages/stats')).StatsPage }),
+  '/friends': async () => ({ Component: (await import('../pages/friends')).FriendsPage }),
+  '/settings': async () => ({ Component: (await import('../pages/settings')).SettingsPage }),
+  '/pro': async () => ({ Component: (await import('../pages/pro')).ProPage }),
+};
+
+export function preloadPage(path: keyof typeof pages) {
+  preload(pages[path]);
+}

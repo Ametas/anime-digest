@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { useContinue } from './hooks';
 import { TitleSheetHost } from './TitleSheetHost';
 
 const title = { id: 1, name: 'Данданн', name_orig: 'Dandadan', release_status: 'ongoing', episodes_aired: 9, episodes_total: 12, kind: 'tv', year: 2024, franchise_id: 7, sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] };
@@ -21,7 +22,7 @@ interface Call { method: string; path: string; body: unknown }
 /** Ссылка «где смотрю» у записи 1: состояние фальшивого API (задаётся и читается тестами). */
 const link: { current: null | { url: string; host: string; status: string; updated_at: string }; reject: number | null } = { current: null, reject: null };
 
-function fakeApi() {
+function fakeApi(detail?: Promise<Response>) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -30,7 +31,8 @@ function fakeApi() {
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     switch (`${req.method} ${path}`) {
       case 'GET /v1/me': return ok({ user_id: 1, timezone: 'UTC' });
-      case 'GET /v1/me/diary/entries/1': return ok(entry);
+      case 'GET /v1/me/diary/entries': return ok({ items: [entry] });
+      case 'GET /v1/me/diary/entries/1': return detail ?? ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
       case 'GET /v1/catalog/sources': return ok({ default_source: 'shikimori', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'anilibria', name: 'AniLiberty' }, { code: 'annict', name: 'Annict' }, { code: 'kitsu', name: 'Kitsu' }] });
       case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', upcoming: [{ episode: 1, at: '2026-12-13T14:30:00Z', estimated: false }, { episode: 2, at: '2026-12-20T14:30:00Z', estimated: true }], sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
@@ -58,12 +60,19 @@ function fakeApi() {
   return calls;
 }
 
-async function renderAt(url: string) {
+function ActiveContinue() {
+  useContinue();
+  return null;
+}
+
+async function renderAt(url: string, withContinue = false) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (withContinue) client.setQueryData(['diary', 'continue'], entry);
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   return render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter initialEntries={[url]}><TitleSheetHost /></MemoryRouter></UiProvider>
+      <QueryClientProvider client={client}>
+        <UiProvider><MemoryRouter initialEntries={[url]}>{withContinue && <ActiveContinue />}<TitleSheetHost /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -72,6 +81,17 @@ async function renderAt(url: string) {
 afterEach(() => { vi.unstubAllGlobals(); link.current = null; link.reject = null; });
 
 describe('шторка карточки тайтла', () => {
+  it('показывает открытую запись до ответа API, затем заменяет её актуальной', async () => {
+    let finish!: (response: Response) => void;
+    const calls = fakeApi(new Promise<Response>((resolve) => { finish = resolve; }));
+    await renderAt('/?title=1', true);
+    const dialog = await screen.findByRole('dialog', { name: 'Данданн' });
+    expect(await within(dialog).findByText('6 / 12')).toBeInTheDocument();
+    finish(Response.json({ ...entry, progress: 8 }));
+    expect(await within(dialog).findByText('8 / 12')).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === '/v1/me/diary/entries/1')).toHaveLength(1);
+  });
+
   it('показывает статус, прогресс, источники и состав франшизы', async () => {
     fakeApi();
     await renderAt('/?title=1');

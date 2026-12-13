@@ -17,6 +17,17 @@ describe('Cover', () => {
     expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
   });
 
+  it('после ошибки показывает новый постер, обложка фона загружается сразу', () => {
+    const { container, rerender } = render(<Cover glyph="А" seed={1} src="https://img.example/1.jpg" />);
+    const first = container.querySelector('img')!;
+    expect(first).toHaveAttribute('loading', 'lazy');
+    fireEvent.error(first);
+    rerender(<Cover glyph="Б" seed={2} src="https://img.example/2.jpg" fill />);
+    const next = container.querySelector('img');
+    expect(next).toHaveAttribute('src', 'https://img.example/2.jpg');
+    expect(next).toHaveAttribute('loading', 'eager');
+  });
+
   it('постер не загрузился (хост не разрешён CSP) — возвращается нарисованная обложка', () => {
     const { container, getByText } = render(<Cover src="https://img.example/p.jpg" glyph="Ф" seed={1} title="Фрирен" />);
     fireEvent.error(container.querySelector('img')!);

@@ -1,6 +1,7 @@
 {
   "name": "@anime-hub/ui",
   "private": true,
+  "sideEffects": ["**/*.css"],
   "type": "module",
   "version": "0.0.0",
   "exports": {

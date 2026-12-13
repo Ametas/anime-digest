@@ -1,6 +1,7 @@
 {
   "name": "@anime-hub/site",
   "private": true,
+  "sideEffects": ["**/*.css", "./src/main.tsx", "./src/login.tsx"],
   "type": "module",
   "version": "0.0.0",
   "scripts": {

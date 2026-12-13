@@ -12,7 +12,7 @@ type Item = components['schemas']['OnHoldItem'];
 function Slide({ item }: { item: Item }) {
   const { t } = useTranslation('site');
   const rise = useRise();
-  const patch = usePatchEntry();
+  const patch = usePatchEntry(item.title.id);
   const { openTitle } = useOpenTitle();
   const { title, progress } = item;
   return (

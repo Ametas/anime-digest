@@ -110,8 +110,8 @@ fn problem_page(
     status: SearchStatus,
     retryable: bool,
     retry_after: Option<u64>,
-) -> FranchisePage {
-    FranchisePage {
+) -> Box<FranchisePage> {
+    Box::new(FranchisePage {
         source: settings.code.to_string(),
         status,
         retryable,
@@ -128,7 +128,7 @@ fn problem_page(
         has_more: false,
         attribution: settings.attribution.clone(),
         items: Vec::new(),
-    }
+    })
 }
 
 fn key(prefix: &str, source: &str, ext: &str) -> String {
@@ -162,7 +162,7 @@ pub async fn franchise(
     let cached =
         match load_composition(state, user_id, settings, provider.as_ref(), ext, page).await {
             Ok(c) => c,
-            Err(problem) => return Ok(problem), // квота, сбой источника или «франшизы нет»: готовая страница-ответ
+            Err(problem) => return Ok(*problem), // квота, сбой источника или «франшизы нет»: готовая страница-ответ
         };
     let main_only = match req.main_only {
         Some(v) => v,
@@ -180,7 +180,7 @@ async fn load_composition(
     provider: &dyn crate::services::providers::Provider,
     ext: &str,
     page: i64,
-) -> Result<Cached, FranchisePage> {
+) -> Result<Cached, Box<FranchisePage>> {
     let ttl = settings.cache_ttl;
     let k = key(&state.config.rate.prefix, settings.code, ext);
     let mut found = if ttl.is_zero() {

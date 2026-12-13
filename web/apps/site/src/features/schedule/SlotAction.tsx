@@ -8,7 +8,7 @@ import { canMark, episodeLabel, type ScheduleItem } from './model';
 /** Действие над строкой расписания: «Отметить серию N» у «Смотрю», метка статуса у остальных записей, «В дневник» у тайтла вне дневника. */
 export function SlotAction({ item }: { item: ScheduleItem }) {
   const { t } = useTranslation('site');
-  const patch = usePatchEntry();
+  const patch = usePatchEntry(item.title.id);
   const add = useAddToDiary();
   const refresh = useRefreshSchedule();
   const name = item.title.name;
