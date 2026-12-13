@@ -12,6 +12,7 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::tags::{
         batch::{self, BatchPreview, Scope, StartBatch},
+        manual::{self, ManualCards, ManualImport, ManualImportResult, ManualInstructions},
         metrics::{self, TagRunMetrics},
         review::{self, PutTagReview, TagReviewItem, TagReviewPage},
         runs::{self, MAX_RUN_TITLES, StartRun, TagRunView},
@@ -144,6 +145,67 @@ pub async fn start_batch(
     Ok((
         StatusCode::CREATED,
         Json(batch::start(&state.db, &state.llm, owner, &body).await?),
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ManualInstructionsQuery {
+    /// Версия словаря (`v2` или `v3`); без значения — действующая.
+    pub vocab_version: Option<String>,
+}
+
+/// Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
+#[utoipa::path(get, path = "/v1/admin/tags/manual/instructions", operation_id = "tags_manual_instructions", tag = "admin", security(("service_token" = [])), params(ManualInstructionsQuery),
+    responses((status = 200, body = ManualInstructions), (status = 400, body = Problem, content_type = "application/problem+json")))]
+pub async fn manual_instructions(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiQuery(q): ApiQuery<ManualInstructionsQuery>,
+) -> Result<Json<ManualInstructions>, ApiError> {
+    owner(&state, admin).await?;
+    Ok(Json(manual::instructions(q.vocab_version.as_deref())?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ManualCardsQuery {
+    /// Версия словаря (`v2` или `v3`); без значения — действующая.
+    pub vocab_version: Option<String>,
+    /// Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки).
+    pub sample_heads: Option<i64>,
+    /// Сколько карточек в порции (1–100, по умолчанию 40).
+    pub limit: Option<i64>,
+}
+
+/// Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми.
+#[utoipa::path(get, path = "/v1/admin/tags/manual/next", operation_id = "tags_manual_next", tag = "admin", security(("service_token" = [])), params(ManualCardsQuery),
+    responses((status = 200, body = ManualCards), (status = 400, body = Problem, content_type = "application/problem+json")))]
+pub async fn manual_next(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiQuery(q): ApiQuery<ManualCardsQuery>,
+) -> Result<Json<ManualCards>, ApiError> {
+    let owner = owner(&state, admin).await?;
+    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads)?;
+    Ok(Json(
+        manual::next_cards(&state.db, owner, &scope, q.limit).await?,
+    ))
+}
+
+/// Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+#[utoipa::path(post, path = "/v1/admin/tags/manual/import", operation_id = "tags_manual_import", tag = "admin", security(("service_token" = [])),
+    request_body = ManualImport,
+    responses((status = 201, body = ManualImportResult), (status = 400, body = Problem, content_type = "application/problem+json")))]
+pub async fn manual_import(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<ManualImport>,
+) -> Result<(StatusCode, Json<ManualImportResult>), ApiError> {
+    let owner = owner(&state, admin).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(manual::import(&state.db, owner, &body).await?),
     ))
 }
 
