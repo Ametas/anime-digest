@@ -7,7 +7,7 @@ import { type EvaluationScope, useEvaluate } from './hooks';
 import styles from './Recs.module.css';
 
 /** Порядок строк: простые правила, потом варианты модели (число соседей, примесь популярности), потом порядок подбора целиком. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
-const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x15', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_no_families', 'full_family_035', 'full_k10', 'full_k5'] as const;
+const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x15', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_no_families', 'full_family_035', 'full_k10', 'full_k5', 'full_pop15'] as const;
 
 /** Режимы оценки: действующий словарь на всём каталоге либо два словаря на одной выборке пилота (тайтлы, размеченные v3). */
 const SCOPES: Record<string, EvaluationScope> = { v2: { vocab: 'v2' }, 'v2-sample': { vocab: 'v2', onlyTaggedIn: 'v3' }, 'v3-sample': { vocab: 'v3', onlyTaggedIn: 'v3' } };
@@ -91,6 +91,7 @@ export function RecsScreen() {
             columns={[
               { key: 'name', label: t('recs.breakdown.franchise') },
               { key: 'place', label: t('recs.breakdown.place') },
+              { key: 'placeInterest', label: t('recs.breakdown.placeInterest') },
               { key: 'twins', label: t('recs.breakdown.lookalikes') },
               { key: 'pop', label: t('recs.breakdown.popularity') },
               { key: 'near', label: t('recs.breakdown.neighbors') },
@@ -101,6 +102,7 @@ export function RecsScreen() {
               cells: [
                 f.name,
                 `${number(f.place)} / ${number(f.pool)}`,
+                number(f.place_interest),
                 number(f.lookalikes),
                 percent(f.popularity),
                 f.neighbors.map((n) => `${n.name} (${dec.format(n.similarity)})`).join(', ') || '—',

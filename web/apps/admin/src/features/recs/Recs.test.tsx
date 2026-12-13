@@ -10,8 +10,8 @@ const model = (key: string, extra: object = {}) => ({ key, percentile: 0.5, perc
 const report = {
   median_lookalikes: 37,
   franchises: [
-    { name: 'Re:Zero', place: 812, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
-    { name: 'Frieren', place: 4, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
+    { name: 'Re:Zero', place: 812, place_interest: 95, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
+    { name: 'Frieren', place: 4, place_interest: 6, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
   ],
   folds: 30, tune_folds: 14, report_folds: 16, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000],
   models: [
@@ -44,6 +44,7 @@ describe('оценка подбора в админке', () => {
     const breakdown = screen.getByRole('table', { name: 'Разбор по франшизам: что модель находила хуже всего' });
     expect(breakdown).toHaveTextContent('Re:Zero');
     expect(breakdown).toHaveTextContent('812 / 4 800');
+    expect(breakdown).toHaveTextContent('Без популярности');
     expect(breakdown).toHaveTextContent('Shield Hero (0,71)');
     expect(breakdown).toHaveTextContent('Политика и интриги');
     expect(screen.getByText('37')).toBeInTheDocument();
