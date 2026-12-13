@@ -27,6 +27,9 @@ function api(over: { review?: object } = {}) {
     if (c.path === '/v1/admin/tags/runs' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 4, status: 'running', done: 0 } };
     if (c.path === '/v1/admin/tags/batch/preview') return { body: { titles: 3, pending_total: 3, max_titles: 20000, estimated_cost: 0.0066 } };
     if (c.path === '/v1/admin/tags/batch' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 5, mode: 'batch', status: 'running', done: 0, planned: 3 } };
+    if (c.path === '/v1/admin/tags/manual/instructions') return { body: { text: 'ПРАВИЛА v3' } };
+    if (c.path === '/v1/admin/tags/manual/next') return { body: { remaining: 7, count: 2, text: '### 1\nКарточка' } };
+    if (c.path === '/v1/admin/tags/manual/import' && c.method === 'POST') return { status: 201, body: { run_id: 9, stored: 2, dropped_tags: 1, skipped_ids: 0, bad_lines: 0 } };
     if (c.path === '/v1/admin/tags/runs/3/titles') return { body: over.review ?? { items: [ITEM], total: 2, reviewed: 1 } };
     if (c.path === '/v1/admin/tags/runs/3/titles/11/review') return { body: { ...ITEM, reviewed: true } };
     if (c.path === '/v1/admin/tags/runs/3/metrics') return { body: METRICS };
@@ -70,6 +73,21 @@ describe('теги каталога в админке', () => {
     expect(calls.find((c) => c.path === '/v1/admin/tags/batch/preview')?.query).toBe('?model=claude-sonnet-5-5&vocab_version=v3&sample_heads=1000');
     await userEvent.click(screen.getByRole('button', { name: 'Запустить пакет (3)' }));
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/batch')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low', limit: null, vocab_version: 'v3', sample_heads: 1000 }));
+  });
+
+  it('ручной пилот: инструкция, порция карточек и внесение ответа модели', async () => {
+    const calls = api();
+    await renderApp(<TagsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Инструкция для чата' }));
+    expect(await screen.findByDisplayValue('ПРАВИЛА v3')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Взять порцию' }));
+    expect(await screen.findByText('В порции 2, всего осталось неразмеченных: 7.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/v1/admin/tags/manual/next')?.query).toBe('?vocab_version=v3&sample_heads=300&limit=40');
+    await userEvent.click(screen.getByRole('textbox', { name: 'Ответ модели' }));
+    await userEvent.paste('{"id": 1, "unknown": false, "tags": ["level_system"]}');
+    await userEvent.click(screen.getByRole('button', { name: 'Внести ответ' }));
+    expect(await screen.findByText(/Сохранено тайтлов: 2\. Отброшено чужих тегов: 1/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/manual/import')?.body).toEqual({ vocab_version: 'v3', text: '{"id": 1, "unknown": false, "tags": ["level_system"]}', label: 'gpt' });
   });
 
   it('проверка: неотмеченные теги верные, отмеченные уходят как неверные вместе с «чего не хватает»', async () => {

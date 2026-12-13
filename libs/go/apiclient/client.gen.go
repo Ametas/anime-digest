@@ -1693,6 +1693,52 @@ type ListView struct {
 	Tracked *bool `json:"tracked,omitempty"`
 }
 
+// ManualCards defines model for ManualCards.
+type ManualCards struct {
+	// Count Сколько карточек в этой порции.
+	Count int64 `json:"count"`
+
+	// Remaining Сколько тайтлов выборки ещё не размечено (с учётом уже внесённых вручную).
+	Remaining int64 `json:"remaining"`
+
+	// Text Карточки подряд: каждая начинается со строки `### <id>`.
+	Text string `json:"text"`
+}
+
+// ManualImport defines model for ManualImport.
+type ManualImport struct {
+	// Label Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.
+	Label *string `json:"label"`
+
+	// Text Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).
+	Text string `json:"text"`
+
+	// VocabVersion Версия словаря (`v2` или `v3`); `null` — действующая.
+	VocabVersion *string `json:"vocab_version"`
+}
+
+// ManualImportResult defines model for ManualImportResult.
+type ManualImportResult struct {
+	// BadLines Строк ответа, которые не удалось разобрать.
+	BadLines int64 `json:"bad_lines"`
+
+	// DroppedTags Сколько тегов отброшено как чужие словарю (опечатки, выдумки модели).
+	DroppedTags int64 `json:"dropped_tags"`
+	RunId       int64 `json:"run_id"`
+
+	// SkippedIds Номера, которых нет среди видимых тайтлов, и повторы одного номера.
+	SkippedIds int64 `json:"skipped_ids"`
+
+	// Stored Сколько тайтлов сохранено.
+	Stored int64 `json:"stored"`
+}
+
+// ManualInstructions defines model for ManualInstructions.
+type ManualInstructions struct {
+	// Text Текст, который вставляется в чат один раз перед первой порцией: системные правила разметки и словарь, плюс формат ответа для порции.
+	Text string `json:"text"`
+}
+
 // MatchedTag Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
 type MatchedTag struct {
 	Bucket *string `json:"bucket"`
@@ -3504,6 +3550,24 @@ type TagsBatchPreviewParams struct {
 	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
 }
 
+// TagsManualInstructionsParams defines parameters for TagsManualInstructions.
+type TagsManualInstructionsParams struct {
+	// VocabVersion Версия словаря (`v2` или `v3`); без значения — действующая.
+	VocabVersion *string `form:"vocab_version,omitempty" json:"vocab_version,omitempty"`
+}
+
+// TagsManualNextParams defines parameters for TagsManualNext.
+type TagsManualNextParams struct {
+	// VocabVersion Версия словаря (`v2` или `v3`); без значения — действующая.
+	VocabVersion *string `form:"vocab_version,omitempty" json:"vocab_version,omitempty"`
+
+	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки).
+	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
+
+	// Limit Сколько карточек в порции (1–100, по умолчанию 40).
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // TagsRunMetricsParams defines parameters for TagsRunMetrics.
 type TagsRunMetricsParams struct {
 	// Compare Второй прогон для сравнения согласованности (та же модель ещё раз или другая).
@@ -3792,6 +3856,9 @@ type AdminPutJSONRequestBody = PutAppearance
 
 // TagsStartBatchJSONRequestBody defines body for TagsStartBatch for application/json ContentType.
 type TagsStartBatchJSONRequestBody = StartBatch
+
+// TagsManualImportJSONRequestBody defines body for TagsManualImport for application/json ContentType.
+type TagsManualImportJSONRequestBody = ManualImport
 
 // TagsStartRunJSONRequestBody defines body for TagsStartRun for application/json ContentType.
 type TagsStartRunJSONRequestBody = StartRun
@@ -4391,6 +4458,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
 	TagsBatchPreview(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsManualImportWithBody Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+	TagsManualImportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsManualImport Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+	TagsManualImport(ctx context.Context, body TagsManualImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsManualInstructions Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
+	//
+	// Corresponds with GET /v1/admin/tags/manual/instructions (the `TagsManualInstructions` operationId).
+	TagsManualInstructions(ctx context.Context, params *TagsManualInstructionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TagsManualNext Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми.
+	//
+	// Corresponds with GET /v1/admin/tags/manual/next (the `TagsManualNext` operationId).
+	TagsManualNext(ctx context.Context, params *TagsManualNextParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TagsListRuns Последние прогоны.
 	//
@@ -6254,6 +6345,70 @@ func (c *Client) TagsStartBatch(ctx context.Context, body TagsStartBatchJSONRequ
 // Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
 func (c *Client) TagsBatchPreview(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTagsBatchPreviewRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsManualImportWithBody Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+func (c *Client) TagsManualImportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsManualImportRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsManualImport Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+func (c *Client) TagsManualImport(ctx context.Context, body TagsManualImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsManualImportRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsManualInstructions Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
+//
+// Corresponds with GET /v1/admin/tags/manual/instructions (the `TagsManualInstructions` operationId).
+func (c *Client) TagsManualInstructions(ctx context.Context, params *TagsManualInstructionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsManualInstructionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TagsManualNext Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми.
+//
+// Corresponds with GET /v1/admin/tags/manual/next (the `TagsManualNext` operationId).
+func (c *Client) TagsManualNext(ctx context.Context, params *TagsManualNextParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTagsManualNextRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10420,6 +10575,178 @@ func NewTagsBatchPreviewRequest(server string, params *TagsBatchPreviewParams) (
 		if params.SampleHeads != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sample_heads", *params.SampleHeads, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsManualImportRequest calls the generic TagsManualImport builder with application/json body
+func NewTagsManualImportRequest(server string, body TagsManualImportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTagsManualImportRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTagsManualImportRequestWithBody constructs an http.Request for the TagsManualImport method, with any body, and a specified content type
+func NewTagsManualImportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/manual/import"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTagsManualInstructionsRequest constructs an http.Request for the TagsManualInstructions method
+func NewTagsManualInstructionsRequest(server string, params *TagsManualInstructionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/manual/instructions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.VocabVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vocab_version", *params.VocabVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTagsManualNextRequest constructs an http.Request for the TagsManualNext method
+func NewTagsManualNextRequest(server string, params *TagsManualNextParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/tags/manual/next"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.VocabVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vocab_version", *params.VocabVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SampleHeads != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sample_heads", *params.SampleHeads, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -16054,6 +16381,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/tags/batch/preview (the `TagsBatchPreview` operationId).
 	TagsBatchPreviewWithResponse(ctx context.Context, params *TagsBatchPreviewParams, reqEditors ...RequestEditorFn) (*TagsBatchPreviewResponse, error)
 
+	// TagsManualImportWithBodyWithResponse Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+	TagsManualImportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsManualImportResponse, error)
+
+	// TagsManualImportWithResponse Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+	TagsManualImportWithResponse(ctx context.Context, body TagsManualImportJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsManualImportResponse, error)
+
+	// TagsManualInstructionsWithResponse Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/manual/instructions (the `TagsManualInstructions` operationId).
+	TagsManualInstructionsWithResponse(ctx context.Context, params *TagsManualInstructionsParams, reqEditors ...RequestEditorFn) (*TagsManualInstructionsResponse, error)
+
+	// TagsManualNextWithResponse Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/tags/manual/next (the `TagsManualNext` operationId).
+	TagsManualNextWithResponse(ctx context.Context, params *TagsManualNextParams, reqEditors ...RequestEditorFn) (*TagsManualNextResponse, error)
+
 	// TagsListRunsWithResponse Последние прогоны.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -19296,6 +19651,150 @@ func (r TagsBatchPreviewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TagsBatchPreviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsManualImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ManualImportResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r TagsManualImportResponse) GetJSON201() *ManualImportResult {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsManualImportResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsManualImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsManualImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsManualImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsManualImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsManualInstructionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManualInstructions
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsManualInstructionsResponse) GetJSON200() *ManualInstructions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsManualInstructionsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsManualInstructionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsManualInstructionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsManualInstructionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsManualInstructionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TagsManualNextResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManualCards
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TagsManualNextResponse) GetJSON200() *ManualCards {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TagsManualNextResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r TagsManualNextResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TagsManualNextResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TagsManualNextResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TagsManualNextResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26439,6 +26938,58 @@ func (c *ClientWithResponses) TagsBatchPreviewWithResponse(ctx context.Context, 
 	return ParseTagsBatchPreviewResponse(rsp)
 }
 
+// TagsManualImportWithBodyWithResponse Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+func (c *ClientWithResponses) TagsManualImportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TagsManualImportResponse, error) {
+	rsp, err := c.TagsManualImportWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsManualImportResponse(rsp)
+}
+
+// TagsManualImportWithResponse Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/tags/manual/import (the `TagsManualImport` operationId).
+func (c *ClientWithResponses) TagsManualImportWithResponse(ctx context.Context, body TagsManualImportJSONRequestBody, reqEditors ...RequestEditorFn) (*TagsManualImportResponse, error) {
+	rsp, err := c.TagsManualImport(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsManualImportResponse(rsp)
+}
+
+// TagsManualInstructionsWithResponse Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/manual/instructions (the `TagsManualInstructions` operationId).
+func (c *ClientWithResponses) TagsManualInstructionsWithResponse(ctx context.Context, params *TagsManualInstructionsParams, reqEditors ...RequestEditorFn) (*TagsManualInstructionsResponse, error) {
+	rsp, err := c.TagsManualInstructions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsManualInstructionsResponse(rsp)
+}
+
+// TagsManualNextWithResponse Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/tags/manual/next (the `TagsManualNext` operationId).
+func (c *ClientWithResponses) TagsManualNextWithResponse(ctx context.Context, params *TagsManualNextParams, reqEditors ...RequestEditorFn) (*TagsManualNextResponse, error) {
+	rsp, err := c.TagsManualNext(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTagsManualNextResponse(rsp)
+}
+
 // TagsListRunsWithResponse Последние прогоны.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -30079,6 +30630,105 @@ func ParseTagsBatchPreviewResponse(rsp *http.Response) (*TagsBatchPreviewRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsManualImportResponse parses an HTTP response from a TagsManualImportWithResponse call
+func ParseTagsManualImportResponse(rsp *http.Response) (*TagsManualImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsManualImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ManualImportResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsManualInstructionsResponse parses an HTTP response from a TagsManualInstructionsWithResponse call
+func ParseTagsManualInstructionsResponse(rsp *http.Response) (*TagsManualInstructionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsManualInstructionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManualInstructions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTagsManualNextResponse parses an HTTP response from a TagsManualNextWithResponse call
+func ParseTagsManualNextResponse(rsp *http.Response) (*TagsManualNextResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TagsManualNextResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManualCards
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

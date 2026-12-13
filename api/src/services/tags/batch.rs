@@ -94,13 +94,22 @@ const MAX_ATTEMPTS: i64 = 2;
 
 /// Видимые тайтлы без боевой разметки этой версии словаря, самые популярные первыми; тайтлы, не давшиеся `MAX_ATTEMPTS` раз, пропускаются. С выборкой — только
 /// франшизы дневника `owner` (все их тайтлы: профиль и «франшиза без одной» нужны целиком) и `heads` случайных голов франшиз.
-async fn pending(db: &PgPool, scope: &Scope, owner: i64, limit: i64) -> Result<Vec<i64>, ApiError> {
+///
+/// `count_manual`: считать ли размеченными тайтлы, теги которых внесены вручную (`manual:…`). Ручной пилот их считает (порция не повторяется), пакет через API нет:
+/// он должен переразметить ту же выборку моделью, чтобы подтвердить ручной результат.
+pub(super) async fn pending(
+    db: &PgPool,
+    scope: &Scope,
+    owner: i64,
+    limit: i64,
+    count_manual: bool,
+) -> Result<Vec<i64>, ApiError> {
     Ok(sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t
          where ",
         visible!("t"),
         " and not ",
-        tagged_in!("t", "$1"),
+        tagged_in!("t", "$1", "($6 or r.model not like 'manual:%')"),
         " and (select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
                 where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is not null) < $3
            and ($4::bigint is null
@@ -120,6 +129,7 @@ async fn pending(db: &PgPool, scope: &Scope, owner: i64, limit: i64) -> Result<V
     .bind(MAX_ATTEMPTS)
     .bind(scope.sample_heads)
     .bind(owner)
+    .bind(count_manual)
     .fetch_all(db)
     .await?)
 }
@@ -166,7 +176,7 @@ pub async fn preview(
 ) -> Result<BatchPreview, ApiError> {
     let model = model_for_batch(llm, model_id, None)?;
     let max = llm.config().tags_batch_max_titles;
-    let all = pending(db, scope, owner, max).await?;
+    let all = pending(db, scope, owner, max, false).await?;
     let take = wanted(llm, limit)?.min(i64::try_from(all.len()).unwrap_or(i64::MAX));
     let per_title = model.price.map(|p| {
         (EST_CARD_TOKENS * p.input
@@ -202,7 +212,7 @@ pub async fn start(
         ));
     }
     let scope = Scope::parse(req.vocab_version.as_deref(), req.sample_heads)?;
-    let ids = pending(db, &scope, owner, wanted(llm, req.limit)?).await?;
+    let ids = pending(db, &scope, owner, wanted(llm, req.limit)?, false).await?;
     if ids.is_empty() {
         return Err(ApiError::Conflict(
             "every visible title is already tagged".into(),

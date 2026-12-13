@@ -573,6 +573,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tags/manual/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Внести ответ модели: разбирается строго по словарю версии и сохраняется прогоном `manual:<метка>`. */
+        post: operations["tags_manual_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/manual/instructions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен). */
+        get: operations["tags_manual_instructions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tags/manual/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Следующая порция карточек для ручной разметки: ещё не размеченные тайтлы выборки, самые популярные первыми. */
+        get: operations["tags_manual_next"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/tags/runs": {
         parameters: {
             query?: never;
@@ -1307,6 +1358,56 @@ export interface components {
             plan_code: string;
             /** @description Причина: попадает в аудит. */
             reason: string;
+        };
+        ManualCards: {
+            /**
+             * Format: int64
+             * @description Сколько карточек в этой порции.
+             */
+            count: number;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов выборки ещё не размечено (с учётом уже внесённых вручную).
+             */
+            remaining: number;
+            /** @description Карточки подряд: каждая начинается со строки `### <id>`. */
+            text: string;
+        };
+        ManualImport: {
+            /** @description Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`. */
+            label?: string | null;
+            /** @description Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив). */
+            text: string;
+            /** @description Версия словаря (`v2` или `v3`); `null` — действующая. */
+            vocab_version?: string | null;
+        };
+        ManualImportResult: {
+            /**
+             * Format: int64
+             * @description Строк ответа, которые не удалось разобрать.
+             */
+            bad_lines: number;
+            /**
+             * Format: int64
+             * @description Сколько тегов отброшено как чужие словарю (опечатки, выдумки модели).
+             */
+            dropped_tags: number;
+            /** Format: int64 */
+            run_id: number;
+            /**
+             * Format: int64
+             * @description Номера, которых нет среди видимых тайтлов, и повторы одного номера.
+             */
+            skipped_ids: number;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов сохранено.
+             */
+            stored: number;
+        };
+        ManualInstructions: {
+            /** @description Текст, который вставляется в чат один раз перед первой порцией: системные правила разметки и словарь, плюс формат ответа для порции. */
+            text: string;
         };
         MissingNote: {
             missing: string;
@@ -3365,6 +3466,101 @@ export interface operations {
             };
             /** @description Такой модели нет */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_manual_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualImport"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualImportResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_manual_instructions: {
+        parameters: {
+            query?: {
+                /** @description Версия словаря (`v2` или `v3`); без значения — действующая. */
+                vocab_version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualInstructions"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_manual_next: {
+        parameters: {
+            query?: {
+                /** @description Версия словаря (`v2` или `v3`); без значения — действующая. */
+                vocab_version?: string;
+                /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки). */
+                sample_heads?: number;
+                /** @description Сколько карточек в порции (1–100, по умолчанию 40). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualCards"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

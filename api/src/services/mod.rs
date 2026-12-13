@@ -25,12 +25,16 @@ macro_rules! visible {
     };
 }
 
-/// SQL-условие «тайтл размечен боевым прогоном словаря этой версии без ошибки» (псевдоним `catalog.titles` и номер параметра версии — аргументы).
+/// SQL-условие «тайтл размечен боевым прогоном словаря этой версии без ошибки» (псевдоним `catalog.titles` и номер параметра версии — аргументы; третий
+/// необязательный аргумент — дополнительное условие над прогоном `r`).
 macro_rules! tagged_in {
     ($t:literal, $v:literal) => {
+        tagged_in!($t, $v, "true")
+    };
+    ($t:literal, $v:literal, $extra:literal) => {
         concat!(
             "exists (select 1 from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
-                      where rt.title_id = ", $t, ".id and r.mode = 'batch' and r.vocab_version = ", $v, " and rt.error is null)"
+                      where rt.title_id = ", $t, ".id and r.mode = 'batch' and r.vocab_version = ", $v, " and rt.error is null and ", $extra, ")"
         )
     };
 }
