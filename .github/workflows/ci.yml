@@ -26,7 +26,8 @@ jobs:
           workspaces: api
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --features db-tests -- -D warnings
-      - run: cargo test
+      # Здесь нет PostgreSQL и Redis. Все интеграционные тесты запускает job db ниже.
+      - run: cargo test --lib --bins --test contract
 
   db:
     name: DB и API (Postgres 18, Redis, интеграционные тесты, sqlx migrate run)
