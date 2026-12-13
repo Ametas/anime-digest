@@ -1,7 +1,7 @@
 import type { components } from '@anime-hub/api/site';
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DiarySettings, GroupedItem, ListView, Status } from './model';
+import { keepPreviousData, type InfiniteData, type QueryClient, type QueryFilters, useMutationState, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, type Status } from './model';
 
 const KEY = ['diary'] as const;
 
@@ -12,10 +12,14 @@ const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'entry', 'f
  * После изменения записей перезапрашивается только зависимое от них (а не весь дневник): одно нажатие «±1 серия» не должно
  * плодить десяток запросов. Счётчики жанров нужны, только если у записи мог смениться статус или она появилась/исчезла.
  */
-function refreshEntries(queryClient: QueryClient, opts: { genres: boolean }) {
+function refreshEntries(queryClient: QueryClient, opts: { genres: boolean; patched?: boolean }) {
   return queryClient.invalidateQueries({
     queryKey: KEY,
-    predicate: (q) => ENTRY_DEPENDENT.includes(String(q.queryKey[1])) || (opts.genres && q.queryKey[1] === 'facets'),
+    predicate: (q) => {
+      const kind = q.queryKey[1];
+      if (kind === 'entry' && opts.patched) return false;
+      return ENTRY_DEPENDENT.includes(String(kind)) || (opts.genres && kind === 'facets');
+    },
   });
 }
 const PAGE_SIZE = 20;
@@ -33,9 +37,15 @@ export function useListView() {
 export function useSaveListView() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: [...KEY, 'save-view'],
+    scope: { id: 'diary-list-view' },
     mutationFn: async (view: ListView) => (await createSiteClient().PUT('/v1/me/diary/list-view', { body: view })).data!,
     onMutate: (view) => queryClient.setQueryData([...KEY, 'list-view'], view),
-    onError: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'list-view'] }),
+    onError: () => {
+      if (queryClient.isMutating({ mutationKey: [...KEY, 'save-view'] }) === 1) {
+        return queryClient.invalidateQueries({ queryKey: [...KEY, 'list-view'] });
+      }
+    },
   });
 }
 
@@ -50,8 +60,8 @@ export function useSummary() {
 export function useFacets(status: Status | null, genreId: number | null) {
   return useQuery({
     queryKey: [...KEY, 'facets', status, genreId],
-    queryFn: async () =>
-      (await createSiteClient().GET('/v1/me/diary/facets', { params: { query: { status: status ?? undefined, genre_id: genreId ?? undefined } } })).data!,
+    queryFn: async ({ signal }) =>
+      (await createSiteClient().GET('/v1/me/diary/facets', { signal, params: { query: { status: status ?? undefined, genre_id: genreId ?? undefined } } })).data!,
     placeholderData: keepPreviousData,
   });
 }
@@ -64,10 +74,10 @@ export function useRows(view: ListView, grouped: boolean) {
   return useInfiniteQuery({
     queryKey: [...KEY, grouped ? 'groups' : 'entries', view],
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }): Promise<{ items: GroupedItem[]; next_cursor?: string | null }> => {
+    queryFn: async ({ pageParam, signal }): Promise<{ items: GroupedItem[]; next_cursor?: string | null }> => {
       const query = { status: view.status ?? undefined, sort: view.sort, genre_id: view.genre_id ?? undefined, rating: view.rating ?? undefined, tracked: view.tracked ? true : undefined, cursor: pageParam, limit: PAGE_SIZE };
-      if (grouped) return (await createSiteClient().GET('/v1/me/diary/groups', { params: { query } })).data!;
-      const page = (await createSiteClient().GET('/v1/me/diary/entries', { params: { query } })).data!;
+      if (grouped) return (await createSiteClient().GET('/v1/me/diary/groups', { params: { query }, signal })).data!;
+      const page = (await createSiteClient().GET('/v1/me/diary/entries', { params: { query }, signal })).data!;
       return { items: page.items.map((entry) => ({ entry })), next_cursor: page.next_cursor };
     },
     getNextPageParam: (last) => last.next_cursor ?? undefined,
@@ -144,21 +154,89 @@ export function useSaveDiarySettings() {
   });
 }
 
-/** Изменение записи: абсолютные значения; после него список, счётчики и жанры берутся заново. */
-export function usePatchEntry() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ titleId, body }: { titleId: number; body: { progress?: number; rating?: number; status?: Status } }) =>
-      (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
-    // правила API сами двигают статус: первая серия переводит «В планах» в «Смотрю», последняя — в «Просмотрено»
-    onSuccess: (data, { body }) => refreshEntries(queryClient, { genres: body.status !== undefined || data.completed_now || body.progress === 0 || body.progress === 1 }),
+const PATCH_ENTRY = [...KEY, 'patch-entry'] as const;
+type EntryChange = { titleId: number; body: { progress?: number; rating?: number; status?: Status } };
+
+/** Одна подписка на список. Пока API сохраняет изменения, показываем выбор во всех видимых копиях
+ * записи. Кеш остаётся серверным: при ошибке временные значения исчезают вместе с мутацией. */
+export function useEntryPreview() {
+  const changes = useMutationState({
+    filters: { mutationKey: PATCH_ENTRY, status: 'pending' },
+    select: (mutation) => mutation.state.variables as EntryChange,
   });
+  const edits = new Map<number, EntryChange['body']>();
+  for (const { titleId, body } of changes) edits.set(titleId, { ...edits.get(titleId), ...body });
+  return (saved: Entry) => {
+    const edit = edits.get(saved.title.id);
+    // Только смена статуса может сбросить или заполнить прогресс по правилам API.
+    return { entry: edit ? { ...saved, ...edit } : saved, saving: edit?.status !== undefined };
+  };
+}
+
+// Общая очередь для карточки, шторки и «Продолжить». Разные тайтлы сохраняются независимо.
+export function usePatchEntry(id: number | undefined) {
+  const client = useQueryClient();
+  const mutationKey = [...PATCH_ENTRY, id];
+  const pending = () => client.getMutationCache().findAll({ mutationKey, status: 'pending' });
+  const patch = useMutation({
+    mutationKey,
+    scope: { id: `diary-entry-${id}` },
+    mutationFn: async ({ titleId, body }: EntryChange) =>
+      (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
+    onSuccess: async (data, { titleId, body }) => {
+      // PATCH уже вернул полную запись. Старый GET не должен затереть подтверждённое значение.
+      const queryKey = [...KEY, 'entry', titleId];
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, data);
+      const genres = body.status !== undefined || data.completed_now || body.progress === 0 || body.progress === 1;
+      if (body.progress != null && pending().length > 1) {
+        if (genres) await client.invalidateQueries({ queryKey: [...KEY, 'facets'] });
+        return;
+      }
+      await refreshEntries(client, { genres, patched: true });
+    },
+    // При отказе последнего PATCH предыдущие шаги могли уже сохраниться.
+    onError: () => pending().length === 1 ? refreshEntries(client, { genres: true }) : undefined,
+  });
+
+  // Два клика могут попасть в один кадр до следующего рендера.
+  function step(entry: Entry, delta: 1 | -1) {
+    const changes = pending().map((m) => m.state.variables as EntryChange);
+    const current = changes.findLast((c) => c.body.progress != null)?.body.progress ?? entry.progress;
+    const progress = current + delta;
+    if (progress >= 0 && progress <= maxProgress(entry)) {
+      patch.mutate({ titleId: entry.title.id, body: { progress } });
+    }
+  }
+  return { mutate: patch.mutate, isPending: patch.isPending, step };
+}
+
+/** Для первого кадра шторки берём запись только с открытого экрана. GET всё равно проверит её. */
+function visibleEntry(client: QueryClient, id: number | null) {
+  if (id == null) return;
+  const active = { type: 'active', predicate: (q) => !q.state.isInvalidated } satisfies QueryFilters;
+  const latest = client.getQueriesData<Entry | null>({ ...active, queryKey: [...KEY, 'continue'] })[0]?.[1];
+  if (latest?.title.id === id) return latest;
+  for (const [, data] of client.getQueriesData<{ entries: Entry[] }>({ ...active, queryKey: [...KEY, 'franchise'] })) {
+    const found = data?.entries.find((e) => e.title.id === id);
+    if (found) return found;
+  }
+  for (const kind of ['groups', 'entries']) {
+    for (const [, data] of client.getQueriesData<InfiniteData<{ items: GroupedItem[] }>>({ ...active, queryKey: [...KEY, kind] })) {
+      for (const page of data?.pages ?? []) {
+        const found = page.items.find((item) => item.entry?.title.id === id);
+        if (found?.entry) return found.entry;
+      }
+    }
+  }
 }
 
 /** Запись дневника по тайтлу для шторки; `404` — тайтла в дневнике нет (шторка тогда не открывается). */
 export function useEntry(titleId: number | null) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: [...KEY, 'entry', titleId],
+    placeholderData: () => visibleEntry(client, titleId),
     enabled: titleId != null,
     queryFn: async () => (await createSiteClient().GET('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId! } } })).data!,
   });

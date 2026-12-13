@@ -7,6 +7,7 @@ import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
 import { useRecFacets } from '../features/recommendations';
+import { preloadPage } from './pages';
 import styles from './Rail.module.css';
 
 /** Разделы сайта: порядок и группы как в демо (главная · дневник, расписание, поиск, статистика · настройки). */
@@ -32,6 +33,9 @@ export function Rail() {
   // пока функция «Рекомендации» выключена (API отвечает 404), пункта в меню нет
   const hasRecs = useRecFacets().isSuccess;
   const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' || hasRecs));
+  const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
+    if (path !== '/recommendations') preloadPage(path);
+  };
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
@@ -48,7 +52,10 @@ export function Rail() {
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}
             {i === groups.length - 1 && <AdminLink className={styles.link} />}
             {group.map((item) => (
-              <NavLink key={item.key} to={item.to} end={item.to === '/'} className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
+              <NavLink key={item.key} to={item.to}
+                onPointerEnter={() => prepare(item.to)}
+                onFocus={() => prepare(item.to)}
+                end={item.to === '/'} className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
                 {item.icon}
               </NavLink>
             ))}

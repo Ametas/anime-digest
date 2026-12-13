@@ -4,6 +4,8 @@ import { EntryRow } from './EntryRow';
 import { FranchiseCard } from './FranchiseCard';
 import { FranchiseRow } from './FranchiseRow';
 import { FranchiseStrip } from './FranchiseStrip';
+import { useEntryPreview } from './hooks';
+import { useTouchSheetPreload } from './loadContent';
 import { useFranchisePanel } from './useFranchisePanel';
 import { type GroupedItem, type ListView, rowKey, type ViewMode } from './model';
 import cards from './cards.module.css';
@@ -15,6 +17,8 @@ import rows from './DiaryList.module.css';
  * карточки той же строки: число колонок читается из вёрстки (`useGridColumns`).
  */
 export function DiaryItems({ items, view, mode }: { items: GroupedItem[]; view: ListView; mode: ViewMode }) {
+  useTouchSheetPreload();
+  const preview = useEntryPreview();
   const covers = mode === 'covers';
   const [columns, gridRef] = useGridColumns();
   const { shown, selected, open, toggle, panelRef, onOpening, onOpened, onExited } = useFranchisePanel();
@@ -27,7 +31,7 @@ export function DiaryItems({ items, view, mode }: { items: GroupedItem[]; view: 
         ? <FranchiseCard key={key} franchise={item.franchise} selected={selected === item.franchise.id} onToggle={() => toggle(item.franchise!.id)} />
         : <FranchiseRow key={key} franchise={item.franchise} selected={selected === item.franchise.id} onToggle={() => toggle(item.franchise!.id)} />
       : item.entry
-        ? covers ? <EntryCard key={key} entry={item.entry} /> : <EntryRow key={key} entry={item.entry} showStatus={view.status == null} />
+        ? covers ? <EntryCard key={key} {...preview(item.entry)} /> : <EntryRow key={key} {...preview(item.entry)} showStatus={view.status == null} />
         : null;
     if (i !== after || shown == null) return [node];
     return [node, (

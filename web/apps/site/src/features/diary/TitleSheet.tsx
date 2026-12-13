@@ -8,7 +8,7 @@ import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
 import { FranchiseBlock } from './FranchiseBlock';
 import { UpcomingEpisodes } from './UpcomingEpisodes';
-import { useEntry, useFranchise, usePatchEntry, useRemoveEntry, useTitleCard } from './hooks';
+import { useEntry, useEntryPreview, useFranchise, usePatchEntry, useRemoveEntry, useTitleCard } from './hooks';
 import { type Entry, maxProgress, percent, shownEpisodes, STATUSES, type Status } from './model';
 import { TitleCover } from './TitleCover';
 import { useOpenTitle } from './useOpenTitle';
@@ -16,16 +16,18 @@ import styles from './TitleSheet.module.css';
 
 const RATINGS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const;
 
-/** Порядок появления блоков при открытии шторки: каждый следующий на 55 мс позже предыдущего. */
+/** Порядок появления блоков при открытии шторки: каждый следующий на 15 мс позже предыдущего. */
 const at = (i: number): { style: CSSProperties } => ({ style: { '--i': i } as CSSProperties });
 
 /**
  * Содержимое шторки карточки тайтла (вид как в демо): обложка с названием поверх, статус, прогресс, оценка, источники, франшиза и «Убрать из дневника».
  * Все значения уходят в API абсолютным числом. При переходе на другой тайтл франшизы обложка сменяется «шторкой» справа налево.
  */
-export function TitleSheetBody({ entry }: { entry: Entry }) {
+export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
   const { t } = useTranslation('site');
-  const patch = usePatchEntry();
+  const preview = useEntryPreview();
+  const { entry, saving } = preview(saved);
+  const patch = usePatchEntry(saved.title.id);
   const remove = useRemoveEntry();
   const { close } = useOpenTitle();
   const franchise = useFranchise(entry.title.franchise_id);
@@ -63,16 +65,16 @@ export function TitleSheetBody({ entry }: { entry: Entry }) {
       <section {...at(2)}>
         <h4>{t('diary.sheet.progress')}</h4>
         <div className={styles.step}>
-          <Button radial className={styles.round} aria-label={t('diary.episodes.minus', { name: entry.title.name })} disabled={entry.progress <= 0 || patch.isPending} onClick={() => set({ progress: entry.progress - 1 })}>−</Button>
+          <Button radial className={styles.round} aria-label={t('diary.episodes.minus', { name: entry.title.name })} disabled={entry.progress <= 0 || saving} onClick={() => patch.step(entry, -1)}>−</Button>
           <b>{total == null ? entry.progress : t('diary.sheet.ratio', { current: entry.progress, total })}</b>
-          <Button radial className={styles.round} aria-label={t('diary.episodes.plus', { name: entry.title.name })} disabled={entry.progress >= max || patch.isPending} onClick={() => set({ progress: entry.progress + 1 })}>+</Button>
+          <Button radial className={styles.round} aria-label={t('diary.episodes.plus', { name: entry.title.name })} disabled={entry.progress >= max || saving} onClick={() => patch.step(entry, 1)}>+</Button>
         </div>
         <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
         <div className={styles.pick}><EpisodePicker
           value={entry.progress}
           max={shownEpisodes(entry)}
           available={max}
-          disabled={patch.isPending}
+          disabled={saving}
           onValueChange={(progress) => set({ progress })}
           labels={{ zero: t('diary.sheet.pick.zero'), last: max < shownEpisodes(entry) ? t('diary.sheet.pick.lastAired') : t('diary.sheet.pick.last'), group: t('diary.sheet.pick.group'), slider: t('diary.sheet.pick.slider'), minus10: t('diary.sheet.pick.minus10'), plus10: t('diary.sheet.pick.plus10'), episode: (n) => t('diary.sheet.pick.episode', { name: entry.title.name, n }), unaired: (n) => t('diary.sheet.pick.unaired', { name: entry.title.name, n }) }}
         />

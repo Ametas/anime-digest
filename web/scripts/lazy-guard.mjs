@@ -1,4 +1,4 @@
-// Сторож ленивых кусков: праздничное оформление (`@anime-hub/ui/festive`, `FestStrip`) должно грузиться отдельно и только когда нужно.
+// Сторож ленивых кусков: праздничное оформление и содержимое шторки должны грузиться отдельно и только когда нужно.
 // Проверка по собранному `apps/site/dist`: такие куски есть, их нет среди начальных скриптов страниц (`index.html`, `login.html`)
 // и среди того, что начальные скрипты подключают статически (`import … from "./x.js"`; динамический `import("./x.js")` не считается).
 // Запуск: node scripts/lazy-guard.mjs [каталог сборки сайта]; код выхода 1 — найдено нарушение.
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 /** Имена ленивых кусков в сборке (по файлу, с которого начинается кусок). */
-export const LAZY_CHUNKS = [/^festive-.*\.js$/, /^FestStrip-.*\.js$/];
+export const LAZY_CHUNKS = [/^festive-.*\.js$/, /^FestStrip-.*\.js$/, /^SheetContent-.*\.js$/];
 
 const PAGES = ['index.html', 'login.html'];
 
@@ -59,5 +59,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('lazy-guard: нарушена ленивая загрузка:\n' + problems.join('\n'));
     process.exit(1);
   }
-  console.log(`lazy-guard: ${dist} — праздничные куски грузятся лениво`);
+  console.log(`lazy-guard: ${dist} — праздничное оформление и шторка грузятся лениво`);
 }

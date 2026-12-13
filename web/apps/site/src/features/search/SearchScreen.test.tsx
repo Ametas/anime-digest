@@ -91,6 +91,16 @@ describe('экран поиска', () => {
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
   });
 
+  it('при очистке сразу возвращает подсказки, не ждёт паузы источника', async () => {
+    await renderScreen(fakeApi());
+    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
+    await typeSlowly('бог');
+    await titleOf('Бездомный бог');
+    await userEvent.clear(screen.getByRole('searchbox'));
+    expect(screen.getByRole('heading', { name: 'Попробуйте' })).toBeInTheDocument();
+    expect(screen.queryByText('Найдено: 3')).toBeNull();
+  });
+
   it('ищет в выбранном источнике и показывает результаты с атрибуцией', async () => {
     const api = fakeApi();
     await renderScreen(api);

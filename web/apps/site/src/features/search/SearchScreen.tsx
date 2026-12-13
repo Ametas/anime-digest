@@ -16,7 +16,7 @@ import styles from './SearchScreen.module.css';
 /** Пауза после последней нажатой клавиши до запроса к источнику: короче нельзя, каждая буква тратила бы лимит чужого API. */
 const SOURCE_PAUSE_MS = 700;
 /** Свой каталог ничего не стоит и лимитов не имеет, поэтому ищем почти сразу. */
-const CATALOG_PAUSE_MS = 300;
+const CATALOG_PAUSE_MS = 180;
 
 /** Тексты ошибок добавления: лимит тарифа и «слишком много запросов» отличаем от остальных. */
 function addErrorText(t: (key: string) => string, e: unknown) {
@@ -45,7 +45,7 @@ export function SearchScreen() {
   const paused = useDebounce(trimmed, source === CATALOG ? CATALOG_PAUSE_MS : SOURCE_PAUSE_MS);
   const settled = useDebounce(trimmed, SOURCE_PAUSE_MS);
   // Enter отправляет запрос сразу; пока текст тот же, пауза не нужна
-  const q = forced === trimmed ? trimmed : paused;
+  const q = trimmed.length < MIN_QUERY || forced === trimmed ? trimmed : paused;
   const typing = trimmed !== q && trimmed.length >= MIN_QUERY;
   const [recent, remember] = useRecent();
   const fallbackCode = sources.data?.default_source ?? list[0]?.code ?? null;
@@ -55,7 +55,7 @@ export function SearchScreen() {
   const search = useSearch(source, q, grouped && canGroup);
   const catalogEmpty = source === CATALOG && q.length >= MIN_QUERY && !search.isFetching && !search.isPlaceholderData && search.data?.pages.at(-1)?.status === 'empty';
   // в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию (когда набор закончен, а не на каждой букве)
-  const fallback = useSearch(catalogEmpty && fallbackCode && settled === q ? fallbackCode : '', q, false);
+  const fallback = useSearch(catalogEmpty && fallbackCode && trimmed === q && settled === q ? fallbackCode : '', q, false);
   const add = useAddToDiary();
   const addFranchise = useAddSourceFranchise();
   const addCatalogFranchise = useAddFranchise();
@@ -64,7 +64,7 @@ export function SearchScreen() {
   const examples = t('search.typer', { returnObjects: true }) as string[];
   const ready = q.length >= MIN_QUERY;
   const pages = search.data?.pages ?? [];
-  const found = ready && pages.at(-1)?.status === 'ok' && pages.some((p) => p.hits.length > 0);
+  const found = ready && !search.isPlaceholderData && pages.at(-1)?.status === 'ok' && pages.some((p) => p.hits.length > 0);
   // запрос запоминается, когда по нему что-то нашлось
   useEffect(() => { if (found) remember(q); }, [found, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -110,7 +110,7 @@ export function SearchScreen() {
           {canGroup && <Chip pressed={grouped} onPressedChange={setGrouped}>{t('search.grouped')}</Chip>}
         </div>
       )}
-      {!ready && !typing && <Suggestions recent={recent} onPick={setText} />}
+      {!ready && !typing && <Suggestions recent={recent} onPick={(value) => { setText(value); setForced(value); }} />}
       {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
       {ready && !search.isPending && (
         <Results
