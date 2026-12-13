@@ -182,7 +182,7 @@ pub async fn import(
         let compact = serde_json::json!({"unknown": unknown, "tags": tags}).to_string();
         match prompt::parse_compact_in(scope.vocab, &compact) {
             Ok(p) => {
-                dropped += (tags.len() - p.tags.len()).max(0) as i64;
+                dropped += tags.len().saturating_sub(p.tags.len()) as i64;
                 parsed.push((id, p));
             }
             Err(_) => skipped += 1,
