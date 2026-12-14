@@ -10,12 +10,21 @@ import { WatchingBlock } from './WatchingBlock';
 import styles from './Profile.module.css';
 
 /**
+ * Места под содержимое других фич (страница собирает, профиль их не импортирует): `achievements` — панель достижений
+ * сверху боковой колонки, `pinned` — закреплённые достижения в шапке. Пустой слот ничего не рисует.
+ */
+export interface ProfileSlots {
+  achievements?: ReactNode;
+  pinned?: ReactNode;
+}
+
+/**
  * Профиль человека (свой или друга) по макету: шапка, плитки итогов, «в просмотре», любимое, недавнее, боковая колонка.
  * Блоки приходят от API ровно по правам зрителя: закрытого блока в данных нет, и он не рисуется.
  * Раскладка зависит от ширины самого профиля, а не окна (контейнерные запросы в `Profile.module.css`): узкая — одна колонка,
  * средняя — основная и боковая, широкая — три колонки, плитки итогов уходят в шапку.
  */
-export function ProfileView({ profile: p, hidden, actions }: { profile: Profile; hidden?: ReadonlySet<ProfileBlock>; actions?: ReactNode }) {
+export function ProfileView({ profile: p, hidden, actions, slots }: { profile: Profile; hidden?: ReadonlySet<ProfileBlock>; actions?: ReactNode; slots?: ProfileSlots }) {
   const { t, i18n } = useTranslation('site');
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   // на своей странице блок, скрытый от друзей, помечен
@@ -24,7 +33,7 @@ export function ProfileView({ profile: p, hidden, actions }: { profile: Profile;
   return (
     <div className={styles.root}>
       <div className={styles.page}>
-        <ProfileHero profile={p} actions={actions} />
+        <ProfileHero profile={p} actions={actions} pinned={slots?.pinned} />
         {p.access === 'none' && <p className={styles.closed}>{t('profile.closed')}</p>}
         {s && (
           <section className={styles.stats} aria-label={t('profile.stats.label')}>
@@ -40,7 +49,7 @@ export function ProfileView({ profile: p, hidden, actions }: { profile: Profile;
           {p.watching.length > 0 && <div className={styles.watching}><WatchingBlock items={p.watching} aside={mark('watching')} /></div>}
           {p.favorites.length > 0 && <div className={styles.favorites}><FavoritesBlock items={p.favorites} aside={mark('favorites')} /></div>}
           {p.activity.length > 0 && <div className={styles.activity}><ActivityBlock items={p.activity} aside={mark('activity')} /></div>}
-          <div className={styles.aside}><SideBlock profile={p} genresAside={mark('genres')} /></div>
+          <div className={styles.aside}><SideBlock profile={p} genresAside={mark('genres')} top={slots?.achievements} /></div>
         </div>
       </div>
     </div>
