@@ -13,11 +13,13 @@ export interface SheetProps {
   closeLabel: string;
   /** `hero`: без шапки, заголовок читает скринридер, а вид задаёт содержимое (обложка с названием поверх); кнопка закрытия плавает над ним. */
   variant?: 'plain' | 'hero';
+  /** `narrow`: узкая шторка для форм и настроек (до 40rem), а не широкая под карточку тайтла. */
+  size?: 'default' | 'narrow';
   children: ReactNode;
 }
 
 /** Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. */
-export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', children }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', size = 'default', children }: SheetProps) {
   const hero = variant === 'hero';
   const content = useRef<HTMLDivElement>(null);
   return (
@@ -26,7 +28,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content
           ref={content}
-          className={clsx(styles.content, hero && styles.hero)}
+          className={clsx(styles.content, hero && styles.hero, size === 'narrow' && styles.narrow)}
           // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
           onOpenAutoFocus={hero ? (e) => { e.preventDefault(); content.current?.focus(); } : undefined}
           {...(description ? {} : { 'aria-describedby': undefined })}

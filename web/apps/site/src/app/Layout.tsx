@@ -6,6 +6,7 @@ import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
 import styles from './Layout.module.css';
 import { Rail } from './Rail';
+import { SettingsHost } from './SettingsHost';
 
 /** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. */
 export function Layout() {
@@ -22,6 +23,7 @@ export function Layout() {
       <LookEffects />
       <Rail />
       <TitleSheetHost />
+      <SettingsHost />
       <div className={styles.main}>
         <div className={styles.wrap}>
           <Outlet />

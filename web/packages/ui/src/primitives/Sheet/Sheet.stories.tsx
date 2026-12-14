@@ -33,3 +33,17 @@ function HeroDemo() {
 }
 
 export const Hero: StoryObj = { render: () => <HeroDemo /> };
+
+function NarrowDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Открыть настройки</Button>
+      <Sheet open={open} onOpenChange={setOpen} title="Настройки" closeLabel="Закрыть" size="narrow">
+        <p>Узкая шторка для форм и настроек</p>
+      </Sheet>
+    </>
+  );
+}
+
+export const Narrow: StoryObj = { render: () => <NarrowDemo /> };

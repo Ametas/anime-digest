@@ -2,12 +2,14 @@ import { useTranslation } from '@anime-hub/i18n';
 import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useIdentifyStatus } from '../features/identify';
 import { useEntitlements } from '../features/plan';
+import { useSettingsSheet } from '../features/settings';
 import { preloadPage } from './pages';
+import { preloadSettings } from './settingsContent';
 import styles from './Rail.module.css';
 
 /** Разделы сайта: порядок и группы как в демо (главная · дневник, расписание, поиск, статистика · настройки). */
@@ -37,8 +39,10 @@ export function Rail() {
   const hasIdentify = useIdentifyStatus().isSuccess;
   const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' && (item.key !== 'identify' || hasIdentify)));
   const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
-    if (path !== '/recommendations') preloadPage(path);
+    if (path === '/settings') preloadSettings();
+    else if (path !== '/recommendations') preloadPage(path);
   };
+  const settings = useSettingsSheet();
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
@@ -54,7 +58,14 @@ export function Rail() {
           <div key={i} className={styles.group}>
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}
             {i === groups.length - 1 && <AdminLink className={styles.link} />}
-            {group.map((item) => (
+            {group.map((item) => item.key === 'settings' ? (
+              // настройки открываются шторкой поверх текущего экрана, а не переходом: не «текущий раздел»
+              <Link key={item.key} to={{ search: settings.search }} aria-haspopup="dialog"
+                onPointerEnter={() => prepare(item.to)} onFocus={() => prepare(item.to)}
+                className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
+                {item.icon}
+              </Link>
+            ) : (
               <NavLink key={item.key} to={item.to}
                 onPointerEnter={() => prepare(item.to)}
                 onFocus={() => prepare(item.to)}

@@ -18,7 +18,8 @@ export const routes: RouteObject[] = [
       { path: '/profile', lazy: pages['/profile'] },
       { path: '/friends', lazy: pages['/friends'] },
       { path: '/friends/:linkId', lazy: async () => ({ Component: (await import('../pages/friends')).FriendPage }) },
-      { path: '/settings', lazy: pages['/settings'] },
+      // настройки — шторка (`?settings=1`); старый адрес и ссылки на него ведут на главную с открытой шторкой
+      { path: '/settings', element: <Navigate to={{ pathname: '/', search: '?settings=1' }} replace /> },
       { path: '/admin/*', lazy: async () => ({ Component: (await import('../pages/admin')).AdminPage }) },
       { path: '/pro', lazy: pages['/pro'] },
       { path: '*', element: <Navigate to="/" replace /> },

@@ -1,7 +1,8 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,9 @@ import { routes } from './routes';
 const profile = { user_id: 1, display_name: 'Тест', language: 'ru', timezone: 'UTC', status: 'active', referral_code: 'r', created_at: '2026-01-01T00:00:00Z', settings: {} };
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json' } }));
+
+/** Профиль только на `/v1/me`, остальное 404: экраны за шторкой не получают чужих данных вместо своих. */
+const onlyProfile: typeof fetch = (input) => (new URL((input as Request).url).pathname.endsWith('/v1/me') ? json(200, profile) : json(404, { status: 404, title: 'Not found' }));
 
 async function renderAt(path: string, fetchImpl: typeof fetch = () => json(200, profile)) {
   vi.stubGlobal('fetch', fetchImpl);
@@ -48,7 +52,7 @@ describe('маршруты сайта', () => {
 
 describe('вход и выход', () => {
   it('в настройках имя из профиля и кнопка выхода', async () => {
-    await renderAt('/settings');
+    await renderAt('/settings', onlyProfile);
     expect(await screen.findByText('Вы вошли как Тест')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
   });
@@ -85,12 +89,42 @@ describe('вход и выход', () => {
     await renderAt('/settings', (input) => {
       const req = input as Request;
       calls.push(req);
-      return req.url.endsWith('/v1/auth/logout') ? Promise.resolve(new Response(null, { status: 204 })) : json(200, profile);
+      return req.url.endsWith('/v1/auth/logout') ? Promise.resolve(new Response(null, { status: 204 })) : onlyProfile(input);
     });
     (await screen.findByRole('button', { name: 'Выйти' })).click();
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login.html'));
     const logout = calls.find((c) => c.url.endsWith('/v1/auth/logout'));
     expect(logout?.method).toBe('POST');
     expect(logout?.headers.get('x-requested-with')).toBe('anime-hub');
+  });
+});
+
+describe('настройки шторкой', () => {
+  it('пункт меню открывает шторку поверх текущего экрана, а закрытие возвращает адрес', async () => {
+    const router = await renderAt('/schedule', onlyProfile);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Расписание' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Настройки' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Настройки' });
+    expect(await within(dialog).findByText('Вы вошли как Тест')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/schedule');
+    expect(router.state.location.search).toBe('?settings=1');
+    // экран остаётся под шторкой (для скринридера он скрыт, пока шторка открыта)
+    expect(screen.getByRole('heading', { level: 1, name: 'Расписание', hidden: true })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Настройки' })).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('ссылка ?settings=1 открывает шторку над нужным экраном (расписание), другие параметры сохраняются', async () => {
+    const router = await renderAt('/schedule?day=mon&settings=1', onlyProfile);
+    expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe('?day=mon'));
+  });
+
+  it('старый адрес /settings ведёт на главную с открытой шторкой', async () => {
+    const router = await renderAt('/settings', onlyProfile);
+    expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
   });
 });
