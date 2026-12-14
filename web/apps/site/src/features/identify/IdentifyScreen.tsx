@@ -1,7 +1,7 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, EmptyState, FileDrop, SkeletonRows, useRise } from '@anime-hub/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
 import { useAddToDiary } from '../search';
@@ -53,14 +53,10 @@ export function IdentifyScreen() {
   const status = useIdentifyStatus();
   const identify = useIdentify();
   const [frame, setFrame] = useState<File | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
   const [cropError, setCropError] = useState(false);
-  useEffect(() => {
-    if (!frame) return setUrl(null);
-    const next = URL.createObjectURL(frame);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [frame]);
+  // адрес превью создаётся вместе с кадром и освобождается, когда кадр сменился или экран закрыт
+  const url = useMemo(() => (frame ? URL.createObjectURL(frame) : null), [frame]);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const pick = useCallback((file: File) => {
     setFrame(file);
     setCropError(false);
