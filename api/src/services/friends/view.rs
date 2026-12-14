@@ -277,6 +277,21 @@ pub async fn history(
             next_cursor: None,
         });
     }
+    let (items, next_cursor) = events_page(db, r.other, cur, limit).await?;
+    Ok(FriendHistory {
+        access: r.level,
+        items,
+        next_cursor,
+    })
+}
+
+/// Страница событий владельца без проверки прав: вызывающий уже проверил уровень (`history`, профиль). Курсор следующей страницы — в втором значении.
+pub async fn events_page(
+    db: &PgPool,
+    owner: i64,
+    cur: Option<(DateTime<Utc>, i64)>,
+    limit: i64,
+) -> Result<(Vec<FriendEvent>, Option<String>), ApiError> {
     let rows: Vec<EventRow> = sqlx::query_as(concat!(
         "select ev.id, ev.kind, ev.payload, ev.created_at, ",
         title_brief_cols!("t"),
@@ -288,7 +303,7 @@ pub async fn history(
            and ($2::timestamptz is null or (ev.created_at, ev.id) < ($2, $3))
          order by ev.created_at desc, ev.id desc limit $4"
     ))
-    .bind(r.other)
+    .bind(owner)
     .bind(cur.map(|c| c.0))
     .bind(cur.map(|c| c.1))
     .bind(limit + 1)
@@ -301,17 +316,14 @@ pub async fn history(
     } else {
         None
     };
-    Ok(FriendHistory {
-        access: r.level,
-        next_cursor,
-        items: page
-            .into_iter()
-            .map(|e| FriendEvent {
-                data: sanitize(&e.kind, &e.payload),
-                kind: e.kind,
-                at: e.created_at,
-                title: e.title.into(),
-            })
-            .collect(),
-    })
+    let items = page
+        .into_iter()
+        .map(|e| FriendEvent {
+            data: sanitize(&e.kind, &e.payload),
+            kind: e.kind,
+            at: e.created_at,
+            title: e.title.into(),
+        })
+        .collect();
+    Ok((items, next_cursor))
 }
