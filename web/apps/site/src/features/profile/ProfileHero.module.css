@@ -15,4 +15,6 @@
 
 .chips li { padding: 6px 12px; border: 1px dashed var(--bd); border-radius: var(--r-pill); color: var(--muted); font-size: 0.75rem; }
 
+.pinned { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }

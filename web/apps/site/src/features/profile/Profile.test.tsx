@@ -94,4 +94,20 @@ describe('профиль', () => {
     await userEvent.click(genres);
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ show_genres: false }));
   });
+
+  it('слоты достижений: панель стоит выше жанров в боковой колонке, закреплённые — в шапке', async () => {
+    stub({ 'GET /v1/me/profile': { status: 200, body: own }, 'GET /v1/me/profile/settings': { status: 200, body: { show_stats: true, show_watching: true, show_favorites: true, show_genres: true, show_activity: true, show_mutual: true } } });
+    await mount(<ProfileScreen slots={{ achievements: <section aria-label="Достижения-слот">панель</section>, pinned: <span>Сотня</span> }} />);
+    const panel = await screen.findByLabelText('Достижения-слот');
+    const genres = screen.getByRole('list', { name: 'Жанры' });
+    expect(panel.compareDocumentPosition(genres) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByLabelText('Профиль')).getByText('Сотня')).toBeInTheDocument();
+  });
+
+  it('без слотов ничего лишнего не рисуется', async () => {
+    stub({ 'GET /v1/me/profile': { status: 200, body: { ...own, genres: [] } }, 'GET /v1/me/profile/settings': { status: 200, body: {} } });
+    await mount(<ProfileScreen />);
+    await screen.findByRole('heading', { name: 'Аня' });
+    expect(screen.queryByLabelText('Достижения-слот')).not.toBeInTheDocument();
+  });
 });

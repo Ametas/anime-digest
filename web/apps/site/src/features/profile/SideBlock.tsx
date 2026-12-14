@@ -4,13 +4,14 @@ import type { ReactNode } from 'react';
 import type { Profile } from './hooks';
 import styles from './Blocks.module.css';
 
-/** Боковая колонка: жанры и, у друга, что именно он вам открыл. */
-export function SideBlock({ profile: p, genresAside }: { profile: Profile; genresAside?: ReactNode }) {
+/** Боковая колонка: слот `top` (достижения), жанры и, у друга, что именно он вам открыл. */
+export function SideBlock({ profile: p, genresAside, top }: { profile: Profile; genresAside?: ReactNode; top?: ReactNode }) {
   const { t } = useTranslation('site');
   const showsLevel = !p.is_self;
-  if (p.genres.length === 0 && !showsLevel) return null;
+  if (p.genres.length === 0 && !showsLevel && !top) return null;
   return (
     <div className={styles.side}>
+      {top}
       {p.genres.length > 0 && (
         <Panel title={t('profile.genres')} aside={genresAside} flow>
           <Bars aria-label={t('profile.genres')} items={p.genres.map((g) => ({ key: g.name, label: g.name, value: g.percent, valueLabel: `${g.percent}%` }))} max={100} />
