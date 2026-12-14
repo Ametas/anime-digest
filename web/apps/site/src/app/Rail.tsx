@@ -5,8 +5,8 @@ import { useRef } from 'react';
 import { NavLink } from 'react-router';
 import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
+import { useIdentifyStatus } from '../features/identify';
 import { useEntitlements } from '../features/plan';
-import { useRecFacets } from '../features/recommendations';
 import { preloadPage } from './pages';
 import styles from './Rail.module.css';
 
@@ -17,6 +17,7 @@ const GROUPS = [
     { to: '/diary', key: 'diary', icon: <DiaryIcon /> },
     { to: '/schedule', key: 'schedule', icon: <ScheduleIcon /> },
     { to: '/search', key: 'search', icon: <SearchIcon /> },
+    { to: '/identify', key: 'identify', icon: <SparkIcon /> },
     { to: '/recommendations', key: 'recommendations', icon: <SparkIcon /> },
     { to: '/stats', key: 'stats', icon: <StatsIcon /> },
     { to: '/friends', key: 'friends', icon: <FriendsIcon /> },
@@ -30,9 +31,10 @@ export function Rail() {
   const { fest } = useLookState();
   const nav = useRef<HTMLElement>(null);
   useSlider(nav, "[aria-current='page']:not([data-logo])", null);
-  // пока функция «Рекомендации» выключена (API отвечает 404), пункта в меню нет
-  const hasRecs = useRecFacets().isSuccess;
-  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' || hasRecs));
+  // «Рекомендации» заморожены (решение владельца 13.12.2026, `docs/recommendations-state.md`): пункта в меню нет, экран по прямой ссылке остаётся за флагом API
+  // «Что за аниме» появляется в меню, только когда функция включена (API отвечает 404, пока она выключена)
+  const hasIdentify = useIdentifyStatus().isSuccess;
+  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' && (item.key !== 'identify' || hasIdentify)));
   const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
     if (path !== '/recommendations') preloadPage(path);
   };

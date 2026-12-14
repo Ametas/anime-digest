@@ -8,6 +8,7 @@ pub mod auth_admin;
 pub mod catalog;
 pub mod diary;
 pub mod friends;
+pub mod identify;
 pub mod me;
 pub mod moderation;
 pub mod notify;
@@ -194,6 +195,14 @@ pub fn router(state: AppState) -> Router {
         .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
         .route("/me/friends/{link_id}/block", post(friends::block))
         .route("/me/schedule", get(schedule::get))
+        .route(
+            "/me/identify",
+            get(identify::status)
+                .post(identify::find)
+                .layer(DefaultBodyLimit::max(
+                    crate::services::identify::MAX_IMAGE_BYTES + 64 * 1024,
+                )),
+        )
         .route("/me/recommendations", get(recommend::browse))
         .route("/me/recommendations/facets", get(recommend::facets))
         .route("/me/recommendations/taste", get(recommend::taste))

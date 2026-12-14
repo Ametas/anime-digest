@@ -1678,6 +1678,47 @@ type HitName struct {
 	Name string  `json:"name"`
 }
 
+// IdentifyItem defines model for IdentifyItem.
+type IdentifyItem struct {
+	// AtSeconds Секунда сцены в серии.
+	AtSeconds *int64 `json:"at_seconds"`
+
+	// Confidence `sure` — уверенно, `maybe` — возможно.
+	Confidence string `json:"confidence"`
+
+	// Episode Серия (текстом: бывают «OVA» и дробные номера).
+	Episode *string `json:"episode"`
+
+	// Name Название у поискового сервиса (запасное, если тайтла нет в каталоге).
+	Name string `json:"name"`
+
+	// Similarity Совпадение сцены с кадром, 0…1.
+	Similarity float64     `json:"similarity"`
+	Title      *TitleBrief `json:"title"`
+}
+
+// IdentifyResponse defines model for IdentifyResponse.
+type IdentifyResponse struct {
+	// Cropped Кадр был обрезан на устройстве (убраны подписи и интерфейс плеера).
+	Cropped bool           `json:"cropped"`
+	Items   []IdentifyItem `json:"items"`
+
+	// Status `found`, `ambiguous` (два тайтла почти равны), `not_found`.
+	Status string `json:"status"`
+}
+
+// IdentifyStatus defines model for IdentifyStatus.
+type IdentifyStatus struct {
+	// Left Сколько осталось сегодня.
+	Left int64 `json:"left"`
+
+	// MaxBytes Наибольший размер кадра, байт.
+	MaxBytes int64 `json:"max_bytes"`
+
+	// PerDay Поисков по кадру в сутки на пользователя.
+	PerDay int64 `json:"per_day"`
+}
+
 // ImportJob defines model for ImportJob.
 type ImportJob struct {
 	Added     int32     `json:"added"`
@@ -3938,6 +3979,12 @@ type GetFriendHistoryParams struct {
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// IdentifyFrameParams defines parameters for IdentifyFrame.
+type IdentifyFrameParams struct {
+	// Cropped Кадр обрезан на устройстве (убраны подписи и интерфейс плеера): только для ответа и статистики.
+	Cropped *bool `form:"cropped,omitempty" json:"cropped,omitempty"`
+}
+
 // GetRecommendationsParams defines parameters for GetRecommendations.
 type GetRecommendationsParams struct {
 	// YearFrom Год выхода от (включительно).
@@ -5480,6 +5527,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
 	SendFriendShare(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIdentifyStatus Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`.
+	//
+	// Corresponds with GET /v1/me/identify (the `GetIdentifyStatus` operationId).
+	GetIdentifyStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// IdentifyFrameWithBody Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
+	IdentifyFrameWithBody(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AckNotifyDeliveryWithBody Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -8701,6 +8760,38 @@ func (c *Client) SendFriendShareWithBody(ctx context.Context, linkId int64, cont
 // Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
 func (c *Client) SendFriendShare(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSendFriendShareRequest(c.Server, linkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIdentifyStatus Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`.
+//
+// Corresponds with GET /v1/me/identify (the `GetIdentifyStatus` operationId).
+func (c *Client) GetIdentifyStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIdentifyStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// IdentifyFrameWithBody Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
+func (c *Client) IdentifyFrameWithBody(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIdentifyFrameRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15232,6 +15323,89 @@ func NewSendFriendShareRequestWithBody(server string, linkId int64, contentType 
 	return req, nil
 }
 
+// NewGetIdentifyStatusRequest constructs an http.Request for the GetIdentifyStatus method
+func NewGetIdentifyStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/identify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewIdentifyFrameRequestWithBody constructs an http.Request for the IdentifyFrame method, with any body, and a specified content type
+func NewIdentifyFrameRequestWithBody(server string, params *IdentifyFrameParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/identify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cropped != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cropped", *params.Cropped, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAckNotifyDeliveryRequest calls the generic AckNotifyDelivery builder with application/json body
 func NewAckNotifyDeliveryRequest(server string, id int64, body AckNotifyDeliveryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -18071,6 +18245,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/{link_id}/shares (the `SendFriendShare` operationId).
 	SendFriendShareWithResponse(ctx context.Context, linkId int64, body SendFriendShareJSONRequestBody, reqEditors ...RequestEditorFn) (*SendFriendShareResponse, error)
+
+	// GetIdentifyStatusWithResponse Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/identify (the `GetIdentifyStatus` operationId).
+	GetIdentifyStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIdentifyStatusResponse, error)
+
+	// IdentifyFrameWithBodyWithResponse Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
+	IdentifyFrameWithBodyWithResponse(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IdentifyFrameResponse, error)
 
 	// AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -25635,6 +25823,123 @@ func (r SendFriendShareResponse) ContentType() string {
 	return ""
 }
 
+type GetIdentifyStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IdentifyStatus
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIdentifyStatusResponse) GetJSON200() *IdentifyStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIdentifyStatusResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIdentifyStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIdentifyStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIdentifyStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIdentifyStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type IdentifyFrameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IdentifyResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r IdentifyFrameResponse) GetJSON200() *IdentifyResponse {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r IdentifyFrameResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r IdentifyFrameResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r IdentifyFrameResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r IdentifyFrameResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r IdentifyFrameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r IdentifyFrameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r IdentifyFrameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r IdentifyFrameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AckNotifyDeliveryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -29884,6 +30189,32 @@ func (c *ClientWithResponses) SendFriendShareWithResponse(ctx context.Context, l
 		return nil, err
 	}
 	return ParseSendFriendShareResponse(rsp)
+}
+
+// GetIdentifyStatusWithResponse Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/identify (the `GetIdentifyStatus` operationId).
+func (c *ClientWithResponses) GetIdentifyStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIdentifyStatusResponse, error) {
+	rsp, err := c.GetIdentifyStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIdentifyStatusResponse(rsp)
+}
+
+// IdentifyFrameWithBodyWithResponse Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
+func (c *ClientWithResponses) IdentifyFrameWithBodyWithResponse(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IdentifyFrameResponse, error) {
+	rsp, err := c.IdentifyFrameWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIdentifyFrameResponse(rsp)
 }
 
 // AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
@@ -35699,6 +36030,96 @@ func ParseSendFriendShareResponse(rsp *http.Response) (*SendFriendShareResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIdentifyStatusResponse parses an HTTP response from a GetIdentifyStatusWithResponse call
+func ParseGetIdentifyStatusResponse(rsp *http.Response) (*GetIdentifyStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIdentifyStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IdentifyStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseIdentifyFrameResponse parses an HTTP response from a IdentifyFrameWithResponse call
+func ParseIdentifyFrameResponse(rsp *http.Response) (*IdentifyFrameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &IdentifyFrameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IdentifyResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 
