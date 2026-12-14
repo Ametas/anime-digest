@@ -35,6 +35,11 @@ pub struct ProvidersConfig {
     pub recommendations: Switch,
     /// Значение `RECOMMENDATIONS_ENABLED` из `.env`.
     pub recommendations_default: bool,
+    /// Поиск тайтла по кадру «Что за аниме» (по умолчанию выключен: условия поискового сервиса требуют разрешения на коммерческое использование, `docs/sources-policy.md`).
+    /// Ключ функции `identify`.
+    pub identify: Switch,
+    /// Значение `IDENTIFY_ENABLED` из `.env`.
+    pub identify_default: bool,
 }
 
 impl ProvidersConfig {
@@ -111,6 +116,7 @@ impl ProvidersConfig {
 
         let dub_default = env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?;
         let recommendations_default = env.flag("RECOMMENDATIONS_ENABLED", false)?;
+        let identify_default = env.flag("IDENTIFY_ENABLED", false)?;
         Ok(Self {
             providers,
             priorities: Priorities::new(default_order, groups),
@@ -127,6 +133,8 @@ impl ProvidersConfig {
             dub_default,
             recommendations: Switch::new(recommendations_default),
             recommendations_default,
+            identify: Switch::new(identify_default),
+            identify_default,
         })
     }
 }

@@ -1259,6 +1259,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/identify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`. */
+        get: operations["get_identify_status"];
+        put?: never;
+        /** Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется. */
+        post: operations["identify_frame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/notify/deliveries/{id}/ack": {
         parameters: {
             query?: never;
@@ -2532,6 +2550,49 @@ export interface components {
             /** @description Код языка (`ru`, `en`, `ja`), если источник его указал. */
             lang?: string | null;
             name: string;
+        };
+        IdentifyItem: {
+            /**
+             * Format: int64
+             * @description Секунда сцены в серии.
+             */
+            at_seconds?: number | null;
+            /** @description `sure` — уверенно, `maybe` — возможно. */
+            confidence: string;
+            /** @description Серия (текстом: бывают «OVA» и дробные номера). */
+            episode?: string | null;
+            /** @description Название у поискового сервиса (запасное, если тайтла нет в каталоге). */
+            name: string;
+            /**
+             * Format: double
+             * @description Совпадение сцены с кадром, 0…1.
+             */
+            similarity: number;
+            title?: components["schemas"]["TitleBrief"] | null;
+        };
+        IdentifyResponse: {
+            /** @description Кадр был обрезан на устройстве (убраны подписи и интерфейс плеера). */
+            cropped: boolean;
+            items: components["schemas"]["IdentifyItem"][];
+            /** @description `found`, `ambiguous` (два тайтла почти равны), `not_found`. */
+            status: string;
+        };
+        IdentifyStatus: {
+            /**
+             * Format: int64
+             * @description Сколько осталось сегодня.
+             */
+            left: number;
+            /**
+             * Format: int64
+             * @description Наибольший размер кадра, байт.
+             */
+            max_bytes: number;
+            /**
+             * Format: int64
+             * @description Поисков по кадру в сутки на пользователя.
+             */
+            per_day: number;
         };
         ImportJob: {
             /** Format: int32 */
@@ -6746,6 +6807,103 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_identify_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentifyStatus"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    identify_frame: {
+        parameters: {
+            query?: {
+                /** @description Кадр обрезан на устройстве (убраны подписи и интерфейс плеера): только для ответа и статистики. */
+                cropped?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentifyResponse"];
+                };
+            };
+            /** @description Не изображение или слишком большое */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тело больше предела */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Суточная квота пользователя или очередь поискового сервиса */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Поисковый сервис не отвечает */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

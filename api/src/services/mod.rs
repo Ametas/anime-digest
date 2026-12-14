@@ -242,6 +242,7 @@ pub mod diary;
 pub mod entitlements;
 pub mod events;
 pub mod friends;
+pub mod identify;
 pub mod llm;
 pub mod notify;
 pub mod payload;

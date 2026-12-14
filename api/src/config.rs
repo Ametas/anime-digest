@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 
 use crate::{
     auth::{Principals, Scope},
-    services::{llm::LlmConfig, providers::ProvidersConfig},
+    services::{identify::config::IdentifyConfig, llm::LlmConfig, providers::ProvidersConfig},
 };
 
 const SERVICE_TOKEN_PREFIX: &str = "SERVICE_TOKEN_";
@@ -89,6 +89,8 @@ pub struct Config {
     pub web: WebConfig,
     /// Клиенты языковых моделей (арена админки; позже чат рекомендаций и теги каталога).
     pub llm: LlmConfig,
+    /// Поиск тайтла по кадру: адрес и ключ поискового сервиса, квота пользователя.
+    pub identify: IdentifyConfig,
     pub supported_languages: Vec<String>,
 }
 
@@ -218,6 +220,7 @@ impl Config {
                     .context("WEB_DEV_LOGIN_TELEGRAM_ID must be a Telegram id")?,
             },
             llm: LlmConfig::from_vars(&get)?,
+            identify: IdentifyConfig::from_lookup(&get)?,
             supported_languages: get("SUPPORTED_LANGUAGES")
                 .filter(|v| !v.is_empty())
                 .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())

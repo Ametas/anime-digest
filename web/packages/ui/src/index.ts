@@ -6,6 +6,7 @@ export * from './primitives/BrandMark';
 export * from './primitives/Bars';
 export * from './primitives/Button';
 export * from './primitives/Chip';
+export * from './primitives/FileDrop';
 export * from './primitives/Columns';
 export * from './primitives/CountUp';
 export * from './primitives/CompareTable';
