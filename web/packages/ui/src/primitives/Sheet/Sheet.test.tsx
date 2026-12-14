@@ -29,4 +29,11 @@ describe('Sheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('size="narrow" узкая шторка: класс ширины ставится только по просьбе', () => {
+    const { rerender } = render(<Sheet open onOpenChange={() => {}} title="Настройки" closeLabel="Закрыть" size="narrow">тело</Sheet>);
+    expect(screen.getByRole('dialog', { name: 'Настройки' }).className).toMatch(/narrow/);
+    rerender(<Sheet open onOpenChange={() => {}} title="Настройки" closeLabel="Закрыть">тело</Sheet>);
+    expect(screen.getByRole('dialog', { name: 'Настройки' }).className).not.toMatch(/narrow/);
+  });
 });

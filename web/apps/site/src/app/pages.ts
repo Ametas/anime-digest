@@ -10,7 +10,6 @@ export const pages = {
   '/stats': async () => ({ Component: (await import('../pages/stats')).StatsPage }),
   '/profile': async () => ({ Component: (await import('../pages/profile')).ProfilePage }),
   '/friends': async () => ({ Component: (await import('../pages/friends')).FriendsPage }),
-  '/settings': async () => ({ Component: (await import('../pages/settings')).SettingsPage }),
   '/pro': async () => ({ Component: (await import('../pages/pro')).ProPage }),
 };
 
