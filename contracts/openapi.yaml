@@ -4280,6 +4280,84 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/identify:
+    get:
+      tags:
+      - identify
+      summary: Доступна ли функция и сколько поисков осталось сегодня. Сайт показывает пункт меню, только когда ответ `200`.
+      operationId: get_identify_status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentifyStatus'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    post:
+      tags:
+      - identify
+      summary: 'Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется.'
+      operationId: identify_frame
+      parameters:
+      - name: cropped
+        in: query
+        description: 'Кадр обрезан на устройстве (убраны подписи и интерфейс плеера): только для ответа и статистики.'
+        required: false
+        schema:
+          type: boolean
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentifyResponse'
+        '400':
+          description: Не изображение или слишком большое
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Тело больше предела
+        '429':
+          description: Суточная квота пользователя или очередь поискового сервиса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Поисковый сервис не отвечает
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/notify/deliveries/{id}/ack:
     post:
       tags:
@@ -7593,6 +7671,75 @@ components:
           description: Код языка (`ru`, `en`, `ja`), если источник его указал.
         name:
           type: string
+    IdentifyItem:
+      type: object
+      required:
+      - confidence
+      - similarity
+      - name
+      properties:
+        at_seconds:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Секунда сцены в серии.
+        confidence:
+          type: string
+          description: '`sure` — уверенно, `maybe` — возможно.'
+        episode:
+          type:
+          - string
+          - 'null'
+          description: 'Серия (текстом: бывают «OVA» и дробные номера).'
+        name:
+          type: string
+          description: Название у поискового сервиса (запасное, если тайтла нет в каталоге).
+        similarity:
+          type: number
+          format: double
+          description: Совпадение сцены с кадром, 0…1.
+        title:
+          oneOf:
+          - $ref: '#/components/schemas/TitleBrief'
+            description: 'Тайтл каталога; `null` — в каталоге его нет (или он ещё не проверен): найти можно поиском по названию.'
+          - type: 'null'
+    IdentifyResponse:
+      type: object
+      required:
+      - status
+      - items
+      - cropped
+      properties:
+        cropped:
+          type: boolean
+          description: Кадр был обрезан на устройстве (убраны подписи и интерфейс плеера).
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdentifyItem'
+        status:
+          type: string
+          description: '`found`, `ambiguous` (два тайтла почти равны), `not_found`.'
+    IdentifyStatus:
+      type: object
+      required:
+      - per_day
+      - left
+      - max_bytes
+      properties:
+        left:
+          type: integer
+          format: int64
+          description: Сколько осталось сегодня.
+        max_bytes:
+          type: integer
+          format: int64
+          description: Наибольший размер кадра, байт.
+        per_day:
+          type: integer
+          format: int64
+          description: Поисков по кадру в сутки на пользователя.
     ImportJob:
       type: object
       required:
@@ -11462,6 +11609,8 @@ tags:
   description: Расписание выхода серий по дневнику и подпискам
 - name: recommendations
   description: Персональные рекомендации (за флагом `recommendations`)
+- name: identify
+  description: Поиск тайтла по кадру «Что за аниме» (за флагом `identify`)
 - name: site
   description: 'Внешний вид сайта: праздник, сезон, эффекты (выбор администратора)'
 - name: notify
