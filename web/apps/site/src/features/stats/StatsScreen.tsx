@@ -1,4 +1,4 @@
-import { Achievements } from './Achievements';
+import { Achievements } from '../achievements';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Bars, Columns, CountUp, Donut, Heatmap, Panel, Ring, Segmented, SkeletonRows, Stat } from '@anime-hub/ui';
 import { type Period, PERIODS, useActivity, useStats } from './hooks';

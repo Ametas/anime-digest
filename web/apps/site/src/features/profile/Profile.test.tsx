@@ -18,6 +18,7 @@ const own = {
   favorites: [{ title: title(2, 'Монстр'), rating: 10 }],
   genres: [{ name: 'Драма', percent: 100 }, { name: 'Экшен', percent: 40 }],
   activity: [{ at: '2026-12-14T10:00:00Z', kind: 'progress', data: { to: 7 }, title: title(1, 'Фрирен') }],
+  achievements: { unlocked: 1, total: 10, items: [{ code: 'loyal_dog', title: 'Верный пёс', condition: 'Условие', metric: null, goal: 2, rarity: 'epic', artwork: 'PHN2Zz48L3N2Zz4=', unlocked_at: '2026-12-14T10:00:00Z' }] },
 };
 
 const closedFriend = { is_self: false, access: 'none', name: 'Боря', member_since: '2025-05-01T00:00:00Z', mutual_friends: 2, watching: [], favorites: [], genres: [], activity: [] };
@@ -97,11 +98,12 @@ describe('профиль', () => {
 
   it('слоты достижений: панель стоит выше жанров в боковой колонке, закреплённые — в шапке', async () => {
     stub({ 'GET /v1/me/profile': { status: 200, body: own }, 'GET /v1/me/profile/settings': { status: 200, body: { show_stats: true, show_watching: true, show_favorites: true, show_genres: true, show_activity: true, show_mutual: true } } });
-    await mount(<ProfileScreen slots={{ achievements: <section aria-label="Достижения-слот">панель</section>, pinned: <span>Сотня</span> }} />);
+    await mount(<ProfileScreen slots={{ achievements: (shelf) => <section aria-label="Достижения-слот">полка: {shelf.unlocked}</section>, pinned: (shelf) => <span>Закреплено: {shelf.items[0]?.code}</span> }} />);
     const panel = await screen.findByLabelText('Достижения-слот');
     const genres = screen.getByRole('list', { name: 'Жанры' });
     expect(panel.compareDocumentPosition(genres) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(screen.getByLabelText('Профиль')).getByText('Сотня')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Профиль')).getByText('Закреплено: loyal_dog')).toBeInTheDocument();
+    expect(panel).toHaveTextContent('полка: 1');
   });
 
   it('без слотов ничего лишнего не рисуется', async () => {

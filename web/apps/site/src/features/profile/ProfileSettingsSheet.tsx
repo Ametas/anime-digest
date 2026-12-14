@@ -4,7 +4,7 @@ import { type ProfileBlock, useProfileSettings, useSaveProfileSettings } from '.
 import styles from './Profile.module.css';
 
 /** Блоки в порядке на экране; для каждого — подсказка, с какого уровня доступа друзей он вообще виден. */
-export const BLOCKS = ['stats', 'watching', 'genres', 'favorites', 'activity', 'mutual'] as const satisfies readonly ProfileBlock[];
+export const BLOCKS = ['stats', 'watching', 'genres', 'favorites', 'activity', 'achievements', 'mutual'] as const satisfies readonly ProfileBlock[];
 
 /** Шторка «Что видят друзья»: выключатели блоков профиля. Уровень доступа (кто и что видит) задаётся на экране друзей, здесь — только состав профиля. */
 export function ProfileSettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

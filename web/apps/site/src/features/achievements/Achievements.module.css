@@ -1,4 +1,5 @@
 .panel { grid-column: 1 / -1; container-type: inline-size; }
+.shelf { container-type: inline-size; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.875rem; }
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 10px; text-align: center; border: 1px solid var(--bd2); border-radius: var(--r-lg); background: var(--s2); color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
