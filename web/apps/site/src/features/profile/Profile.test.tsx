@@ -1,0 +1,74 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { FriendProfile, ProfileScreen } from './ProfileScreen';
+
+const title = (id: number, name: string) => ({ id, name, kind: 'tv', year: 2024, poster_url: null });
+
+const own = {
+  is_self: true, access: 'history', name: 'Аня', member_since: '2025-03-01T00:00:00Z', pro: true,
+  stats: { titles: 12, completed: 5, watching: 3, episodes: 140, rated: 4, average_rating: 8.5 },
+  watching: [{ title: title(1, 'Фрирен'), progress: 7 }],
+  favorites: [{ title: title(2, 'Монстр'), rating: 10 }],
+  genres: [{ name: 'Драма', percent: 100 }, { name: 'Экшен', percent: 40 }],
+  activity: [{ at: '2026-12-14T10:00:00Z', kind: 'progress', data: { to: 7 }, title: title(1, 'Фрирен') }],
+};
+
+const closedFriend = { is_self: false, access: 'none', name: 'Боря', member_since: '2025-05-01T00:00:00Z', mutual_friends: 2, watching: [], favorites: [], genres: [], activity: [] };
+
+function stub(routes: Record<string, { status: number; body: unknown }>) {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    const hit = routes[`${req.method} ${new URL(req.url).pathname.replace('/api', '')}`] ?? { status: 404, body: {} };
+    return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { 'content-type': hit.status < 400 ? 'application/json' : 'application/problem+json' } });
+  });
+}
+
+async function mount(ui: React.ReactElement) {
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UiProvider><MemoryRouter>{ui}</MemoryRouter></UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('профиль', () => {
+  it('свой профиль: имя, тариф, итоги, строки тайтлов и жанры', async () => {
+    stub({ 'GET /v1/me/profile': { status: 200, body: own } });
+    await mount(<ProfileScreen />);
+    expect(await screen.findByRole('heading', { name: 'Аня' })).toBeInTheDocument();
+    expect(screen.getByText('PRO')).toBeInTheDocument();
+    expect(screen.getByText('8,5')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Фрирен' })).toHaveLength(2); // «смотрит» и недавнее
+    expect(screen.getByRole('button', { name: 'Монстр' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Жанры' })).toHaveTextContent('Драма');
+    expect(screen.getAllByText('7 серий')).toHaveLength(2);
+  });
+
+  it('профиль друга с закрытым дневником: имя и общие друзья, без итогов', async () => {
+    stub({ 'GET /v1/me/friends/5/profile': { status: 200, body: closedFriend } });
+    await mount(<FriendProfile linkId={5} />);
+    expect(await screen.findByRole('heading', { name: 'Боря' })).toBeInTheDocument();
+    expect(screen.getByText('2 общих друга')).toBeInTheDocument();
+    expect(screen.getByText(/ещё не открыл|пока не открыл/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Итоги дневника')).not.toBeInTheDocument();
+    expect(screen.queryByText('PRO')).not.toBeInTheDocument();
+  });
+
+  it('пропавшая связь у друга: блока нет, страницу объясняет дневник', async () => {
+    stub({});
+    const { container } = await mount(<FriendProfile linkId={9} />);
+    await vi.waitFor(() => expect(screen.queryByLabelText('Загружаю профиль…')).not.toBeInTheDocument());
+    expect(container.querySelector('h2')).toBeNull();
+  });
+});

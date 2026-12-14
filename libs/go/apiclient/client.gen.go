@@ -2118,6 +2118,32 @@ type PaymentTotals struct {
 // Period defines model for Period.
 type Period string
 
+// PersonProfile defines model for PersonProfile.
+type PersonProfile struct {
+	// Access Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
+	Access    Level             `json:"access"`
+	Activity  []FriendEvent     `json:"activity"`
+	Favorites []ProfileFavorite `json:"favorites"`
+	Genres    []ProfileGenre    `json:"genres"`
+
+	// IsSelf Свой профиль (виден целиком).
+	IsSelf bool `json:"is_self"`
+
+	// MemberSince С какого времени человек в Anime Hub.
+	MemberSince time.Time `json:"member_since"`
+
+	// MutualFriends Общих друзей с вами: только у чужого профиля.
+	MutualFriends *int64 `json:"mutual_friends"`
+
+	// Name Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени».
+	Name string `json:"name"`
+
+	// Pro Платный тариф: только у своего профиля.
+	Pro      *bool             `json:"pro"`
+	Stats    *ProfileStats     `json:"stats"`
+	Watching []ProfileWatching `json:"watching"`
+}
+
 // PinBody defines model for PinBody.
 type PinBody struct {
 	// ExternalId Идентификатор тайтла у провайдера.
@@ -2236,6 +2262,46 @@ type Profile struct {
 	// Timezone Название IANA, например `Europe/Moscow`.
 	Timezone string `json:"timezone"`
 	UserId   int64  `json:"user_id"`
+}
+
+// ProfileFavorite defines model for ProfileFavorite.
+type ProfileFavorite struct {
+	Rating int32 `json:"rating"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// ProfileGenre defines model for ProfileGenre.
+type ProfileGenre struct {
+	Name string `json:"name"`
+
+	// Percent Доля от самого частого жанра, 1…100.
+	Percent int64 `json:"percent"`
+}
+
+// ProfileStats defines model for ProfileStats.
+type ProfileStats struct {
+	AverageRating *float64 `json:"average_rating"`
+	Completed     int64    `json:"completed"`
+
+	// Episodes Отмеченных серий всего.
+	Episodes int64 `json:"episodes"`
+
+	// Rated Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
+	Rated *int64 `json:"rated"`
+
+	// Titles Тайтлов в дневнике (видимых).
+	Titles   int64 `json:"titles"`
+	Watching int64 `json:"watching"`
+}
+
+// ProfileWatching defines model for ProfileWatching.
+type ProfileWatching struct {
+	Progress int32 `json:"progress"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
 }
 
 // ProviderCoverage defines model for ProviderCoverage.
@@ -5512,6 +5578,12 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
 	PutFriendPrefs(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetFriendProfile Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
+	// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
+	GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
 	//
@@ -5603,6 +5675,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
+	//
+	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
+	GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRecommendations Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
 	// В ответе размер пула: сколько подходящего есть в этих рамках.
@@ -8734,6 +8811,22 @@ func (c *Client) PutFriendPrefs(ctx context.Context, linkId int64, body PutFrien
 	return c.Client.Do(req)
 }
 
+// GetFriendProfile Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
+// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
+//
+// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
+func (c *Client) GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendProfileRequest(c.Server, linkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 // Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
 //
@@ -8956,6 +9049,21 @@ func (c *Client) SubscribeTitleNotifyWithBody(ctx context.Context, titleId int64
 // Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubscribeTitleNotifyRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
+//
+// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
+func (c *Client) GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyProfileRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -15276,6 +15384,40 @@ func NewPutFriendPrefsRequestWithBody(server string, linkId int64, contentType s
 	return req, nil
 }
 
+// NewGetFriendProfileRequest constructs an http.Request for the GetFriendProfile method
+func NewGetFriendProfileRequest(server string, linkId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "link_id", linkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/" + pathParam0 + "/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSendFriendShareRequest calls the generic SendFriendShare builder with application/json body
 func NewSendFriendShareRequest(server string, linkId int64, body SendFriendShareJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -15658,6 +15800,33 @@ func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, conten
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMyProfileRequest constructs an http.Request for the GetMyProfile method
+func NewGetMyProfileRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -18230,6 +18399,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/me/friends/{link_id}/prefs (the `PutFriendPrefs` operationId).
 	PutFriendPrefsWithResponse(ctx context.Context, linkId int64, body PutFriendPrefsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendPrefsResponse, error)
 
+	// GetFriendProfileWithResponse Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
+	// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
+	GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error)
+
 	// SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
 	//
@@ -18331,6 +18508,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/me/notify/titles/{title_id} (the `SubscribeTitleNotify` operationId).
 	SubscribeTitleNotifyWithResponse(ctx context.Context, titleId int64, body SubscribeTitleNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SubscribeTitleNotifyResponse, error)
+
+	// GetMyProfileWithResponse Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
+	GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
 
 	// GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
 	// В ответе размер пула: сколько подходящего есть в этих рамках.
@@ -25761,6 +25945,54 @@ func (r PutFriendPrefsResponse) ContentType() string {
 	return ""
 }
 
+type GetFriendProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PersonProfile
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendProfileResponse) GetJSON200() *PersonProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFriendProfileResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SendFriendShareResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -26284,6 +26516,47 @@ func (r SubscribeTitleNotifyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SubscribeTitleNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMyProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PersonProfile
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMyProfileResponse) GetJSON200() *PersonProfile {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMyProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyProfileResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30163,6 +30436,20 @@ func (c *ClientWithResponses) PutFriendPrefsWithResponse(ctx context.Context, li
 	return ParsePutFriendPrefsResponse(rsp)
 }
 
+// GetFriendProfileWithResponse Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
+// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
+func (c *ClientWithResponses) GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error) {
+	rsp, err := c.GetFriendProfile(ctx, linkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendProfileResponse(rsp)
+}
+
 // SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 // Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
 //
@@ -30347,6 +30634,19 @@ func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseSubscribeTitleNotifyResponse(rsp)
+}
+
+// GetMyProfileWithResponse Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
+func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error) {
+	rsp, err := c.GetMyProfile(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyProfileResponse(rsp)
 }
 
 // GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
@@ -35989,6 +36289,39 @@ func ParsePutFriendPrefsResponse(rsp *http.Response) (*PutFriendPrefsResponse, e
 	return response, nil
 }
 
+// ParseGetFriendProfileResponse parses an HTTP response from a GetFriendProfileWithResponse call
+func ParseGetFriendProfileResponse(rsp *http.Response) (*GetFriendProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PersonProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSendFriendShareResponse parses an HTTP response from a SendFriendShareWithResponse call
 func ParseSendFriendShareResponse(rsp *http.Response) (*SendFriendShareResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -36368,6 +36701,32 @@ func ParseSubscribeTitleNotifyResponse(rsp *http.Response) (*SubscribeTitleNotif
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMyProfileResponse parses an HTTP response from a GetMyProfileWithResponse call
+func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PersonProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	}
 
