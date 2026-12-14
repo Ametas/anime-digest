@@ -546,3 +546,113 @@ async fn the_system_report_lists_tables_migrations_queue_and_redis(pool: PgPool)
     assert!(r.body["migrations_applied"].as_i64().unwrap() >= 30);
     assert!(r.body["last_migration"].as_str().unwrap().starts_with("00"));
 }
+
+fn story(revision: i64, status: &str, news: bool) -> Value {
+    json!({"revision":revision,"status":status,"in_news":news,"title":"Зима","summary":"Премьеры",
+           "slides":[{"layout":"cover","title":"Январь","image":"/stories/winter.webp"},
+                     {"layout":"highlight","title":"Премьер","value":"3"}]})
+}
+async fn save_story(app: &TestApp, body: Value) -> Resp {
+    app.call(
+        Method::PUT,
+        "/v1/admin/site/stories/winter",
+        Some(TOK_ADMIN),
+        None,
+        Some(body),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn stories_share_publication_with_news(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let admin = "/v1/admin/site/stories/winter";
+    let public = "/v1/site/stories/winter";
+    let news = "/v1/site/news";
+    let draft = story(0, "draft", true);
+    assert_eq!(
+        app.call(
+            Method::PUT,
+            admin,
+            Some(TOK_DIARY),
+            Some(7500),
+            Some(draft.clone())
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    let r = save_story(&app, draft.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["card"]["revision"], 1);
+    assert_eq!(admin_get(&app, admin).await.body, r.body);
+    assert_eq!(
+        admin_get(&app, "/v1/admin/site/stories").await.body["items"][0]["status"],
+        "draft"
+    );
+    assert_eq!(
+        app.get(public, TOK_DIARY, 7500).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get(news, TOK_DIARY, 7500).await.body["items"],
+        json!([])
+    );
+    assert_eq!(save_story(&app, draft).await.status, StatusCode::CONFLICT);
+    let r = save_story(&app, story(1, "published", false)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(
+        app.get(public, TOK_DIARY, 7500).await.body["slides"][1]["value"],
+        "3"
+    );
+    assert_eq!(
+        app.get(news, TOK_DIARY, 7500).await.body["items"],
+        json!([])
+    );
+    let n = save_story(&app, story(2, "published", true)).await;
+    assert_eq!(
+        n.body["card"]["published_at"],
+        r.body["card"]["published_at"]
+    );
+    assert_eq!(
+        app.get(news, TOK_DIARY, 7500).await.body["items"][0],
+        n.body["card"]
+    );
+    assert_eq!(
+        save_story(&app, story(3, "archived", true)).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        app.get(public, TOK_DIARY, 7500).await.status,
+        StatusCode::NOT_FOUND
+    );
+    for path in [news, "/v1/site/stories"] {
+        assert_eq!(
+            app.get(path, TOK_DIARY, 7500).await.body["items"],
+            json!([])
+        );
+    }
+    assert_eq!(audit_rows(&app, "site.story.put").await.len(), 4);
+}
+
+#[sqlx::test]
+async fn story_validation(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    for invalid in [
+        json!([]),
+        json!([{"layout":"cover","title":"<script>"}]),
+        json!([{"layout":"text","title":"X","image":"/stories/../private.png"}]),
+        json!([{"layout":"highlight","title":"X"}]),
+        json!([{"layout":"cover","title":"X","html":"hello"}]),
+    ] {
+        let mut b = story(0, "published", true);
+        b["slides"] = invalid;
+        assert_eq!(save_story(&app, b).await.status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        admin_get(&app, "/v1/admin/site/stories?limit=51")
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+}

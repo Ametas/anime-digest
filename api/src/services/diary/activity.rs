@@ -82,11 +82,11 @@ fn monday(d: NaiveDate) -> NaiveDate {
         .unwrap_or(d)
 }
 
-pub async fn activity(db: &PgPool, user_id: i64, weeks: Option<i64>) -> Result<Activity, ApiError> {
-    let weeks = weeks.unwrap_or(DEFAULT_WEEKS);
-    if !(1..=MAX_WEEKS).contains(&weeks) {
-        return Err(ApiError::invalid(format!("weeks must be 1..{MAX_WEEKS}")));
-    }
+/// Общая история по локальным дням для карты и достижений.
+pub(super) async fn daily(
+    db: &PgPool,
+    user_id: i64,
+) -> Result<(String, NaiveDate, Vec<(NaiveDate, i64)>), ApiError> {
     let (timezone, today): (String, NaiveDate) = sqlx::query_as(
         "select timezone, (now() at time zone timezone)::date from hub.users where id = $1",
     )
@@ -113,6 +113,15 @@ pub async fn activity(db: &PgPool, user_id: i64, weeks: Option<i64>) -> Result<A
     .bind(user_id)
     .fetch_all(db)
     .await?;
+    Ok((timezone, today, rows))
+}
+
+pub async fn activity(db: &PgPool, user_id: i64, weeks: Option<i64>) -> Result<Activity, ApiError> {
+    let weeks = weeks.unwrap_or(DEFAULT_WEEKS);
+    if !(1..=MAX_WEEKS).contains(&weeks) {
+        return Err(ApiError::invalid(format!("weeks must be 1..{MAX_WEEKS}")));
+    }
+    let (timezone, today, rows) = daily(db, user_id).await?;
     let by_day: BTreeMap<NaiveDate, i64> = rows.iter().copied().collect();
     let from = monday(today)
         .checked_sub_days(Days::new(((weeks - 1) * 7) as u64))

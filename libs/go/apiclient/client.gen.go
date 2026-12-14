@@ -17,6 +17,42 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AchievementMetric.
+const (
+	ActiveDays      AchievementMetric = "active_days"
+	ActiveMonths    AchievementMetric = "active_months"
+	BestStreak      AchievementMetric = "best_streak"
+	CompletedTitles AchievementMetric = "completed_titles"
+	DailyRecord     AchievementMetric = "daily_record"
+	Episodes        AchievementMetric = "episodes"
+	PerfectScores   AchievementMetric = "perfect_scores"
+	Rated           AchievementMetric = "rated"
+)
+
+// Valid indicates whether the value is a known member of the AchievementMetric enum.
+func (e AchievementMetric) Valid() bool {
+	switch e {
+	case ActiveDays:
+		return true
+	case ActiveMonths:
+		return true
+	case BestStreak:
+		return true
+	case CompletedTitles:
+		return true
+	case DailyRecord:
+		return true
+	case Episodes:
+		return true
+	case PerfectScores:
+		return true
+	case Rated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AckAction.
 const (
 	AckActionOpen        AckAction = "open"
@@ -266,6 +302,30 @@ func (e SearchStatus) Valid() bool {
 	}
 }
 
+// Defines values for SlideLayout.
+const (
+	SlideLayoutAchievements SlideLayout = "achievements"
+	SlideLayoutCover        SlideLayout = "cover"
+	SlideLayoutHighlight    SlideLayout = "highlight"
+	SlideLayoutText         SlideLayout = "text"
+)
+
+// Valid indicates whether the value is a known member of the SlideLayout enum.
+func (e SlideLayout) Valid() bool {
+	switch e {
+	case SlideLayoutAchievements:
+		return true
+	case SlideLayoutCover:
+		return true
+	case SlideLayoutHighlight:
+		return true
+	case SlideLayoutText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Sort.
 const (
 	Name   Sort = "name"
@@ -305,6 +365,27 @@ func (e Status) Valid() bool {
 	case Planned:
 		return true
 	case Watching:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StoryStatus.
+const (
+	Archived  StoryStatus = "archived"
+	Draft     StoryStatus = "draft"
+	Published StoryStatus = "published"
+)
+
+// Valid indicates whether the value is a known member of the StoryStatus enum.
+func (e StoryStatus) Valid() bool {
+	switch e {
+	case Archived:
+		return true
+	case Draft:
+		return true
+	case Published:
 		return true
 	default:
 		return false
@@ -361,6 +442,28 @@ type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
 	Created bool  `json:"created"`
 	LinkId  int64 `json:"link_id"`
+}
+
+// Achievement defines model for Achievement.
+type Achievement struct {
+	// Code Стабильный ключ для локализации названия и иллюстрации.
+	Code   string            `json:"code"`
+	Goal   int64             `json:"goal"`
+	Metric AchievementMetric `json:"metric"`
+
+	// Progress Фактическое значение, может превышать цель.
+	Progress int64 `json:"progress"`
+	Unlocked bool  `json:"unlocked"`
+}
+
+// AchievementMetric defines model for AchievementMetric.
+type AchievementMetric string
+
+// Achievements defines model for Achievements.
+type Achievements struct {
+	Items    []Achievement `json:"items"`
+	Timezone string        `json:"timezone"`
+	Year     *int32        `json:"year"`
 }
 
 // AckAction defines model for AckAction.
@@ -2239,6 +2342,24 @@ type PutSettings struct {
 	QuietTo              *string `json:"quiet_to"`
 }
 
+// PutStory defines model for PutStory.
+type PutStory struct {
+	InNews bool `json:"in_news"`
+
+	// Revision 0 при создании, иначе текущая версия из админки.
+	Revision int64 `json:"revision"`
+
+	// Slides От 1 до 30 слайдов в порядке показа.
+	Slides []StorySlide `json:"slides"`
+	Status StoryStatus  `json:"status"`
+
+	// Summary Анонс до 320 символов.
+	Summary string `json:"summary"`
+
+	// Title До 120 символов.
+	Title string `json:"title"`
+}
+
 // PutSubscription defines model for PutSubscription.
 type PutSubscription struct {
 	// WithDub Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
@@ -2596,6 +2717,9 @@ type SiteReview struct {
 	Status string `json:"status"`
 }
 
+// SlideLayout defines model for SlideLayout.
+type SlideLayout string
+
 // Sort defines model for Sort.
 type Sort string
 
@@ -2821,6 +2945,49 @@ type StatusCounts struct {
 	Planned   int64 `json:"planned"`
 	Watching  int64 `json:"watching"`
 }
+
+// Story defines model for Story.
+type Story struct {
+	Card   StoryCard    `json:"card"`
+	Slides []StorySlide `json:"slides"`
+}
+
+// StoryCard defines model for StoryCard.
+type StoryCard struct {
+	InNews      bool        `json:"in_news"`
+	PublishedAt *time.Time  `json:"published_at"`
+	Revision    int64       `json:"revision"`
+	Slug        string      `json:"slug"`
+	Status      StoryStatus `json:"status"`
+	Summary     string      `json:"summary"`
+	Title       string      `json:"title"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+// StoryPage defines model for StoryPage.
+type StoryPage struct {
+	Items      []StoryCard `json:"items"`
+	NextOffset *int64      `json:"next_offset"`
+}
+
+// StorySlide defines model for StorySlide.
+type StorySlide struct {
+	// Image Путь к изображению сайта в /stories/ (png, jpg, webp или avif).
+	Image  *string     `json:"image"`
+	Layout SlideLayout `json:"layout"`
+
+	// Text До 800 символов.
+	Text *string `json:"text"`
+
+	// Title Обычный текст без разметки, до 120 символов.
+	Title string `json:"title"`
+
+	// Value Крупное значение для highlight, например «624».
+	Value *string `json:"value"`
+}
+
+// StoryStatus defines model for StoryStatus.
+type StoryStatus string
 
 // Streak Дни подряд с отмеченными сериями.
 type Streak struct {
@@ -3539,6 +3706,13 @@ type GetRecommendationEvaluationParams struct {
 	OnlyTaggedIn *string `form:"only_tagged_in,omitempty" json:"only_tagged_in,omitempty"`
 }
 
+// AdminStoriesParams defines parameters for AdminStories.
+type AdminStoriesParams struct {
+	// Limit 1..=50, по умолчанию 20.
+	Limit  *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // TagsBatchPreviewParams defines parameters for TagsBatchPreview.
 type TagsBatchPreviewParams struct {
 	Model string `form:"model" json:"model"`
@@ -3650,6 +3824,12 @@ type SearchSourceParams struct {
 	// Group Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
 	// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
 	Group *bool `form:"group,omitempty" json:"group,omitempty"`
+}
+
+// MyAchievementsParams defines parameters for MyAchievements.
+type MyAchievementsParams struct {
+	// Year Календарный год с 1900 по текущий. Без параметра — за всё время.
+	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
 }
 
 // DiaryActivityParams defines parameters for DiaryActivity.
@@ -3821,6 +4001,20 @@ type GetScheduleParams struct {
 	Kind *ScheduleKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// SiteNewsParams defines parameters for SiteNews.
+type SiteNewsParams struct {
+	// Limit 1..=50, по умолчанию 20.
+	Limit  *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// SiteStoriesParams defines parameters for SiteStories.
+type SiteStoriesParams struct {
+	// Limit 1..=50, по умолчанию 20.
+	Limit  *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // ArenaStartBattleJSONRequestBody defines body for ArenaStartBattle for application/json ContentType.
 type ArenaStartBattleJSONRequestBody = ArenaTextBody
 
@@ -3856,6 +4050,9 @@ type AdminPasskeysAddJSONRequestBody = PasskeyRegisterBody
 
 // AdminPutJSONRequestBody defines body for AdminPut for application/json ContentType.
 type AdminPutJSONRequestBody = PutAppearance
+
+// AdminPutStoryJSONRequestBody defines body for AdminPutStory for application/json ContentType.
+type AdminPutStoryJSONRequestBody = PutStory
 
 // TagsStartBatchJSONRequestBody defines body for TagsStartBatch for application/json ContentType.
 type TagsStartBatchJSONRequestBody = StartBatch
@@ -4428,6 +4625,30 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/admin/site/appearance (the `AdminPut` operationId).
 	AdminPut(ctx context.Context, body AdminPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminStories Все истории, включая черновики и архив, по времени изменения.
+	//
+	// Corresponds with GET /v1/admin/site/stories (the `AdminStories` operationId).
+	AdminStories(ctx context.Context, params *AdminStoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminStory Предпросмотр истории в любом состоянии.
+	//
+	// Corresponds with GET /v1/admin/site/stories/{slug} (the `AdminStory` operationId).
+	AdminStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPutStoryWithBody Создать или заменить историю. Для публикации задать published, для снятия archived.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+	AdminPutStoryWithBody(ctx context.Context, slug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminPutStory Создать или заменить историю. Для публикации задать published, для снятия archived.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+	AdminPutStory(ctx context.Context, slug string, body AdminPutStoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// Revoke Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
 	//
 	// Corresponds with DELETE /v1/admin/subscriptions/{id} (the `Revoke` operationId).
@@ -4750,6 +4971,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/me (the `PatchMe` operationId).
 	PatchMe(ctx context.Context, body PatchMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MyAchievements Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
+	//
+	// Corresponds with GET /v1/me/achievements (the `MyAchievements` operationId).
+	MyAchievements(ctx context.Context, params *MyAchievementsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// BotStateWithBody Бот сообщает факт про пользователя: старт, активность, блокировка, разблокировка. Нужно для рассылок («кому можно писать»).
 	//
@@ -5521,6 +5747,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/site/appearance (the `Get` operationId).
 	Get(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SiteNews Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
+	//
+	// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
+	SiteNews(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SiteStories Опубликованные истории, сначала новые.
+	//
+	// Corresponds with GET /v1/site/stories (the `SiteStories` operationId).
+	SiteStories(ctx context.Context, params *SiteStoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SiteStory Открыть опубликованную историю или новость.
+	//
+	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
+	SiteStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // Health Живость: процесс отвечает. Зависимости не проверяются (для этого `/ready`).
@@ -6254,6 +6495,70 @@ func (c *Client) AdminPutWithBody(ctx context.Context, contentType string, body 
 // Corresponds with PUT /v1/admin/site/appearance (the `AdminPut` operationId).
 func (c *Client) AdminPut(ctx context.Context, body AdminPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminPutRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminStories Все истории, включая черновики и архив, по времени изменения.
+//
+// Corresponds with GET /v1/admin/site/stories (the `AdminStories` operationId).
+func (c *Client) AdminStories(ctx context.Context, params *AdminStoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminStoriesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminStory Предпросмотр истории в любом состоянии.
+//
+// Corresponds with GET /v1/admin/site/stories/{slug} (the `AdminStory` operationId).
+func (c *Client) AdminStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminStoryRequest(c.Server, slug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPutStoryWithBody Создать или заменить историю. Для публикации задать published, для снятия archived.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+func (c *Client) AdminPutStoryWithBody(ctx context.Context, slug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPutStoryRequestWithBody(c.Server, slug, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminPutStory Создать или заменить историю. Для публикации задать published, для снятия archived.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+func (c *Client) AdminPutStory(ctx context.Context, slug string, body AdminPutStoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminPutStoryRequest(c.Server, slug, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7097,6 +7402,21 @@ func (c *Client) PatchMeWithBody(ctx context.Context, contentType string, body i
 // Corresponds with PATCH /v1/me (the `PatchMe` operationId).
 func (c *Client) PatchMe(ctx context.Context, body PatchMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchMeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MyAchievements Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
+//
+// Corresponds with GET /v1/me/achievements (the `MyAchievements` operationId).
+func (c *Client) MyAchievements(ctx context.Context, params *MyAchievementsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMyAchievementsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9078,6 +9398,51 @@ func (c *Client) Get(ctx context.Context, reqEditors ...RequestEditorFn) (*http.
 	return c.Client.Do(req)
 }
 
+// SiteNews Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
+//
+// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
+func (c *Client) SiteNews(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteNewsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SiteStories Опубликованные истории, сначала новые.
+//
+// Corresponds with GET /v1/site/stories (the `SiteStories` operationId).
+func (c *Client) SiteStories(ctx context.Context, params *SiteStoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteStoriesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SiteStory Открыть опубликованную историю или новость.
+//
+// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
+func (c *Client) SiteStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteStoryRequest(c.Server, slug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // NewHealthRequest constructs an http.Request for the Health method
 func NewHealthRequest(server string) (*http.Request, error) {
 	var err error
@@ -10368,6 +10733,153 @@ func NewAdminPutRequestWithBody(server string, contentType string, body io.Reade
 	}
 
 	operationPath := "/v1/admin/site/appearance"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminStoriesRequest constructs an http.Request for the AdminStories method
+func NewAdminStoriesRequest(server string, params *AdminStoriesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/site/stories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminStoryRequest constructs an http.Request for the AdminStory method
+func NewAdminStoryRequest(server string, slug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "slug", slug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/site/stories/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminPutStoryRequest calls the generic AdminPutStory builder with application/json body
+func NewAdminPutStoryRequest(server string, slug string, body AdminPutStoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminPutStoryRequestWithBody(server, slug, "application/json", bodyReader)
+}
+
+// NewAdminPutStoryRequestWithBody constructs an http.Request for the AdminPutStory method, with any body, and a specified content type
+func NewAdminPutStoryRequestWithBody(server string, slug string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "slug", slug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/site/stories/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -12169,6 +12681,60 @@ func NewPatchMeRequestWithBody(server string, contentType string, body io.Reader
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMyAchievementsRequest constructs an http.Request for the MyAchievements method
+func NewMyAchievementsRequest(server string, params *MyAchievementsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/achievements"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Year != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year", *params.Year, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -15973,6 +16539,172 @@ func NewGetRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSiteNewsRequest constructs an http.Request for the SiteNews method
+func NewSiteNewsRequest(server string, params *SiteNewsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/news"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSiteStoriesRequest constructs an http.Request for the SiteStories method
+func NewSiteStoriesRequest(server string, params *SiteStoriesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/stories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSiteStoryRequest constructs an http.Request for the SiteStory method
+func NewSiteStoryRequest(server string, slug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "slug", slug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/stories/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -16341,6 +17073,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/site/appearance (the `AdminPut` operationId).
 	AdminPutWithResponse(ctx context.Context, body AdminPutJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPutResponse, error)
+
+	// AdminStoriesWithResponse Все истории, включая черновики и архив, по времени изменения.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/site/stories (the `AdminStories` operationId).
+	AdminStoriesWithResponse(ctx context.Context, params *AdminStoriesParams, reqEditors ...RequestEditorFn) (*AdminStoriesResponse, error)
+
+	// AdminStoryWithResponse Предпросмотр истории в любом состоянии.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/site/stories/{slug} (the `AdminStory` operationId).
+	AdminStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*AdminStoryResponse, error)
+
+	// AdminPutStoryWithBodyWithResponse Создать или заменить историю. Для публикации задать published, для снятия archived.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+	AdminPutStoryWithBodyWithResponse(ctx context.Context, slug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPutStoryResponse, error)
+
+	// AdminPutStoryWithResponse Создать или заменить историю. Для публикации задать published, для снятия archived.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+	AdminPutStoryWithResponse(ctx context.Context, slug string, body AdminPutStoryJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPutStoryResponse, error)
 
 	// RevokeWithResponse Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
 	//
@@ -16720,6 +17480,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/me (the `PatchMe` operationId).
 	PatchMeWithResponse(ctx context.Context, body PatchMeJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchMeResponse, error)
+
+	// MyAchievementsWithResponse Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/achievements (the `MyAchievements` operationId).
+	MyAchievementsWithResponse(ctx context.Context, params *MyAchievementsParams, reqEditors ...RequestEditorFn) (*MyAchievementsResponse, error)
 
 	// BotStateWithBodyWithResponse Бот сообщает факт про пользователя: старт, активность, блокировка, разблокировка. Нужно для рассылок («кому можно писать»).
 	//
@@ -17611,6 +18378,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/site/appearance (the `Get` operationId).
 	GetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetResponse, error)
+
+	// SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
+	SiteNewsWithResponse(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*SiteNewsResponse, error)
+
+	// SiteStoriesWithResponse Опубликованные истории, сначала новые.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/stories (the `SiteStories` operationId).
+	SiteStoriesWithResponse(ctx context.Context, params *SiteStoriesParams, reqEditors ...RequestEditorFn) (*SiteStoriesResponse, error)
+
+	// SiteStoryWithResponse Открыть опубликованную историю или новость.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
+	SiteStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*SiteStoryResponse, error)
 }
 
 type HealthResponse struct {
@@ -19386,6 +20174,206 @@ func (r AdminPutResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminPutResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminStoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminStoriesResponse) GetJSON200() *StoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminStoriesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AdminStoriesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminStoriesResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminStoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminStoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminStoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminStoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminStoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Story
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminStoryResponse) GetJSON200() *Story {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminStoryResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AdminStoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminStoryResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminStoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminStoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminStoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminStoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminStoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminPutStoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Story
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminPutStoryResponse) GetJSON200() *Story {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminPutStoryResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AdminPutStoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminPutStoryResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AdminPutStoryResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminPutStoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminPutStoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminPutStoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminPutStoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21593,6 +22581,61 @@ func (r PatchMeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PatchMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MyAchievementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Achievements
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MyAchievementsResponse) GetJSON200() *Achievements {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MyAchievementsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MyAchievementsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r MyAchievementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MyAchievementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MyAchievementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MyAchievementsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26262,6 +27305,178 @@ func (r GetResponse) ContentType() string {
 	return ""
 }
 
+type SiteNewsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteNewsResponse) GetJSON200() *StoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SiteNewsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteNewsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteNewsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteNewsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteNewsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteNewsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SiteStoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteStoriesResponse) GetJSON200() *StoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SiteStoriesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteStoriesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteStoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteStoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteStoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteStoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SiteStoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Story
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteStoryResponse) GetJSON200() *Story {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SiteStoryResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteStoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SiteStoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteStoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteStoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteStoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteStoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // HealthWithResponse Живость: процесс отвечает. Зависимости не проверяются (для этого `/ready`).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -26861,6 +28076,58 @@ func (c *ClientWithResponses) AdminPutWithResponse(ctx context.Context, body Adm
 		return nil, err
 	}
 	return ParseAdminPutResponse(rsp)
+}
+
+// AdminStoriesWithResponse Все истории, включая черновики и архив, по времени изменения.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/site/stories (the `AdminStories` operationId).
+func (c *ClientWithResponses) AdminStoriesWithResponse(ctx context.Context, params *AdminStoriesParams, reqEditors ...RequestEditorFn) (*AdminStoriesResponse, error) {
+	rsp, err := c.AdminStories(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminStoriesResponse(rsp)
+}
+
+// AdminStoryWithResponse Предпросмотр истории в любом состоянии.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/site/stories/{slug} (the `AdminStory` operationId).
+func (c *ClientWithResponses) AdminStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*AdminStoryResponse, error) {
+	rsp, err := c.AdminStory(ctx, slug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminStoryResponse(rsp)
+}
+
+// AdminPutStoryWithBodyWithResponse Создать или заменить историю. Для публикации задать published, для снятия archived.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+func (c *ClientWithResponses) AdminPutStoryWithBodyWithResponse(ctx context.Context, slug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminPutStoryResponse, error) {
+	rsp, err := c.AdminPutStoryWithBody(ctx, slug, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPutStoryResponse(rsp)
+}
+
+// AdminPutStoryWithResponse Создать или заменить историю. Для публикации задать published, для снятия archived.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/site/stories/{slug} (the `AdminPutStory` operationId).
+func (c *ClientWithResponses) AdminPutStoryWithResponse(ctx context.Context, slug string, body AdminPutStoryJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPutStoryResponse, error) {
+	rsp, err := c.AdminPutStory(ctx, slug, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminPutStoryResponse(rsp)
 }
 
 // RevokeWithResponse Отозвать подписку. Для подписок с автопродлением Telegram нужно ещё отменить в самом Telegram (см. поле в ответе).
@@ -27552,6 +28819,19 @@ func (c *ClientWithResponses) PatchMeWithResponse(ctx context.Context, body Patc
 		return nil, err
 	}
 	return ParsePatchMeResponse(rsp)
+}
+
+// MyAchievementsWithResponse Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/achievements (the `MyAchievements` operationId).
+func (c *ClientWithResponses) MyAchievementsWithResponse(ctx context.Context, params *MyAchievementsParams, reqEditors ...RequestEditorFn) (*MyAchievementsResponse, error) {
+	rsp, err := c.MyAchievements(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMyAchievementsResponse(rsp)
 }
 
 // BotStateWithBodyWithResponse Бот сообщает факт про пользователя: старт, активность, блокировка, разблокировка. Нужно для рассылок («кому можно писать»).
@@ -29165,6 +30445,45 @@ func (c *ClientWithResponses) GetWithResponse(ctx context.Context, reqEditors ..
 	return ParseGetResponse(rsp)
 }
 
+// SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
+func (c *ClientWithResponses) SiteNewsWithResponse(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*SiteNewsResponse, error) {
+	rsp, err := c.SiteNews(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteNewsResponse(rsp)
+}
+
+// SiteStoriesWithResponse Опубликованные истории, сначала новые.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/stories (the `SiteStories` operationId).
+func (c *ClientWithResponses) SiteStoriesWithResponse(ctx context.Context, params *SiteStoriesParams, reqEditors ...RequestEditorFn) (*SiteStoriesResponse, error) {
+	rsp, err := c.SiteStories(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteStoriesResponse(rsp)
+}
+
+// SiteStoryWithResponse Открыть опубликованную историю или новость.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
+func (c *ClientWithResponses) SiteStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*SiteStoryResponse, error) {
+	rsp, err := c.SiteStory(ctx, slug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteStoryResponse(rsp)
+}
+
 // ParseHealthResponse parses an HTTP response from a HealthWithResponse call
 func ParseHealthResponse(rsp *http.Response) (*HealthResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -30440,6 +31759,161 @@ func ParseAdminPutResponse(rsp *http.Response) (*AdminPutResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminStoriesResponse parses an HTTP response from a AdminStoriesWithResponse call
+func ParseAdminStoriesResponse(rsp *http.Response) (*AdminStoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminStoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminStoryResponse parses an HTTP response from a AdminStoryWithResponse call
+func ParseAdminStoryResponse(rsp *http.Response) (*AdminStoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminStoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Story
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminPutStoryResponse parses an HTTP response from a AdminPutStoryWithResponse call
+func ParseAdminPutStoryResponse(rsp *http.Response) (*AdminPutStoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminPutStoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Story
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 
@@ -32068,6 +33542,46 @@ func ParsePatchMeResponse(rsp *http.Response) (*PatchMeResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMyAchievementsResponse parses an HTTP response from a MyAchievementsWithResponse call
+func ParseMyAchievementsResponse(rsp *http.Response) (*MyAchievementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MyAchievementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Achievements
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 
@@ -35399,6 +36913,133 @@ func ParseGetResponse(rsp *http.Response) (*GetResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteNewsResponse parses an HTTP response from a SiteNewsWithResponse call
+func ParseSiteNewsResponse(rsp *http.Response) (*SiteNewsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteNewsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteStoriesResponse parses an HTTP response from a SiteStoriesWithResponse call
+func ParseSiteStoriesResponse(rsp *http.Response) (*SiteStoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteStoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteStoryResponse parses an HTTP response from a SiteStoryWithResponse call
+func ParseSiteStoryResponse(rsp *http.Response) (*SiteStoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteStoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Story
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
