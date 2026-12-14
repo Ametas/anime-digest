@@ -256,15 +256,8 @@ pub async fn identify(
             None => Some(item(r, None)),
         })
         .collect();
-    let mut briefs: Vec<&mut TitleBrief> =
-        items.iter_mut().filter_map(|i| i.title.as_mut()).collect();
-    personal::decorate_briefs(
-        &state.db,
-        state.providers.config(),
-        user_id,
-        briefs.drain(..).collect(),
-    )
-    .await?;
+    let briefs: Vec<&mut TitleBrief> = items.iter_mut().filter_map(|i| i.title.as_mut()).collect();
+    personal::decorate_briefs(&state.db, state.providers.config(), user_id, briefs).await?;
     let status = if items.is_empty() {
         "not_found"
     } else if verdict.ambiguous {
