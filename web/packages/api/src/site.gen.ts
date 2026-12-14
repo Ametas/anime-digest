@@ -366,6 +366,23 @@ export interface paths {
         patch: operations["patch_me"];
         trace?: never;
     };
+    "/v1/me/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта. */
+        get: operations["my_achievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/bot-state": {
         parameters: {
             query?: never;
@@ -1765,6 +1782,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Новости. Полный текст и слайды доступны по slug через site/stories/{slug}. */
+        get: operations["site_news"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Опубликованные истории, сначала новые. */
+        get: operations["site_stories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/stories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Открыть опубликованную историю или новость. */
+        get: operations["site_story"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1774,6 +1842,27 @@ export interface components {
             created: boolean;
             /** Format: int64 */
             link_id: number;
+        };
+        Achievement: {
+            /** @description Стабильный ключ для локализации названия и иллюстрации. */
+            code: string;
+            /** Format: int64 */
+            goal: number;
+            metric: components["schemas"]["AchievementMetric"];
+            /**
+             * Format: int64
+             * @description Фактическое значение, может превышать цель.
+             */
+            progress: number;
+            unlocked: boolean;
+        };
+        /** @enum {string} */
+        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months";
+        Achievements: {
+            items: components["schemas"]["Achievement"][];
+            timezone: string;
+            /** Format: int32 */
+            year?: number | null;
         };
         /** @enum {string} */
         AckAction: "open" | "unsubscribe";
@@ -3227,6 +3316,8 @@ export interface components {
             status: string;
         };
         /** @enum {string} */
+        SlideLayout: "cover" | "text" | "highlight" | "achievements";
+        /** @enum {string} */
         Sort: "recent" | "name";
         SourceCard: {
             age_rating?: string | null;
@@ -3406,6 +3497,41 @@ export interface components {
             /** Format: int64 */
             watching: number;
         };
+        Story: {
+            card: components["schemas"]["StoryCard"];
+            slides: components["schemas"]["StorySlide"][];
+        };
+        StoryCard: {
+            in_news: boolean;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: int64 */
+            revision: number;
+            slug: string;
+            status: components["schemas"]["StoryStatus"];
+            summary: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StoryPage: {
+            items: components["schemas"]["StoryCard"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+        };
+        StorySlide: {
+            /** @description Путь к изображению сайта в /stories/ (png, jpg, webp или avif). */
+            image?: string | null;
+            layout: components["schemas"]["SlideLayout"];
+            /** @description До 800 символов. */
+            text?: string | null;
+            /** @description Обычный текст без разметки, до 120 символов. */
+            title: string;
+            /** @description Крупное значение для highlight, например «624». */
+            value?: string | null;
+        };
+        /** @enum {string} */
+        StoryStatus: "draft" | "published" | "archived";
         /** @description Дни подряд с отмеченными сериями. */
         Streak: {
             /**
@@ -4714,6 +4840,44 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_achievements: {
+        parameters: {
+            query?: {
+                /** @description Календарный год с 1900 по текущий. Без параметра — за всё время. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Achievements"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8099,6 +8263,130 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_news: {
+        parameters: {
+            query?: {
+                /** @description 1..=50, по умолчанию 20. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_stories: {
+        parameters: {
+            query?: {
+                /** @description 1..=50, по умолчанию 20. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_story: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 1–64 символа a-z, 0-9 и дефис */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

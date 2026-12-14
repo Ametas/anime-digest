@@ -118,11 +118,11 @@ macro_rules! base_cte {
 }
 
 #[derive(FromRow)]
-struct Agg {
+pub(super) struct Agg {
     total: i64,
     planned: i64,
     watching: i64,
-    completed: i64,
+    pub(super) completed: i64,
     on_hold: i64,
     dropped: i64,
     episodes: i64,
@@ -137,15 +137,23 @@ struct Agg {
     r7: i64,
     r8: i64,
     r9: i64,
-    r10: i64,
+    pub(super) r10: i64,
 }
 
-pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, ApiError> {
-    let since: Option<DateTime<Utc>> = match period {
-        Period::All => None,
-        Period::Year => Some(Utc::now() - Duration::days(365)),
-        Period::Month => Some(Utc::now() - Duration::days(30)),
-    };
+impl Agg {
+    pub(super) fn ratings(&self) -> [i64; 10] {
+        [
+            self.r1, self.r2, self.r3, self.r4, self.r5, self.r6, self.r7, self.r8, self.r9,
+            self.r10,
+        ]
+    }
+}
+
+pub(super) async fn aggregate(
+    db: &PgPool,
+    user_id: i64,
+    since: Option<DateTime<Utc>>,
+) -> Result<Agg, ApiError> {
     let a: Agg = sqlx::query_as(concat!(
         base_cte!(),
         " select count(*) as total,
@@ -169,6 +177,16 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
     .fetch_one(db)
     .await?;
 
+    Ok(a)
+}
+
+pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, ApiError> {
+    let since: Option<DateTime<Utc>> = match period {
+        Period::All => None,
+        Period::Year => Some(Utc::now() - Duration::days(365)),
+        Period::Month => Some(Utc::now() - Duration::days(30)),
+    };
+    let a = aggregate(db, user_id, since).await?;
     let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         base_cte!(),
         " select g.id, g.name_ru, count(*) as n
@@ -226,7 +244,7 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
         minutes,
         minutes_is_estimate: true,
         avg_rating: a.avg_rating,
-        rating_distribution: vec![a.r1, a.r2, a.r3, a.r4, a.r5, a.r6, a.r7, a.r8, a.r9, a.r10],
+        rating_distribution: a.ratings().to_vec(),
         top_genres: genres
             .into_iter()
             .map(|(id, name, count)| GenreCount { id, name, count })

@@ -17,6 +17,7 @@ pub mod payments;
 pub mod recommend;
 pub mod schedule;
 pub mod site;
+pub mod stories;
 pub mod system;
 pub mod tags;
 pub mod titles;
@@ -78,6 +79,10 @@ pub fn router(state: AppState) -> Router {
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
         .route("/plans", get(catalog::list_plans))
+        .route("/site/stories", get(stories::site_stories))
+        .route("/site/stories/{slug}", get(stories::site_story))
+        .route("/site/news", get(stories::site_news))
+        .route("/me/achievements", get(stories::my_achievements))
         .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
@@ -274,6 +279,11 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/admin/site/appearance",
             get(site::admin_get).put(site::admin_put),
+        )
+        .route("/admin/site/stories", get(stories::admin_stories))
+        .route(
+            "/admin/site/stories/{slug}",
+            get(stories::admin_story).put(stories::admin_put_story),
         )
         .route("/admin/me", get(admin::me))
         .route("/admin/tags", get(tags::overview))
