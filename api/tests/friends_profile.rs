@@ -176,7 +176,7 @@ async fn a_friend_sees_exactly_what_the_level_allows_and_never_the_plan_or_handl
             "{level}"
         );
         assert_eq!(
-            p["activity"].as_array().unwrap().len() > 0,
+            !p["activity"].as_array().unwrap().is_empty(),
             activity > 0,
             "{level}: {p}"
         );
