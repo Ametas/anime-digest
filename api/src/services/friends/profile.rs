@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use super::{
     access::{self, Level},
+    profile_settings::{self, ProfileSettings},
     view::{self, FriendEvent},
 };
 use crate::{
@@ -229,6 +230,47 @@ async fn mutual(db: &PgPool, viewer: i64, other: i64) -> Result<i64, ApiError> {
     .await?)
 }
 
+/// Блоки по уровню доступа и выключателям владельца: закрытый блок остаётся пустым.
+async fn fill_blocks(
+    db: &PgPool,
+    owner: i64,
+    level: Level,
+    prefs: ProfileSettings,
+    p: &mut PersonProfile,
+) -> Result<(), ApiError> {
+    if level >= Level::List {
+        if prefs.show_stats {
+            let t = totals(db, owner).await?;
+            let ratings = level >= Level::Ratings;
+            p.stats = Some(ProfileStats {
+                titles: t.titles,
+                completed: t.completed,
+                watching: t.watching,
+                episodes: t.episodes,
+                rated: ratings.then_some(t.rated),
+                average_rating: if ratings {
+                    t.average.map(|a| (a * 10.0).round() / 10.0)
+                } else {
+                    None
+                },
+            });
+        }
+        if prefs.show_watching {
+            p.watching = watching(db, owner).await?;
+        }
+        if prefs.show_genres {
+            p.genres = genres(db, owner).await?;
+        }
+    }
+    if level >= Level::Ratings && prefs.show_favorites {
+        p.favorites = favorites(db, owner).await?;
+    }
+    if level >= Level::History && prefs.show_activity {
+        p.activity = view::events_page(db, owner, None, ACTIVITY).await?.0;
+    }
+    Ok(())
+}
+
 /// Профиль `owner` для зрителя с уровнем `level` (свой — `History`).
 async fn build(
     db: &PgPool,
@@ -237,6 +279,12 @@ async fn build(
     viewer: Option<i64>,
 ) -> Result<PersonProfile, ApiError> {
     let h = head(db, owner).await?;
+    // выключатели владельца действуют на чужой взгляд; сам он видит всё
+    let prefs = if viewer.is_some() {
+        profile_settings::get(db, owner).await?
+    } else {
+        ProfileSettings::default()
+    };
     let mut p = PersonProfile {
         is_self: viewer.is_none(),
         access: level,
@@ -251,34 +299,13 @@ async fn build(
         activity: Vec::new(),
     };
     if let Some(viewer) = viewer {
-        p.mutual_friends = Some(mutual(db, viewer, owner).await?);
+        if prefs.show_mutual {
+            p.mutual_friends = Some(mutual(db, viewer, owner).await?);
+        }
     } else {
         p.pro = Some(entitlements::plan_state(db, owner).await?.code != "free");
     }
-    if level >= Level::List {
-        let t = totals(db, owner).await?;
-        let ratings = level >= Level::Ratings;
-        p.stats = Some(ProfileStats {
-            titles: t.titles,
-            completed: t.completed,
-            watching: t.watching,
-            episodes: t.episodes,
-            rated: ratings.then_some(t.rated),
-            average_rating: if ratings {
-                t.average.map(|a| (a * 10.0).round() / 10.0)
-            } else {
-                None
-            },
-        });
-        p.watching = watching(db, owner).await?;
-        p.genres = genres(db, owner).await?;
-    }
-    if level >= Level::Ratings {
-        p.favorites = favorites(db, owner).await?;
-    }
-    if level >= Level::History {
-        p.activity = view::events_page(db, owner, None, ACTIVITY).await?.0;
-    }
+    fill_blocks(db, owner, level, prefs, &mut p).await?;
     Ok(p)
 }
 

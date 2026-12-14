@@ -1405,6 +1405,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/profile/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё. */
+        get: operations["get_profile_settings"];
+        /** Изменить выключатели профиля: отсутствующее поле не меняется. */
+        put: operations["put_profile_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations": {
         parameters: {
             query?: never;
@@ -3111,6 +3129,19 @@ export interface components {
              */
             percent: number;
         };
+        ProfileSettings: {
+            /** @description Последняя активность (с уровня друзей `history`). */
+            show_activity: boolean;
+            /** @description Любимое (с уровня друзей `ratings`). */
+            show_favorites: boolean;
+            show_genres: boolean;
+            /** @description Число общих друзей. */
+            show_mutual: boolean;
+            /** @description Итоги дневника. */
+            show_stats: boolean;
+            /** @description «Смотрит сейчас». */
+            show_watching: boolean;
+        };
         ProfileStats: {
             /** Format: double */
             average_rating?: number | null;
@@ -3171,6 +3202,15 @@ export interface components {
             /** @description Принимать ли от него рекомендации; отсутствует — не менять. */
             accept_shares?: boolean | null;
             level?: components["schemas"]["PrefLevel"] | null;
+        };
+        /** @description Частичное изменение: отсутствующее поле не меняется. */
+        PutProfileSettings: {
+            show_activity?: boolean | null;
+            show_favorites?: boolean | null;
+            show_genres?: boolean | null;
+            show_mutual?: boolean | null;
+            show_stats?: boolean | null;
+            show_watching?: boolean | null;
         };
         PutSettings: {
             digest_time: string;
@@ -7466,6 +7506,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonProfile"];
+                };
+            };
+        };
+    };
+    get_profile_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSettings"];
+                };
+            };
+        };
+    };
+    put_profile_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfileSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSettings"];
                 };
             };
         };

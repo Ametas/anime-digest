@@ -33,6 +33,7 @@ pub mod links;
 pub mod names;
 pub mod notices;
 pub mod profile;
+pub mod profile_settings;
 pub mod settings;
 pub mod shares;
 pub mod view;

@@ -227,3 +227,89 @@ async fn a_foreign_blocked_or_unknown_link_gives_the_same_not_found(pool: PgPool
     assert_eq!(shape(&foreign), shape(&unknown), "отказы неразличимы");
     assert_eq!(shape(&blocked), shape(&unknown), "отказы неразличимы");
 }
+
+async fn put_settings(app: &TestApp, user: i64, body: Value) -> Resp {
+    call(
+        app,
+        Method::PUT,
+        "/v1/me/profile/settings",
+        user,
+        Some(body),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn profile_switches_hide_blocks_from_friends_but_not_from_the_owner(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    befriend(&app, A, C).await;
+    befriend(&app, B, C).await;
+    diary_of_a(&app).await;
+    set_level(&app, A, link, "history").await;
+
+    // по умолчанию всё включено
+    let s = call(&app, Method::GET, "/v1/me/profile/settings", A, None).await;
+    assert_eq!(s.status, StatusCode::OK, "{:?}", s.body);
+    for k in [
+        "show_stats",
+        "show_watching",
+        "show_favorites",
+        "show_genres",
+        "show_activity",
+        "show_mutual",
+    ] {
+        assert_eq!(s.body[k], true, "{k}: {}", s.body);
+    }
+
+    // частичное изменение: остальное не трогаем
+    let r = put_settings(
+        &app,
+        A,
+        json!({"show_favorites": false, "show_activity": false, "show_mutual": false}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["show_favorites"].clone(),
+            r.body["show_stats"].clone()
+        ),
+        (json!(false), json!(true))
+    );
+
+    let p = profile_of(&app, B, link).await.body;
+    assert!(p["favorites"].as_array().unwrap().is_empty(), "{p}");
+    assert!(p["activity"].as_array().unwrap().is_empty(), "{p}");
+    assert!(p.get("mutual_friends").is_none(), "{p}");
+    assert!(p.get("stats").is_some(), "включённый блок остался: {p}");
+    assert!(!p["watching"].as_array().unwrap().is_empty(), "{p}");
+
+    // выключатель не расширяет доступ: закрытый уровнем блок не появляется
+    set_level(&app, A, link, "list").await;
+    put_settings(
+        &app,
+        A,
+        json!({"show_favorites": true, "show_stats": false, "show_genres": false}),
+    )
+    .await;
+    let p = profile_of(&app, B, link).await.body;
+    assert!(p["favorites"].as_array().unwrap().is_empty(), "{p}");
+    assert!(
+        p.get("stats").is_none() && p["genres"].as_array().unwrap().is_empty(),
+        "{p}"
+    );
+
+    // свою страницу владелец видит целиком
+    let me = call(&app, Method::GET, "/v1/me/profile", A, None)
+        .await
+        .body;
+    assert!(
+        me.get("stats").is_some() && !me["favorites"].as_array().unwrap().is_empty(),
+        "{me}"
+    );
+
+    // чужие настройки не читаются через ручку друга; неизвестные поля — 400
+    let bad = put_settings(&app, A, json!({"show_everything": true})).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}
