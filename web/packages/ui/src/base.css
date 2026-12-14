@@ -2,6 +2,9 @@
 
 html { background: var(--bg); scrollbar-gutter: stable; }
 
+/* минималистичные полосы прокрутки везде (страница, шторки, списки, выпадающие меню): тонкая линия цвета рамки без дорожки; места, где полоса не нужна вовсе, скрывают её сами (`Carousel`, меню админки) */
+* { scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
+
 body {
   margin: 0;
   background: var(--bg);
