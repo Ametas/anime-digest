@@ -1,0 +1,294 @@
+//! Профиль человека (`docs/profile-design.md`): имя, итоги дневника, что смотрит сейчас, любимое, жанры, лента и число общих друзей. Свой профиль виден целиком; чужой
+//! (друга) ровно настолько, насколько он разрешил (`friends::access::Level`): итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`.
+//! Закрытое не обозначается `null` или нулём: блока в ответе просто нет. Никнейма, Telegram-данных и тарифа друга нет (правило друзей).
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+
+use super::{
+    access::{self, Level},
+    view::{self, FriendEvent},
+};
+use crate::{
+    error::ApiError,
+    services::{
+        catalog::brief::{TitleBrief, TitleBriefRow},
+        entitlements,
+    },
+};
+
+const WATCHING: i64 = 6;
+const FAVORITES: i64 = 5;
+const GENRES: i64 = 5;
+const ACTIVITY: i64 = 6;
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProfileStats {
+    /// Тайтлов в дневнике (видимых).
+    pub titles: i64,
+    pub completed: i64,
+    pub watching: i64,
+    /// Отмеченных серий всего.
+    pub episodes: i64,
+    /// Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rated: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub average_rating: Option<f64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProfileWatching {
+    pub title: TitleBrief,
+    pub progress: i32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProfileFavorite {
+    pub title: TitleBrief,
+    pub rating: i16,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProfileGenre {
+    pub name: String,
+    /// Доля от самого частого жанра, 1…100.
+    pub percent: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Profile {
+    /// Свой профиль (виден целиком).
+    pub is_self: bool,
+    /// Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
+    pub access: Level,
+    /// Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени».
+    pub name: String,
+    /// С какого времени человек в Anime Hub.
+    pub member_since: DateTime<Utc>,
+    /// Платный тариф: только у своего профиля.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pro: Option<bool>,
+    /// Общих друзей с вами: только у чужого профиля.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mutual_friends: Option<i64>,
+    /// Итоги дневника (с уровня `list`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stats: Option<ProfileStats>,
+    pub watching: Vec<ProfileWatching>,
+    pub favorites: Vec<ProfileFavorite>,
+    pub genres: Vec<ProfileGenre>,
+    pub activity: Vec<FriendEvent>,
+}
+
+#[derive(FromRow)]
+struct Head {
+    name: String,
+    member_since: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct Totals {
+    titles: i64,
+    completed: i64,
+    watching: i64,
+    episodes: i64,
+    rated: i64,
+    average: Option<f64>,
+}
+
+#[derive(FromRow)]
+struct WatchingRow {
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
+    progress: i32,
+}
+
+#[derive(FromRow)]
+struct FavoriteRow {
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
+    rating: i16,
+}
+
+async fn head(db: &PgPool, user: i64) -> Result<Head, ApiError> {
+    sqlx::query_as(concat!(
+        "select ",
+        person_name!("s.alias", "u.display_name"),
+        " as name, u.created_at as member_since
+         from hub.users u left join friends.settings s on s.user_id = u.id
+         where u.id = $1 and u.status = 'active'"
+    ))
+    .bind(user)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(super::friend_not_found)
+}
+
+async fn totals(db: &PgPool, user: i64) -> Result<Totals, ApiError> {
+    Ok(sqlx::query_as(concat!(
+        "select count(*) as titles,
+                count(*) filter (where e.status = 'completed') as completed,
+                count(*) filter (where e.status = 'watching') as watching,
+                coalesce(sum(e.progress), 0)::bigint as episodes,
+                count(e.rating) as rated,
+                avg(e.rating)::float8 as average
+         from diary.entries e join catalog.titles t on t.id = e.title_id
+         where e.user_id = $1 and ",
+        visible!("t")
+    ))
+    .bind(user)
+    .fetch_one(db)
+    .await?)
+}
+
+async fn watching(db: &PgPool, user: i64) -> Result<Vec<ProfileWatching>, ApiError> {
+    let rows: Vec<WatchingRow> = sqlx::query_as(concat!(
+        "select ",
+        title_brief_cols!("t"),
+        ", e.progress from diary.entries e join catalog.titles t on t.id = e.title_id
+         where e.user_id = $1 and e.status = 'watching' and ",
+        visible!("t"),
+        " order by e.updated_at desc, e.title_id desc limit $2"
+    ))
+    .bind(user)
+    .bind(WATCHING)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ProfileWatching {
+            title: r.title.into(),
+            progress: r.progress,
+        })
+        .collect())
+}
+
+async fn favorites(db: &PgPool, user: i64) -> Result<Vec<ProfileFavorite>, ApiError> {
+    let rows: Vec<FavoriteRow> = sqlx::query_as(concat!(
+        "select ",
+        title_brief_cols!("t"),
+        ", e.rating as rating from diary.entries e join catalog.titles t on t.id = e.title_id
+         where e.user_id = $1 and e.rating is not null and ",
+        visible!("t"),
+        " order by e.rating desc, e.updated_at desc, e.title_id desc limit $2"
+    ))
+    .bind(user)
+    .bind(FAVORITES)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ProfileFavorite {
+            title: r.title.into(),
+            rating: r.rating,
+        })
+        .collect())
+}
+
+/// Любимые жанры по тайтлам в процессе и просмотренным; доля считается от самого частого, не от суммы.
+async fn genres(db: &PgPool, user: i64) -> Result<Vec<ProfileGenre>, ApiError> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(concat!(
+        "select g.name_ru, count(*) as n
+         from diary.entries e join catalog.titles t on t.id = e.title_id
+         join catalog.title_genres tg on tg.title_id = t.id
+         join catalog.genres g on g.id = tg.genre_id and not g.is_adult
+         where e.user_id = $1 and e.status in ('completed', 'watching') and ",
+        visible!("t"),
+        " group by g.id, g.name_ru order by n desc, g.name_ru limit $2"
+    ))
+    .bind(user)
+    .bind(GENRES)
+    .fetch_all(db)
+    .await?;
+    let top = rows.first().map_or(1, |r| r.1).max(1);
+    Ok(rows
+        .into_iter()
+        .map(|(name, n)| ProfileGenre {
+            name,
+            percent: (n * 100 / top).clamp(1, 100),
+        })
+        .collect())
+}
+
+/// Сколько друзей спрашивающего дружит и с `other` (блокировки учитываются: заблокированные друг для друга не считаются).
+async fn mutual(db: &PgPool, viewer: i64, other: i64) -> Result<i64, ApiError> {
+    Ok(sqlx::query_scalar(
+        "select count(*) from friends.links a join friends.links b
+           on (case when a.user_a = $1 then a.user_b else a.user_a end) = (case when b.user_a = $2 then b.user_b else b.user_a end)
+         where (a.user_a = $1 or a.user_b = $1) and (b.user_a = $2 or b.user_b = $2)
+           and not exists (select 1 from friends.blocks k
+                           where (k.blocker_id = $1 and k.blocked_id = (case when a.user_a = $1 then a.user_b else a.user_a end))
+                              or (k.blocked_id = $1 and k.blocker_id = (case when a.user_a = $1 then a.user_b else a.user_a end)))",
+    )
+    .bind(viewer)
+    .bind(other)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Профиль `owner` для зрителя с уровнем `level` (свой — `History`).
+async fn build(
+    db: &PgPool,
+    owner: i64,
+    level: Level,
+    viewer: Option<i64>,
+) -> Result<Profile, ApiError> {
+    let h = head(db, owner).await?;
+    let mut p = Profile {
+        is_self: viewer.is_none(),
+        access: level,
+        name: h.name,
+        member_since: h.member_since,
+        pro: None,
+        mutual_friends: None,
+        stats: None,
+        watching: Vec::new(),
+        favorites: Vec::new(),
+        genres: Vec::new(),
+        activity: Vec::new(),
+    };
+    if let Some(viewer) = viewer {
+        p.mutual_friends = Some(mutual(db, viewer, owner).await?);
+    } else {
+        p.pro = Some(entitlements::plan_state(db, owner).await?.code != "free");
+    }
+    if level >= Level::List {
+        let t = totals(db, owner).await?;
+        let ratings = level >= Level::Ratings;
+        p.stats = Some(ProfileStats {
+            titles: t.titles,
+            completed: t.completed,
+            watching: t.watching,
+            episodes: t.episodes,
+            rated: ratings.then_some(t.rated),
+            average_rating: if ratings {
+                t.average.map(|a| (a * 10.0).round() / 10.0)
+            } else {
+                None
+            },
+        });
+        p.watching = watching(db, owner).await?;
+        p.genres = genres(db, owner).await?;
+    }
+    if level >= Level::Ratings {
+        p.favorites = favorites(db, owner).await?;
+    }
+    if level >= Level::History {
+        p.activity = view::events_page(db, owner, None, ACTIVITY).await?.0;
+    }
+    Ok(p)
+}
+
+/// Свой профиль.
+pub async fn mine(db: &PgPool, user: i64) -> Result<Profile, ApiError> {
+    build(db, user, Level::History, None).await
+}
+
+/// Профиль друга по связи: права определяет только `access::resolve`.
+pub async fn of_friend(db: &PgPool, viewer: i64, link_id: i64) -> Result<Profile, ApiError> {
+    let r = access::resolve(db, viewer, link_id).await?;
+    build(db, r.other, r.level, Some(viewer)).await
+}

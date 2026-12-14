@@ -32,6 +32,7 @@ pub mod invites;
 pub mod links;
 pub mod names;
 pub mod notices;
+pub mod profile;
 pub mod settings;
 pub mod shares;
 pub mod view;

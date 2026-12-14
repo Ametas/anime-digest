@@ -14,6 +14,7 @@ pub mod moderation;
 pub mod notify;
 pub mod passkey;
 pub mod payments;
+pub mod profile;
 pub mod recommend;
 pub mod schedule;
 pub mod site;
@@ -182,6 +183,8 @@ pub fn router(state: AppState) -> Router {
             post(friends::decline_share),
         )
         .route("/me/friends/{link_id}/shares", post(friends::send_share))
+        .route("/me/profile", get(profile::mine))
+        .route("/me/friends/{link_id}/profile", get(profile::of_friend))
         .route("/me/friends/{link_id}/diary", get(friends::friend_diary))
         .route(
             "/me/friends/{link_id}/history",

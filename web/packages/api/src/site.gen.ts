@@ -1239,6 +1239,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/friends/{link_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
+         *     и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
+         */
+        get: operations["get_friend_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/friends/{link_id}/shares": {
         parameters: {
             query?: never;
@@ -1346,6 +1366,23 @@ export interface paths {
         post?: never;
         /** Отписаться от выхода серий тайтла (идемпотентно). */
         delete: operations["unsubscribe_title_notify"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком. */
+        get: operations["get_my_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2934,18 +2971,70 @@ export interface components {
             type: string;
         };
         Profile: {
-            /** Format: date-time */
-            created_at: string;
-            display_name?: string | null;
-            language: string;
-            /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
-            referral_code: string;
-            settings: components["schemas"]["Settings"];
-            status: string;
-            /** @description Название IANA, например `Europe/Moscow`. */
-            timezone: string;
+            /** @description Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`). */
+            access: components["schemas"]["Level"];
+            activity: components["schemas"]["FriendEvent"][];
+            favorites: components["schemas"]["ProfileFavorite"][];
+            genres: components["schemas"]["ProfileGenre"][];
+            /** @description Свой профиль (виден целиком). */
+            is_self: boolean;
+            /**
+             * Format: date-time
+             * @description С какого времени человек в Anime Hub.
+             */
+            member_since: string;
+            /**
+             * Format: int64
+             * @description Общих друзей с вами: только у чужого профиля.
+             */
+            mutual_friends?: number | null;
+            /** @description Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени». */
+            name: string;
+            /** @description Платный тариф: только у своего профиля. */
+            pro?: boolean | null;
+            stats?: components["schemas"]["ProfileStats"] | null;
+            watching: components["schemas"]["ProfileWatching"][];
+        };
+        ProfileFavorite: {
+            /** Format: int32 */
+            rating: number;
+            title: components["schemas"]["TitleBrief"];
+        };
+        ProfileGenre: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Доля от самого частого жанра, 1…100.
+             */
+            percent: number;
+        };
+        ProfileStats: {
+            /** Format: double */
+            average_rating?: number | null;
             /** Format: int64 */
-            user_id: number;
+            completed: number;
+            /**
+             * Format: int64
+             * @description Отмеченных серий всего.
+             */
+            episodes: number;
+            /**
+             * Format: int64
+             * @description Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
+             */
+            rated?: number | null;
+            /**
+             * Format: int64
+             * @description Тайтлов в дневнике (видимых).
+             */
+            titles: number;
+            /** Format: int64 */
+            watching: number;
+        };
+        ProfileWatching: {
+            /** Format: int32 */
+            progress: number;
+            title: components["schemas"]["TitleBrief"];
         };
         PutDiarySettings: {
             /** @description Отсутствует — не меняется. */
@@ -6765,6 +6854,36 @@ export interface operations {
             };
         };
     };
+    get_friend_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description идентификатор связи */
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     send_friend_share: {
         parameters: {
             query?: never;
@@ -7150,6 +7269,25 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_my_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
                 };
             };
         };
