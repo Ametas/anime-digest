@@ -5,6 +5,7 @@ export const pages = {
   '/': async () => ({ Component: (await import('../pages/home')).HomePage }),
   '/diary': async () => ({ Component: (await import('../pages/diary')).DiaryPage }),
   '/schedule': async () => ({ Component: (await import('../pages/schedule')).SchedulePage }),
+  '/identify': async () => ({ Component: (await import('../pages/identify')).IdentifyPage }),
   '/search': async () => ({ Component: (await import('../pages/search')).SearchPage }),
   '/stats': async () => ({ Component: (await import('../pages/stats')).StatsPage }),
   '/friends': async () => ({ Component: (await import('../pages/friends')).FriendsPage }),

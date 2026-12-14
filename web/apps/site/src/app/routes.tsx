@@ -13,6 +13,7 @@ export const routes: RouteObject[] = [
       { path: '/schedule', lazy: pages['/schedule'] },
       { path: '/recommendations', lazy: async () => ({ Component: (await import('../pages/recommendations')).RecommendationsPage }) },
       { path: '/search', lazy: pages['/search'] },
+      { path: '/identify', lazy: pages['/identify'] },
       { path: '/stats', lazy: pages['/stats'] },
       { path: '/friends', lazy: pages['/friends'] },
       { path: '/friends/:linkId', lazy: async () => ({ Component: (await import('../pages/friends')).FriendPage }) },
