@@ -1,0 +1,5 @@
+<g transform="rotate(-10 80 80)" stroke="#161120" stroke-width="2">
+<rect x="43" y="66" width="74" height="49" rx="6" fill="#3e3254" stroke="#c4acec"/>
+<path d="M44 67h72v13H44z" fill="#58486f"/><path d="M44 67h12l11 12H54zm24 0h13l11 12H79zm24 0h13l11 12h-13z" fill="url(#l)" stroke="none"/>
+<g transform="rotate(-16 44 66)"><rect x="43" y="52" width="74" height="14" rx="3" fill="#443858" stroke="#dabffd"/><path d="M47 64l12-11h13L60 64zm24 0l12-11h13L84 64zm24 0l12-11h9L105 64z" stroke="none" fill="#f3e7ff"/></g>
+<path d="M74 84l19 11-19 12z" fill="#c285ff" stroke="#ebccff"/><path d="M112 39l7-8M102 32l1-8M118 49l10-3" stroke="#dac6fa" stroke-linecap="round" stroke-width="3"/></g>

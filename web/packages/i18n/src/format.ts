@@ -8,6 +8,7 @@ export function useFormat() {
   return useMemo(() => ({
     number: (n: number) => new Intl.NumberFormat(lng).format(n),
     date: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d)),
+    yearInZone: (d: Date | string, timeZone: string) => Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone }).format(new Date(d))),
     dateTime: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d)),
     /** Время суток `ЧЧ:ММ`; `timeZone` — пояс пользователя из профиля (без него — пояс браузера). */
     time: (d: Date | string | number, timeZone?: string) => new Intl.DateTimeFormat(lng, { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(d)),

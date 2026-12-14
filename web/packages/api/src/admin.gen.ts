@@ -782,6 +782,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{telegram_id}/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Полная коллекция пользователя, включая закрытые секреты и ручные решения. */
+        get: operations["user_achievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{telegram_id}/achievements/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен. */
+        put: operations["set_user_achievement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users/{telegram_id}/block": {
         parameters: {
             query?: never;
@@ -877,6 +911,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Achievement: {
+            /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
+            artwork: string;
+            /** @description Для закрытого секрета — нейтральный ключ. */
+            code: string;
+            /** Format: int64 */
+            goal: number;
+            /** @description Только для админки. null — автоматический расчёт. */
+            granted?: boolean | null;
+            /** @description Пока true, название, условие, прогресс и иллюстрация скрыты. */
+            hidden: boolean;
+            metric: components["schemas"]["AchievementMetric"];
+            /** Format: int64 */
+            progress: number;
+            rarity: components["schemas"]["AchievementRarity"];
+            reveal?: components["schemas"]["SecretDetails"] | null;
+            secret: boolean;
+            unlocked: boolean;
+        };
+        /** @enum {string} */
+        AchievementAction: "grant" | "revoke" | "reset";
+        AchievementChange: {
+            changed: boolean;
+        };
+        /** @enum {string} */
+        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months" | "completed_ecchi" | "completed_seasons" | "hidden";
+        /** @enum {string} */
+        AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
+        Achievements: {
+            items: components["schemas"]["Achievement"][];
+            timezone: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
         /** @description Кто вошёл в админку. */
         AdminMe: {
             /** @description Имя принципала: `admin:tg<id>` для сессии админки, `admin:<имя>` для служебного токена. */
@@ -1822,6 +1890,15 @@ export interface components {
              *     (`editUserStarSubscription`) или вернуть платёж, иначе следующее продление выдаст доступ заново.
              */
             telegram_cancel_required: boolean;
+        };
+        SecretDetails: {
+            condition: string;
+            title: string;
+        };
+        SetAchievement: {
+            action: components["schemas"]["AchievementAction"];
+            /** @description Обязательная причина для аудита, 1..200 символов. */
+            reason: string;
         };
         /** @enum {string} */
         SlideLayout: "cover" | "text" | "highlight" | "achievements";
@@ -4118,6 +4195,115 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    user_achievements: {
+        parameters: {
+            query?: {
+                /** @description Календарный год с 1900 по текущий. Без параметра — за всё время. */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                telegram_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Achievements"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_user_achievement: {
+        parameters: {
+            query?: {
+                /** @description Календарный год с 1900 по текущий. Без параметра — за всё время. */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                telegram_id: number;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAchievement"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

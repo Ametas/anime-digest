@@ -17,16 +17,40 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AchievementAction.
+const (
+	Grant  AchievementAction = "grant"
+	Reset  AchievementAction = "reset"
+	Revoke AchievementAction = "revoke"
+)
+
+// Valid indicates whether the value is a known member of the AchievementAction enum.
+func (e AchievementAction) Valid() bool {
+	switch e {
+	case Grant:
+		return true
+	case Reset:
+		return true
+	case Revoke:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AchievementMetric.
 const (
-	ActiveDays      AchievementMetric = "active_days"
-	ActiveMonths    AchievementMetric = "active_months"
-	BestStreak      AchievementMetric = "best_streak"
-	CompletedTitles AchievementMetric = "completed_titles"
-	DailyRecord     AchievementMetric = "daily_record"
-	Episodes        AchievementMetric = "episodes"
-	PerfectScores   AchievementMetric = "perfect_scores"
-	Rated           AchievementMetric = "rated"
+	ActiveDays       AchievementMetric = "active_days"
+	ActiveMonths     AchievementMetric = "active_months"
+	BestStreak       AchievementMetric = "best_streak"
+	CompletedEcchi   AchievementMetric = "completed_ecchi"
+	CompletedSeasons AchievementMetric = "completed_seasons"
+	CompletedTitles  AchievementMetric = "completed_titles"
+	DailyRecord      AchievementMetric = "daily_record"
+	Episodes         AchievementMetric = "episodes"
+	Hidden           AchievementMetric = "hidden"
+	PerfectScores    AchievementMetric = "perfect_scores"
+	Rated            AchievementMetric = "rated"
 )
 
 // Valid indicates whether the value is a known member of the AchievementMetric enum.
@@ -38,15 +62,51 @@ func (e AchievementMetric) Valid() bool {
 		return true
 	case BestStreak:
 		return true
+	case CompletedEcchi:
+		return true
+	case CompletedSeasons:
+		return true
 	case CompletedTitles:
 		return true
 	case DailyRecord:
 		return true
 	case Episodes:
 		return true
+	case Hidden:
+		return true
 	case PerfectScores:
 		return true
 	case Rated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AchievementRarity.
+const (
+	Common    AchievementRarity = "common"
+	Epic      AchievementRarity = "epic"
+	Legendary AchievementRarity = "legendary"
+	Mythic    AchievementRarity = "mythic"
+	Rare      AchievementRarity = "rare"
+	Uncommon  AchievementRarity = "uncommon"
+)
+
+// Valid indicates whether the value is a known member of the AchievementRarity enum.
+func (e AchievementRarity) Valid() bool {
+	switch e {
+	case Common:
+		return true
+	case Epic:
+		return true
+	case Legendary:
+		return true
+	case Mythic:
+		return true
+	case Rare:
+		return true
+	case Uncommon:
 		return true
 	default:
 		return false
@@ -446,18 +506,39 @@ type AcceptResult struct {
 
 // Achievement defines model for Achievement.
 type Achievement struct {
-	// Code Стабильный ключ для локализации названия и иллюстрации.
-	Code   string            `json:"code"`
-	Goal   int64             `json:"goal"`
-	Metric AchievementMetric `json:"metric"`
+	// Artwork SVG в base64 без префикса. У скрытой награды только рамка.
+	Artwork string `json:"artwork"`
 
-	// Progress Фактическое значение, может превышать цель.
-	Progress int64 `json:"progress"`
-	Unlocked bool  `json:"unlocked"`
+	// Code Для закрытого секрета — нейтральный ключ.
+	Code string `json:"code"`
+	Goal int64  `json:"goal"`
+
+	// Granted Только для админки. null — автоматический расчёт.
+	Granted *bool `json:"granted"`
+
+	// Hidden Пока true, название, условие, прогресс и иллюстрация скрыты.
+	Hidden   bool              `json:"hidden"`
+	Metric   AchievementMetric `json:"metric"`
+	Progress int64             `json:"progress"`
+	Rarity   AchievementRarity `json:"rarity"`
+	Reveal   *SecretDetails    `json:"reveal"`
+	Secret   bool              `json:"secret"`
+	Unlocked bool              `json:"unlocked"`
+}
+
+// AchievementAction defines model for AchievementAction.
+type AchievementAction string
+
+// AchievementChange defines model for AchievementChange.
+type AchievementChange struct {
+	Changed bool `json:"changed"`
 }
 
 // AchievementMetric defines model for AchievementMetric.
 type AchievementMetric string
+
+// AchievementRarity defines model for AchievementRarity.
+type AchievementRarity string
 
 // Achievements defines model for Achievements.
 type Achievements struct {
@@ -2810,6 +2891,12 @@ type SearchPage struct {
 // SearchStatus defines model for SearchStatus.
 type SearchStatus string
 
+// SecretDetails defines model for SecretDetails.
+type SecretDetails struct {
+	Condition string `json:"condition"`
+	Title     string `json:"title"`
+}
+
 // SendResult defines model for SendResult.
 type SendResult struct {
 	// Created `false` — такая рекомендация уже ждёт ответа (повтор безопасен, лимит не тратится).
@@ -2821,6 +2908,14 @@ type SendResult struct {
 type SendShare struct {
 	// TitleId Тайтл каталога. Хентай и скрытые тайтлы не отправляются (`409 share_unavailable`, без причины).
 	TitleId int64 `json:"title_id"`
+}
+
+// SetAchievement defines model for SetAchievement.
+type SetAchievement struct {
+	Action AchievementAction `json:"action"`
+
+	// Reason Обязательная причина для аудита, 1..200 символов.
+	Reason string `json:"reason"`
 }
 
 // Settings defines model for Settings.
@@ -3912,6 +4007,18 @@ type UsersListParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UserAchievementsParams defines parameters for UserAchievements.
+type UserAchievementsParams struct {
+	// Year Календарный год с 1900 по текущий. Без параметра — за всё время.
+	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
+}
+
+// SetUserAchievementParams defines parameters for SetUserAchievement.
+type SetUserAchievementParams struct {
+	// Year Календарный год с 1900 по текущий. Без параметра — за всё время.
+	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
+}
+
 // SearchCatalogParams defines parameters for SearchCatalog.
 type SearchCatalogParams struct {
 	// Q Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
@@ -4207,6 +4314,9 @@ type TagsStartRunJSONRequestBody = StartRun
 
 // TagsReviewSaveJSONRequestBody defines body for TagsReviewSave for application/json ContentType.
 type TagsReviewSaveJSONRequestBody = PutTagReview
+
+// SetUserAchievementJSONRequestBody defines body for SetUserAchievement for application/json ContentType.
+type SetUserAchievementJSONRequestBody = SetAchievement
 
 // UserBlockJSONRequestBody defines body for UserBlock for application/json ContentType.
 type UserBlockJSONRequestBody = ReasonBody
@@ -4910,6 +5020,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 	ViewUser(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserAchievements Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+	//
+	// Corresponds with GET /v1/admin/users/{telegram_id}/achievements (the `UserAchievements` operationId).
+	UserAchievements(ctx context.Context, telegramId int64, params *UserAchievementsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetUserAchievementWithBody Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+	SetUserAchievementWithBody(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetUserAchievement Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+	SetUserAchievement(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, body SetUserAchievementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UserBlockWithBody Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
 	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
@@ -7063,6 +7192,55 @@ func (c *Client) UsersList(ctx context.Context, params *UsersListParams, reqEdit
 // Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 func (c *Client) ViewUser(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewViewUserRequest(c.Server, telegramId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserAchievements Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+//
+// Corresponds with GET /v1/admin/users/{telegram_id}/achievements (the `UserAchievements` operationId).
+func (c *Client) UserAchievements(ctx context.Context, telegramId int64, params *UserAchievementsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserAchievementsRequest(c.Server, telegramId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetUserAchievementWithBody Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+func (c *Client) SetUserAchievementWithBody(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserAchievementRequestWithBody(c.Server, telegramId, code, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetUserAchievement Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+func (c *Client) SetUserAchievement(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, body SetUserAchievementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserAchievementRequest(c.Server, telegramId, code, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12005,6 +12183,148 @@ func NewViewUserRequest(server string, telegramId int64) (*http.Request, error) 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUserAchievementsRequest constructs an http.Request for the UserAchievements method
+func NewUserAchievementsRequest(server string, telegramId int64, params *UserAchievementsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "telegram_id", telegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/users/" + pathParam0 + "/achievements"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Year != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year", *params.Year, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetUserAchievementRequest calls the generic SetUserAchievement builder with application/json body
+func NewSetUserAchievementRequest(server string, telegramId int64, code string, params *SetUserAchievementParams, body SetUserAchievementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetUserAchievementRequestWithBody(server, telegramId, code, params, "application/json", bodyReader)
+}
+
+// NewSetUserAchievementRequestWithBody constructs an http.Request for the SetUserAchievement method, with any body, and a specified content type
+func NewSetUserAchievementRequestWithBody(server string, telegramId int64, code string, params *SetUserAchievementParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "telegram_id", telegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/users/" + pathParam0 + "/achievements/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Year != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year", *params.Year, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -17753,6 +18073,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/users/{telegram_id} (the `ViewUser` operationId).
 	ViewUserWithResponse(ctx context.Context, telegramId int64, reqEditors ...RequestEditorFn) (*ViewUserResponse, error)
 
+	// UserAchievementsWithResponse Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/users/{telegram_id}/achievements (the `UserAchievements` operationId).
+	UserAchievementsWithResponse(ctx context.Context, telegramId int64, params *UserAchievementsParams, reqEditors ...RequestEditorFn) (*UserAchievementsResponse, error)
+
+	// SetUserAchievementWithBodyWithResponse Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+	SetUserAchievementWithBodyWithResponse(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserAchievementResponse, error)
+
+	// SetUserAchievementWithResponse Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+	SetUserAchievementWithResponse(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, body SetUserAchievementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserAchievementResponse, error)
+
 	// UserBlockWithBodyWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
 	// Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
 	//
@@ -21765,6 +22106,137 @@ func (r ViewUserResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ViewUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UserAchievementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Achievements
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UserAchievementsResponse) GetJSON200() *Achievements {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UserAchievementsResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UserAchievementsResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UserAchievementsResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UserAchievementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UserAchievementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UserAchievementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UserAchievementsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetUserAchievementResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AchievementChange
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetUserAchievementResponse) GetJSON200() *AchievementChange {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r SetUserAchievementResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetUserAchievementResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SetUserAchievementResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SetUserAchievementResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r SetUserAchievementResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetUserAchievementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetUserAchievementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetUserAchievementResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -29239,6 +29711,45 @@ func (c *ClientWithResponses) ViewUserWithResponse(ctx context.Context, telegram
 	return ParseViewUserResponse(rsp)
 }
 
+// UserAchievementsWithResponse Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/users/{telegram_id}/achievements (the `UserAchievements` operationId).
+func (c *ClientWithResponses) UserAchievementsWithResponse(ctx context.Context, telegramId int64, params *UserAchievementsParams, reqEditors ...RequestEditorFn) (*UserAchievementsResponse, error) {
+	rsp, err := c.UserAchievements(ctx, telegramId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserAchievementsResponse(rsp)
+}
+
+// SetUserAchievementWithBodyWithResponse Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+func (c *ClientWithResponses) SetUserAchievementWithBodyWithResponse(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserAchievementResponse, error) {
+	rsp, err := c.SetUserAchievementWithBody(ctx, telegramId, code, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetUserAchievementResponse(rsp)
+}
+
+// SetUserAchievementWithResponse Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/users/{telegram_id}/achievements/{code} (the `SetUserAchievement` operationId).
+func (c *ClientWithResponses) SetUserAchievementWithResponse(ctx context.Context, telegramId int64, code string, params *SetUserAchievementParams, body SetUserAchievementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserAchievementResponse, error) {
+	rsp, err := c.SetUserAchievement(ctx, telegramId, code, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetUserAchievementResponse(rsp)
+}
+
 // UserBlockWithBodyWithResponse Заблокировать пользователя: на любой его запрос (бот, сайт) отвечает `403 account_blocked`, сессии сайта сбрасываются, вход закрыт.
 // Причина обязательна и пишется в аудит. Повтор на уже заблокированном ничего не меняет (`changed: false`).
 //
@@ -33445,6 +33956,107 @@ func ParseViewUserResponse(rsp *http.Response) (*ViewUserResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUserAchievementsResponse parses an HTTP response from a UserAchievementsWithResponse call
+func ParseUserAchievementsResponse(rsp *http.Response) (*UserAchievementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UserAchievementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Achievements
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetUserAchievementResponse parses an HTTP response from a SetUserAchievementWithResponse call
+func ParseSetUserAchievementResponse(rsp *http.Response) (*SetUserAchievementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetUserAchievementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AchievementChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

@@ -9,6 +9,10 @@ use crate::{
         admin_overview::{self, Overview, SystemInfo},
         admin_payments::{self, PaymentList, PaymentListQuery},
         admin_users::{self, BlockResult, ReasonBody, UserList, UserListQuery},
+        diary::achievements::{
+            AchievementQuery, Achievements,
+            management::{self, AchievementChange, SetAchievement},
+        },
     },
     state::AppState,
 };
@@ -145,4 +149,39 @@ pub async fn overview(State(state): State<AppState>) -> Result<Json<Overview>, A
 )]
 pub async fn system(State(state): State<AppState>) -> Result<Json<SystemInfo>, ApiError> {
     Ok(Json(admin_overview::system(&state.db, &state.redis).await?))
+}
+
+/// Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+#[utoipa::path(
+    get,path="/v1/admin/users/{telegram_id}/achievements",tag="admin",
+    security(("service_token"=[])),
+    params(("telegram_id"=i64,Path),AchievementQuery),
+    responses((status=200,body=Achievements),(status=400,body=Problem),(status=403,body=Problem),(status=404,body=Problem))
+)]
+pub async fn user_achievements(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(q): ApiQuery<AchievementQuery>,
+) -> Result<Json<Achievements>, ApiError> {
+    Ok(Json(management::list(&state.db, id, q).await?))
+}
+
+/// Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+#[utoipa::path(
+    put,path="/v1/admin/users/{telegram_id}/achievements/{code}",tag="admin",
+    security(("service_token"=[])),
+    params(("telegram_id"=i64,Path),("code"=String,Path),AchievementQuery),
+    request_body=SetAchievement,
+    responses((status=200,body=AchievementChange),(status=400,body=Problem),(status=403,body=Problem),(status=404,body=Problem),(status=409,body=Problem))
+)]
+pub async fn set_user_achievement(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath((id, code)): ApiPath<(i64, String)>,
+    ApiQuery(q): ApiQuery<AchievementQuery>,
+    ApiJson(body): ApiJson<SetAchievement>,
+) -> Result<Json<AchievementChange>, ApiError> {
+    Ok(Json(
+        management::set(&state.db, &principal.name, id, &code, q, body).await?,
+    ))
 }

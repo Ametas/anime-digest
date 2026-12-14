@@ -1899,20 +1899,28 @@ export interface components {
             link_id: number;
         };
         Achievement: {
-            /** @description Стабильный ключ для локализации названия и иллюстрации. */
+            /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
+            artwork: string;
+            /** @description Для закрытого секрета — нейтральный ключ. */
             code: string;
             /** Format: int64 */
             goal: number;
+            /** @description Только для админки. null — автоматический расчёт. */
+            granted?: boolean | null;
+            /** @description Пока true, название, условие, прогресс и иллюстрация скрыты. */
+            hidden: boolean;
             metric: components["schemas"]["AchievementMetric"];
-            /**
-             * Format: int64
-             * @description Фактическое значение, может превышать цель.
-             */
+            /** Format: int64 */
             progress: number;
+            rarity: components["schemas"]["AchievementRarity"];
+            reveal?: components["schemas"]["SecretDetails"] | null;
+            secret: boolean;
             unlocked: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months";
+        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months" | "completed_ecchi" | "completed_seasons" | "hidden";
+        /** @enum {string} */
+        AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
             items: components["schemas"]["Achievement"][];
             timezone: string;
@@ -3420,6 +3428,10 @@ export interface components {
         };
         /** @enum {string} */
         SearchStatus: "ok" | "empty" | "unavailable" | "rate_limited";
+        SecretDetails: {
+            condition: string;
+            title: string;
+        };
         SendResult: {
             /** @description `false` — такая рекомендация уже ждёт ответа (повтор безопасен, лимит не тратится). */
             created: boolean;

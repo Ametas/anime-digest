@@ -1664,6 +1664,108 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/users/{telegram_id}/achievements:
+    get:
+      tags:
+      - admin
+      summary: Полная коллекция пользователя, включая закрытые секреты и ручные решения.
+      operationId: user_achievements
+      parameters:
+      - name: telegram_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: year
+        in: query
+        description: Календарный год с 1900 по текущий. Без параметра — за всё время.
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Achievements'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/users/{telegram_id}/achievements/{code}:
+    put:
+      tags:
+      - admin
+      summary: Выдать, отозвать или вернуть автоматический расчёт в заданном периоде. Повтор безопасен.
+      operationId: set_user_achievement
+      parameters:
+      - name: telegram_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: year
+        in: query
+        description: Календарный год с 1900 по текущий. Без параметра — за всё время.
+        required: false
+        schema:
+          type: integer
+          format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAchievement'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AchievementChange'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/users/{telegram_id}/block:
     post:
       tags:
@@ -5774,20 +5876,56 @@ components:
       - goal
       - progress
       - unlocked
+      - rarity
+      - secret
+      - hidden
+      - artwork
       properties:
+        artwork:
+          type: string
+          description: SVG в base64 без префикса. У скрытой награды только рамка.
         code:
           type: string
-          description: Стабильный ключ для локализации названия и иллюстрации.
+          description: Для закрытого секрета — нейтральный ключ.
         goal:
           type: integer
           format: int64
+        granted:
+          type:
+          - boolean
+          - 'null'
+          description: Только для админки. null — автоматический расчёт.
+        hidden:
+          type: boolean
+          description: Пока true, название, условие, прогресс и иллюстрация скрыты.
         metric:
           $ref: '#/components/schemas/AchievementMetric'
         progress:
           type: integer
           format: int64
-          description: Фактическое значение, может превышать цель.
+        rarity:
+          $ref: '#/components/schemas/AchievementRarity'
+        reveal:
+          oneOf:
+          - $ref: '#/components/schemas/SecretDetails'
+            description: Название и условие секретной награды доступны после открытия или администратору.
+          - type: 'null'
+        secret:
+          type: boolean
         unlocked:
+          type: boolean
+    AchievementAction:
+      type: string
+      enum:
+      - grant
+      - revoke
+      - reset
+    AchievementChange:
+      type: object
+      required:
+      - changed
+      properties:
+        changed:
           type: boolean
     AchievementMetric:
       type: string
@@ -5800,6 +5938,18 @@ components:
       - best_streak
       - daily_record
       - active_months
+      - completed_ecchi
+      - completed_seasons
+      - hidden
+    AchievementRarity:
+      type: string
+      enum:
+      - common
+      - uncommon
+      - rare
+      - epic
+      - legendary
+      - mythic
     Achievements:
       type: object
       required:
@@ -10279,6 +10429,16 @@ components:
       - empty
       - unavailable
       - rate_limited
+    SecretDetails:
+      type: object
+      required:
+      - title
+      - condition
+      properties:
+        condition:
+          type: string
+        title:
+          type: string
     SendResult:
       type: object
       required:
@@ -10300,6 +10460,18 @@ components:
           type: integer
           format: int64
           description: Тайтл каталога. Хентай и скрытые тайтлы не отправляются (`409 share_unavailable`, без причины).
+      additionalProperties: false
+    SetAchievement:
+      type: object
+      required:
+      - action
+      - reason
+      properties:
+        action:
+          $ref: '#/components/schemas/AchievementAction'
+        reason:
+          type: string
+          description: Обязательная причина для аудита, 1..200 символов.
       additionalProperties: false
     Settings:
       type: object
