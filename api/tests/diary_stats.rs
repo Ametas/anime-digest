@@ -828,3 +828,85 @@ async fn achievements_are_personal_and_follow_diary_visibility(pool: PgPool) {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[sqlx::test]
+async fn secret_achievements_require_visible_completed_titles(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let uid = app.user_id(U).await;
+    let url = "/v1/me/achievements";
+    let mut ids = Vec::new();
+    for i in 0..50 {
+        let n = match i {
+            0 => 50392,
+            1 => 58505,
+            _ => 70000 + i,
+        };
+        let id = app
+            .seed(&fx(
+                n,
+                &format!("Test {n}"),
+                &format!("Тест {n}"),
+                12,
+                24,
+                &[(9, "Ecchi", "Этти")],
+            ))
+            .await;
+        ids.push(id);
+        entry(
+            &app,
+            uid,
+            id,
+            "completed",
+            if i == 1 { 11 } else { 12 },
+            None,
+        )
+        .await;
+    }
+    let get = |v: &Value, key: &str| {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["code"] == key)
+            .unwrap()
+            .clone()
+    };
+    let first = app.get(url, TOK_DIARY, U).await;
+    assert_eq!(get(&first.body, "secret_2")["hidden"], true);
+    assert_eq!(get(&first.body, "professor")["unlocked"], true);
+    sqlx::query("update diary.entries set progress=12 where user_id=$1 and title_id=$2")
+        .bind(uid)
+        .bind(ids[1])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let second = app.get(url, TOK_DIARY, U).await;
+    assert_eq!(get(&second.body, "loyal_dog")["unlocked"], true);
+    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
+        .bind(ids[0])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let last = app.get(url, TOK_DIARY, U).await;
+    assert_eq!(get(&last.body, "secret_2")["hidden"], true);
+    assert_eq!(get(&last.body, "secret_3")["hidden"], true);
+    assert_eq!(get(&last.body, "for_the_plot")["progress"], 49);
+    let path = "/v1/admin/users/9001/achievements/for_the_plot";
+    for (action, code) in [("revoke", "secret_1"), ("reset", "for_the_plot")] {
+        let r = app
+            .call(
+                Method::PUT,
+                path,
+                Some(common::TOK_ADMIN),
+                None,
+                Some(json!({"reason":"Тест","action":action})),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK);
+        assert_eq!(
+            get(&app.get(url, TOK_DIARY, U).await.body, code)["unlocked"],
+            action == "reset"
+        );
+    }
+}

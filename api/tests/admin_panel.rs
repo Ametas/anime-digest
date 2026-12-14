@@ -656,3 +656,123 @@ async fn story_validation(pool: PgPool) {
         StatusCode::BAD_REQUEST
     );
 }
+
+fn award(items: &Value, code: &str) -> Value {
+    items["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["code"] == code)
+        .unwrap()
+        .clone()
+}
+
+#[sqlx::test]
+async fn achievement_decisions_are_private_idempotent_and_audited(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let tg = 9856;
+    let own = "/v1/me/achievements";
+    let admin = "/v1/admin/users/9856/achievements";
+    let path = format!("{admin}/loyal_dog");
+    let grant = json!({"action":"grant","reason":"Проверка"});
+    assert_eq!(admin_get(&app, admin).await.status, StatusCode::NOT_FOUND);
+    let initial = app.get(own, TOK_DIARY, tg).await;
+    assert_eq!(initial.status, StatusCode::OK, "{}", initial.body);
+    let hidden = award(&initial.body, "secret_2");
+    assert_eq!(hidden["hidden"], true);
+    assert_eq!(hidden["metric"], "hidden");
+    assert!(hidden["reveal"].is_null());
+    assert!(!initial.body.to_string().contains("loyal_dog"));
+    assert_eq!(
+        app.get(admin, TOK_DIARY, tg).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        app.call(
+            Method::PUT,
+            &path,
+            Some(TOK_DIARY),
+            Some(tg),
+            Some(grant.clone())
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    let full = admin_get(&app, admin).await;
+    assert_eq!(full.status, StatusCode::OK, "{}", full.body);
+    let locked = award(&full.body, "loyal_dog");
+    assert_eq!(locked["reveal"]["title"], "Верный пёс");
+    assert_eq!(locked["rarity"], "epic");
+    assert_ne!(locked["artwork"], hidden["artwork"]);
+    let change = |body| app.call(Method::PUT, &path, Some(TOK_ADMIN), None, Some(body));
+    assert_eq!(
+        change(json!({"action":"grant","reason":"  "})).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(change(grant.clone()).await.body["changed"], true);
+    assert_eq!(change(grant.clone()).await.body["changed"], false);
+    assert_eq!(audit_rows(&app, "achievement.grant").await.len(), 1);
+    let open = award(&app.get(own, TOK_DIARY, tg).await.body, "loyal_dog");
+    assert_eq!(open["unlocked"], true);
+    assert_eq!(open["artwork"], locked["artwork"]);
+    assert!(open["granted"].is_null());
+    assert_eq!(
+        award(&app.get(own, TOK_DIARY, tg + 1).await.body, "secret_2"),
+        hidden
+    );
+    assert_eq!(
+        change(json!({"action":"revoke","reason":"Ошибка"}))
+            .await
+            .body["changed"],
+        true
+    );
+    assert_eq!(
+        award(&app.get(own, TOK_DIARY, tg).await.body, "secret_2"),
+        hidden
+    );
+    assert_eq!(
+        award(&admin_get(&app, admin).await.body, "loyal_dog")["granted"],
+        false
+    );
+    assert_eq!(
+        change(json!({"action":"reset","reason":"Сверено"}))
+            .await
+            .body["changed"],
+        true
+    );
+    assert!(award(&admin_get(&app, admin).await.body, "loyal_dog")["granted"].is_null());
+    assert_eq!(audit_rows(&app, "achievement.reset").await[0].0, "Сверено");
+    assert_eq!(audit_rows(&app, "achievement.revoke").await[0].0, "Ошибка");
+    for (key, expected) in [
+        ("habit", StatusCode::OK),
+        ("loyal_dog", StatusCode::NOT_FOUND),
+        ("unknown", StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(
+            app.call(
+                Method::PUT,
+                &format!("{admin}/{key}?year=2024"),
+                Some(TOK_ADMIN),
+                None,
+                Some(grant.clone())
+            )
+            .await
+            .status,
+            expected
+        );
+    }
+    assert_eq!(
+        award(
+            &app.get("/v1/me/achievements?year=2024", TOK_DIARY, tg)
+                .await
+                .body,
+            "habit"
+        )["unlocked"],
+        true
+    );
+    assert_eq!(
+        award(&app.get(own, TOK_DIARY, tg).await.body, "habit")["unlocked"],
+        false
+    );
+}

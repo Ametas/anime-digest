@@ -12,43 +12,62 @@ export interface SheetProps {
   /** Подпись кнопки закрытия: тексты приходят снаружи (i18n). */
   closeLabel: string;
   /** `hero`: без шапки, заголовок читает скринридер, а вид задаёт содержимое (обложка с названием поверх); кнопка закрытия плавает над ним. */
-  variant?: 'plain' | 'hero';
+  variant?: 'plain' | 'hero' | 'popup';
   children: ReactNode;
 }
 
 /** Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. */
 export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', children }: SheetProps) {
-  const hero = variant === 'hero';
+  const popup = variant === 'popup';
+  const hero = variant !== 'plain';
+  const opener = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
+  const dialog = (
+    <Dialog.Content
+      ref={content}
+      className={clsx(styles.content, hero && styles.hero, popup && styles.popup)}
+      // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
+      onOpenAutoFocus={hero ? (e) => {
+        e.preventDefault();
+        if (popup && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+        content.current?.focus();
+      } : undefined}
+      onCloseAutoFocus={popup ? (event) => {
+        if (opener.current?.isConnected) {
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }
+      } : undefined}
+      {...(description ? {} : { 'aria-describedby': undefined })}
+    >
+      {hero ? (
+        <Dialog.Title className={styles.sr}>{title}</Dialog.Title>
+      ) : (
+        <header className={styles.head}>
+          <Dialog.Title className={styles.title}>{title}</Dialog.Title>
+          <Dialog.Close className={styles.close} aria-label={closeLabel}><X aria-hidden="true" size={20} /></Dialog.Close>
+        </header>
+      )}
+      {description && <Dialog.Description className={styles.desc}>{description}</Dialog.Description>}
+      <div className={styles.body}>
+        {hero && (
+          <div className={styles.float}>
+            <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
+          </div>
+        )}
+        {children}
+      </div>
+    </Dialog.Content>
+  );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
-          ref={content}
-          className={clsx(styles.content, hero && styles.hero)}
-          // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
-          onOpenAutoFocus={hero ? (e) => { e.preventDefault(); content.current?.focus(); } : undefined}
-          {...(description ? {} : { 'aria-describedby': undefined })}
-        >
-          {hero ? (
-            <Dialog.Title className={styles.sr}>{title}</Dialog.Title>
-          ) : (
-            <header className={styles.head}>
-              <Dialog.Title className={styles.title}>{title}</Dialog.Title>
-              <Dialog.Close className={styles.close} aria-label={closeLabel}><X aria-hidden="true" size={20} /></Dialog.Close>
-            </header>
-          )}
-          {description && <Dialog.Description className={styles.desc}>{description}</Dialog.Description>}
-          <div className={styles.body}>
-            {hero && (
-              <div className={styles.float}>
-                <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
-              </div>
-            )}
-            {children}
-          </div>
-        </Dialog.Content>
+        {popup ? (
+          <Dialog.Overlay className={clsx(styles.overlay, styles.stage)}>{dialog}</Dialog.Overlay>
+        ) : (
+          <Dialog.Overlay className={styles.overlay} />
+        )}
+        {!popup && dialog}
       </Dialog.Portal>
     </Dialog.Root>
   );

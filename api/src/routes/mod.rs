@@ -328,6 +328,14 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/arena/battles/{id}/turns", post(arena::turn))
         .route("/admin/arena/battles/{id}/vote", post(arena::vote))
         .route("/admin/users", get(admin_panel::users_list))
+        .route(
+            "/admin/users/{telegram_id}/achievements",
+            get(admin_panel::user_achievements),
+        )
+        .route(
+            "/admin/users/{telegram_id}/achievements/{code}",
+            put(admin_panel::set_user_achievement),
+        )
         .route("/admin/users/{telegram_id}", get(admin::view_user))
         .route(
             "/admin/users/{telegram_id}/block",

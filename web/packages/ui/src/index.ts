@@ -50,3 +50,4 @@ export { useEnterAnimation } from './hooks/useEnterAnimation';
 export { resetRise, useRise } from './hooks/useRise';
 export { useSlider } from './hooks/useSlider';
 export { useTyper } from './hooks/useTyper';
+export * from './primitives/Medallion';

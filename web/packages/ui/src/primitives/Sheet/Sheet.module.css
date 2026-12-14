@@ -53,3 +53,41 @@
 @media (prefers-reduced-motion: reduce) {
   .overlay, .content { animation: none; }
 }
+
+/* Прокручивается сцена целиком, чтобы движение от карточки не обрезалось границей диалога. */
+.stage {
+  display: flex;
+  overflow: hidden auto;
+  padding: 16px 12px;
+  background: color-mix(in srgb, var(--scrim) 48%, black);
+  backdrop-filter: blur(4px);
+}
+
+.popup {
+  position: relative;
+  inset: auto;
+  margin: auto;
+  width: min(27rem, 100%);
+  border: none;
+  background: transparent;
+  color: var(--on-fill);
+  animation: none;
+}
+
+.popup .body { overflow: visible; padding: 10px 12px; }
+.popup .float { top: 0; }
+.popup .closeFloat { top: 0; right: 0; background: transparent; border-color: transparent; }
+.popup .closeFloat:hover { border-color: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage { animation: dim 360ms var(--out); }
+  .stage[data-state='closed'] { animation: clear 280ms ease-in forwards; }
+  .popup[data-state='closed'] { animation: depart 280ms ease-in forwards; }
+  .popup:not([data-state='closed']) .float { animation: fade 160ms ease 240ms backwards; }
+}
+
+@keyframes dim { from { background-color: transparent; backdrop-filter: blur(0); } }
+
+@keyframes clear { to { background-color: transparent; backdrop-filter: blur(0); } }
+
+@keyframes depart { 85% { opacity: 1; } 100% { opacity: 0; } }
