@@ -1,12 +1,19 @@
-//! Достижения за локальный календарный год или за всё время.
+//! Достижения. Прогресс считается из дневника и событий, выданное не пропадает (`diary.achievement_unlocks`),
+//! решение администратора важнее (`diary.achievement_overrides`). Два семейства наград:
+//! привычка (дни подряд и по месяцам, за год или за всё время) и секретные (`custom`: конкретные тайтлы, жанры, поведение).
+//! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
+pub mod custom;
 pub mod management;
-use super::{activity, stats};
+pub mod rules_admin;
+pub mod shelf;
+use super::activity;
 use crate::error::ApiError;
 pub use art::AchievementRarity;
-use chrono::{Datelike, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use utoipa::{IntoParams, ToSchema};
 
 #[derive(Clone, Copy, Deserialize, IntoParams)]
@@ -16,26 +23,24 @@ pub struct AchievementQuery {
     pub year: Option<i32>,
 }
 
-#[derive(Clone, Copy, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AchievementMetric {
-    CompletedTitles,
-    Rated,
-    PerfectScores,
-    Episodes,
     ActiveDays,
     BestStreak,
-    DailyRecord,
     ActiveMonths,
     CompletedEcchi,
     CompletedSeasons,
+    DroppedEarly,
+    Returned,
+    PlannedPile,
     Hidden,
 }
 
 #[derive(Serialize, ToSchema)]
 pub struct Achievement {
-    /// Для закрытого секрета — нейтральный ключ.
-    pub code: &'static str,
+    /// Для закрытого секрета — нейтральный ключ `secret_<n>`.
+    pub code: String,
     pub metric: AchievementMetric,
     pub goal: i64,
     pub progress: i64,
@@ -48,14 +53,16 @@ pub struct Achievement {
     pub artwork: &'static str,
     /// Только для админки. null — автоматический расчёт.
     pub granted: Option<bool>,
-    /// Название и условие секретной награды доступны после открытия или администратору.
+    /// Название и условие секретной награды: после получения или администратору.
     pub reveal: Option<SecretDetails>,
+    /// Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
+    pub unlocked_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema)]
 pub struct SecretDetails {
-    pub title: &'static str,
-    pub condition: &'static str,
+    pub title: String,
+    pub condition: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -65,46 +72,44 @@ pub struct Achievements {
     pub items: Vec<Achievement>,
 }
 
-struct Rule {
-    code: &'static str,
+pub(crate) struct Rule {
+    code: String,
     metric: AchievementMetric,
     goal: i64,
     progress: i64,
-    secret: Option<(&'static str, SecretDetails)>,
-}
-
-fn badge(code: &'static str, metric: AchievementMetric, goal: i64, progress: i64) -> Rule {
-    Rule {
-        code,
-        metric,
-        goal,
-        progress,
-        secret: None,
-    }
+    rarity: AchievementRarity,
+    icon: String,
+    secret: Option<(String, SecretDetails)>,
 }
 
 impl Rule {
-    fn secret(mut self, key: &'static str, title: &'static str, condition: &'static str) -> Self {
-        self.secret = Some((key, SecretDetails { title, condition }));
-        self
+    fn satisfied(&self) -> bool {
+        self.progress >= self.goal
     }
-    fn render(self, manual: Option<bool>, admin: bool) -> Achievement {
-        let unlocked = manual.unwrap_or(self.progress >= self.goal);
+
+    fn render(
+        self,
+        manual: Option<bool>,
+        stored: Option<DateTime<Utc>>,
+        admin: bool,
+    ) -> Achievement {
+        let unlocked = manual.unwrap_or(stored.is_some() || self.satisfied());
         let secret = self.secret.is_some();
         let hidden = secret && !unlocked && !admin;
-        let (rarity, artwork) = art::artwork(self.code, hidden);
+        let artwork = art::artwork(self.rarity, &self.icon, hidden);
         let mut item = Achievement {
             code: self.code,
             metric: self.metric,
             goal: self.goal,
             progress: self.progress,
             unlocked,
-            rarity,
+            rarity: self.rarity,
             secret,
             hidden,
             artwork,
             granted: if admin { manual } else { None },
             reveal: None,
+            unlocked_at: if manual.is_none() { stored } else { None },
         };
         if let Some((key, details)) = self.secret {
             if hidden {
@@ -113,131 +118,169 @@ impl Rule {
                 item.progress = 0;
                 item.goal = 0;
             } else {
-                item.reveal = Some(details)
+                item.reveal = Some(details);
             }
         }
         item
     }
 }
 
+/// Значок привычки: редкость и иконка из набора `art.rs`.
+fn habit(
+    code: &str,
+    metric: AchievementMetric,
+    goal: i64,
+    progress: i64,
+    rarity: AchievementRarity,
+    icon: &str,
+) -> Rule {
+    Rule {
+        code: code.into(),
+        metric,
+        goal,
+        progress,
+        rarity,
+        icon: icon.into(),
+        secret: None,
+    }
+}
+
 fn milestones(days: &[(NaiveDate, i64)], today: NaiveDate, year: Option<i32>) -> Vec<Rule> {
     use AchievementMetric::*;
+    use AchievementRarity::*;
     let mut dates = Vec::new();
     let mut months = [false; 12];
-    let mut total = 0;
-    let mut peak = 0;
-    for &(date, n) in days {
+    for &(date, _) in days {
         if date > today || year.is_some_and(|y| date.year() != y) {
             continue;
         }
         dates.push(date);
         months[date.month0() as usize] = true;
-        total += n;
-        peak = peak.max(n);
     }
     let best = activity::streaks(&dates, today).best;
     let mut items = vec![
-        badge("century", Episodes, 100, total),
-        badge("marathon", DailyRecord, 12, peak),
-        badge("habit", BestStreak, 7, best),
-        badge("unbroken", BestStreak, 21, best),
-        badge("dedication", BestStreak, 100, best),
-        badge("rhythm", ActiveDays, 100, dates.len() as i64),
+        habit("habit", BestStreak, 7, best, Uncommon, "calendar"),
+        habit("unbroken", BestStreak, 21, best, Rare, "calendar"),
+        habit("dedication", BestStreak, 100, best, Legendary, "calendar"),
+        habit("rhythm", ActiveDays, 100, dates.len() as i64, Epic, "bolt"),
     ];
     if year.is_some() {
-        items.push(badge(
+        items.push(habit(
             "all_seasons",
             ActiveMonths,
             12,
             months.into_iter().filter(|x| *x).count() as i64,
+            Epic,
+            "star",
         ));
     }
     items
 }
 
-// Учитываем только видимые завершённые аниме. Два источника одного сезона не дают двойной зачёт.
+/// Секретные награды из БД; доступны только за всё время.
 async fn secrets(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
-    use AchievementMetric::*;
-    let (ecchi, seasons): (i64, i64) = sqlx::query_as(concat!(
-        "with finished as (select t.id, e.progress, t.episodes_total
-         from diary.entries e join catalog.titles t on t.id=e.title_id
-         where e.user_id=$1 and e.status='completed' and t.media_type='anime' and ", visible!("t"), ")
-         select (select count(*) from finished f where exists (
-             select 1 from catalog.title_genres tg join catalog.genres g on g.id=tg.genre_id
-             where tg.title_id=f.id and not g.is_adult and
-             (g.shikimori_id=9 or lower(g.name_en)='ecchi' or lower(g.name_ru)='этти'))),
-         (select least(count(distinct x.external_id), count(distinct f.id)) from finished f join catalog.title_external_ids x on x.title_id=f.id
-          where f.episodes_total>0 and f.progress>=f.episodes_total and x.media_type='anime'
-          and x.provider in ('shikimori','mal') and x.external_id in ('50392','58505'))"
-    )).bind(user_id).fetch_one(db).await?;
-    Ok(vec![
-        badge("for_the_plot", CompletedEcchi, 10, ecchi).secret(
-            "secret_1",
-            "Ради сюжета",
-            "Завершить 10 тайтлов жанра этти",
-        ),
-        badge("loyal_dog", CompletedSeasons, 2, seasons).secret(
-            "secret_2",
-            "Верный пёс",
-            "Полностью посмотреть первые два сезона «Раба спецотряда демонического города»",
-        ),
-        badge("professor", CompletedEcchi, 50, ecchi).secret(
-            "secret_3",
-            "Академик сюжетоведения",
-            "Завершить 50 тайтлов жанра этти",
-        ),
-    ])
+    let mut out = Vec::new();
+    for rule in custom::load(db).await? {
+        let progress = custom::progress(db, user_id, &rule.kind).await?;
+        out.push(Rule {
+            metric: rule.kind.metric(),
+            goal: rule.goal,
+            progress,
+            rarity: rule.rarity,
+            icon: rule.icon,
+            secret: Some((
+                format!("secret_{}", rule.position),
+                SecretDetails {
+                    title: rule.title,
+                    condition: rule.condition,
+                },
+            )),
+            code: rule.code,
+        });
+    }
+    Ok(out)
 }
 
-async fn rules(
+pub(crate) async fn rules(
     db: &PgPool,
     user_id: i64,
     q: AchievementQuery,
 ) -> Result<(String, Vec<Rule>), ApiError> {
-    use AchievementMetric::*;
     let (timezone, today, days) = activity::daily(db, user_id).await?;
     if q.year.is_some_and(|y| !(1900..=today.year()).contains(&y)) {
         return Err(ApiError::invalid("year outside supported range"));
     }
     let mut items = milestones(&days, today, q.year);
     if q.year.is_none() {
-        let a = stats::aggregate(db, user_id, None).await?;
-        items.extend([
-            badge("first_credits", CompletedTitles, 1, a.completed),
-            badge("two_dozen", CompletedTitles, 24, a.completed),
-            badge("grand_finale", CompletedTitles, 50, a.completed),
-            badge("hundred_worlds", CompletedTitles, 100, a.completed),
-            badge("thousand_stories", CompletedTitles, 1000, a.completed),
-            badge("personal_top", Rated, 10, a.ratings().iter().sum()),
-            badge("heart", PerfectScores, 3, a.r10),
-        ]);
         items.extend(secrets(db, user_id).await?);
     }
     Ok((timezone, items))
 }
 
-async fn collection(
+/// Записывает впервые выполненные условия; уже выданное не трогает. Возвращает дату выдачи по каждому коду.
+async fn remember(
+    db: &PgPool,
+    user_id: i64,
+    year: i32,
+    rules: &[Rule],
+) -> Result<HashMap<String, DateTime<Utc>>, ApiError> {
+    let mut stored: HashMap<String, DateTime<Utc>> = sqlx::query_as::<_, (String, DateTime<Utc>)>(
+        "select code, unlocked_at from diary.achievement_unlocks where user_id = $1 and period_year = $2",
+    )
+    .bind(user_id)
+    .bind(year)
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .collect();
+    let fresh: Vec<&str> = rules
+        .iter()
+        .filter(|r| r.satisfied() && !stored.contains_key(&r.code))
+        .map(|r| r.code.as_str())
+        .collect();
+    if !fresh.is_empty() {
+        let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+            "insert into diary.achievement_unlocks (user_id, period_year, code)
+             select $1, $2, c from unnest($3::text[]) c
+             on conflict (user_id, period_year, code) do update set code = excluded.code
+             returning code, unlocked_at",
+        )
+        .bind(user_id)
+        .bind(year)
+        .bind(&fresh)
+        .fetch_all(db)
+        .await?;
+        stored.extend(rows);
+    }
+    Ok(stored)
+}
+
+pub(crate) async fn collection(
     db: &PgPool,
     user_id: i64,
     q: AchievementQuery,
     admin: bool,
 ) -> Result<Achievements, ApiError> {
     let (timezone, rules) = rules(db, user_id, q).await?;
-    let overrides: Vec<(String, bool)> = sqlx::query_as(
-        "select code, granted from diary.achievement_overrides where user_id=$1 and period_year=$2",
+    let year = q.year.unwrap_or_default();
+    let overrides: HashMap<String, bool> = sqlx::query_as::<_, (String, bool)>(
+        "select code, granted from diary.achievement_overrides where user_id = $1 and period_year = $2",
     )
     .bind(user_id)
-    .bind(q.year.unwrap_or_default())
+    .bind(year)
     .fetch_all(db)
-    .await?;
+    .await?
+    .into_iter()
+    .collect();
+    let stored = remember(db, user_id, year, &rules).await?;
     let items = rules
         .into_iter()
         .map(|rule| {
-            let manual = overrides
-                .iter()
-                .find(|(code, _)| code == rule.code)
-                .map(|(_, value)| *value);
-            rule.render(manual, admin)
+            let (manual, at) = (
+                overrides.get(&rule.code).copied(),
+                stored.get(&rule.code).copied(),
+            );
+            rule.render(manual, at, admin)
         })
         .collect();
     Ok(Achievements {
@@ -250,6 +293,7 @@ async fn collection(
 pub async fn get(db: &PgPool, user_id: i64, q: AchievementQuery) -> Result<Achievements, ApiError> {
     collection(db, user_id, q, false).await
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,10 +304,15 @@ mod tests {
         days.extend((1..=7).map(|day| (d(2025, 1, day), 12)));
         let items = milestones(&days, d(2025, 1, 7), Some(2025));
         let find = |code: &str| items.iter().find(|a| a.code == code).unwrap();
-        assert_eq!(find("century").progress, 84);
-        assert!(find("habit").progress >= find("habit").goal);
+        assert!(find("habit").satisfied());
         assert_eq!(find("unbroken").progress, 7);
-        assert!(find("marathon").progress >= find("marathon").goal);
+        assert_eq!(find("rhythm").progress, 7);
         assert_eq!(find("all_seasons").progress, 1);
+        assert!(
+            items
+                .iter()
+                .all(|a| a.code != "century" && a.code != "marathon"),
+            "простых наград нет"
+        );
     }
 }

@@ -5,7 +5,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::shiki::Fixture;
-use common::{Resp, TOK_DIARY, TestApp};
+use common::{Resp, TOK_ADMIN, TOK_DIARY, TestApp};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -312,4 +312,102 @@ async fn profile_switches_hide_blocks_from_friends_but_not_from_the_owner(pool: 
     // чужие настройки не читаются через ручку друга; неизвестные поля — 400
     let bad = put_settings(&app, A, json!({"show_everything": true})).await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}
+
+async fn grant(app: &TestApp, tg: i64, code: &str) {
+    let r = app
+        .call(
+            Method::PUT,
+            &format!("/v1/admin/users/{tg}/achievements/{code}"),
+            Some(TOK_ADMIN),
+            None,
+            Some(json!({"action": "grant", "reason": "Тест"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+}
+
+#[sqlx::test]
+async fn the_shelf_shows_earned_awards_and_the_condition_only_to_those_who_earned_it(pool: PgPool) {
+    let app = setup(pool).await;
+    let link = befriend(&app, A, B).await;
+    set_level(&app, A, link, "list").await;
+    grant(&app, A, "loyal_dog").await;
+
+    let own = call(&app, Method::GET, "/v1/me/profile", A, None)
+        .await
+        .body;
+    assert_eq!(
+        (
+            own["achievements"]["unlocked"].clone(),
+            own["achievements"]["total"].clone()
+        ),
+        (json!(1), json!(10))
+    );
+    assert_eq!(
+        own["achievements"]["items"][0]["condition"]
+            .as_str()
+            .map(|c| c.contains("Раба спецотряда")),
+        Some(true),
+        "владелец видит условие"
+    );
+
+    let seen = profile_of(&app, B, link).await.body;
+    let item = &seen["achievements"]["items"][0];
+    assert_eq!(item["code"], "loyal_dog");
+    assert_eq!(item["title"], "Верный пёс", "название и картинка видны");
+    assert!(
+        item["condition"].is_null(),
+        "условие чужой секретной награды не раскрывается: {seen}"
+    );
+    assert!(item["artwork"].is_string());
+
+    grant(&app, B, "loyal_dog").await;
+    let both = profile_of(&app, B, link).await.body;
+    assert!(
+        both["achievements"]["items"][0]["condition"].is_string(),
+        "кто награду получил сам, видит и условие"
+    );
+
+    // выключатель и уровень доступа убирают полку целиком
+    let r = call(
+        &app,
+        Method::PUT,
+        "/v1/me/profile/settings",
+        A,
+        Some(json!({"show_achievements": false})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(
+        profile_of(&app, B, link)
+            .await
+            .body
+            .get("achievements")
+            .is_none()
+    );
+    assert!(
+        call(&app, Method::GET, "/v1/me/profile", A, None)
+            .await
+            .body
+            .get("achievements")
+            .is_some(),
+        "свою полку владелец видит всегда"
+    );
+    call(
+        &app,
+        Method::PUT,
+        "/v1/me/profile/settings",
+        A,
+        Some(json!({"show_achievements": true})),
+    )
+    .await;
+    set_level(&app, A, link, "none").await;
+    assert!(
+        profile_of(&app, B, link)
+            .await
+            .body
+            .get("achievements")
+            .is_none()
+    );
 }

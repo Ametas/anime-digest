@@ -1,12 +1,9 @@
 //! Истории и новости сайта. Редактирование доступно только внутри админского маршрутизатора.
 use crate::{
-    auth::{AuthContext, Principal},
+    auth::Principal,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
-    services::{
-        diary::achievements::{self, AchievementQuery, Achievements},
-        stories::{self, Feed, PutStory, Story, StoryPage, StoryQuery},
-    },
+    services::stories::{self, Feed, PutStory, Story, StoryPage, StoryQuery},
     state::AppState,
 };
 use axum::{Extension, Json, extract::State};
@@ -134,24 +131,4 @@ pub async fn admin_put_story(
     Ok(Json(
         stories::put(&state.db, &principal.name, &slug, body).await?,
     ))
-}
-
-/// Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
-#[utoipa::path(
-    get,
-    path = "/v1/me/achievements",
-    tag = "diary",
-    security(("service_token" = [], "on_behalf_of" = [])),
-    params(AchievementQuery),
-    responses((status = 200, body = Achievements),
-        (status = 400, body = Problem, content_type = "application/problem+json"),
-        (status = 401, body = Problem, content_type = "application/problem+json"),
-    )
-)]
-pub async fn my_achievements(
-    State(state): State<AppState>,
-    ctx: AuthContext,
-    ApiQuery(q): ApiQuery<AchievementQuery>,
-) -> Result<Json<Achievements>, ApiError> {
-    Ok(Json(achievements::get(&state.db, ctx.user_id, q).await?))
 }

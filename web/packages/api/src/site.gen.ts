@@ -1901,7 +1901,7 @@ export interface components {
         Achievement: {
             /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
             artwork: string;
-            /** @description Для закрытого секрета — нейтральный ключ. */
+            /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
             /** Format: int64 */
             goal: number;
@@ -1916,9 +1916,14 @@ export interface components {
             reveal?: components["schemas"]["SecretDetails"] | null;
             secret: boolean;
             unlocked: boolean;
+            /**
+             * Format: date-time
+             * @description Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
+             */
+            unlocked_at?: string | null;
         };
         /** @enum {string} */
-        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months" | "completed_ecchi" | "completed_seasons" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -2998,6 +3003,7 @@ export interface components {
         PersonProfile: {
             /** @description Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`). */
             access: components["schemas"]["Level"];
+            achievements?: components["schemas"]["Shelf"] | null;
             activity: components["schemas"]["FriendEvent"][];
             favorites: components["schemas"]["ProfileFavorite"][];
             genres: components["schemas"]["ProfileGenre"][];
@@ -3138,6 +3144,8 @@ export interface components {
             percent: number;
         };
         ProfileSettings: {
+            /** @description Полка достижений. */
+            show_achievements: boolean;
             /** @description Последняя активность (с уровня друзей `history`). */
             show_activity: boolean;
             /** @description Любимое (с уровня друзей `ratings`). */
@@ -3213,6 +3221,7 @@ export interface components {
         };
         /** @description Частичное изменение: отсутствующее поле не меняется. */
         PutProfileSettings: {
+            show_achievements?: boolean | null;
             show_activity?: boolean | null;
             show_favorites?: boolean | null;
             show_genres?: boolean | null;
@@ -3458,6 +3467,35 @@ export interface components {
             added: boolean;
             /** Format: int64 */
             title_id: number;
+        };
+        Shelf: {
+            /** @description До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие. */
+            items: components["schemas"]["ShelfItem"][];
+            /**
+             * Format: int64
+             * @description Сколько наград есть всего за всё время (закрытые секреты входят в счёт, но не раскрываются).
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Сколько наград получено.
+             */
+            unlocked: number;
+        };
+        ShelfItem: {
+            /** @description SVG в base64 без префикса. */
+            artwork: string;
+            code: string;
+            /** @description Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого. */
+            condition?: string | null;
+            /** Format: int64 */
+            goal: number;
+            metric?: components["schemas"]["AchievementMetric"] | null;
+            rarity: components["schemas"]["AchievementRarity"];
+            /** @description Название секретной награды; у обычных `null`: клиент подписывает их по `code`. */
+            title?: string | null;
+            /** Format: date-time */
+            unlocked_at?: string | null;
         };
         /** @description Итог проверки сайта. */
         SiteReview: {

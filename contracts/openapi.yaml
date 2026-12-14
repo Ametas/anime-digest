@@ -40,6 +40,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /v1/admin/achievements/rules:
+    get:
+      tags:
+      - admin
+      summary: 'Правила секретных наград: за что и как выдаются, редкость и иконка.'
+      operationId: achievement_rules
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RuleView'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/achievements/rules/{code}:
+    put:
+      tags:
+      - admin
+      summary: 'Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.'
+      operationId: put_achievement_rule
+      parameters:
+      - name: code
+        in: path
+        description: латиницей, 2..41 символ
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutRule'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleView'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena:
     get:
       tags:
@@ -2620,7 +2678,7 @@ paths:
   /v1/me/achievements:
     get:
       tags:
-      - diary
+      - achievements
       summary: Прогресс по текущему дневнику. За календарный год учитываются только события активности без импорта.
       operationId: my_achievements
       parameters:
@@ -5886,7 +5944,7 @@ components:
           description: SVG в base64 без префикса. У скрытой награды только рамка.
         code:
           type: string
-          description: Для закрытого секрета — нейтральный ключ.
+          description: Для закрытого секрета — нейтральный ключ `secret_<n>`.
         goal:
           type: integer
           format: int64
@@ -5908,12 +5966,18 @@ components:
         reveal:
           oneOf:
           - $ref: '#/components/schemas/SecretDetails'
-            description: Название и условие секретной награды доступны после открытия или администратору.
+            description: 'Название и условие секретной награды: после получения или администратору.'
           - type: 'null'
         secret:
           type: boolean
         unlocked:
           type: boolean
+        unlocked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
     AchievementAction:
       type: string
       enum:
@@ -5930,16 +5994,14 @@ components:
     AchievementMetric:
       type: string
       enum:
-      - completed_titles
-      - rated
-      - perfect_scores
-      - episodes
       - active_days
       - best_streak
-      - daily_record
       - active_months
       - completed_ecchi
       - completed_seasons
+      - dropped_early
+      - returned
+      - planned_pile
       - hidden
     AchievementRarity:
       type: string
@@ -9112,6 +9174,11 @@ components:
         access:
           $ref: '#/components/schemas/Level'
           description: 'Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).'
+        achievements:
+          oneOf:
+          - $ref: '#/components/schemas/Shelf'
+            description: 'Полка достижений: у себя целиком, у друга с уровня `list` и если владелец её не скрыл.'
+          - type: 'null'
         activity:
           type: array
           items:
@@ -9426,7 +9493,11 @@ components:
       - show_genres
       - show_activity
       - show_mutual
+      - show_achievements
       properties:
+        show_achievements:
+          type: boolean
+          description: Полка достижений.
         show_activity:
           type: boolean
           description: Последняя активность (с уровня друзей `history`).
@@ -9761,6 +9832,10 @@ components:
       type: object
       description: 'Частичное изменение: отсутствующее поле не меняется.'
       properties:
+        show_achievements:
+          type:
+          - boolean
+          - 'null'
         show_activity:
           type:
           - boolean
@@ -9785,6 +9860,48 @@ components:
           type:
           - boolean
           - 'null'
+      additionalProperties: false
+    PutRule:
+      type: object
+      required:
+      - kind
+      - params
+      - goal
+      - rarity
+      - icon
+      - title
+      - condition
+      - enabled
+      - reason
+      properties:
+        condition:
+          type: string
+          description: 'Условие (1..200 символов): видно после получения.'
+        enabled:
+          type: boolean
+        goal:
+          type: integer
+          format: int32
+          description: Сколько единиц условия нужно (1..100000).
+        icon:
+          type: string
+          description: '`bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`.'
+        kind:
+          type: string
+        params:
+          type: object
+          description: |-
+            Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+            `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+        rarity:
+          type: string
+          description: '`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.'
+        reason:
+          type: string
+          description: Причина изменения для аудита, 1..200 символов.
+        title:
+          type: string
+          description: 'Название (1..60 символов): видно после получения.'
       additionalProperties: false
     PutSettings:
       type: object
@@ -10254,6 +10371,44 @@ components:
           type: boolean
         plan:
           type: string
+    RuleView:
+      type: object
+      required:
+      - code
+      - position
+      - kind
+      - params
+      - goal
+      - rarity
+      - icon
+      - title
+      - condition
+      - enabled
+      properties:
+        code:
+          type: string
+        condition:
+          type: string
+        enabled:
+          type: boolean
+        goal:
+          type: integer
+          format: int32
+        icon:
+          type: string
+        kind:
+          type: string
+          description: '`titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.'
+        params:
+          type: object
+        position:
+          type: integer
+          format: int32
+          description: 'Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.'
+        rarity:
+          type: string
+        title:
+          type: string
     Schedule:
       type: object
       required:
@@ -10505,6 +10660,64 @@ components:
         title_id:
           type: integer
           format: int64
+    Shelf:
+      type: object
+      required:
+      - unlocked
+      - total
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfItem'
+          description: 'До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие.'
+        total:
+          type: integer
+          format: int64
+          description: Сколько наград есть всего за всё время (закрытые секреты входят в счёт, но не раскрываются).
+        unlocked:
+          type: integer
+          format: int64
+          description: Сколько наград получено.
+    ShelfItem:
+      type: object
+      required:
+      - code
+      - goal
+      - rarity
+      - artwork
+      properties:
+        artwork:
+          type: string
+          description: SVG в base64 без префикса.
+        code:
+          type: string
+        condition:
+          type:
+          - string
+          - 'null'
+          description: 'Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.'
+        goal:
+          type: integer
+          format: int64
+        metric:
+          oneOf:
+          - $ref: '#/components/schemas/AchievementMetric'
+            description: Метрика обычной награды (для подписи условия на клиенте); у секретных `null`.
+          - type: 'null'
+        rarity:
+          $ref: '#/components/schemas/AchievementRarity'
+        title:
+          type:
+          - string
+          - 'null'
+          description: 'Название секретной награды; у обычных `null`: клиент подписывает их по `code`.'
+        unlocked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     SiteReview:
       type: object
       description: Итог проверки сайта.

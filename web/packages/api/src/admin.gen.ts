@@ -2,6 +2,40 @@
 // Файл создаёт `make gen` (web/packages/api/scripts/gen.mjs). Руками не правим.
 
 export interface paths {
+    "/v1/admin/achievements/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Правила секретных наград: за что и как выдаются, редкость и иконка. */
+        get: operations["achievement_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/achievements/rules/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит. */
+        put: operations["put_achievement_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena": {
         parameters: {
             query?: never;
@@ -914,7 +948,7 @@ export interface components {
         Achievement: {
             /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
             artwork: string;
-            /** @description Для закрытого секрета — нейтральный ключ. */
+            /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
             /** Format: int64 */
             goal: number;
@@ -929,6 +963,11 @@ export interface components {
             reveal?: components["schemas"]["SecretDetails"] | null;
             secret: boolean;
             unlocked: boolean;
+            /**
+             * Format: date-time
+             * @description Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
+             */
+            unlocked_at?: string | null;
         };
         /** @enum {string} */
         AchievementAction: "grant" | "revoke" | "reset";
@@ -936,7 +975,7 @@ export interface components {
             changed: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "completed_titles" | "rated" | "perfect_scores" | "episodes" | "active_days" | "best_streak" | "daily_record" | "active_months" | "completed_ecchi" | "completed_seasons" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -1801,6 +1840,30 @@ export interface components {
             effort?: string | null;
             model: string;
         };
+        PutRule: {
+            /** @description Условие (1..200 символов): видно после получения. */
+            condition: string;
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Сколько единиц условия нужно (1..100000).
+             */
+            goal: number;
+            /** @description `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`. */
+            icon: string;
+            kind: string;
+            /**
+             * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+             *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+             */
+            params: Record<string, never>;
+            /** @description `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`. */
+            rarity: string;
+            /** @description Причина изменения для аудита, 1..200 символов. */
+            reason: string;
+            /** @description Название (1..60 символов): видно после получения. */
+            title: string;
+        };
         PutStory: {
             in_news: boolean;
             /**
@@ -1890,6 +1953,24 @@ export interface components {
              *     (`editUserStarSubscription`) или вернуть платёж, иначе следующее продление выдаст доступ заново.
              */
             telegram_cancel_required: boolean;
+        };
+        RuleView: {
+            code: string;
+            condition: string;
+            enabled: boolean;
+            /** Format: int32 */
+            goal: number;
+            icon: string;
+            /** @description `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`. */
+            kind: string;
+            params: Record<string, never>;
+            /**
+             * Format: int32
+             * @description Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.
+             */
+            position: number;
+            rarity: string;
+            title: string;
         };
         SecretDetails: {
             condition: string;
@@ -2282,6 +2363,75 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    achievement_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_achievement_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description латиницей, 2..41 символ */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutRule"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     arena_status: {
         parameters: {
             query?: never;
