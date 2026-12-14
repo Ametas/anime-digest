@@ -488,6 +488,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/site/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Все истории, включая черновики и архив, по времени изменения. */
+        get: operations["admin_stories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/site/stories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Предпросмотр истории в любом состоянии. */
+        get: operations["admin_story"];
+        /** Создать или заменить историю. Для публикации задать published, для снятия archived. */
+        put: operations["admin_put_story"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/subscriptions/{id}": {
         parameters: {
             query?: never;
@@ -1698,6 +1733,21 @@ export interface components {
             effort?: string | null;
             model: string;
         };
+        PutStory: {
+            in_news: boolean;
+            /**
+             * Format: int64
+             * @description 0 при создании, иначе текущая версия из админки.
+             */
+            revision: number;
+            /** @description От 1 до 30 слайдов в порядке показа. */
+            slides: components["schemas"]["StorySlide"][];
+            status: components["schemas"]["StoryStatus"];
+            /** @description Анонс до 320 символов. */
+            summary: string;
+            /** @description До 120 символов. */
+            title: string;
+        };
         PutTagReview: {
             /** @description Чего не хватает (до 500 знаков). */
             missing?: string | null;
@@ -1773,6 +1823,8 @@ export interface components {
              */
             telegram_cancel_required: boolean;
         };
+        /** @enum {string} */
+        SlideLayout: "cover" | "text" | "highlight" | "achievements";
         StartBatch: {
             /** @description Усилие Claude; `null` — умолчание модели. */
             effort?: string | null;
@@ -1807,6 +1859,41 @@ export interface components {
              */
             random: number;
         };
+        Story: {
+            card: components["schemas"]["StoryCard"];
+            slides: components["schemas"]["StorySlide"][];
+        };
+        StoryCard: {
+            in_news: boolean;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: int64 */
+            revision: number;
+            slug: string;
+            status: components["schemas"]["StoryStatus"];
+            summary: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StoryPage: {
+            items: components["schemas"]["StoryCard"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+        };
+        StorySlide: {
+            /** @description Путь к изображению сайта в /stories/ (png, jpg, webp или avif). */
+            image?: string | null;
+            layout: components["schemas"]["SlideLayout"];
+            /** @description До 800 символов. */
+            text?: string | null;
+            /** @description Обычный текст без разметки, до 120 символов. */
+            title: string;
+            /** @description Крупное значение для highlight, например «624». */
+            value?: string | null;
+        };
+        /** @enum {string} */
+        StoryStatus: "draft" | "published" | "archived";
         SubscriptionInfo: {
             auto_renew: boolean;
             /** Format: date-time */
@@ -3286,6 +3373,165 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_stories: {
+        parameters: {
+            query?: {
+                /** @description 1..=50, по умолчанию 20. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_story: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 1–64 символа a-z, 0-9 и дефис */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_put_story: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 1–64 символа a-z, 0-9 и дефис */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutStory"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

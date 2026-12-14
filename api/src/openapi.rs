@@ -24,6 +24,13 @@ use crate::{
             `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`."
     ),
     paths(
+        crate::routes::stories::site_stories,
+        crate::routes::stories::site_news,
+        crate::routes::stories::site_story,
+        crate::routes::stories::admin_stories,
+        crate::routes::stories::admin_story,
+        crate::routes::stories::admin_put_story,
+        crate::routes::stories::my_achievements,
         system::health, system::ready, system::ping, system::test_event,
         crate::routes::auth::login_config, crate::routes::auth::login, crate::routes::auth::logout, crate::routes::auth::logout_all,
         crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
@@ -83,6 +90,9 @@ use crate::{
         crate::routes::admin::catalog_unlink, crate::routes::admin::franchise_detach, crate::routes::admin::franchise_allow, crate::routes::admin::franchise_dissolve, crate::routes::admin::catalog_purge,
     ),
     components(schemas(
+        crate::services::stories::StoryStatus, crate::services::stories::SlideLayout, crate::services::stories::StorySlide,
+        crate::services::stories::StoryCard, crate::services::stories::PutStory, crate::services::stories::Story, crate::services::stories::StoryPage,
+        diary::achievements::AchievementMetric, diary::achievements::Achievement, diary::achievements::Achievements,
         Problem, crate::routes::admin::ProviderSwitchBody, crate::routes::admin::FeaturesList, crate::services::providers::switches::FeatureStatus, crate::routes::auth_admin::AdminStatus, crate::routes::passkey::PasskeyOptions, crate::routes::passkey::PasskeyLoginBody, crate::routes::passkey::PasskeyRegisterBody, crate::services::admin_passkeys::PasskeyView, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
         users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
         bots::BotInfo, bots::RegisterSelf,

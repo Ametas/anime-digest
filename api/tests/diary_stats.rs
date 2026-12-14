@@ -786,3 +786,45 @@ async fn activity_validates_the_window_and_is_empty_without_events(pool: PgPool)
     assert_eq!(b["episodes"], 0);
     assert_eq!(b["streak"], json!({"current": 0, "best": 0}));
 }
+
+#[sqlx::test]
+async fn achievements_are_personal_and_follow_diary_visibility(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let ids = dataset(&app).await;
+    let url = "/v1/me/achievements";
+    let r = app.get(url, TOK_DIARY, U).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let find = |v: &Value, code: &str| {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["code"] == code)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(find(&r.body, "first_credits")["progress"], 2);
+    assert_eq!(find(&r.body, "personal_top")["progress"], 4);
+    let other = app.get(url, TOK_DIARY, U + 555).await;
+    assert!(
+        other.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["unlocked"] == false)
+    );
+    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
+        .bind(ids.a)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let after = app.get(url, TOK_DIARY, U).await;
+    assert_eq!(find(&after.body, "personal_top")["progress"], 3);
+    assert_eq!(
+        app.get("/v1/me/achievements?year=3000", TOK_DIARY, U)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+}
