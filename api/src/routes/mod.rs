@@ -189,6 +189,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/friends/{link_id}/shares", post(friends::send_share))
         .route("/me/profile", get(profile::mine))
+        .route(
+            "/me/profile/settings",
+            get(profile::settings).put(profile::put_settings),
+        )
         .route("/me/friends/{link_id}/profile", get(profile::of_friend))
         .route("/me/friends/{link_id}/diary", get(friends::friend_diary))
         .route(

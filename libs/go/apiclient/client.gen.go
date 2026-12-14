@@ -2280,6 +2280,25 @@ type ProfileGenre struct {
 	Percent int64 `json:"percent"`
 }
 
+// ProfileSettings defines model for ProfileSettings.
+type ProfileSettings struct {
+	// ShowActivity Последняя активность (с уровня друзей `history`).
+	ShowActivity bool `json:"show_activity"`
+
+	// ShowFavorites Любимое (с уровня друзей `ratings`).
+	ShowFavorites bool `json:"show_favorites"`
+	ShowGenres    bool `json:"show_genres"`
+
+	// ShowMutual Число общих друзей.
+	ShowMutual bool `json:"show_mutual"`
+
+	// ShowStats Итоги дневника.
+	ShowStats bool `json:"show_stats"`
+
+	// ShowWatching «Смотрит сейчас».
+	ShowWatching bool `json:"show_watching"`
+}
+
 // ProfileStats defines model for ProfileStats.
 type ProfileStats struct {
 	AverageRating *float64 `json:"average_rating"`
@@ -2439,6 +2458,16 @@ type PutPrefs struct {
 	// AcceptShares Принимать ли от него рекомендации; отсутствует — не менять.
 	AcceptShares *bool      `json:"accept_shares"`
 	Level        *PrefLevel `json:"level"`
+}
+
+// PutProfileSettings Частичное изменение: отсутствующее поле не меняется.
+type PutProfileSettings struct {
+	ShowActivity  *bool `json:"show_activity"`
+	ShowFavorites *bool `json:"show_favorites"`
+	ShowGenres    *bool `json:"show_genres"`
+	ShowMutual    *bool `json:"show_mutual"`
+	ShowStats     *bool `json:"show_stats"`
+	ShowWatching  *bool `json:"show_watching"`
 }
 
 // PutSettings defines model for PutSettings.
@@ -4269,6 +4298,9 @@ type PutNotifySettingsJSONRequestBody = PutNotifySettings
 // SubscribeTitleNotifyJSONRequestBody defines body for SubscribeTitleNotify for application/json ContentType.
 type SubscribeTitleNotifyJSONRequestBody = PutSubscription
 
+// PutProfileSettingsJSONRequestBody defines body for PutProfileSettings for application/json ContentType.
+type PutProfileSettingsJSONRequestBody = PutProfileSettings
+
 // PutSettingsJSONRequestBody defines body for PutSettings for application/json ContentType.
 type PutSettingsJSONRequestBody = PutSettings
 
@@ -5680,6 +5712,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
 	GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetProfileSettings Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
+	//
+	// Corresponds with GET /v1/me/profile/settings (the `GetProfileSettings` operationId).
+	GetProfileSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutProfileSettingsWithBody Изменить выключатели профиля: отсутствующее поле не меняется.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+	PutProfileSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutProfileSettings Изменить выключатели профиля: отсутствующее поле не меняется.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+	PutProfileSettings(ctx context.Context, body PutProfileSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRecommendations Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
 	// В ответе размер пула: сколько подходящего есть в этих рамках.
@@ -9064,6 +9115,55 @@ func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body S
 // Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
 func (c *Client) GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMyProfileRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetProfileSettings Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
+//
+// Corresponds with GET /v1/me/profile/settings (the `GetProfileSettings` operationId).
+func (c *Client) GetProfileSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProfileSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutProfileSettingsWithBody Изменить выключатели профиля: отсутствующее поле не меняется.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+func (c *Client) PutProfileSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutProfileSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutProfileSettings Изменить выключатели профиля: отсутствующее поле не меняется.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+func (c *Client) PutProfileSettings(ctx context.Context, body PutProfileSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutProfileSettingsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15831,6 +15931,73 @@ func NewGetMyProfileRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetProfileSettingsRequest constructs an http.Request for the GetProfileSettings method
+func NewGetProfileSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/profile/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutProfileSettingsRequest calls the generic PutProfileSettings builder with application/json body
+func NewPutProfileSettingsRequest(server string, body PutProfileSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutProfileSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutProfileSettingsRequestWithBody constructs an http.Request for the PutProfileSettings method, with any body, and a specified content type
+func NewPutProfileSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/profile/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetRecommendationsRequest constructs an http.Request for the GetRecommendations method
 func NewGetRecommendationsRequest(server string, params *GetRecommendationsParams) (*http.Request, error) {
 	var err error
@@ -18515,6 +18682,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
 	GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
+
+	// GetProfileSettingsWithResponse Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/profile/settings (the `GetProfileSettings` operationId).
+	GetProfileSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetProfileSettingsResponse, error)
+
+	// PutProfileSettingsWithBodyWithResponse Изменить выключатели профиля: отсутствующее поле не меняется.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+	PutProfileSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutProfileSettingsResponse, error)
+
+	// PutProfileSettingsWithResponse Изменить выключатели профиля: отсутствующее поле не меняется.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+	PutProfileSettingsWithResponse(ctx context.Context, body PutProfileSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutProfileSettingsResponse, error)
 
 	// GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
 	// В ответе размер пула: сколько подходящего есть в этих рамках.
@@ -26563,6 +26751,88 @@ func (r GetMyProfileResponse) ContentType() string {
 	return ""
 }
 
+type GetProfileSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProfileSettings
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetProfileSettingsResponse) GetJSON200() *ProfileSettings {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProfileSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProfileSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProfileSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProfileSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutProfileSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProfileSettings
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutProfileSettingsResponse) GetJSON200() *ProfileSettings {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutProfileSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutProfileSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutProfileSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutProfileSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetRecommendationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30647,6 +30917,45 @@ func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, reqE
 		return nil, err
 	}
 	return ParseGetMyProfileResponse(rsp)
+}
+
+// GetProfileSettingsWithResponse Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/profile/settings (the `GetProfileSettings` operationId).
+func (c *ClientWithResponses) GetProfileSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetProfileSettingsResponse, error) {
+	rsp, err := c.GetProfileSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProfileSettingsResponse(rsp)
+}
+
+// PutProfileSettingsWithBodyWithResponse Изменить выключатели профиля: отсутствующее поле не меняется.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+func (c *ClientWithResponses) PutProfileSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutProfileSettingsResponse, error) {
+	rsp, err := c.PutProfileSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutProfileSettingsResponse(rsp)
+}
+
+// PutProfileSettingsWithResponse Изменить выключатели профиля: отсутствующее поле не меняется.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/me/profile/settings (the `PutProfileSettings` operationId).
+func (c *ClientWithResponses) PutProfileSettingsWithResponse(ctx context.Context, body PutProfileSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutProfileSettingsResponse, error) {
+	rsp, err := c.PutProfileSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutProfileSettingsResponse(rsp)
 }
 
 // GetRecommendationsWithResponse Подбор по каталогу без нейросети: тайтлы под ваш вкус (по вашим оценкам и жанрам) в рамках фильтров, с учётом дневника и франшиз.
@@ -36723,6 +37032,58 @@ func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PersonProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetProfileSettingsResponse parses an HTTP response from a GetProfileSettingsWithResponse call
+func ParseGetProfileSettingsResponse(rsp *http.Response) (*GetProfileSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProfileSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProfileSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutProfileSettingsResponse parses an HTTP response from a PutProfileSettingsWithResponse call
+func ParsePutProfileSettingsResponse(rsp *http.Response) (*PutProfileSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutProfileSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProfileSettings
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

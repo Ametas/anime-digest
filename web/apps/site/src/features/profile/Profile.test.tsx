@@ -1,7 +1,8 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,11 +23,14 @@ const own = {
 const closedFriend = { is_self: false, access: 'none', name: 'Боря', member_since: '2025-05-01T00:00:00Z', mutual_friends: 2, watching: [], favorites: [], genres: [], activity: [] };
 
 function stub(routes: Record<string, { status: number; body: unknown }>) {
+  const calls: { method: string; path: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
+    calls.push({ method: req.method, path: new URL(req.url).pathname.replace('/api', ''), body: req.method === 'PUT' ? await req.clone().json().catch(() => null) : null });
     const hit = routes[`${req.method} ${new URL(req.url).pathname.replace('/api', '')}`] ?? { status: 404, body: {} };
     return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { 'content-type': hit.status < 400 ? 'application/json' : 'application/problem+json' } });
   });
+  return calls;
 }
 
 async function mount(ui: React.ReactElement) {
@@ -70,5 +74,24 @@ describe('профиль', () => {
     const { container } = await mount(<FriendProfile linkId={9} />);
     await vi.waitFor(() => expect(screen.queryByLabelText('Загружаю профиль…')).not.toBeInTheDocument());
     expect(container.querySelector('h2')).toBeNull();
+  });
+
+  it('шторка настроек: выключатель блока уходит в API частичным телом, скрытый от друзей блок помечен', async () => {
+    const settings = { show_stats: true, show_watching: true, show_favorites: false, show_genres: true, show_activity: true, show_mutual: true };
+    const calls = stub({
+      'GET /v1/me/profile': { status: 200, body: own },
+      'GET /v1/me/profile/settings': { status: 200, body: settings },
+      'PUT /v1/me/profile/settings': { status: 200, body: { ...settings, show_genres: false } },
+    });
+    await mount(<ProfileScreen />);
+    expect(await screen.findByRole('heading', { name: 'Аня' })).toBeInTheDocument();
+    expect(await screen.findByText('скрыто от друзей')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Что видят друзья' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Что видят друзья' });
+    const genres = await within(dialog).findByRole('switch', { name: 'Жанры' });
+    expect(genres).toBeChecked();
+    expect(within(dialog).getByRole('switch', { name: 'Любимое' })).not.toBeChecked();
+    await userEvent.click(genres);
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ show_genres: false }));
   });
 });

@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
+import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { NavLink } from 'react-router';
@@ -21,6 +21,7 @@ const GROUPS = [
     { to: '/recommendations', key: 'recommendations', icon: <SparkIcon /> },
     { to: '/stats', key: 'stats', icon: <StatsIcon /> },
     { to: '/friends', key: 'friends', icon: <FriendsIcon /> },
+    { to: '/profile', key: 'profile', icon: <ProfileIcon /> },
   ],
   [{ to: '/settings', key: 'settings', icon: <SettingsIcon /> }],
 ] as const;

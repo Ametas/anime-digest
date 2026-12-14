@@ -5,8 +5,11 @@ use axum::{Json, extract::State};
 use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
-    http::extract::ApiPath,
-    services::friends::profile::{self, PersonProfile},
+    http::extract::{ApiJson, ApiPath},
+    services::friends::{
+        profile::{self, PersonProfile},
+        profile_settings::{self, ProfileSettings, PutProfileSettings},
+    },
     state::AppState,
 };
 
@@ -47,5 +50,41 @@ pub async fn of_friend(
 ) -> Result<Json<PersonProfile>, ApiError> {
     Ok(Json(
         profile::of_friend(&state.db, ctx.user_id, link).await?,
+    ))
+}
+
+/// Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
+#[utoipa::path(
+    get,
+    path = "/v1/me/profile/settings",
+    operation_id = "get_profile_settings",
+    tag = "profile",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = ProfileSettings))
+)]
+pub async fn settings(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<ProfileSettings>, ApiError> {
+    Ok(Json(profile_settings::get(&state.db, ctx.user_id).await?))
+}
+
+/// Изменить выключатели профиля: отсутствующее поле не меняется.
+#[utoipa::path(
+    put,
+    path = "/v1/me/profile/settings",
+    operation_id = "put_profile_settings",
+    tag = "profile",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    request_body = PutProfileSettings,
+    responses((status = 200, body = ProfileSettings))
+)]
+pub async fn put_settings(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiJson(body): ApiJson<PutProfileSettings>,
+) -> Result<Json<ProfileSettings>, ApiError> {
+    Ok(Json(
+        profile_settings::put(&state.db, ctx.user_id, body).await?,
     ))
 }

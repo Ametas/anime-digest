@@ -4772,6 +4772,41 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/profile/settings:
+    get:
+      tags:
+      - profile
+      summary: 'Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.'
+      operationId: get_profile_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileSettings'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    put:
+      tags:
+      - profile
+      summary: 'Изменить выключатели профиля: отсутствующее поле не меняется.'
+      operationId: put_profile_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutProfileSettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileSettings'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/recommendations:
     get:
       tags:
@@ -9232,6 +9267,33 @@ components:
           type: integer
           format: int64
           description: Доля от самого частого жанра, 1…100.
+    ProfileSettings:
+      type: object
+      required:
+      - show_stats
+      - show_watching
+      - show_favorites
+      - show_genres
+      - show_activity
+      - show_mutual
+      properties:
+        show_activity:
+          type: boolean
+          description: Последняя активность (с уровня друзей `history`).
+        show_favorites:
+          type: boolean
+          description: Любимое (с уровня друзей `ratings`).
+        show_genres:
+          type: boolean
+        show_mutual:
+          type: boolean
+          description: Число общих друзей.
+        show_stats:
+          type: boolean
+          description: Итоги дневника.
+        show_watching:
+          type: boolean
+          description: «Смотрит сейчас».
     ProfileStats:
       type: object
       required:
@@ -9544,6 +9606,35 @@ components:
           - $ref: '#/components/schemas/PrefLevel'
             description: Что показывать этому другу (или `inherit` — как у всех); отсутствует — не менять. Личная настройка выше общей.
           - type: 'null'
+      additionalProperties: false
+    PutProfileSettings:
+      type: object
+      description: 'Частичное изменение: отсутствующее поле не меняется.'
+      properties:
+        show_activity:
+          type:
+          - boolean
+          - 'null'
+        show_favorites:
+          type:
+          - boolean
+          - 'null'
+        show_genres:
+          type:
+          - boolean
+          - 'null'
+        show_mutual:
+          type:
+          - boolean
+          - 'null'
+        show_stats:
+          type:
+          - boolean
+          - 'null'
+        show_watching:
+          type:
+          - boolean
+          - 'null'
       additionalProperties: false
     PutSettings:
       type: object
