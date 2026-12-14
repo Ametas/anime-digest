@@ -86,7 +86,7 @@ static CACHE: LazyLock<Mutex<HashMap<Key, &'static str>>> = LazyLock::new(Mutex:
 pub(super) fn artwork(rarity: AchievementRarity, name: &str, hidden: bool) -> &'static str {
     let name = ICONS.iter().copied().find(|i| *i == name).unwrap_or("star");
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    *cache.entry((rarity, name, hidden)).or_insert_with(|| {
+    let art: &'static str = cache.entry((rarity, name, hidden)).or_insert_with(|| {
         let body = if hidden {
             ""
         } else {
@@ -99,7 +99,8 @@ pub(super) fn artwork(rarity: AchievementRarity, name: &str, hidden: bool) -> &'
             rarity.frame()
         );
         Box::leak(STANDARD.encode(svg).into_boxed_str())
-    })
+    });
+    art
 }
 
 #[cfg(test)]
