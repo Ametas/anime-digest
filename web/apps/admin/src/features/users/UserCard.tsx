@@ -1,3 +1,4 @@
+import { AwardPanel } from './AwardPanel';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, EmptyState, Panel, SkeletonRows } from '@anime-hub/ui';
 import { Facts } from '../../shared/Facts';
@@ -31,6 +32,7 @@ export function UserCard({ telegramId }: { telegramId: number }) {
           ]}
         />
       </Panel>
+      <AwardPanel telegramId={u.telegram_id} timezone={u.timezone} created={u.created_at} />
       <Panel title={t('users.subs.title')}>
         {u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.telegram_id} items={u.subscriptions} /> : <p>{t('users.subs.empty')}</p>}
       </Panel>

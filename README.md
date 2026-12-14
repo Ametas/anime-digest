@@ -6,6 +6,7 @@
 **«Дневник просмотра»**: каталог аниме с синхронизацией из источников (Shikimori, AniList, MyAnimeList, AniLiberty, Annict — любые из них или ни один) и поиском, записи со статусами и прогрессом,
 статистика, импорт списка (Shikimori, Kitsu, YummyAnime, файл MAL XML) и бот. Остальные боты (календарь, сейю и т. д.) пока заглушки, отвечают `pong`.
 Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md), дневника — [`docs/diary-design.md`](docs/diary-design.md).
+[Истории и достижения](docs/stories.md) · [Передача пилота достижений](docs/achievements-handoff.md)
 
 ```
 anime-hub/

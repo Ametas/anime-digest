@@ -1,0 +1,13 @@
+</g><circle cx="80" cy="80" r="61" stroke="#ff87af" fill="none"/>
+<g id="wing" fill="url(#p)" stroke="#36132d" stroke-width=".75">
+ <path d="M75 143Q17 134 16 73Q25 123 75 143"/>
+ <path d="M24 99Q-2 84 7 50Q8 69 21 80Q-2 42 21 26Q10 48 28 62Q20 76 24 99"/>
+ <path d="M24 75C18 51 39 45 39 26C46 49 24 54 24 75"/>
+ <path d="M20 88C20 66 40 61 39 48C48 70 27 72 20 88"/>
+ <path d="M26 108Q7 102 5 79Q10 91 26 94Q29 103 34 113Q23 88 43 75Q35 89 34 113"/>
+ <path d="M48 128Q15 124 9 101Q21 116 38 114Q39 120 48 128"/>
+ <path d="M68 140Q32 140 27 125Q44 133 49 126Q45 115 50 108Q52 125 68 140"/>
+</g><use href="#wing" transform="translate(160 0) scale(-1 1)"/>
+<g fill="url(#p)"><path d="M58 34Q70 29 70 20Q61 20 61 13Q69 17 74 9Q85 0 99 14L87 12Q85 16 76 16Q93 16 108 31Q97 25 86 25Q93 29 96 37Q83 26 76 24Q80 30 77 35L72 25Q68 33 58 34"/><path d="M80 123L95 140L80 158L65 140Z" stroke="#ffcebf"/><path d="M80 130L89 140L80 151L71 140Z" fill="#a21555"/><path d="M80 130L89 140L80 144Z" fill="#ff579b"/></g>
+<path d="M79 10l7-1-5 3" fill="#520f42"/>
+<g fill="#ffc59d"><use href="#spark" transform="translate(48 18) scale(.7)"/><use href="#spark" transform="translate(112 18) scale(.7)"/><use href="#spark" transform="translate(14 130) scale(.55)"/><use href="#spark" transform="translate(146 130) scale(.55)"/></g>

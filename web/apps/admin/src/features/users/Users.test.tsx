@@ -141,3 +141,32 @@ describe('пользователи: блокировка', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/users/555/unblock')?.body).toEqual({ reason: 'ошибка' }));
   });
 });
+
+it('награды в профиле запрашиваются при открытии, причина обязательна, решение можно сбросить', async () => {
+  const base = '/v1/admin/users/555/achievements';
+  let granted: boolean | null = null;
+  const calls = api(({ path, method, body }) => {
+    if (path === base) return { body: { items: [
+      { code: 'habit', metric: 'best_streak', rarity: 'uncommon', granted, unlocked: granted === true, progress: 2, goal: 7 },
+    ] } };
+    if (method === 'PUT' && path === base + '/habit') {
+      const action = (body as { action: string }).action;
+      granted = action === 'reset' ? null : action === 'grant';
+      return { body: { changed: true } };
+    }
+    return undefined;
+  });
+  await renderApp(<UsersScreen />, '/?u=555');
+  const show = await screen.findByRole('button', { name: 'Показать награды' });
+  expect(calls.some((c) => c.path === base)).toBe(false);
+  await userEvent.click(show);
+  for (const [label, action] of [['Выдать', 'grant'], ['Отозвать', 'revoke'], ['Вернуть авторасчёт', 'reset']]) {
+    await userEvent.click(await screen.findByRole('button', { name: label + ' · Привычка' }));
+    const submit = screen.getByRole('button', { name: 'Подтвердить' });
+    expect(submit).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Причина изменения'), 'Сверка');
+    await userEvent.click(submit);
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === base + '/habit').at(-1)?.body).toEqual({ action, reason: 'Сверка' }));
+  }
+  expect(await screen.findByText('По дневнику')).toBeInTheDocument();
+});

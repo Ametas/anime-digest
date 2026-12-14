@@ -33,6 +33,10 @@ function stub(calls: string[], empty = false) {
     const url = new URL((input as Request).url);
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     if (url.pathname.endsWith('/activity')) return json(activity);
+    if (url.pathname.endsWith("/achievements")) return json({ items: [
+      { code: "first_credits", rarity: "common", unlocked: true, goal: 1, progress: 5, metric: "completed_titles" },
+      { code: "secret_2", rarity: "epic", unlocked: false, hidden: true, secret: true, metric: "hidden", goal: 0, progress: 0 },
+    ] });
     calls.push(url.searchParams.get('period') ?? '');
     const body = stats(url.searchParams.get('period') ?? 'all', url.searchParams.get('period') === 'year' ? 7 : 30);
     return json(empty ? { ...body, avg_rating: null, top_genres: [] } : body);
@@ -94,4 +98,36 @@ describe('экран статистики', () => {
     expect(await screen.findByText('Оценок пока нет.')).toBeInTheDocument();
     expect(screen.getByText('Жанры появятся, когда вы начнёте смотреть.')).toBeInTheDocument();
   });
+});
+
+it('коллекция оставляет у секрета только редкость и знак вопроса, фильтры меняют список', async () => {
+  stub([]);
+  await renderScreen();
+  expect(await screen.findByText('Первые титры')).toBeInTheDocument();
+  expect(screen.getByText('Эпическая')).toBeInTheDocument();
+  expect(screen.getByText('?')).toBeInTheDocument();
+  expect(screen.queryByText('0 из 0')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Вся коллекция/ }));
+  await userEvent.click(screen.getByRole('radio', { name: 'Секретные' }));
+  expect(screen.queryByText('Первые титры')).toBeNull();
+  await userEvent.click(screen.getByRole('radio', { name: 'Получены' }));
+  expect(screen.queryByText('?')).toBeNull();
+  expect(screen.getByText('Первые титры')).toBeInTheDocument();
+});
+
+it('открывает реплику маскота с клавиатуры и не выдаёт условие секрета', async () => {
+  stub([]);
+  await renderScreen();
+  const first = await screen.findByRole('button', { name: 'Первые титры · Обычная' });
+  first.focus();
+  await userEvent.keyboard('{Enter}');
+  const popup = await screen.findByRole('dialog', { name: 'Первые титры' });
+  expect(popup).toHaveTextContent('Титры закончились');
+  await userEvent.keyboard('{Escape}');
+  await vi.waitFor(() => expect(first).toHaveFocus());
+  await userEvent.click(screen.getByRole('button', { name: 'Секретное достижение · Эпическая' }));
+  const secret = await screen.findByRole('dialog', { name: 'Секретное достижение' });
+  expect(secret).toHaveTextContent('Я умею хранить секреты');
+  expect(within(secret).queryByRole('progressbar')).toBeNull();
+  expect(within(secret).getByText('?')).toBeInTheDocument();
 });

@@ -162,7 +162,7 @@ pub struct BlockResult {
     pub changed: bool,
 }
 
-fn clean_reason(body: &ReasonBody) -> Result<&str, ApiError> {
+pub(crate) fn clean_reason(body: &ReasonBody) -> Result<&str, ApiError> {
     let reason = body.reason.trim();
     if reason.is_empty() || reason.chars().count() > 200 {
         return Err(ApiError::invalid("reason is required (1..200 characters)"));

@@ -1,3 +1,4 @@
+import { Achievements } from './Achievements';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Bars, Columns, CountUp, Donut, Heatmap, Panel, Ring, Segmented, SkeletonRows, Stat } from '@anime-hub/ui';
 import { type Period, PERIODS, useActivity, useStats } from './hooks';
@@ -41,6 +42,7 @@ export function StatsScreen({ period }: { period: Period }) {
           )}
         </div>
       </Panel>
+      <Achievements />
       {activity.data && (
         <Panel className={styles.activity} title={t('stats.activity')} aside={t('stats.activityAside', { episodes: activity.data.episodes, weeks: Math.ceil(activity.data.days.length / 7) })}>
           <Heatmap
