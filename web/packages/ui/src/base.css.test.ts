@@ -17,4 +17,8 @@ describe('наведение на строку списка (base.css)', () => {
     expect(css).toMatch(/\[data-row\]:hover > :has\(\[data-row-link\]\) > :not\(\[data-row-link\]\) \{ pointer-events: none; \}/);
     expect(css).toMatch(/\[data-row\]:hover :is\(a, button[^)]*\) \{ pointer-events: auto; \}/);
   });
+
+  it('полосы прокрутки везде тонкие и цвета рамки, без дорожки', () => {
+    expect(css).toMatch(/^\* \{ scrollbar-width: thin; scrollbar-color: var\(--bd3\) transparent; \}$/m);
+  });
 });

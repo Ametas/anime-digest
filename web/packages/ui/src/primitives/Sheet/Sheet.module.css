@@ -42,7 +42,7 @@
 
 .desc { margin: 6px 0 0; color: var(--muted); font-size: 0.8125rem; }
 
-.body { flex: 1; min-height: 0; margin-top: 16px; overflow-y: auto; /* содержимое шторки подстраивает раскладку под её ширину: `@container sheet (min-width: …)` */ container: sheet / inline-size; }
+.body { flex: 1; min-height: 0; margin-top: 16px; overflow-y: auto; overflow-x: hidden; /* горизонтально шторка не прокручивается: лишние пиксели от теней и подсветки строк не должны рисовать вторую полосу */ /* содержимое шторки подстраивает раскладку под её ширину: `@container sheet (min-width: …)` */ container: sheet / inline-size; }
 
 @keyframes fade { from { opacity: 0; } }
 

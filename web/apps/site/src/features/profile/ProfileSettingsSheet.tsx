@@ -12,7 +12,7 @@ export function ProfileSettingsSheet({ open, onOpenChange }: { open: boolean; on
   const settings = useProfileSettings();
   const save = useSaveProfileSettings();
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={t('profile.settings.title')} description={t('profile.settings.hint')} closeLabel={t('profile.settings.close')}>
+    <Sheet open={open} onOpenChange={onOpenChange} title={t('profile.settings.title')} description={t('profile.settings.hint')} closeLabel={t('profile.settings.close')} size="narrow">
       {settings.isPending && <SkeletonRows rows={4} aria-label={t('profile.loading')} />}
       {settings.isError && <p role="alert">{t('profile.error')}</p>}
       {settings.data && BLOCKS.map((b) => (
