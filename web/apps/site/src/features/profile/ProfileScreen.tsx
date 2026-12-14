@@ -3,7 +3,6 @@ import { Button, EmptyState, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { type ProfileBlock, useFriendProfile, useMyProfile, useProfileSettings } from './hooks';
 import { BLOCKS, ProfileSettingsSheet } from './ProfileSettingsSheet';
-import styles from './Profile.module.css';
 import { ProfileView } from './ProfileView';
 
 /** Мой профиль (`/profile`). */
@@ -18,8 +17,7 @@ export function ProfileScreen() {
   const hidden = new Set<ProfileBlock>(settings.data ? BLOCKS.filter((b) => !settings.data[`show_${b}`]) : []);
   return (
     <>
-      <p className={styles.toolbar}><Button onClick={() => setOpen(true)}>{t('profile.settings.open')}</Button></p>
-      <ProfileView profile={q.data} hidden={hidden} />
+      <ProfileView profile={q.data} hidden={hidden} actions={<Button onClick={() => setOpen(true)}>{t('profile.settings.open')}</Button>} />
       <ProfileSettingsSheet open={open} onOpenChange={setOpen} />
     </>
   );

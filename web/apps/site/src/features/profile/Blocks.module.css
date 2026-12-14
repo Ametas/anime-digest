@@ -1,0 +1,49 @@
+.meta { color: var(--muted); font-size: 0.75rem; }
+
+/* «В просмотре»: обложки с полосой; число колонок растёт с шириной блока */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: 20px 16px; margin: 0; padding: 0; list-style: none; }
+
+.card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.cover { border-radius: var(--r-sm); }
+
+.cardName { display: -webkit-box; overflow: hidden; margin: 0; overflow-wrap: anywhere; font-size: 0.8125rem; font-weight: 600; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* наведение подсвечивает всю карточку: название вспыхивает акцентом */
+.card:hover .cardName, .card:focus-within .cardName { color: var(--accent); }
+
+.foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+
+/* «Любимое»: место, обложка, название и оценка */
+.ranks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.rank { position: relative; display: grid; grid-template-columns: 2rem 56px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px dashed var(--line); }
+
+.rank:first-child { border-top: 0; }
+
+.place { color: var(--muted); font-family: var(--display); font-size: 1rem; font-weight: 700; }
+
+.thumb { inline-size: 56px; }
+
+.rankText, .what { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+
+.rankName, .eventName { overflow-wrap: anywhere; font-weight: 700; }
+
+/* «Недавнее»: когда · точка · что */
+.timeline { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.event { display: grid; grid-template-columns: 6rem 10px minmax(0, 1fr); gap: 14px; padding: 12px 0; }
+
+.when { padding-top: 2px; color: var(--muted); font-size: 0.75rem; }
+
+.dot { inline-size: 10px; block-size: 10px; margin-top: 5px; border-radius: var(--r-round); background: var(--muted); }
+
+.dot[data-kind='added'] { background: var(--accent); }
+
+.dot[data-kind='status'] { background: var(--ok); }
+
+.dot[data-kind='progress'] { background: var(--lav); }
+
+.dot[data-kind='rating'] { background: var(--warn); }
+
+.side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }

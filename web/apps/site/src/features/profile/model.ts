@@ -30,3 +30,17 @@ export function eventLabel(e: Event): { key: string; values: Record<string, stri
 export function initialOf(name: string): string {
   return Array.from(name.trim())[0]?.toUpperCase() ?? '?';
 }
+
+/** Доля просмотренного, 0…100; без числа серий — 0. */
+export function shareOf(progress: number, total: number | null): number {
+  return total ? Math.max(0, Math.min(100, Math.round((progress / total) * 100))) : 0;
+}
+
+/** «Сегодня», «вчера», «3 дня назад» и дальше короткая дата: `Intl`, без своих склонений. */
+export function whenLabel(iso: string, now: Date, locale: string): string {
+  const at = new Date(iso);
+  const day = (d: Date) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  const days = day(now) - day(at);
+  if (days >= 0 && days < 7) return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(at);
+}
