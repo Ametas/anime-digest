@@ -1,39 +1,43 @@
-.page { display: flex; flex-direction: column; gap: 24px; }
+/* Раскладка считает ширину самого профиля (рядом боковая панель сайта), а не окна. */
+.root { container: profile / inline-size; }
 
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-inline-size: 120rem; margin-inline: auto; }
 
-.avatar { display: grid; place-items: center; flex: none; inline-size: 72px; block-size: 72px; border-radius: var(--r-pill); background: var(--lav); color: var(--ink); font-size: 2rem; font-weight: 700; }
-
-.who { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-
-.name { margin: 0; font-size: 1.75rem; overflow-wrap: anywhere; }
-
-.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; color: var(--muted); font-size: 0.8125rem; }
-
-.closed { margin: 0; color: var(--muted); }
-
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; }
-
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 16px; align-items: start; }
-
-.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-
-.row { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-
-.row:first-child { border-top: 0; }
-
-.thumb { inline-size: 40px; }
-
-.rowText { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-
-.rowName { overflow-wrap: anywhere; }
-
-.sub, .when, .aside { color: var(--muted); font-size: 0.8125rem; }
-
-.rating { min-width: 1.75rem; padding: 2px 8px; border-radius: var(--r-pill); background: var(--lav); color: var(--ink); text-align: center; }
-
-.toolbar { display: flex; justify-content: flex-end; margin: 0 0 16px; }
-
-.note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+.closed, .note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
 
 .error { margin: 0; color: var(--bad); font-size: 0.8125rem; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 14px; min-width: 0; }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 24px; align-items: start; min-width: 0; }
+
+.watching, .favorites, .activity, .aside { min-width: 0; }
+
+/* две колонки: основная слева, жанры и доступ справа на всю её высоту */
+@container profile (min-width: 56rem) {
+  .cols { grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); }
+  .watching, .favorites, .activity { grid-column: 1; }
+  .aside { grid-column: 2; grid-row: 1 / span 3; }
+}
+
+/* шире 64rem плитки итогов встают справа от шапки (3 в ряд), а не отдельной строкой */
+@container profile (min-width: 64rem) {
+  .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .page > :first-child { grid-column: 1; }
+  .page:not(:has(.stats)) > :first-child { grid-column: 1 / -1; }
+  .stats { grid-column: 2; grid-row: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats > :nth-child(5):last-child { grid-column: span 2; }
+  .stats > :nth-child(4):last-child { grid-column: 1 / -1; }
+  .closed, .note, .cols { grid-column: 1 / -1; }
+}
+
+/* широкий профиль: три колонки на всю страницу, колонки шапки и плиток те же, что у блоков ниже: обложки и любимое, лента, боковая */
+@container profile (min-width: 88rem) {
+  .page { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(20rem, 24rem); }
+  .stats { grid-column: 2 / -1; }
+  .cols { grid-template-columns: subgrid; }
+  .watching { grid-column: 1; grid-row: 1; }
+  .favorites { grid-column: 1; grid-row: 2; }
+  .activity { grid-column: 2; grid-row: 1 / span 2; }
+  .aside { grid-column: 3; grid-row: 1 / span 2; }
+}
