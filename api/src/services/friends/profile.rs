@@ -16,6 +16,7 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::{TitleBrief, TitleBriefRow},
+        diary::achievements::shelf::{Shelf, shelf},
         entitlements,
     },
 };
@@ -82,6 +83,9 @@ pub struct PersonProfile {
     pub favorites: Vec<ProfileFavorite>,
     pub genres: Vec<ProfileGenre>,
     pub activity: Vec<FriendEvent>,
+    /// Полка достижений: у себя целиком, у друга с уровня `list` и если владелец её не скрыл.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub achievements: Option<Shelf>,
 }
 
 #[derive(FromRow)]
@@ -234,6 +238,7 @@ async fn mutual(db: &PgPool, viewer: i64, other: i64) -> Result<i64, ApiError> {
 async fn fill_blocks(
     db: &PgPool,
     owner: i64,
+    viewer: Option<i64>,
     level: Level,
     prefs: ProfileSettings,
     p: &mut PersonProfile,
@@ -260,6 +265,9 @@ async fn fill_blocks(
         }
         if prefs.show_genres {
             p.genres = genres(db, owner).await?;
+        }
+        if prefs.show_achievements {
+            p.achievements = Some(shelf(db, owner, viewer).await?);
         }
     }
     if level >= Level::Ratings && prefs.show_favorites {
@@ -297,6 +305,7 @@ async fn build(
         favorites: Vec::new(),
         genres: Vec::new(),
         activity: Vec::new(),
+        achievements: None,
     };
     if let Some(viewer) = viewer {
         if prefs.show_mutual {
@@ -305,7 +314,7 @@ async fn build(
     } else {
         p.pro = Some(entitlements::plan_state(db, owner).await?.code != "free");
     }
-    fill_blocks(db, owner, level, prefs, &mut p).await?;
+    fill_blocks(db, owner, viewer, level, prefs, &mut p).await?;
     Ok(p)
 }
 

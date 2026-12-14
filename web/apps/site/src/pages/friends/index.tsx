@@ -3,6 +3,7 @@ import { PageHeader } from '@anime-hub/ui';
 import { Navigate, useParams } from 'react-router';
 import { FriendDiary, FriendsScreen, useFriend } from '../../features/friends';
 import { FriendProfile } from '../../features/profile';
+import { profileSlots } from '../profile/slots';
 
 export function FriendsPage() {
   const { t } = useTranslation('site');
@@ -24,7 +25,7 @@ export function FriendPage() {
   return (
     <main>
       <PageHeader title={friend.data?.name ?? t('nav.friends')} caption={t('friends.diary.caption')} />
-      <FriendProfile linkId={linkId} />
+      <FriendProfile linkId={linkId} slots={profileSlots} />
       <FriendDiary linkId={linkId} />
     </main>
   );

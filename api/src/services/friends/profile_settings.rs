@@ -19,6 +19,8 @@ pub struct ProfileSettings {
     pub show_activity: bool,
     /// Число общих друзей.
     pub show_mutual: bool,
+    /// Полка достижений.
+    pub show_achievements: bool,
 }
 
 impl Default for ProfileSettings {
@@ -30,6 +32,7 @@ impl Default for ProfileSettings {
             show_genres: true,
             show_activity: true,
             show_mutual: true,
+            show_achievements: true,
         }
     }
 }
@@ -44,11 +47,12 @@ pub struct PutProfileSettings {
     pub show_genres: Option<bool>,
     pub show_activity: Option<bool>,
     pub show_mutual: Option<bool>,
+    pub show_achievements: Option<bool>,
 }
 
 pub async fn get(db: &PgPool, user: i64) -> Result<ProfileSettings, ApiError> {
     Ok(sqlx::query_as(
-        "select show_stats, show_watching, show_favorites, show_genres, show_activity, show_mutual
+        "select show_stats, show_watching, show_favorites, show_genres, show_activity, show_mutual, show_achievements
            from friends.profile_settings where user_id = $1",
     )
     .bind(user)
@@ -70,13 +74,15 @@ pub async fn put(
         show_genres: req.show_genres.unwrap_or(cur.show_genres),
         show_activity: req.show_activity.unwrap_or(cur.show_activity),
         show_mutual: req.show_mutual.unwrap_or(cur.show_mutual),
+        show_achievements: req.show_achievements.unwrap_or(cur.show_achievements),
     };
     sqlx::query(
-        "insert into friends.profile_settings (user_id, show_stats, show_watching, show_favorites, show_genres, show_activity, show_mutual)
-         values ($1, $2, $3, $4, $5, $6, $7)
+        "insert into friends.profile_settings (user_id, show_stats, show_watching, show_favorites, show_genres, show_activity, show_mutual, show_achievements)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (user_id) do update set show_stats = excluded.show_stats, show_watching = excluded.show_watching,
              show_favorites = excluded.show_favorites, show_genres = excluded.show_genres,
-             show_activity = excluded.show_activity, show_mutual = excluded.show_mutual, updated_at = now()",
+             show_activity = excluded.show_activity, show_mutual = excluded.show_mutual,
+             show_achievements = excluded.show_achievements, updated_at = now()",
     )
     .bind(user)
     .bind(next.show_stats)
@@ -85,6 +91,7 @@ pub async fn put(
     .bind(next.show_genres)
     .bind(next.show_activity)
     .bind(next.show_mutual)
+    .bind(next.show_achievements)
     .execute(db)
     .await?;
     Ok(next)

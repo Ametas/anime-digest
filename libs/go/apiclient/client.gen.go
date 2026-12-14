@@ -45,12 +45,10 @@ const (
 	BestStreak       AchievementMetric = "best_streak"
 	CompletedEcchi   AchievementMetric = "completed_ecchi"
 	CompletedSeasons AchievementMetric = "completed_seasons"
-	CompletedTitles  AchievementMetric = "completed_titles"
-	DailyRecord      AchievementMetric = "daily_record"
-	Episodes         AchievementMetric = "episodes"
+	DroppedEarly     AchievementMetric = "dropped_early"
 	Hidden           AchievementMetric = "hidden"
-	PerfectScores    AchievementMetric = "perfect_scores"
-	Rated            AchievementMetric = "rated"
+	PlannedPile      AchievementMetric = "planned_pile"
+	Returned         AchievementMetric = "returned"
 )
 
 // Valid indicates whether the value is a known member of the AchievementMetric enum.
@@ -66,17 +64,13 @@ func (e AchievementMetric) Valid() bool {
 		return true
 	case CompletedSeasons:
 		return true
-	case CompletedTitles:
-		return true
-	case DailyRecord:
-		return true
-	case Episodes:
+	case DroppedEarly:
 		return true
 	case Hidden:
 		return true
-	case PerfectScores:
+	case PlannedPile:
 		return true
-	case Rated:
+	case Returned:
 		return true
 	default:
 		return false
@@ -509,7 +503,7 @@ type Achievement struct {
 	// Artwork SVG в base64 без префикса. У скрытой награды только рамка.
 	Artwork string `json:"artwork"`
 
-	// Code Для закрытого секрета — нейтральный ключ.
+	// Code Для закрытого секрета — нейтральный ключ `secret_<n>`.
 	Code string `json:"code"`
 	Goal int64  `json:"goal"`
 
@@ -524,6 +518,9 @@ type Achievement struct {
 	Reveal   *SecretDetails    `json:"reveal"`
 	Secret   bool              `json:"secret"`
 	Unlocked bool              `json:"unlocked"`
+
+	// UnlockedAt Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
+	UnlockedAt *time.Time `json:"unlocked_at"`
 }
 
 // AchievementAction defines model for AchievementAction.
@@ -2202,10 +2199,11 @@ type Period string
 // PersonProfile defines model for PersonProfile.
 type PersonProfile struct {
 	// Access Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
-	Access    Level             `json:"access"`
-	Activity  []FriendEvent     `json:"activity"`
-	Favorites []ProfileFavorite `json:"favorites"`
-	Genres    []ProfileGenre    `json:"genres"`
+	Access       Level             `json:"access"`
+	Achievements *Shelf            `json:"achievements"`
+	Activity     []FriendEvent     `json:"activity"`
+	Favorites    []ProfileFavorite `json:"favorites"`
+	Genres       []ProfileGenre    `json:"genres"`
 
 	// IsSelf Свой профиль (виден целиком).
 	IsSelf bool `json:"is_self"`
@@ -2363,6 +2361,9 @@ type ProfileGenre struct {
 
 // ProfileSettings defines model for ProfileSettings.
 type ProfileSettings struct {
+	// ShowAchievements Полка достижений.
+	ShowAchievements bool `json:"show_achievements"`
+
 	// ShowActivity Последняя активность (с уровня друзей `history`).
 	ShowActivity bool `json:"show_activity"`
 
@@ -2543,12 +2544,40 @@ type PutPrefs struct {
 
 // PutProfileSettings Частичное изменение: отсутствующее поле не меняется.
 type PutProfileSettings struct {
-	ShowActivity  *bool `json:"show_activity"`
-	ShowFavorites *bool `json:"show_favorites"`
-	ShowGenres    *bool `json:"show_genres"`
-	ShowMutual    *bool `json:"show_mutual"`
-	ShowStats     *bool `json:"show_stats"`
-	ShowWatching  *bool `json:"show_watching"`
+	ShowAchievements *bool `json:"show_achievements"`
+	ShowActivity     *bool `json:"show_activity"`
+	ShowFavorites    *bool `json:"show_favorites"`
+	ShowGenres       *bool `json:"show_genres"`
+	ShowMutual       *bool `json:"show_mutual"`
+	ShowStats        *bool `json:"show_stats"`
+	ShowWatching     *bool `json:"show_watching"`
+}
+
+// PutRule defines model for PutRule.
+type PutRule struct {
+	// Condition Условие (1..200 символов): видно после получения.
+	Condition string `json:"condition"`
+	Enabled   bool   `json:"enabled"`
+
+	// Goal Сколько единиц условия нужно (1..100000).
+	Goal int32 `json:"goal"`
+
+	// Icon `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`.
+	Icon string `json:"icon"`
+	Kind string `json:"kind"`
+
+	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+	Params map[string]any `json:"params"`
+
+	// Rarity `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
+	Rarity string `json:"rarity"`
+
+	// Reason Причина изменения для аудита, 1..200 символов.
+	Reason string `json:"reason"`
+
+	// Title Название (1..60 символов): видно после получения.
+	Title string `json:"title"`
 }
 
 // PutSettings defines model for PutSettings.
@@ -2805,6 +2834,24 @@ type RewardInfo struct {
 	Plan    string `json:"plan"`
 }
 
+// RuleView defines model for RuleView.
+type RuleView struct {
+	Code      string `json:"code"`
+	Condition string `json:"condition"`
+	Enabled   bool   `json:"enabled"`
+	Goal      int32  `json:"goal"`
+	Icon      string `json:"icon"`
+
+	// Kind `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.
+	Kind   string         `json:"kind"`
+	Params map[string]any `json:"params"`
+
+	// Position Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.
+	Position int32  `json:"position"`
+	Rarity   string `json:"rarity"`
+	Title    string `json:"title"`
+}
+
 // Schedule defines model for Schedule.
 type Schedule struct {
 	// Approximate Расписание может быть неполным или устаревшим: есть идущий тайтл, который не проверялся или проверен давно. Экран обязан это сказать.
@@ -2934,6 +2981,35 @@ type ShareAcceptResult struct {
 	// Added `false` — тайтл уже был в дневнике (запись не изменена).
 	Added   bool  `json:"added"`
 	TitleId int64 `json:"title_id"`
+}
+
+// Shelf defines model for Shelf.
+type Shelf struct {
+	// Items До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие.
+	Items []ShelfItem `json:"items"`
+
+	// Total Сколько наград есть всего за всё время (закрытые секреты входят в счёт, но не раскрываются).
+	Total int64 `json:"total"`
+
+	// Unlocked Сколько наград получено.
+	Unlocked int64 `json:"unlocked"`
+}
+
+// ShelfItem defines model for ShelfItem.
+type ShelfItem struct {
+	// Artwork SVG в base64 без префикса.
+	Artwork string `json:"artwork"`
+	Code    string `json:"code"`
+
+	// Condition Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.
+	Condition *string            `json:"condition"`
+	Goal      int64              `json:"goal"`
+	Metric    *AchievementMetric `json:"metric"`
+	Rarity    AchievementRarity  `json:"rarity"`
+
+	// Title Название секретной награды; у обычных `null`: клиент подписывает их по `code`.
+	Title      *string    `json:"title"`
+	UnlockedAt *time.Time `json:"unlocked_at"`
 }
 
 // SiteReview Итог проверки сайта.
@@ -4264,6 +4340,9 @@ type SiteStoriesParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// PutAchievementRuleJSONRequestBody defines body for PutAchievementRule for application/json ContentType.
+type PutAchievementRuleJSONRequestBody = PutRule
+
 // ArenaStartBattleJSONRequestBody defines body for ArenaStartBattle for application/json ContentType.
 type ArenaStartBattleJSONRequestBody = ArenaTextBody
 
@@ -4608,6 +4687,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AchievementRules Правила секретных наград: за что и как выдаются, редкость и иконка.
+	//
+	// Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
+	AchievementRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutAchievementRuleWithBody Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+	PutAchievementRuleWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutAchievementRule Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+	PutAchievementRule(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaStatus Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
 	//
@@ -6100,6 +6198,55 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AchievementRules Правила секретных наград: за что и как выдаются, редкость и иконка.
+//
+// Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
+func (c *Client) AchievementRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAchievementRulesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutAchievementRuleWithBody Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+func (c *Client) PutAchievementRuleWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutAchievementRuleRequestWithBody(c.Server, code, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutAchievementRule Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+func (c *Client) PutAchievementRule(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutAchievementRuleRequest(c.Server, code, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9970,6 +10117,80 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAchievementRulesRequest constructs an http.Request for the AchievementRules method
+func NewAchievementRulesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutAchievementRuleRequest calls the generic PutAchievementRule builder with application/json body
+func NewPutAchievementRuleRequest(server string, code string, body PutAchievementRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutAchievementRuleRequestWithBody(server, code, "application/json", bodyReader)
+}
+
+// NewPutAchievementRuleRequestWithBody constructs an http.Request for the PutAchievementRule method, with any body, and a specified content type
+func NewPutAchievementRuleRequestWithBody(server string, code string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/rules/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -17593,6 +17814,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// AchievementRulesWithResponse Правила секретных наград: за что и как выдаются, редкость и иконка.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
+	AchievementRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AchievementRulesResponse, error)
+
+	// PutAchievementRuleWithBodyWithResponse Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+	PutAchievementRuleWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutAchievementRuleResponse, error)
+
+	// PutAchievementRuleWithResponse Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+	PutAchievementRuleWithResponse(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAchievementRuleResponse, error)
+
 	// ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -19385,6 +19627,109 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AchievementRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]RuleView
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AchievementRulesResponse) GetJSON200() *[]RuleView {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AchievementRulesResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AchievementRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AchievementRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AchievementRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AchievementRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutAchievementRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RuleView
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutAchievementRuleResponse) GetJSON200() *RuleView {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PutAchievementRuleResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PutAchievementRuleResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PutAchievementRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutAchievementRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutAchievementRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutAchievementRuleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -28823,6 +29168,45 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// AchievementRulesWithResponse Правила секретных наград: за что и как выдаются, редкость и иконка.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
+func (c *ClientWithResponses) AchievementRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AchievementRulesResponse, error) {
+	rsp, err := c.AchievementRules(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAchievementRulesResponse(rsp)
+}
+
+// PutAchievementRuleWithBodyWithResponse Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+func (c *ClientWithResponses) PutAchievementRuleWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutAchievementRuleResponse, error) {
+	rsp, err := c.PutAchievementRuleWithBody(ctx, code, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutAchievementRuleResponse(rsp)
+}
+
+// PutAchievementRuleWithResponse Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
+func (c *ClientWithResponses) PutAchievementRuleWithResponse(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAchievementRuleResponse, error) {
+	rsp, err := c.PutAchievementRule(ctx, code, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutAchievementRuleResponse(rsp)
+}
+
 // ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -31988,6 +32372,79 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAchievementRulesResponse parses an HTTP response from a AchievementRulesWithResponse call
+func ParseAchievementRulesResponse(rsp *http.Response) (*AchievementRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AchievementRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []RuleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutAchievementRuleResponse parses an HTTP response from a PutAchievementRuleWithResponse call
+func ParsePutAchievementRuleResponse(rsp *http.Response) (*PutAchievementRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutAchievementRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RuleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

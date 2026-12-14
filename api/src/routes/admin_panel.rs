@@ -12,6 +12,7 @@ use crate::{
         diary::achievements::{
             AchievementQuery, Achievements,
             management::{self, AchievementChange, SetAchievement},
+            rules_admin::{self, PutRule, RuleView},
         },
     },
     state::AppState,
@@ -183,5 +184,36 @@ pub async fn set_user_achievement(
 ) -> Result<Json<AchievementChange>, ApiError> {
     Ok(Json(
         management::set(&state.db, &principal.name, id, &code, q, body).await?,
+    ))
+}
+
+/// Правила секретных наград: за что и как выдаются, редкость и иконка.
+#[utoipa::path(
+    get,path="/v1/admin/achievements/rules",tag="admin",
+    security(("service_token"=[])),
+    responses((status=200,body=Vec<RuleView>),(status=403,body=Problem))
+)]
+pub async fn achievement_rules(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<RuleView>>, ApiError> {
+    Ok(Json(rules_admin::list(&state.db).await?))
+}
+
+/// Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит.
+#[utoipa::path(
+    put,path="/v1/admin/achievements/rules/{code}",tag="admin",
+    security(("service_token"=[])),
+    params(("code"=String,Path,description="латиницей, 2..41 символ")),
+    request_body=PutRule,
+    responses((status=200,body=RuleView),(status=400,body=Problem),(status=403,body=Problem))
+)]
+pub async fn put_achievement_rule(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiPath(code): ApiPath<String>,
+    ApiJson(body): ApiJson<PutRule>,
+) -> Result<Json<RuleView>, ApiError> {
+    Ok(Json(
+        rules_admin::put(&state.db, &principal.name, &code, body).await?,
     ))
 }

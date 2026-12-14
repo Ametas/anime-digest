@@ -21,11 +21,3 @@ export function useActivity() {
     staleTime: 60_000,
   });
 }
-
-/** Коллекция за всё время не зависит от скользящих периодов статистики. */
-export function useAchievements() {
-  return useQuery({
-    queryKey: ['stats', 'achievements'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/achievements')).data!,
-  });
-}

@@ -788,24 +788,37 @@ async fn activity_validates_the_window_and_is_empty_without_events(pool: PgPool)
 }
 
 #[sqlx::test]
-async fn achievements_are_personal_and_follow_diary_visibility(pool: PgPool) {
+async fn achievements_have_only_habit_and_secret_awards_and_stay_personal(pool: PgPool) {
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool, &mock).await;
-    let ids = dataset(&app).await;
+    dataset(&app).await;
     let url = "/v1/me/achievements";
     let r = app.get(url, TOK_DIARY, U).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let find = |v: &Value, code: &str| {
+    let codes = |v: &Value| -> Vec<String> {
         v["items"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|i| i["code"] == code)
-            .unwrap()
-            .clone()
+            .map(|i| i["code"].as_str().unwrap().to_string())
+            .collect()
     };
-    assert_eq!(find(&r.body, "first_credits")["progress"], 2);
-    assert_eq!(find(&r.body, "personal_top")["progress"], 4);
+    // простых наград «N серий» и «N завершённых» нет; закрытые секреты под нейтральными ключами
+    assert_eq!(
+        codes(&r.body),
+        [
+            "habit",
+            "unbroken",
+            "dedication",
+            "rhythm",
+            "secret_1",
+            "secret_2",
+            "secret_3",
+            "secret_4",
+            "secret_5",
+            "secret_6"
+        ]
+    );
     let other = app.get(url, TOK_DIARY, U + 555).await;
     assert!(
         other.body["items"]
@@ -814,23 +827,24 @@ async fn achievements_are_personal_and_follow_diary_visibility(pool: PgPool) {
             .iter()
             .all(|i| i["unlocked"] == false)
     );
-    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
-        .bind(ids.a)
-        .execute(&app.pool)
-        .await
-        .unwrap();
-    let after = app.get(url, TOK_DIARY, U).await;
-    assert_eq!(find(&after.body, "personal_top")["progress"], 3);
     assert_eq!(
         app.get("/v1/me/achievements?year=3000", TOK_DIARY, U)
             .await
             .status,
         StatusCode::BAD_REQUEST
     );
+    let year = app.get("/v1/me/achievements?year=2026", TOK_DIARY, U).await;
+    assert_eq!(
+        codes(&year.body),
+        ["habit", "unbroken", "dedication", "rhythm", "all_seasons"],
+        "секреты только за всё время"
+    );
 }
 
 #[sqlx::test]
-async fn secret_achievements_require_visible_completed_titles(pool: PgPool) {
+async fn secret_achievements_require_visible_completed_titles_and_are_kept_once_earned(
+    pool: PgPool,
+) {
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool, &mock).await;
     let uid = app.user_id(U).await;
@@ -873,8 +887,16 @@ async fn secret_achievements_require_visible_completed_titles(pool: PgPool) {
             .clone()
     };
     let first = app.get(url, TOK_DIARY, U).await;
-    assert_eq!(get(&first.body, "secret_2")["hidden"], true);
+    assert_eq!(
+        get(&first.body, "secret_2")["hidden"],
+        true,
+        "второй сезон недосмотрен"
+    );
     assert_eq!(get(&first.body, "professor")["unlocked"], true);
+    assert!(
+        get(&first.body, "professor")["unlocked_at"].is_string(),
+        "дата выдачи записана"
+    );
     sqlx::query("update diary.entries set progress=12 where user_id=$1 and title_id=$2")
         .bind(uid)
         .bind(ids[1])
@@ -883,14 +905,25 @@ async fn secret_achievements_require_visible_completed_titles(pool: PgPool) {
         .unwrap();
     let second = app.get(url, TOK_DIARY, U).await;
     assert_eq!(get(&second.body, "loyal_dog")["unlocked"], true);
+    let at = get(&second.body, "professor")["unlocked_at"].clone();
+    // правки каталога и дневника выданное не отнимают, прогресс при этом честный
     sqlx::query("update catalog.titles set is_hidden=true where id=$1")
         .bind(ids[0])
         .execute(&app.pool)
         .await
         .unwrap();
     let last = app.get(url, TOK_DIARY, U).await;
-    assert_eq!(get(&last.body, "secret_2")["hidden"], true);
-    assert_eq!(get(&last.body, "secret_3")["hidden"], true);
+    assert_eq!(
+        get(&last.body, "loyal_dog")["unlocked"],
+        true,
+        "полученное не пропадает"
+    );
+    assert_eq!(get(&last.body, "professor")["unlocked"], true);
+    assert_eq!(
+        get(&last.body, "professor")["unlocked_at"],
+        at,
+        "дата не двигается"
+    );
     assert_eq!(get(&last.body, "for_the_plot")["progress"], 49);
     let path = "/v1/admin/users/9001/achievements/for_the_plot";
     for (action, code) in [("revoke", "secret_1"), ("reset", "for_the_plot")] {

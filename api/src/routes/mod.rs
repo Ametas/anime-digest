@@ -1,5 +1,6 @@
 //! HTTP-маршруты. Хендлеры тонкие: разбирают запрос и зовут сервисный слой.
 
+pub mod achievements;
 pub mod admin;
 pub mod admin_panel;
 pub mod arena;
@@ -83,7 +84,7 @@ pub fn router(state: AppState) -> Router {
         .route("/site/stories", get(stories::site_stories))
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))
-        .route("/me/achievements", get(stories::my_achievements))
+        .route("/me/achievements", get(achievements::my_achievements))
         .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
@@ -328,6 +329,14 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/arena/battles/{id}/turns", post(arena::turn))
         .route("/admin/arena/battles/{id}/vote", post(arena::vote))
         .route("/admin/users", get(admin_panel::users_list))
+        .route(
+            "/admin/achievements/rules",
+            get(admin_panel::achievement_rules),
+        )
+        .route(
+            "/admin/achievements/rules/{code}",
+            put(admin_panel::put_achievement_rule),
+        )
         .route(
             "/admin/users/{telegram_id}/achievements",
             get(admin_panel::user_achievements),

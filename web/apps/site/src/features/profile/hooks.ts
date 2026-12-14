@@ -2,7 +2,7 @@ import { type components, createSiteClient } from '@anime-hub/api/site';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 export type ProfileSettings = components['schemas']['ProfileSettings'];
-export type ProfileBlock = 'stats' | 'watching' | 'favorites' | 'genres' | 'activity' | 'mutual';
+export type ProfileBlock = 'stats' | 'watching' | 'favorites' | 'genres' | 'activity' | 'mutual' | 'achievements';
 export type Profile = components['schemas']['PersonProfile'];
 
 const KEY = ['profile'] as const;

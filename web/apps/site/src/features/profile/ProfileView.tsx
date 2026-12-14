@@ -10,12 +10,14 @@ import { WatchingBlock } from './WatchingBlock';
 import styles from './Profile.module.css';
 
 /**
- * Места под содержимое других фич (страница собирает, профиль их не импортирует): `achievements` — панель достижений
- * сверху боковой колонки, `pinned` — закреплённые достижения в шапке. Пустой слот ничего не рисует.
+ * Места под содержимое других фич (страница собирает, профиль их не импортирует): `achievements` — полка достижений
+ * сверху боковой колонки, `pinned` — закреплённые в шапке. Слот получает данные из ответа профиля; нет данных или слота — ничего не рисуется.
  */
 export interface ProfileSlots {
-  achievements?: ReactNode;
-  pinned?: ReactNode;
+  /** Полка достижений: получает данные полки из ответа профиля, когда они есть (у друга только если открыты). */
+  achievements?: (shelf: NonNullable<Profile['achievements']>, self: boolean) => ReactNode;
+  /** Закреплённые достижения в шапке. */
+  pinned?: (shelf: NonNullable<Profile['achievements']>, self: boolean) => ReactNode;
 }
 
 /**
@@ -33,7 +35,7 @@ export function ProfileView({ profile: p, hidden, actions, slots }: { profile: P
   return (
     <div className={styles.root}>
       <div className={styles.page}>
-        <ProfileHero profile={p} actions={actions} pinned={slots?.pinned} />
+        <ProfileHero profile={p} actions={actions} pinned={p.achievements && slots?.pinned?.(p.achievements, p.is_self)} />
         {p.access === 'none' && <p className={styles.closed}>{t('profile.closed')}</p>}
         {s && (
           <section className={styles.stats} aria-label={t('profile.stats.label')}>
@@ -49,7 +51,7 @@ export function ProfileView({ profile: p, hidden, actions, slots }: { profile: P
           {p.watching.length > 0 && <div className={styles.watching}><WatchingBlock items={p.watching} aside={mark('watching')} /></div>}
           {p.favorites.length > 0 && <div className={styles.favorites}><FavoritesBlock items={p.favorites} aside={mark('favorites')} /></div>}
           {p.activity.length > 0 && <div className={styles.activity}><ActivityBlock items={p.activity} aside={mark('activity')} /></div>}
-          <div className={styles.aside}><SideBlock profile={p} genresAside={mark('genres')} top={slots?.achievements} /></div>
+          <div className={styles.aside}><SideBlock profile={p} genresAside={mark('genres')} top={p.achievements && slots?.achievements?.(p.achievements, p.is_self)} /></div>
         </div>
       </div>
     </div>
