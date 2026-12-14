@@ -12,7 +12,8 @@
     "label": "Разделы",
     "admin": "Админка",
     "recommendations": "Рекомендации",
-    "identify": "Что за аниме"
+    "identify": "Что за аниме",
+    "profile": "Профиль"
   },
   "home": {
     "caption": "дайджесты, популярное и новости паблика",
@@ -875,6 +876,52 @@
       "bad": "Это не подходит: нужен файл JPEG, PNG, WebP или GIF до 10 МБ.",
       "down": "Сервис поиска не отвечает. Попробуйте позже.",
       "crop": "Не удалось обрезать кадр в браузере."
+    }
+  },
+  "profile": {
+    "caption": "так вас видят друзья",
+    "mine": "Мой профиль",
+    "loading": "Загружаю профиль…",
+    "error": "Не удалось загрузить профиль. Попробуйте ещё раз.",
+    "since": "в Anime Hub с {{date}}",
+    "pro": "PRO",
+    "mutual_one": "{{count}} общий друг",
+    "mutual_few": "{{count}} общих друга",
+    "mutual_many": "{{count}} общих друзей",
+    "mutual_other": "{{count}} общих друга",
+    "closed": "Друг пока не открыл свой дневник.",
+    "stats": {
+      "label": "Итоги дневника",
+      "titles": "Тайтлов",
+      "completed": "Просмотрено",
+      "watching": "Смотрит",
+      "episodes": "Серий",
+      "average": "Средняя оценка",
+      "rated_one": "по {{count}} тайтлу",
+      "rated_few": "по {{count}} тайтлам",
+      "rated_many": "по {{count}} тайтлам",
+      "rated_other": "по {{count}} тайтла"
+    },
+    "watching": "Смотрит сейчас",
+    "favorites": "Любимое",
+    "genres": "Жанры",
+    "episode_one": "{{count}} серия",
+    "episode_few": "{{count}} серии",
+    "episode_many": "{{count}} серий",
+    "episode_other": "{{count}} серии",
+    "activity": {
+      "title": "Недавнее",
+      "added": "добавлен в дневник",
+      "status": "статус: {{status}}",
+      "statusPlain": "статус изменён",
+      "progress_one": "{{count}} серия",
+      "progress_few": "{{count}} серии",
+      "progress_many": "{{count}} серий",
+      "progress_other": "{{count}} серии",
+      "progressPlain": "новая серия",
+      "rating": "оценка {{rating}}",
+      "ratingPlain": "оценка изменена",
+      "other": "изменение"
     }
   }
 }

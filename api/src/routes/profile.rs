@@ -1,4 +1,4 @@
-//! Профиль человека: свой и друга. Хендлеры тонкие, правила видимости — в `services::profile` и `services::friends::access`.
+//! Профиль человека: свой и друга. Хендлеры тонкие, правила видимости — в `services::friends::profile` и `services::friends::access`.
 
 use axum::{Json, extract::State};
 
@@ -6,7 +6,7 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::ApiPath,
-    services::friends::profile::{self, Profile},
+    services::friends::profile::{self, PersonProfile},
     state::AppState,
 };
 
@@ -17,12 +17,12 @@ use crate::{
     operation_id = "get_my_profile",
     tag = "profile",
     security(("service_token" = [], "on_behalf_of" = [])),
-    responses((status = 200, body = Profile))
+    responses((status = 200, body = PersonProfile))
 )]
 pub async fn mine(
     State(state): State<AppState>,
     ctx: AuthContext,
-) -> Result<Json<Profile>, ApiError> {
+) -> Result<Json<PersonProfile>, ApiError> {
     Ok(Json(profile::mine(&state.db, ctx.user_id).await?))
 }
 
@@ -36,7 +36,7 @@ pub async fn mine(
     security(("service_token" = [], "on_behalf_of" = [])),
     params(("link_id" = i64, Path, description = "идентификатор связи")),
     responses(
-        (status = 200, body = Profile),
+        (status = 200, body = PersonProfile),
         (status = 404, body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -44,7 +44,7 @@ pub async fn of_friend(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiPath(link): ApiPath<i64>,
-) -> Result<Json<Profile>, ApiError> {
+) -> Result<Json<PersonProfile>, ApiError> {
     Ok(Json(
         profile::of_friend(&state.db, ctx.user_id, link).await?,
     ))

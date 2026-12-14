@@ -59,7 +59,7 @@ pub struct ProfileGenre {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Profile {
+pub struct PersonProfile {
     /// Свой профиль (виден целиком).
     pub is_self: bool,
     /// Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
@@ -235,9 +235,9 @@ async fn build(
     owner: i64,
     level: Level,
     viewer: Option<i64>,
-) -> Result<Profile, ApiError> {
+) -> Result<PersonProfile, ApiError> {
     let h = head(db, owner).await?;
-    let mut p = Profile {
+    let mut p = PersonProfile {
         is_self: viewer.is_none(),
         access: level,
         name: h.name,
@@ -283,12 +283,12 @@ async fn build(
 }
 
 /// Свой профиль.
-pub async fn mine(db: &PgPool, user: i64) -> Result<Profile, ApiError> {
+pub async fn mine(db: &PgPool, user: i64) -> Result<PersonProfile, ApiError> {
     build(db, user, Level::History, None).await
 }
 
 /// Профиль друга по связи: права определяет только `access::resolve`.
-pub async fn of_friend(db: &PgPool, viewer: i64, link_id: i64) -> Result<Profile, ApiError> {
+pub async fn of_friend(db: &PgPool, viewer: i64, link_id: i64) -> Result<PersonProfile, ApiError> {
     let r = access::resolve(db, viewer, link_id).await?;
     build(db, r.other, r.level, Some(viewer)).await
 }

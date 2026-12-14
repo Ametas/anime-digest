@@ -2880,6 +2880,31 @@ export interface components {
         };
         /** @enum {string} */
         Period: "all" | "year" | "month";
+        PersonProfile: {
+            /** @description Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`). */
+            access: components["schemas"]["Level"];
+            activity: components["schemas"]["FriendEvent"][];
+            favorites: components["schemas"]["ProfileFavorite"][];
+            genres: components["schemas"]["ProfileGenre"][];
+            /** @description Свой профиль (виден целиком). */
+            is_self: boolean;
+            /**
+             * Format: date-time
+             * @description С какого времени человек в Anime Hub.
+             */
+            member_since: string;
+            /**
+             * Format: int64
+             * @description Общих друзей с вами: только у чужого профиля.
+             */
+            mutual_friends?: number | null;
+            /** @description Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени». */
+            name: string;
+            /** @description Платный тариф: только у своего профиля. */
+            pro?: boolean | null;
+            stats?: components["schemas"]["ProfileStats"] | null;
+            watching: components["schemas"]["ProfileWatching"][];
+        };
         PlanFeature: {
             description?: string | null;
             enabled: boolean;
@@ -2971,29 +2996,18 @@ export interface components {
             type: string;
         };
         Profile: {
-            /** @description Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`). */
-            access: components["schemas"]["Level"];
-            activity: components["schemas"]["FriendEvent"][];
-            favorites: components["schemas"]["ProfileFavorite"][];
-            genres: components["schemas"]["ProfileGenre"][];
-            /** @description Свой профиль (виден целиком). */
-            is_self: boolean;
-            /**
-             * Format: date-time
-             * @description С какого времени человек в Anime Hub.
-             */
-            member_since: string;
-            /**
-             * Format: int64
-             * @description Общих друзей с вами: только у чужого профиля.
-             */
-            mutual_friends?: number | null;
-            /** @description Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени». */
-            name: string;
-            /** @description Платный тариф: только у своего профиля. */
-            pro?: boolean | null;
-            stats?: components["schemas"]["ProfileStats"] | null;
-            watching: components["schemas"]["ProfileWatching"][];
+            /** Format: date-time */
+            created_at: string;
+            display_name?: string | null;
+            language: string;
+            /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
+            referral_code: string;
+            settings: components["schemas"]["Settings"];
+            status: string;
+            /** @description Название IANA, например `Europe/Moscow`. */
+            timezone: string;
+            /** Format: int64 */
+            user_id: number;
         };
         ProfileFavorite: {
             /** Format: int32 */
@@ -6871,7 +6885,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Profile"];
+                    "application/json": components["schemas"]["PersonProfile"];
                 };
             };
             404: {
@@ -7287,7 +7301,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Profile"];
+                    "application/json": components["schemas"]["PersonProfile"];
                 };
             };
         };

@@ -2015,6 +2015,32 @@ type PaymentTotals struct {
 // Period defines model for Period.
 type Period string
 
+// PersonProfile defines model for PersonProfile.
+type PersonProfile struct {
+	// Access Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
+	Access    Level             `json:"access"`
+	Activity  []FriendEvent     `json:"activity"`
+	Favorites []ProfileFavorite `json:"favorites"`
+	Genres    []ProfileGenre    `json:"genres"`
+
+	// IsSelf Свой профиль (виден целиком).
+	IsSelf bool `json:"is_self"`
+
+	// MemberSince С какого времени человек в Anime Hub.
+	MemberSince time.Time `json:"member_since"`
+
+	// MutualFriends Общих друзей с вами: только у чужого профиля.
+	MutualFriends *int64 `json:"mutual_friends"`
+
+	// Name Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени».
+	Name string `json:"name"`
+
+	// Pro Платный тариф: только у своего профиля.
+	Pro      *bool             `json:"pro"`
+	Stats    *ProfileStats     `json:"stats"`
+	Watching []ProfileWatching `json:"watching"`
+}
+
 // PinBody defines model for PinBody.
 type PinBody struct {
 	// ExternalId Идентификатор тайтла у провайдера.
@@ -2121,28 +2147,18 @@ type Problem struct {
 
 // Profile defines model for Profile.
 type Profile struct {
-	// Access Что человек разрешил вам смотреть: `none`, `list`, `ratings`, `history` (у своего — `history`).
-	Access    Level             `json:"access"`
-	Activity  []FriendEvent     `json:"activity"`
-	Favorites []ProfileFavorite `json:"favorites"`
-	Genres    []ProfileGenre    `json:"genres"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName *string   `json:"display_name"`
+	Language    string    `json:"language"`
 
-	// IsSelf Свой профиль (виден целиком).
-	IsSelf bool `json:"is_self"`
+	// ReferralCode Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.
+	ReferralCode string   `json:"referral_code"`
+	Settings     Settings `json:"settings"`
+	Status       string   `json:"status"`
 
-	// MemberSince С какого времени человек в Anime Hub.
-	MemberSince time.Time `json:"member_since"`
-
-	// MutualFriends Общих друзей с вами: только у чужого профиля.
-	MutualFriends *int64 `json:"mutual_friends"`
-
-	// Name Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени».
-	Name string `json:"name"`
-
-	// Pro Платный тариф: только у своего профиля.
-	Pro      *bool             `json:"pro"`
-	Stats    *ProfileStats     `json:"stats"`
-	Watching []ProfileWatching `json:"watching"`
+	// Timezone Название IANA, например `Europe/Moscow`.
+	Timezone string `json:"timezone"`
+	UserId   int64  `json:"user_id"`
 }
 
 // ProfileFavorite defines model for ProfileFavorite.
@@ -24890,13 +24906,13 @@ type GetFriendProfileResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Profile
+	JSON200 *PersonProfile
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetFriendProfileResponse) GetJSON200() *Profile {
+func (r GetFriendProfileResponse) GetJSON200() *PersonProfile {
 	return r.JSON200
 }
 
@@ -25467,11 +25483,11 @@ type GetMyProfileResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Profile
+	JSON200 *PersonProfile
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetMyProfileResponse) GetJSON200() *Profile {
+func (r GetMyProfileResponse) GetJSON200() *PersonProfile {
 	return r.JSON200
 }
 
@@ -34774,7 +34790,7 @@ func ParseGetFriendProfileResponse(rsp *http.Response) (*GetFriendProfileRespons
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Profile
+		var dest PersonProfile
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -35192,7 +35208,7 @@ func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Profile
+		var dest PersonProfile
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

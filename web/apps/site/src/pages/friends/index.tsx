@@ -1,13 +1,15 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { PageHeader } from '@anime-hub/ui';
-import { Navigate, useParams } from 'react-router';
+import { Button, PageHeader } from '@anime-hub/ui';
+import { Link, Navigate, useParams } from 'react-router';
 import { FriendDiary, FriendsScreen, useFriend } from '../../features/friends';
+import { FriendProfile } from '../../features/profile';
 
 export function FriendsPage() {
   const { t } = useTranslation('site');
   return (
     <main>
       <PageHeader title={t('nav.friends')} caption={t('friends.caption')} />
+      <p><Button asChild><Link to="/profile">{t('profile.mine')}</Link></Button></p>
       <FriendsScreen />
     </main>
   );
@@ -23,6 +25,7 @@ export function FriendPage() {
   return (
     <main>
       <PageHeader title={friend.data?.name ?? t('nav.friends')} caption={t('friends.diary.caption')} />
+      <FriendProfile linkId={linkId} />
       <FriendDiary linkId={linkId} />
     </main>
   );
