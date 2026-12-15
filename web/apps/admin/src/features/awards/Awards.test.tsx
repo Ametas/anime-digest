@@ -9,7 +9,8 @@ const art = 'PHN2Zz48L3N2Zz4=';
 const rule = (over: object = {}) => ({
   code: 'loyal_dog', position: 2, kind: 'titles', params: { ids: ['50392', '58505'] }, goal: 2, rarity: 'epic', icon: 'paw', icon_id: null,
   title: 'Верный пёс', condition: 'Полностью посмотреть два сезона', hint: null, replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null },
-  enabled: true, artwork: art, artwork_url: null, ...over,
+  enabled: true, artwork: art, artwork_url: null, franchise: null,
+  titles: [{ id: '50392', name: 'Раб спецотряда' }, { id: '58505', name: null }], ...over,
 });
 const frames = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].map((rarity) => ({ rarity, artwork: art }));
 
@@ -35,23 +36,26 @@ describe('конструктор наград', () => {
     expect(screen.getAllByText('Конкретные тайтлы').length).toBeGreaterThan(0);
   });
 
-  it('правка правила: сохранить нельзя без причины, в API уходит полное правило с репликами', async () => {
+  it('правка правила: нельзя сохранить без изменений формы, комментарий необязателен, в API уходит полное правило с репликами', async () => {
     const calls = api((c) => (c.method === 'PUT' && c.path === '/v1/admin/achievements/rules/loyal_dog' ? { body: rule() } : undefined));
     await renderApp(<AwardsScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Верный пёс' }));
     const dialog = await screen.findByRole('dialog', { name: 'Верный пёс' });
     const save = within(dialog).getByRole('button', { name: 'Сохранить' });
-    expect(save).toBeDisabled();
-    await userEvent.type(within(dialog).getByLabelText('Намёк до получения (необязательно)'), 'Два сезона и никакой жалости');
-    await userEvent.type(within(dialog).getByLabelText('Причина изменения (попадёт в аудит)'), 'Намёк');
     expect(save).toBeEnabled();
+    const list = within(dialog).getByRole('list', { name: 'Выбранные тайтлы' });
+    expect(within(list).getByText('Раб спецотряда')).toBeInTheDocument();
+    expect(within(list).getByText('Нет в каталоге')).toBeInTheDocument();
+    expect(within(list).getByText('Shikimori 58505')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('Намёк до получения (необязательно)'), 'Два сезона и никакой жалости');
     await userEvent.click(save);
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT')!.body as Record<string, unknown>;
     expect(put).toMatchObject({
       kind: 'titles', params: { ids: ['50392', '58505'] }, goal: 2, rarity: 'epic', icon: 'paw', icon_id: null, title: 'Верный пёс',
-      hint: 'Два сезона и никакой жалости', replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null }, enabled: true, reason: 'Намёк',
+      hint: 'Два сезона и никакой жалости', replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null }, enabled: true,
     });
+    expect(put).not.toHaveProperty('reason');
   });
 
   it('подбор тайтлов: находит по каталогу и добавляет только тайтлы с id Shikimori', async () => {
@@ -65,9 +69,10 @@ describe('конструктор наград', () => {
     await userEvent.type(within(dialog).getByLabelText('Найти тайтл в каталоге'), 'раб');
     const hit = await within(dialog).findByText('Раб спецотряда 3');
     expect(hit).toBeInTheDocument();
-    expect(within(dialog).getByText('не подходит')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Нет id Shikimori/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getAllByRole('button', { name: 'Добавить' })[0]!);
-    expect(within(dialog).getAllByText('Раб спецотряда 3')).toHaveLength(2); // метка выбранного и результат поиска
+    expect(within(dialog).getAllByText('Раб спецотряда 3')).toHaveLength(2); // строка выбранного и результат поиска
+    expect(within(dialog).getByText('Уже в списке')).toBeInTheDocument();
     expect(within(dialog).getAllByRole('button', { name: /^Убрать:/ })).toHaveLength(3);
   });
 });
@@ -80,9 +85,9 @@ describe('редактор иконки', () => {
       sent.push(await req.clone().blob());
       return new Response(JSON.stringify({ id: 'f1f1f1f1-0000-4000-8000-000000000001', width: 1024, levels: 4 }), { status: 200, headers: { 'content-type': 'application/json' } });
     });
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
-    class FakeImage { width = 2000; height = 1000; onload: (() => void) | null = null; onerror: (() => void) | null = null; set src(_: string) { queueMicrotask(() => this.onload?.()); } }
-    vi.stubGlobal('Image', FakeImage);
+    const blobUrl = vi.spyOn(URL, 'createObjectURL');
+    const bitmap = { width: 2000, height: 1000, close: vi.fn() };
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => bitmap));
     const ctx = { clearRect: vi.fn(), drawImage: vi.fn(), imageSmoothingQuality: '' };
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
     const blob = new Blob(['png'], { type: 'image/png' });
@@ -102,5 +107,13 @@ describe('редактор иконки', () => {
     await waitFor(() => expect(onUploaded).toHaveBeenCalledWith('f1f1f1f1-0000-4000-8000-000000000001', 'data:image/png;base64,AAAA'));
     expect(sent).toHaveLength(1);
     expect(ctx.drawImage).toHaveBeenCalled();
+    expect(blobUrl).not.toHaveBeenCalled(); // blob: запрещён CSP, файл читается через createImageBitmap
+  });
+
+  it('файл, который не открывается как картинка, даёт понятное сообщение', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('bad'); }));
+    await renderApp(<IconEditor rarity="epic" frames={frames} onUploaded={vi.fn()} />);
+    await userEvent.upload(document.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'bad.png', { type: 'image/png' }));
+    expect(await screen.findByText('Файл не открылся как картинка')).toBeInTheDocument();
   });
 });

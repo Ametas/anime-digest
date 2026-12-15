@@ -9,7 +9,7 @@ const SHOWN = 280;
 const NUDGE = 16;
 
 /** Рисует картинку в канву по положению: общий код предпросмотра (512 px) и итогового PNG (1024 px). */
-function paint(canvas: HTMLCanvasElement, img: CanvasImageSource & { width: number; height: number }, p: Placement) {
+function paint(canvas: HTMLCanvasElement, img: ImageBitmap, p: Placement) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const k = canvas.width / OUT;
@@ -25,7 +25,7 @@ function paint(canvas: HTMLCanvasElement, img: CanvasImageSource & { width: numb
  */
 export function IconEditor({ rarity, frames, onUploaded }: { rarity: string; frames: Frame[]; onUploaded: (id: string, preview: string) => void }) {
   const { t } = useTranslation('admin');
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [img, setImg] = useState<ImageBitmap | null>(null);
   const [place, setPlace] = useState<Placement>(centered);
   const preview = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
@@ -35,15 +35,16 @@ export function IconEditor({ rarity, frames, onUploaded }: { rarity: string; fra
   useEffect(() => {
     if (img && preview.current) paint(preview.current, img, place);
   }, [img, place]);
+  useEffect(() => () => img?.close(), [img]);
 
   const open = (files: File[]) => {
     const file = files[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    const next = new Image();
-    next.onload = () => { URL.revokeObjectURL(url); setImg(next); setPlace(centered); };
-    next.onerror = () => { URL.revokeObjectURL(url); toast(t('awards.icon.unreadable')); };
-    next.src = url;
+    // не blob:-адрес и не <img>: CSP страницы запрещает blob: в img-src, поэтому файл декодируется напрямую в битмап
+    createImageBitmap(file).then(
+      (next) => { setImg((prev) => { prev?.close(); return next; }); setPlace(centered); },
+      () => toast(t('awards.icon.unreadable')),
+    );
   };
   const move = (dx: number, dy: number) => setPlace((p) => clamp({ ...p, dx: p.dx + dx, dy: p.dy + dy }));
   const send = () => {

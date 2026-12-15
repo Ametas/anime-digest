@@ -8926,6 +8926,30 @@ components:
         month:
           type: string
           description: '`YYYY-MM`.'
+    NamedFranchise:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type:
+          - string
+          - 'null'
+    NamedTitle:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          description: Внешний id Shikimori.
+        name:
+          type:
+          - string
+          - 'null'
     NamesSaved:
       type: object
       required:
@@ -10124,7 +10148,6 @@ components:
       - title
       - condition
       - enabled
-      - reason
       properties:
         condition:
           type: string
@@ -10160,8 +10183,10 @@ components:
           type: string
           description: '`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.'
         reason:
-          type: string
-          description: Причина изменения для аудита, 1..200 символов.
+          type:
+          - string
+          - 'null'
+          description: Комментарий к изменению (необязательный, до 200 символов). В аудит и так пишется автоматическая запись о том, что именно изменилось; комментарий добавляется к ней.
         replies:
           $ref: '#/components/schemas/Replies'
           description: Реплики маскота при получении, каждая до 300 символов (необязательные).
@@ -10669,6 +10694,7 @@ components:
       - enabled
       - replies
       - artwork
+      - titles
       properties:
         artwork:
           type: string
@@ -10684,6 +10710,11 @@ components:
           type: string
         enabled:
           type: boolean
+        franchise:
+          oneOf:
+          - $ref: '#/components/schemas/NamedFranchise'
+            description: Франшиза правила `franchise_complete` с названием (по первому тайтлу).
+          - type: 'null'
         goal:
           type: integer
           format: int32
@@ -10716,6 +10747,11 @@ components:
           description: Реплики маскота при получении, по характеру.
         title:
           type: string
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/NamedTitle'
+          description: Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
     Schedule:
       type: object
       required:

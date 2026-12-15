@@ -4,7 +4,7 @@ export const KINDS = ['titles', 'franchise_complete', 'genre_completed', 'droppe
 export type Kind = (typeof KINDS)[number];
 
 /** Выбранный тайтл: внешний id Shikimori (его хранит правило) и название для подписи. */
-export interface PickedTitle { id: string; name: string }
+export interface PickedTitle { id: string; name: string | null }
 
 /** Параметры правила в виде, удобном форме: у каждого вида свои поля, лишние пустые. */
 export interface ParamsDraft {
@@ -20,13 +20,13 @@ export const emptyParams: ParamsDraft = { titles: [], franchise: null, all: true
 
 type Obj = Record<string, unknown>;
 
-/** Читает параметры сохранённого правила; названий тайтлов в нём нет, подписью служит внешний id. */
-export function readParams(rule: Pick<Rule, 'kind' | 'params'>): ParamsDraft {
+/** Читает параметры сохранённого правила; названия тайтлов и франшизы приходят от сервера рядом с правилом, без них (тайтл убран из каталога) name = null. */
+export function readParams(rule: Pick<Rule, 'kind' | 'params'> & Partial<Pick<Rule, 'titles' | 'franchise'>>): ParamsDraft {
   const p = rule.params as Obj;
   const draft = { ...emptyParams };
-  if (rule.kind === 'titles' && Array.isArray(p.ids)) draft.titles = p.ids.map((id) => ({ id: String(id), name: `Shikimori ${String(id)}` }));
+  if (rule.kind === 'titles' && Array.isArray(p.ids)) draft.titles = p.ids.map((id) => ({ id: String(id), name: rule.titles?.find((x) => x.id === String(id))?.name ?? null }));
   if (rule.kind === 'franchise_complete') {
-    draft.franchise = typeof p.franchise_id === 'number' ? { id: p.franchise_id, name: `Франшиза ${p.franchise_id}` } : null;
+    draft.franchise = typeof p.franchise_id === 'number' ? { id: p.franchise_id, name: rule.franchise?.name ?? `Франшиза ${p.franchise_id}` } : null;
     draft.all = p.all === true;
   }
   if (rule.kind === 'genre_completed') {

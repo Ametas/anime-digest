@@ -61,7 +61,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
   const params = buildParams(d.kind, d.params);
   const whole = d.kind === 'franchise_complete' && d.params.all;
   const goal = whole ? 1 : Number(d.goal);
-  const valid = params !== null && Number.isInteger(goal) && goal >= 1 && d.title.trim() !== '' && d.condition.trim() !== '' && d.reason.trim() !== ''
+  const valid = params !== null && Number.isInteger(goal) && goal >= 1 && d.title.trim() !== '' && d.condition.trim() !== ''
     && (rule !== null || /^[a-z][a-z0-9_]{1,40}$/.test(d.code)) && (d.icon !== 'custom' || d.iconId !== null);
   const frame = frames.find((f) => f.rarity === d.rarity) ?? frames[0];
 
@@ -71,7 +71,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
       kind: d.kind, params: params as never, goal, rarity: d.rarity, icon: d.icon, icon_id: d.icon === 'custom' ? d.iconId : null,
       title: d.title.trim(), condition: d.condition.trim(), hint: text(d.hint),
       replies: { witty: text(d.replies.witty), warm: text(d.replies.warm), dramatic: text(d.replies.dramatic) },
-      enabled: d.enabled, reason: d.reason.trim(),
+      enabled: d.enabled, ...(d.reason.trim() !== '' && { reason: d.reason.trim() }),
     };
     save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast(t('awards.saved')); onDone(); }, onError: () => toast(t('awards.failed')) });
   };
@@ -79,7 +79,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
   return (
     <div className={styles.form}>
       <div className={styles.preview}>
-        {frame && <span className={styles.medal}><Medallion artwork={frame.artwork} tone={d.rarity as never} label={t(`common:awards.rarity.${d.rarity}`)} mystery /></span>}
+        {frame && <span className={styles.medal}><Medallion artwork={frame.artwork} tone={d.rarity as never} label={t(`common:awards.rarity.${d.rarity}`)} mystery compact /></span>}
         <p className={styles.muted}>{t('awards.previewHint')}</p>
       </div>
 
@@ -125,7 +125,8 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
         <SettingRow title={t('awards.enabled')} hint={t('awards.enabledHint')}>
           <Switch aria-label={t('awards.enabled')} checked={d.enabled} onCheckedChange={(v) => set('enabled', v)} />
         </SettingRow>
-        <Field label={t('awards.reason')} value={d.reason} maxLength={200} onChange={(e) => set('reason', e.target.value)} />
+        <Field label={t('awards.reason')} value={d.reason} maxLength={150} onChange={(e) => set('reason', e.target.value)} />
+        <p className={styles.muted}>{t('awards.reasonHint')}</p>
         <div className={styles.actions}>
           <Button variant="fill" disabled={!valid} loading={save.isPending} onClick={submit}>{t('awards.save')}</Button>
           <Button onClick={onDone}>{t('awards.cancel')}</Button>
