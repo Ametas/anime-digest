@@ -13,8 +13,11 @@ pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MIN_SIDE: u32 = 512;
 const MAX_SIDE: u32 = 4096;
 
-/// Нарезка исходной картинки: `(сторона, PNG)` по уровням не больше стороны исходника.
-pub fn slice(bytes: &[u8]) -> Result<(u32, Vec<(u32, Vec<u8>)>), ApiError> {
+/// Уровни разрешения готовой иконки: `(сторона, PNG)`.
+type Levels = Vec<(u32, Vec<u8>)>;
+
+/// Нарезка исходной картинки: сторона исходника и PNG по уровням не больше неё.
+pub fn slice(bytes: &[u8]) -> Result<(u32, Levels), ApiError> {
     if bytes.len() > MAX_BYTES {
         return Err(ApiError::invalid("image: up to 8 MiB"));
     }
