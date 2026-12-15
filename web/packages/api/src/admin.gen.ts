@@ -2,6 +2,23 @@
 // Файл создаёт `make gen` (web/packages/api/scripts/gen.mjs). Руками не правим.
 
 export interface paths {
+    "/v1/admin/achievements/art/{icon_id}/{rarity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии). */
+        get: operations["admin_achievement_art"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/achievements/frames": {
         parameters: {
             query?: never;
@@ -2063,6 +2080,10 @@ export interface components {
             telegram_cancel_required: boolean;
         };
         RuleView: {
+            /** @description Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`). */
+            artwork: string;
+            /** @description Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута. */
+            artwork_url?: string | null;
             code: string;
             condition: string;
             enabled: boolean;
@@ -2481,6 +2502,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_achievement_art: {
+        parameters: {
+            query?: {
+                /** @description Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                icon_id: string;
+                rarity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     achievement_frames: {
         parameters: {
             query?: never;

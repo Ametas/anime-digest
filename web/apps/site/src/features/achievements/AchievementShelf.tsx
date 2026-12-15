@@ -13,8 +13,8 @@ type ShelfItem = Shelf['items'][number];
 export function asAward(item: ShelfItem): Item {
   return {
     code: item.code, metric: item.metric ?? 'hidden', goal: item.goal, progress: item.goal, unlocked: true,
-    rarity: item.rarity, secret: item.title != null, hidden: false, artwork: item.artwork, granted: null,
-    reveal: item.title != null ? { title: item.title, condition: item.condition ?? '' } : null,
+    rarity: item.rarity, secret: item.title != null, hidden: false, artwork: item.artwork, artwork_url: item.artwork_url ?? null, hint: null, granted: null,
+    reveal: item.title != null ? { title: item.title, condition: item.condition ?? '', replies: item.replies ?? null } : null,
     unlocked_at: item.unlocked_at ?? null,
   };
 }

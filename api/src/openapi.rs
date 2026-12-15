@@ -24,7 +24,7 @@ use crate::{
             `X-Referral-Code` (учитывается, только если запрос создал пользователя). Ошибки: `application/problem+json`."
     ),
     paths(
-        crate::routes::admin_panel::user_achievements,crate::routes::admin_panel::achievement_rules,crate::routes::admin_panel::upload_achievement_icon,crate::routes::admin_panel::achievement_frames,crate::routes::admin_panel::achievement_titles,crate::routes::achievements::art,crate::routes::admin_panel::put_achievement_rule,crate::routes::admin_panel::set_user_achievement,
+        crate::routes::admin_panel::user_achievements,crate::routes::admin_panel::achievement_rules,crate::routes::admin_panel::upload_achievement_icon,crate::routes::admin_panel::achievement_frames,crate::routes::admin_panel::achievement_titles,crate::routes::admin_panel::admin_achievement_art,crate::routes::achievements::art,crate::routes::admin_panel::put_achievement_rule,crate::routes::admin_panel::set_user_achievement,
         crate::routes::stories::site_stories,
         crate::routes::stories::site_news,
         crate::routes::stories::site_story,

@@ -1,0 +1,20 @@
+.editor { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.work { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 28px; }
+
+/* предпросмотр: рамка редкости снизу, картинка в круге иконки (65% ширины по центру) поверх, как в готовой награде */
+.stage { position: relative; flex: none; max-width: 100%; }
+
+.frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.picture { position: absolute; inset: 17.5%; width: 65%; height: 65%; border-radius: var(--r-round); touch-action: none; cursor: grab; }
+
+.picture:active { cursor: grabbing; }
+
+.controls { display: flex; flex: 1 1 16rem; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
+
+.controls > :first-child { align-self: stretch; }
+
+.nudge { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.hint { margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.5; }

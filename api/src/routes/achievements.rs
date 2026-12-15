@@ -62,9 +62,19 @@ pub async fn art(
     ApiPath((id, rarity)): ApiPath<(Uuid, String)>,
     ApiQuery(q): ApiQuery<ArtQuery>,
 ) -> Result<Response, ApiError> {
+    art_response(&state, id, &rarity, q.size).await
+}
+
+/// Тело ответа с картинкой награды; общее для сайта и админки (у админа своя сессия и свой маршрут).
+pub(crate) async fn art_response(
+    state: &AppState,
+    id: Uuid,
+    rarity: &str,
+    size: Option<u32>,
+) -> Result<Response, ApiError> {
     let rarity =
-        AchievementRarity::parse(&rarity).ok_or_else(|| ApiError::NotFound("not found".into()))?;
-    let png = icons::level(&state.db, id, q.size.unwrap_or(256))
+        AchievementRarity::parse(rarity).ok_or_else(|| ApiError::NotFound("not found".into()))?;
+    let png = icons::level(&state.db, id, size.unwrap_or(256))
         .await?
         .ok_or_else(|| ApiError::NotFound("not found".into()))?;
     Ok((

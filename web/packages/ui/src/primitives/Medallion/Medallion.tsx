@@ -4,6 +4,8 @@ import styles from './Medallion.module.css';
 export interface MedallionProps {
   /** Готовый SVG в base64. Для тайного знака сервер присылает только ободок. */
   artwork: string;
+  /** Картинка по ссылке (награда с загруженной иконкой): если есть, рисуется она, а `artwork` остаётся запасной (пустая рамка). */
+  artworkUrl?: string | null;
   tone: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
   mystery?: boolean;
   dim?: boolean;
@@ -15,9 +17,9 @@ export interface MedallionProps {
 }
 
 /** Декоративная иллюстрация с подписью. Одинакова для витрины и компактной строки. */
-export function Medallion({ artwork, tone, mystery, dim, label, motion, diskRef, origin, returning }: MedallionProps) {
+export function Medallion({ artwork, artworkUrl, tone, mystery, dim, label, motion, diskRef, origin, returning }: MedallionProps) {
   const target = useFlight(origin, returning);
-  const src = `data:image/svg+xml;base64,${artwork}`;
+  const src = artworkUrl || `data:image/svg+xml;base64,${artwork}`;
   return (
     <span className={styles.root} data-tone={tone} data-motion={motion} data-dim={dim || undefined}>
       <span className={styles.label}>{label}</span>

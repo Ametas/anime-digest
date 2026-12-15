@@ -2894,10 +2894,15 @@ type RewardInfo struct {
 
 // RuleView defines model for RuleView.
 type RuleView struct {
-	Code      string `json:"code"`
-	Condition string `json:"condition"`
-	Enabled   bool   `json:"enabled"`
-	Goal      int32  `json:"goal"`
+	// Artwork Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
+	Artwork string `json:"artwork"`
+
+	// ArtworkUrl Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+	ArtworkUrl *string `json:"artwork_url"`
+	Code       string  `json:"code"`
+	Condition  string  `json:"condition"`
+	Enabled    bool    `json:"enabled"`
+	Goal       int32   `json:"goal"`
 
 	// Hint Намёк, видимый до получения.
 	Hint *string `json:"hint"`
@@ -4054,6 +4059,12 @@ type ArtParams struct {
 	Size *int32 `form:"size,omitempty" json:"size,omitempty"`
 }
 
+// AdminAchievementArtParams defines parameters for AdminAchievementArt.
+type AdminAchievementArtParams struct {
+	// Size Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.
+	Size *int32 `form:"size,omitempty" json:"size,omitempty"`
+}
+
 // AchievementTitlesParams defines parameters for AchievementTitles.
 type AchievementTitlesParams struct {
 	// Q Часть названия, не короче 2 символов.
@@ -4777,6 +4788,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
 	Art(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminAchievementArt Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+	//
+	// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+	AdminAchievementArt(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AchievementFrames performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
 	AchievementFrames(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6320,6 +6336,21 @@ func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*htt
 // Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
 func (c *Client) Art(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArtRequest(c.Server, iconId, rarity, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminAchievementArt Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+//
+// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+func (c *Client) AdminAchievementArt(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminAchievementArtRequest(c.Server, iconId, rarity, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10313,6 +10344,74 @@ func NewArtRequest(server string, iconId openapi_types.UUID, rarity string, para
 	}
 
 	operationPath := "/v1/achievements/art/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Size != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "size", *params.Size, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminAchievementArtRequest constructs an http.Request for the AdminAchievementArt method
+func NewAdminAchievementArtRequest(server string, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "icon_id", iconId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rarity", rarity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/art/" + pathParam0 + "/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18164,6 +18263,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
 	ArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*ArtResponse, error)
 
+	// AdminAchievementArtWithResponse Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+	AdminAchievementArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*AdminAchievementArtResponse, error)
+
 	// AchievementFramesWithResponse performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -20038,6 +20144,47 @@ func (r ArtResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArtResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminAchievementArtResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminAchievementArtResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminAchievementArtResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminAchievementArtResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminAchievementArtResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminAchievementArtResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -29751,6 +29898,19 @@ func (c *ClientWithResponses) ArtWithResponse(ctx context.Context, iconId openap
 	return ParseArtResponse(rsp)
 }
 
+// AdminAchievementArtWithResponse Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+func (c *ClientWithResponses) AdminAchievementArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*AdminAchievementArtResponse, error) {
+	rsp, err := c.AdminAchievementArt(ctx, iconId, rarity, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminAchievementArtResponse(rsp)
+}
+
 // AchievementFramesWithResponse performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -33008,6 +33168,32 @@ func ParseArtResponse(rsp *http.Response) (*ArtResponse, error) {
 	}
 
 	response := &ArtResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminAchievementArtResponse parses an HTTP response from a AdminAchievementArtWithResponse call
+func ParseAdminAchievementArtResponse(rsp *http.Response) (*AdminAchievementArtResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminAchievementArtResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

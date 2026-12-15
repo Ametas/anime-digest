@@ -83,6 +83,45 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/admin/achievements/art/{icon_id}/{rarity}:
+    get:
+      tags:
+      - admin
+      summary: Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+      operationId: admin_achievement_art
+      parameters:
+      - name: icon_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rarity
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: size
+        in: query
+        description: 'Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      responses:
+        '200':
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/achievements/frames:
     get:
       tags:
@@ -10629,7 +10668,16 @@ components:
       - condition
       - enabled
       - replies
+      - artwork
       properties:
+        artwork:
+          type: string
+          description: 'Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).'
+        artwork_url:
+          type:
+          - string
+          - 'null'
+          description: Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
         code:
           type: string
         condition:

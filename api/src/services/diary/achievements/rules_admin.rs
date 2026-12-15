@@ -38,6 +38,10 @@ pub struct RuleView {
     pub hint: Option<String>,
     /// Реплики маскота при получении, по характеру.
     pub replies: Replies,
+    /// Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
+    pub artwork: &'static str,
+    /// Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+    pub artwork_url: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -78,7 +82,16 @@ macro_rules! rule_cols {
 }
 
 fn view(r: RuleRow) -> RuleView {
+    let rarity = AchievementRarity::parse(&r.rarity).unwrap_or(AchievementRarity::Common);
+    let uploaded = r.icon == "custom";
+    let artwork = super::art::artwork(rarity, if uploaded { "star" } else { &r.icon }, uploaded);
+    let artwork_url = r
+        .icon_id
+        .filter(|_| uploaded)
+        .map(|id| format!("/api/v1/admin/achievements/art/{id}/{}", rarity.as_str()));
     RuleView {
+        artwork,
+        artwork_url,
         code: r.code,
         position: r.position,
         kind: r.kind,

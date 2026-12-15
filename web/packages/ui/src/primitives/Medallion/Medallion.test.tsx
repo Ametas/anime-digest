@@ -46,3 +46,12 @@ it('перелёт совмещает центры знаков, при закр
     HTMLElement.prototype.animate = original;
   }
 });
+
+it('картинка по ссылке (загруженная иконка) вытесняет встроенную, без ссылки рисуется встроенная', () => {
+  const props = { tone: 'epic', label: 'Эпическая', artwork: 'YWJj', motion: 'preview' } as const;
+  const { container, rerender } = render(<Medallion {...props} artworkUrl="/api/v1/achievements/art/x/epic?size=256" />);
+  const srcs = () => [...container.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  expect(srcs()).toEqual(['/api/v1/achievements/art/x/epic?size=256', '/api/v1/achievements/art/x/epic?size=256']);
+  rerender(<Medallion {...props} />);
+  expect(srcs()).toEqual(['data:image/svg+xml;base64,YWJj', 'data:image/svg+xml;base64,YWJj']);
+});

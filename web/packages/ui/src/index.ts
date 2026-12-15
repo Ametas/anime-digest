@@ -33,6 +33,7 @@ export * from './primitives/SearchField';
 export * from './primitives/Reveal';
 export * from './primitives/Ring';
 export * from './primitives/Segmented';
+export * from './primitives/Slider';
 export * from './primitives/SettingRow';
 export * from './primitives/Sheet';
 export * from './primitives/Skeleton';

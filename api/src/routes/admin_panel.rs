@@ -282,3 +282,18 @@ pub async fn achievement_titles(
 ) -> Result<Json<Vec<PickerItem>>, ApiError> {
     Ok(Json(picker::search(&state.db, &q.q).await?))
 }
+
+/// Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+#[utoipa::path(
+    get,path="/v1/admin/achievements/art/{icon_id}/{rarity}",tag="admin",
+    security(("service_token"=[])),
+    params(("icon_id"=uuid::Uuid,Path),("rarity"=String,Path),crate::routes::achievements::ArtQuery),
+    responses((status=200,content_type="image/svg+xml",body=String),(status=404,body=Problem))
+)]
+pub async fn admin_achievement_art(
+    State(state): State<AppState>,
+    ApiPath((id, rarity)): ApiPath<(uuid::Uuid, String)>,
+    ApiQuery(q): ApiQuery<crate::routes::achievements::ArtQuery>,
+) -> Result<axum::response::Response, ApiError> {
+    crate::routes::achievements::art_response(&state, id, &rarity, q.size).await
+}

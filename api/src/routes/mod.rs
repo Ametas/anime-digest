@@ -348,6 +348,10 @@ pub fn router(state: AppState) -> Router {
             get(admin_panel::achievement_frames),
         )
         .route(
+            "/admin/achievements/art/{icon_id}/{rarity}",
+            get(admin_panel::admin_achievement_art),
+        )
+        .route(
             "/admin/achievements/titles",
             get(admin_panel::achievement_titles),
         )
