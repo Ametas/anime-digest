@@ -40,15 +40,16 @@ func (e AchievementAction) Valid() bool {
 
 // Defines values for AchievementMetric.
 const (
-	ActiveDays       AchievementMetric = "active_days"
-	ActiveMonths     AchievementMetric = "active_months"
-	BestStreak       AchievementMetric = "best_streak"
-	CompletedEcchi   AchievementMetric = "completed_ecchi"
-	CompletedSeasons AchievementMetric = "completed_seasons"
-	DroppedEarly     AchievementMetric = "dropped_early"
-	Hidden           AchievementMetric = "hidden"
-	PlannedPile      AchievementMetric = "planned_pile"
-	Returned         AchievementMetric = "returned"
+	ActiveDays         AchievementMetric = "active_days"
+	ActiveMonths       AchievementMetric = "active_months"
+	BestStreak         AchievementMetric = "best_streak"
+	CompletedEcchi     AchievementMetric = "completed_ecchi"
+	CompletedFranchise AchievementMetric = "completed_franchise"
+	CompletedSeasons   AchievementMetric = "completed_seasons"
+	DroppedEarly       AchievementMetric = "dropped_early"
+	Hidden             AchievementMetric = "hidden"
+	PlannedPile        AchievementMetric = "planned_pile"
+	Returned           AchievementMetric = "returned"
 )
 
 // Valid indicates whether the value is a known member of the AchievementMetric enum.
@@ -61,6 +62,8 @@ func (e AchievementMetric) Valid() bool {
 	case BestStreak:
 		return true
 	case CompletedEcchi:
+		return true
+	case CompletedFranchise:
 		return true
 	case CompletedSeasons:
 		return true
@@ -500,8 +503,11 @@ type AcceptResult struct {
 
 // Achievement defines model for Achievement.
 type Achievement struct {
-	// Artwork SVG в base64 без префикса. У скрытой награды только рамка.
+	// Artwork SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
 	Artwork string `json:"artwork"`
+
+	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+	ArtworkUrl *string `json:"artwork_url"`
 
 	// Code Для закрытого секрета — нейтральный ключ `secret_<n>`.
 	Code string `json:"code"`
@@ -511,7 +517,10 @@ type Achievement struct {
 	Granted *bool `json:"granted"`
 
 	// Hidden Пока true, название, условие, прогресс и иллюстрация скрыты.
-	Hidden   bool              `json:"hidden"`
+	Hidden bool `json:"hidden"`
+
+	// Hint Намёк на награду, пока она закрыта (необязательный; после получения null).
+	Hint     *string           `json:"hint"`
 	Metric   AchievementMetric `json:"metric"`
 	Progress int64             `json:"progress"`
 	Rarity   AchievementRarity `json:"rarity"`
@@ -1380,6 +1389,12 @@ type FeaturesList struct {
 	Items []FeatureStatus `json:"items"`
 }
 
+// FrameView Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.
+type FrameView struct {
+	Artwork string `json:"artwork"`
+	Rarity  string `json:"rarity"`
+}
+
 // FranchiseChip Франшиза в строке фильтра.
 type FranchiseChip struct {
 	// EntriesCount Сколько записей пользователя в этой франшизе (все статусы).
@@ -1754,6 +1769,18 @@ type HitName struct {
 	// Lang Код языка (`ru`, `en`, `ja`), если источник его указал.
 	Lang *string `json:"lang"`
 	Name string  `json:"name"`
+}
+
+// IconInfo defines model for IconInfo.
+type IconInfo struct {
+	// Id Идентификатор иконки; его указывают в правиле (`icon_id` вместе с `icon: "custom"`).
+	Id openapi_types.UUID `json:"id"`
+
+	// Levels Сколько уровней разрешения сохранено.
+	Levels int `json:"levels"`
+
+	// Width Сторона исходника, px.
+	Width int32 `json:"width"`
 }
 
 // IdentifyItem defines model for IdentifyItem.
@@ -2223,6 +2250,21 @@ type PersonProfile struct {
 	Watching []ProfileWatching `json:"watching"`
 }
 
+// PickerItem defines model for PickerItem.
+type PickerItem struct {
+	// FranchiseId Франшиза каталога (для правила `franchise_complete`); `null`, если в ней меньше двух видимых тайтлов.
+	FranchiseId *int64  `json:"franchise_id"`
+	Kind        *string `json:"kind"`
+	Name        string  `json:"name"`
+	NameOrig    string  `json:"name_orig"`
+	PosterUrl   *string `json:"poster_url"`
+
+	// ShikimoriId Внешний id Shikimori: его кладут в `ids` правила `titles`. `null` — тайтл Shikimori не знает.
+	ShikimoriId *string `json:"shikimori_id"`
+	TitleId     int64   `json:"title_id"`
+	Year        *int32  `json:"year"`
+}
+
 // PinBody defines model for PinBody.
 type PinBody struct {
 	// ExternalId Идентификатор тайтла у провайдера.
@@ -2562,11 +2604,17 @@ type PutRule struct {
 	// Goal Сколько единиц условия нужно (1..100000).
 	Goal int32 `json:"goal"`
 
-	// Icon `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`.
-	Icon string `json:"icon"`
-	Kind string `json:"kind"`
+	// Hint Намёк до получения, до 120 символов (необязательный).
+	Hint *string `json:"hint"`
 
-	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+	// Icon `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star` или `custom` (тогда нужен `icon_id`).
+	Icon string `json:"icon"`
+
+	// IconId Идентификатор загруженной иконки (`PUT /v1/admin/achievements/icons`); только вместе с `icon: "custom"`.
+	IconId *openapi_types.UUID `json:"icon_id"`
+	Kind   string              `json:"kind"`
+
+	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
 	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
 	Params map[string]any `json:"params"`
 
@@ -2575,6 +2623,9 @@ type PutRule struct {
 
 	// Reason Причина изменения для аудита, 1..200 символов.
 	Reason string `json:"reason"`
+
+	// Replies Реплики маскота при получении, каждая до 300 символов (необязательные).
+	Replies *Replies `json:"replies,omitempty"`
 
 	// Title Название (1..60 символов): видно после получения.
 	Title string `json:"title"`
@@ -2818,6 +2869,13 @@ type RegisterSelf struct {
 	Username string `json:"username"`
 }
 
+// Replies Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.
+type Replies struct {
+	Dramatic *string `json:"dramatic"`
+	Warm     *string `json:"warm"`
+	Witty    *string `json:"witty"`
+}
+
 // RevokeResult defines model for RevokeResult.
 type RevokeResult struct {
 	Subscription SubscriptionInfo `json:"subscription"`
@@ -2836,11 +2894,22 @@ type RewardInfo struct {
 
 // RuleView defines model for RuleView.
 type RuleView struct {
-	Code      string `json:"code"`
-	Condition string `json:"condition"`
-	Enabled   bool   `json:"enabled"`
-	Goal      int32  `json:"goal"`
-	Icon      string `json:"icon"`
+	// Artwork Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
+	Artwork string `json:"artwork"`
+
+	// ArtworkUrl Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+	ArtworkUrl *string `json:"artwork_url"`
+	Code       string  `json:"code"`
+	Condition  string  `json:"condition"`
+	Enabled    bool    `json:"enabled"`
+	Goal       int32   `json:"goal"`
+
+	// Hint Намёк, видимый до получения.
+	Hint *string `json:"hint"`
+	Icon string  `json:"icon"`
+
+	// IconId Загруженная иконка (`icon: "custom"`).
+	IconId *openapi_types.UUID `json:"icon_id"`
 
 	// Kind `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.
 	Kind   string         `json:"kind"`
@@ -2849,7 +2918,10 @@ type RuleView struct {
 	// Position Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.
 	Position int32  `json:"position"`
 	Rarity   string `json:"rarity"`
-	Title    string `json:"title"`
+
+	// Replies Реплики маскота при получении, по характеру.
+	Replies Replies `json:"replies"`
+	Title   string  `json:"title"`
 }
 
 // Schedule defines model for Schedule.
@@ -2940,8 +3012,9 @@ type SearchStatus string
 
 // SecretDetails defines model for SecretDetails.
 type SecretDetails struct {
-	Condition string `json:"condition"`
-	Title     string `json:"title"`
+	Condition string   `json:"condition"`
+	Replies   *Replies `json:"replies"`
+	Title     string   `json:"title"`
 }
 
 // SendResult defines model for SendResult.
@@ -2997,15 +3070,19 @@ type Shelf struct {
 
 // ShelfItem defines model for ShelfItem.
 type ShelfItem struct {
-	// Artwork SVG в base64 без префикса.
+	// Artwork SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
 	Artwork string `json:"artwork"`
-	Code    string `json:"code"`
+
+	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).
+	ArtworkUrl *string `json:"artwork_url"`
+	Code       string  `json:"code"`
 
 	// Condition Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.
 	Condition *string            `json:"condition"`
 	Goal      int64              `json:"goal"`
 	Metric    *AchievementMetric `json:"metric"`
 	Rarity    AchievementRarity  `json:"rarity"`
+	Replies   *Replies           `json:"replies"`
 
 	// Title Название секретной награды; у обычных `null`: клиент подписывает их по `code`.
 	Title      *string    `json:"title"`
@@ -3976,6 +4053,24 @@ type WatchLinks struct {
 	Items []TitleWatchLink `json:"items"`
 }
 
+// ArtParams defines parameters for Art.
+type ArtParams struct {
+	// Size Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.
+	Size *int32 `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// AdminAchievementArtParams defines parameters for AdminAchievementArt.
+type AdminAchievementArtParams struct {
+	// Size Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.
+	Size *int32 `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// AchievementTitlesParams defines parameters for AchievementTitles.
+type AchievementTitlesParams struct {
+	// Q Часть названия, не короче 2 символов.
+	Q string `form:"q" json:"q"`
+}
+
 // CatalogQuarantineParams defines parameters for CatalogQuarantine.
 type CatalogQuarantineParams struct {
 	// Status `open` (по умолчанию), `resolved`, `ignored`.
@@ -4688,6 +4783,28 @@ type ClientInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// Art Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+	// пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+	//
+	// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
+	Art(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminAchievementArt Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+	//
+	// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+	AdminAchievementArt(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AchievementFrames performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
+	AchievementFrames(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UploadAchievementIconWithBody Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+	// его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/achievements/icons (the `UploadAchievementIcon` operationId).
+	UploadAchievementIconWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AchievementRules Правила секретных наград: за что и как выдаются, редкость и иконка.
 	//
 	// Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
@@ -4706,6 +4823,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
 	PutAchievementRule(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AchievementTitles Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
+	//
+	// Corresponds with GET /v1/admin/achievements/titles (the `AchievementTitles` operationId).
+	AchievementTitles(ctx context.Context, params *AchievementTitlesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaStatus Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
 	//
@@ -6208,6 +6330,68 @@ func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*htt
 	return c.Client.Do(req)
 }
 
+// Art Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+// пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+//
+// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
+func (c *Client) Art(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArtRequest(c.Server, iconId, rarity, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminAchievementArt Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+//
+// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+func (c *Client) AdminAchievementArt(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminAchievementArtRequest(c.Server, iconId, rarity, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AchievementFrames performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
+func (c *Client) AchievementFrames(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAchievementFramesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UploadAchievementIconWithBody Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+// его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/achievements/icons (the `UploadAchievementIcon` operationId).
+func (c *Client) UploadAchievementIconWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadAchievementIconRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AchievementRules Правила секретных наград: за что и как выдаются, редкость и иконка.
 //
 // Corresponds with GET /v1/admin/achievements/rules (the `AchievementRules` operationId).
@@ -6247,6 +6431,21 @@ func (c *Client) PutAchievementRuleWithBody(ctx context.Context, code string, co
 // Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
 func (c *Client) PutAchievementRule(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutAchievementRuleRequest(c.Server, code, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AchievementTitles Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
+//
+// Corresponds with GET /v1/admin/achievements/titles (the `AchievementTitles` operationId).
+func (c *Client) AchievementTitles(ctx context.Context, params *AchievementTitlesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAchievementTitlesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10121,6 +10320,198 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewArtRequest constructs an http.Request for the Art method
+func NewArtRequest(server string, iconId openapi_types.UUID, rarity string, params *ArtParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "icon_id", iconId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rarity", rarity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/achievements/art/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Size != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "size", *params.Size, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminAchievementArtRequest constructs an http.Request for the AdminAchievementArt method
+func NewAdminAchievementArtRequest(server string, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "icon_id", iconId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rarity", rarity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/art/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Size != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "size", *params.Size, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAchievementFramesRequest constructs an http.Request for the AchievementFrames method
+func NewAchievementFramesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/frames"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUploadAchievementIconRequestWithBody constructs an http.Request for the UploadAchievementIcon method, with any body, and a specified content type
+func NewUploadAchievementIconRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/icons"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAchievementRulesRequest constructs an http.Request for the AchievementRules method
 func NewAchievementRulesRequest(server string) (*http.Request, error) {
 	var err error
@@ -10191,6 +10582,56 @@ func NewPutAchievementRuleRequestWithBody(server string, code string, contentTyp
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAchievementTitlesRequest constructs an http.Request for the AchievementTitles method
+func NewAchievementTitlesRequest(server string, params *AchievementTitlesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/achievements/titles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -17814,6 +18255,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// ArtWithResponse Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+	// пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
+	ArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*ArtResponse, error)
+
+	// AdminAchievementArtWithResponse Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+	AdminAchievementArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*AdminAchievementArtResponse, error)
+
+	// AchievementFramesWithResponse performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AchievementFramesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AchievementFramesResponse, error)
+
+	// UploadAchievementIconWithBodyWithResponse Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+	// его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/achievements/icons (the `UploadAchievementIcon` operationId).
+	UploadAchievementIconWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadAchievementIconResponse, error)
+
 	// AchievementRulesWithResponse Правила секретных наград: за что и как выдаются, редкость и иконка.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -17834,6 +18303,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/achievements/rules/{code} (the `PutAchievementRule` operationId).
 	PutAchievementRuleWithResponse(ctx context.Context, code string, body PutAchievementRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAchievementRuleResponse, error)
+
+	// AchievementTitlesWithResponse Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/achievements/titles (the `AchievementTitles` operationId).
+	AchievementTitlesWithResponse(ctx context.Context, params *AchievementTitlesParams, reqEditors ...RequestEditorFn) (*AchievementTitlesResponse, error)
 
 	// ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
 	//
@@ -19633,6 +20109,191 @@ func (r ReadyResponse) ContentType() string {
 	return ""
 }
 
+type ArtResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ArtResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ArtResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArtResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArtResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArtResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminAchievementArtResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminAchievementArtResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminAchievementArtResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminAchievementArtResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminAchievementArtResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminAchievementArtResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AchievementFramesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]FrameView
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AchievementFramesResponse) GetJSON200() *[]FrameView {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AchievementFramesResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AchievementFramesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AchievementFramesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AchievementFramesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AchievementFramesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UploadAchievementIconResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IconInfo
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UploadAchievementIconResponse) GetJSON200() *IconInfo {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UploadAchievementIconResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UploadAchievementIconResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r UploadAchievementIconResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadAchievementIconResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadAchievementIconResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UploadAchievementIconResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AchievementRulesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -19730,6 +20391,61 @@ func (r PutAchievementRuleResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutAchievementRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AchievementTitlesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PickerItem
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AchievementTitlesResponse) GetJSON200() *[]PickerItem {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AchievementTitlesResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AchievementTitlesResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AchievementTitlesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AchievementTitlesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AchievementTitlesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AchievementTitlesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -29168,6 +29884,58 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// ArtWithResponse Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+// пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/achievements/art/{icon_id}/{rarity} (the `Art` operationId).
+func (c *ClientWithResponses) ArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *ArtParams, reqEditors ...RequestEditorFn) (*ArtResponse, error) {
+	rsp, err := c.Art(ctx, iconId, rarity, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArtResponse(rsp)
+}
+
+// AdminAchievementArtWithResponse Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/achievements/art/{icon_id}/{rarity} (the `AdminAchievementArt` operationId).
+func (c *ClientWithResponses) AdminAchievementArtWithResponse(ctx context.Context, iconId openapi_types.UUID, rarity string, params *AdminAchievementArtParams, reqEditors ...RequestEditorFn) (*AdminAchievementArtResponse, error) {
+	rsp, err := c.AdminAchievementArt(ctx, iconId, rarity, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminAchievementArtResponse(rsp)
+}
+
+// AchievementFramesWithResponse performs a GET /v1/admin/achievements/frames (the `AchievementFrames` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AchievementFramesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AchievementFramesResponse, error) {
+	rsp, err := c.AchievementFrames(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAchievementFramesResponse(rsp)
+}
+
+// UploadAchievementIconWithBodyWithResponse Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+// его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/achievements/icons (the `UploadAchievementIcon` operationId).
+func (c *ClientWithResponses) UploadAchievementIconWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadAchievementIconResponse, error) {
+	rsp, err := c.UploadAchievementIconWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadAchievementIconResponse(rsp)
+}
+
 // AchievementRulesWithResponse Правила секретных наград: за что и как выдаются, редкость и иконка.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -29205,6 +29973,19 @@ func (c *ClientWithResponses) PutAchievementRuleWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParsePutAchievementRuleResponse(rsp)
+}
+
+// AchievementTitlesWithResponse Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/achievements/titles (the `AchievementTitles` operationId).
+func (c *ClientWithResponses) AchievementTitlesWithResponse(ctx context.Context, params *AchievementTitlesParams, reqEditors ...RequestEditorFn) (*AchievementTitlesResponse, error) {
+	rsp, err := c.AchievementTitles(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAchievementTitlesResponse(rsp)
 }
 
 // ArenaStatusWithResponse Состояние арены: хватает ли моделей и сколько ходов осталось на сегодня.
@@ -32378,6 +33159,134 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 	return response, nil
 }
 
+// ParseArtResponse parses an HTTP response from a ArtWithResponse call
+func ParseArtResponse(rsp *http.Response) (*ArtResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArtResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminAchievementArtResponse parses an HTTP response from a AdminAchievementArtWithResponse call
+func ParseAdminAchievementArtResponse(rsp *http.Response) (*AdminAchievementArtResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminAchievementArtResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAchievementFramesResponse parses an HTTP response from a AchievementFramesWithResponse call
+func ParseAchievementFramesResponse(rsp *http.Response) (*AchievementFramesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AchievementFramesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []FrameView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUploadAchievementIconResponse parses an HTTP response from a UploadAchievementIconWithResponse call
+func ParseUploadAchievementIconResponse(rsp *http.Response) (*UploadAchievementIconResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadAchievementIconResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IconInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseAchievementRulesResponse parses an HTTP response from a AchievementRulesWithResponse call
 func ParseAchievementRulesResponse(rsp *http.Response) (*AchievementRulesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -32427,6 +33336,46 @@ func ParsePutAchievementRuleResponse(rsp *http.Response) (*PutAchievementRuleRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest RuleView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAchievementTitlesResponse parses an HTTP response from a AchievementTitlesWithResponse call
+func ParseAchievementTitlesResponse(rsp *http.Response) (*AchievementTitlesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AchievementTitlesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PickerItem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

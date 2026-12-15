@@ -21,6 +21,26 @@ pub enum AchievementRarity {
 }
 
 impl AchievementRarity {
+    pub const ALL: [Self; 6] = [
+        Self::Common,
+        Self::Uncommon,
+        Self::Rare,
+        Self::Epic,
+        Self::Legendary,
+        Self::Mythic,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Common => "common",
+            Self::Uncommon => "uncommon",
+            Self::Rare => "rare",
+            Self::Epic => "epic",
+            Self::Legendary => "legendary",
+            Self::Mythic => "mythic",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "common" => Self::Common,
@@ -101,6 +121,25 @@ pub(super) fn artwork(rarity: AchievementRarity, name: &str, hidden: bool) -> &'
         Box::leak(STANDARD.encode(svg).into_boxed_str())
     });
     art
+}
+
+/// Пустые рамки всех редкостей (без иконки): подложка предпросмотра в редакторе иконки.
+pub fn frames() -> Vec<(AchievementRarity, &'static str)> {
+    AchievementRarity::ALL
+        .into_iter()
+        .map(|r| (r, artwork(r, "star", true)))
+        .collect()
+}
+
+/// Картинка награды с загруженной иконкой (SVG в виде текста): фон, иконка по кругу центра и рамка редкости. PNG встроен как `data:`,
+/// поэтому картинка работает в `<img>` без внешних запросов. Круг центра тот же, что у встроенных иконок (радиус 52 из 80).
+pub fn custom_svg(rarity: AchievementRarity, png: &[u8]) -> String {
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">{}<image href="data:image/png;base64,{}" x="28" y="28" width="104" height="104" preserveAspectRatio="xMidYMid slice"/>{}</svg>"#,
+        include_str!("frames/base.svg"),
+        STANDARD.encode(png),
+        rarity.frame()
+    )
 }
 
 #[cfg(test)]

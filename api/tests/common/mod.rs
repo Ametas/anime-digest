@@ -220,6 +220,40 @@ impl TestApp {
     }
 
     /// POST с сырым телом (загрузка файла).
+    /// Запрос с телом-файлом и ответ как есть (байты): загрузка файлов и ответы не в JSON.
+    pub async fn raw(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        user: Option<i64>,
+        body: Vec<u8>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-service-token", token)
+            .header("content-type", "application/octet-stream");
+        if let Some(user) = user {
+            request = request.header("x-on-behalf-of", user.to_string());
+        }
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let (parts, body) = response.into_parts();
+        (
+            parts.status,
+            parts.headers,
+            axum::body::to_bytes(body, usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+    }
+
     pub async fn post_raw(&self, path: &str, token: &str, user: i64, body: Vec<u8>) -> Resp {
         let request = Request::builder()
             .method(Method::POST)

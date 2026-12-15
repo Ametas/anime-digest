@@ -4,17 +4,21 @@
 //! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
 pub mod custom;
+pub mod icons;
 pub mod management;
+pub mod picker;
 pub mod rules_admin;
 pub mod shelf;
 use super::activity;
 use crate::error::ApiError;
-pub use art::AchievementRarity;
+pub(crate) use art::custom_svg;
+pub use art::{AchievementRarity, frames};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
 use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
 
 #[derive(Clone, Copy, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -34,6 +38,7 @@ pub enum AchievementMetric {
     DroppedEarly,
     Returned,
     PlannedPile,
+    CompletedFranchise,
     Hidden,
 }
 
@@ -49,8 +54,12 @@ pub struct Achievement {
     pub secret: bool,
     /// Пока true, название, условие, прогресс и иллюстрация скрыты.
     pub hidden: bool,
-    /// SVG в base64 без префикса. У скрытой награды только рамка.
+    /// SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
     pub artwork: &'static str,
+    /// Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+    pub artwork_url: Option<String>,
+    /// Намёк на награду, пока она закрыта (необязательный; после получения null).
+    pub hint: Option<String>,
     /// Только для админки. null — автоматический расчёт.
     pub granted: Option<bool>,
     /// Название и условие секретной награды: после получения или администратору.
@@ -63,6 +72,8 @@ pub struct Achievement {
 pub struct SecretDetails {
     pub title: String,
     pub condition: String,
+    /// Реплики маскота для этой награды; null — общие по редкости.
+    pub replies: Option<custom::Replies>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -79,6 +90,8 @@ pub(crate) struct Rule {
     progress: i64,
     rarity: AchievementRarity,
     icon: String,
+    icon_id: Option<Uuid>,
+    hint: Option<String>,
     secret: Option<(String, SecretDetails)>,
 }
 
@@ -96,7 +109,17 @@ impl Rule {
         let unlocked = manual.unwrap_or(stored.is_some() || self.satisfied());
         let secret = self.secret.is_some();
         let hidden = secret && !unlocked && !admin;
-        let artwork = art::artwork(self.rarity, &self.icon, hidden);
+        let uploaded = self.icon == "custom";
+        // загруженная иконка отдаётся по ссылке; в самом ответе у неё только рамка
+        let artwork = art::artwork(
+            self.rarity,
+            if uploaded { "star" } else { &self.icon },
+            hidden || uploaded,
+        );
+        let artwork_url = self
+            .icon_id
+            .filter(|_| uploaded && !hidden)
+            .map(|id| format!("/api/v1/achievements/art/{id}/{}", self.rarity.as_str()));
         let mut item = Achievement {
             code: self.code,
             metric: self.metric,
@@ -107,6 +130,8 @@ impl Rule {
             secret,
             hidden,
             artwork,
+            artwork_url,
+            hint: self.hint.filter(|_| hidden),
             granted: if admin { manual } else { None },
             reveal: None,
             unlocked_at: if manual.is_none() { stored } else { None },
@@ -141,6 +166,8 @@ fn habit(
         progress,
         rarity,
         icon: icon.into(),
+        icon_id: None,
+        hint: None,
         secret: None,
     }
 }
@@ -181,18 +208,22 @@ fn milestones(days: &[(NaiveDate, i64)], today: NaiveDate, year: Option<i32>) ->
 async fn secrets(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
     let mut out = Vec::new();
     for rule in custom::load(db).await? {
-        let progress = custom::progress(db, user_id, &rule.kind).await?;
+        let (progress, goal) = custom::evaluate(db, user_id, &rule).await?;
+        let replies = (!rule.replies.is_empty()).then(|| rule.replies.clone());
         out.push(Rule {
             metric: rule.kind.metric(),
-            goal: rule.goal,
+            goal,
             progress,
             rarity: rule.rarity,
             icon: rule.icon,
+            icon_id: rule.icon_id,
+            hint: rule.hint,
             secret: Some((
                 format!("secret_{}", rule.position),
                 SecretDetails {
                     title: rule.title,
                     condition: rule.condition,
+                    replies,
                 },
             )),
             code: rule.code,

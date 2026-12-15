@@ -22,8 +22,12 @@ pub struct ShelfItem {
     pub metric: Option<AchievementMetric>,
     pub goal: i64,
     pub rarity: AchievementRarity,
-    /// SVG в base64 без префикса.
+    /// SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
     pub artwork: &'static str,
+    /// Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).
+    pub artwork_url: Option<String>,
+    /// Реплики маскота: только на своей полке.
+    pub replies: Option<super::custom::Replies>,
     pub unlocked_at: Option<DateTime<Utc>>,
 }
 
@@ -63,12 +67,13 @@ pub async fn shelf(db: &PgPool, owner: i64, viewer: Option<i64>) -> Result<Shelf
         .into_iter()
         .take(SHELF_LIMIT)
         .map(|a| {
-            let (title, condition) = match a.reveal {
+            let (title, condition, replies) = match a.reveal {
                 Some(d) => (
                     Some(d.title),
                     (viewer.is_none() || mine.contains(&a.code)).then_some(d.condition),
+                    d.replies.filter(|_| viewer.is_none()),
                 ),
-                None => (None, None),
+                None => (None, None, None),
             };
             ShelfItem {
                 metric: if a.secret { None } else { Some(a.metric) },
@@ -78,6 +83,8 @@ pub async fn shelf(db: &PgPool, owner: i64, viewer: Option<i64>) -> Result<Shelf
                 goal: a.goal,
                 rarity: a.rarity,
                 artwork: a.artwork,
+                artwork_url: a.artwork_url,
+                replies,
                 unlocked_at: a.unlocked_at,
             }
         })

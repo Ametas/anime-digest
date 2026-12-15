@@ -40,6 +40,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /v1/achievements/art/{icon_id}/{rarity}:
+    get:
+      tags:
+      - achievements
+      summary: |-
+        Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+        пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+      operationId: art
+      parameters:
+      - name: icon_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rarity
+        in: path
+        description: common, uncommon, rare, epic, legendary, mythic
+        required: true
+        schema:
+          type: string
+      - name: size
+        in: query
+        description: 'Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      responses:
+        '200':
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/admin/achievements/art/{icon_id}/{rarity}:
+    get:
+      tags:
+      - admin
+      summary: Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+      operationId: admin_achievement_art
+      parameters:
+      - name: icon_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rarity
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: size
+        in: query
+        description: 'Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      responses:
+        '200':
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/achievements/frames:
+    get:
+      tags:
+      - admin
+      operationId: achievement_frames
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FrameView'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/achievements/icons:
+    put:
+      tags:
+      - admin
+      summary: |-
+        Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+        его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+      operationId: upload_achievement_icon
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IconInfo'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Файл больше 8 МиБ
+      security:
+      - service_token: []
   /v1/admin/achievements/rules:
     get:
       tags:
@@ -86,6 +226,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RuleView'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/achievements/titles:
+    get:
+      tags:
+      - admin
+      summary: 'Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.'
+      operationId: achievement_titles
+      parameters:
+      - name: q
+        in: query
+        description: Часть названия, не короче 2 символов.
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PickerItem'
         '400':
           content:
             application/json:
@@ -5941,7 +6114,12 @@ components:
       properties:
         artwork:
           type: string
-          description: SVG в base64 без префикса. У скрытой награды только рамка.
+          description: SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
+        artwork_url:
+          type:
+          - string
+          - 'null'
+          description: 'Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.'
         code:
           type: string
           description: Для закрытого секрета — нейтральный ключ `secret_<n>`.
@@ -5956,6 +6134,11 @@ components:
         hidden:
           type: boolean
           description: Пока true, название, условие, прогресс и иллюстрация скрыты.
+        hint:
+          type:
+          - string
+          - 'null'
+          description: Намёк на награду, пока она закрыта (необязательный; после получения null).
         metric:
           $ref: '#/components/schemas/AchievementMetric'
         progress:
@@ -6002,6 +6185,7 @@ components:
       - dropped_early
       - returned
       - planned_pile
+      - completed_franchise
       - hidden
     AchievementRarity:
       type: string
@@ -7617,6 +7801,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureStatus'
+    FrameView:
+      type: object
+      description: 'Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.'
+      required:
+      - rarity
+      - artwork
+      properties:
+        artwork:
+          type: string
+        rarity:
+          type: string
     FranchiseChip:
       type: object
       description: Франшиза в строке фильтра.
@@ -8292,6 +8487,25 @@ components:
           description: Код языка (`ru`, `en`, `ja`), если источник его указал.
         name:
           type: string
+    IconInfo:
+      type: object
+      required:
+      - id
+      - width
+      - levels
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 'Идентификатор иконки; его указывают в правиле (`icon_id` вместе с `icon: "custom"`).'
+        levels:
+          type: integer
+          description: Сколько уровней разрешения сохранено.
+          minimum: 0
+        width:
+          type: integer
+          format: int32
+          description: Сторона исходника, px.
     IdentifyItem:
       type: object
       required:
@@ -9221,6 +9435,44 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProfileWatching'
+    PickerItem:
+      type: object
+      required:
+      - title_id
+      - name
+      - name_orig
+      properties:
+        franchise_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Франшиза каталога (для правила `franchise_complete`); `null`, если в ней меньше двух видимых тайтлов.
+        kind:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        name_orig:
+          type: string
+        poster_url:
+          type:
+          - string
+          - 'null'
+        shikimori_id:
+          type:
+          - string
+          - 'null'
+          description: 'Внешний id Shikimori: его кладут в `ids` правила `titles`. `null` — тайтл Shikimori не знает.'
+        title_id:
+          type: integer
+          format: int64
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
     PinBody:
       type: object
       required:
@@ -9883,15 +10135,26 @@ components:
           type: integer
           format: int32
           description: Сколько единиц условия нужно (1..100000).
+        hint:
+          type:
+          - string
+          - 'null'
+          description: Намёк до получения, до 120 символов (необязательный).
         icon:
           type: string
-          description: '`bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`.'
+          description: '`bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star` или `custom` (тогда нужен `icon_id`).'
+        icon_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'Идентификатор загруженной иконки (`PUT /v1/admin/achievements/icons`); только вместе с `icon: "custom"`.'
         kind:
           type: string
         params:
           type: object
           description: |-
-            Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+            Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
             `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
         rarity:
           type: string
@@ -9899,6 +10162,9 @@ components:
         reason:
           type: string
           description: Причина изменения для аудита, 1..200 символов.
+        replies:
+          $ref: '#/components/schemas/Replies'
+          description: Реплики маскота при получении, каждая до 300 символов (необязательные).
         title:
           type: string
           description: 'Название (1..60 символов): видно после получения.'
@@ -10344,6 +10610,23 @@ components:
           type: string
           description: Telegram username бота без @ (результат getMe).
       additionalProperties: false
+    Replies:
+      type: object
+      description: 'Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.'
+      properties:
+        dramatic:
+          type:
+          - string
+          - 'null'
+        warm:
+          type:
+          - string
+          - 'null'
+        witty:
+          type:
+          - string
+          - 'null'
+      additionalProperties: false
     RevokeResult:
       type: object
       required:
@@ -10384,7 +10667,17 @@ components:
       - title
       - condition
       - enabled
+      - replies
+      - artwork
       properties:
+        artwork:
+          type: string
+          description: 'Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).'
+        artwork_url:
+          type:
+          - string
+          - 'null'
+          description: Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
         code:
           type: string
         condition:
@@ -10394,8 +10687,19 @@ components:
         goal:
           type: integer
           format: int32
+        hint:
+          type:
+          - string
+          - 'null'
+          description: Намёк, видимый до получения.
         icon:
           type: string
+        icon_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'Загруженная иконка (`icon: "custom"`).'
         kind:
           type: string
           description: '`titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.'
@@ -10407,6 +10711,9 @@ components:
           description: 'Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.'
         rarity:
           type: string
+        replies:
+          $ref: '#/components/schemas/Replies'
+          description: Реплики маскота при получении, по характеру.
         title:
           type: string
     Schedule:
@@ -10592,6 +10899,11 @@ components:
       properties:
         condition:
           type: string
+        replies:
+          oneOf:
+          - $ref: '#/components/schemas/Replies'
+            description: Реплики маскота для этой награды; null — общие по редкости.
+          - type: 'null'
         title:
           type: string
     SendResult:
@@ -10690,7 +11002,12 @@ components:
       properties:
         artwork:
           type: string
-          description: SVG в base64 без префикса.
+          description: SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
+        artwork_url:
+          type:
+          - string
+          - 'null'
+          description: 'Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).'
         code:
           type: string
         condition:
@@ -10708,6 +11025,11 @@ components:
           - type: 'null'
         rarity:
           $ref: '#/components/schemas/AchievementRarity'
+        replies:
+          oneOf:
+          - $ref: '#/components/schemas/Replies'
+            description: 'Реплики маскота: только на своей полке.'
+          - type: 'null'
         title:
           type:
           - string

@@ -34,11 +34,15 @@ describe('полка достижений', () => {
   });
 
   it('у владельца: условие видно, есть ссылка на полную коллекцию', async () => {
-    const own: Shelf = { ...shelf, items: [{ ...shelf.items[0]!, condition: 'Полностью посмотреть два сезона' }] };
-    await mount(<AchievementShelf shelf={own} self />);
+    const own: Shelf = { ...shelf, items: [{ ...shelf.items[0]!, condition: 'Полностью посмотреть два сезона', artwork_url: '/api/v1/achievements/art/x/epic', replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null } }] };
+    const { baseElement } = await mount(<AchievementShelf shelf={own} self />);
+    expect(baseElement.querySelector('img[src="/api/v1/achievements/art/x/epic?size=256"]')).not.toBeNull();
     expect(screen.getByRole('link', { name: 'Вся коллекция' })).toHaveAttribute('href', '/stats');
     await userEvent.click(screen.getByRole('button', { name: /Верный пёс/ }));
-    expect(within(await screen.findByRole('dialog', { name: 'Верный пёс' })).getByText(/Полностью посмотреть два сезона/)).toBeInTheDocument();
+    const popup = await screen.findByRole('dialog', { name: 'Верный пёс' });
+    expect(within(popup).getByText(/Полностью посмотреть два сезона/)).toBeInTheDocument();
+    expect(within(popup).getByText('Хороший мальчик.'), 'своя реплика из конструктора вместо общей').toBeInTheDocument();
+    expect(baseElement.querySelector('img[src="/api/v1/achievements/art/x/epic?size=512"]')).not.toBeNull();
   });
 
   it('пустая полка объясняет, что часть наград секретная', async () => {

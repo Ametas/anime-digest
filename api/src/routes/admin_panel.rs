@@ -10,14 +10,18 @@ use crate::{
         admin_payments::{self, PaymentList, PaymentListQuery},
         admin_users::{self, BlockResult, ReasonBody, UserList, UserListQuery},
         diary::achievements::{
-            AchievementQuery, Achievements,
+            self as achievements, AchievementQuery, Achievements,
+            icons::{self, IconInfo},
             management::{self, AchievementChange, SetAchievement},
+            picker::{self, PickerItem},
             rules_admin::{self, PutRule, RuleView},
         },
     },
     state::AppState,
 };
-use axum::{Extension, Json, extract::State};
+use axum::{Extension, Json, body::Bytes, extract::State};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 /// Пользователи: поиск по Telegram id, имени и @нику, фильтры, страницы. В ответе же счётчики для чипов фильтров.
 #[utoipa::path(
@@ -216,4 +220,80 @@ pub async fn put_achievement_rule(
     Ok(Json(
         rules_admin::put(&state.db, &principal.name, &code, body).await?,
     ))
+}
+
+/// Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+/// его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+#[utoipa::path(
+    put,path="/v1/admin/achievements/icons",tag="admin",
+    security(("service_token"=[])),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status=200,body=IconInfo),(status=400,body=Problem),(status=403,body=Problem),(status=413,description="Файл больше 8 МиБ"))
+)]
+pub async fn upload_achievement_icon(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    body: Bytes,
+) -> Result<Json<IconInfo>, ApiError> {
+    Ok(Json(icons::store(&state.db, &principal.name, &body).await?))
+}
+
+/// Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.
+#[derive(Serialize, ToSchema)]
+pub struct FrameView {
+    pub rarity: String,
+    pub artwork: &'static str,
+}
+
+#[utoipa::path(
+    get,path="/v1/admin/achievements/frames",tag="admin",
+    security(("service_token"=[])),
+    responses((status=200,body=Vec<FrameView>),(status=403,body=Problem))
+)]
+pub async fn achievement_frames() -> Json<Vec<FrameView>> {
+    Json(
+        achievements::frames()
+            .into_iter()
+            .map(|(r, artwork)| FrameView {
+                rarity: r.as_str().into(),
+                artwork,
+            })
+            .collect(),
+    )
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PickerQuery {
+    /// Часть названия, не короче 2 символов.
+    pub q: String,
+}
+
+/// Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
+#[utoipa::path(
+    get,path="/v1/admin/achievements/titles",tag="admin",
+    security(("service_token"=[])),
+    params(PickerQuery),
+    responses((status=200,body=Vec<PickerItem>),(status=400,body=Problem),(status=403,body=Problem))
+)]
+pub async fn achievement_titles(
+    State(state): State<AppState>,
+    ApiQuery(q): ApiQuery<PickerQuery>,
+) -> Result<Json<Vec<PickerItem>>, ApiError> {
+    Ok(Json(picker::search(&state.db, &q.q).await?))
+}
+
+/// Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).
+#[utoipa::path(
+    get,path="/v1/admin/achievements/art/{icon_id}/{rarity}",tag="admin",
+    security(("service_token"=[])),
+    params(("icon_id"=uuid::Uuid,Path),("rarity"=String,Path),crate::routes::achievements::ArtQuery),
+    responses((status=200,content_type="image/svg+xml",body=String),(status=404,body=Problem))
+)]
+pub async fn admin_achievement_art(
+    State(state): State<AppState>,
+    ApiPath((id, rarity)): ApiPath<(uuid::Uuid, String)>,
+    ApiQuery(q): ApiQuery<crate::routes::achievements::ArtQuery>,
+) -> Result<axum::response::Response, ApiError> {
+    crate::routes::achievements::art_response(&state, id, &rarity, q.size).await
 }

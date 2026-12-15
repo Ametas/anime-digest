@@ -2,7 +2,7 @@
 //! чтобы выданное по нему осталось. Каждое изменение пишется в аудит с причиной.
 use super::{
     art::{AchievementRarity, ICONS},
-    custom::{Kind, RuleRow},
+    custom::{Kind, Replies, RuleRow},
 };
 use crate::{
     error::ApiError,
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgPool;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 #[derive(Serialize, ToSchema)]
 pub struct RuleView {
@@ -31,13 +32,23 @@ pub struct RuleView {
     pub title: String,
     pub condition: String,
     pub enabled: bool,
+    /// Загруженная иконка (`icon: "custom"`).
+    pub icon_id: Option<Uuid>,
+    /// Намёк, видимый до получения.
+    pub hint: Option<String>,
+    /// Реплики маскота при получении, по характеру.
+    pub replies: Replies,
+    /// Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
+    pub artwork: &'static str,
+    /// Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+    pub artwork_url: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PutRule {
     pub kind: String,
-    /// Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+    /// Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
     /// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
     #[schema(value_type = Object)]
     pub params: Value,
@@ -45,8 +56,15 @@ pub struct PutRule {
     pub goal: i32,
     /// `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
     pub rarity: String,
-    /// `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`.
+    /// `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star` или `custom` (тогда нужен `icon_id`).
     pub icon: String,
+    /// Идентификатор загруженной иконки (`PUT /v1/admin/achievements/icons`); только вместе с `icon: "custom"`.
+    pub icon_id: Option<Uuid>,
+    /// Намёк до получения, до 120 символов (необязательный).
+    pub hint: Option<String>,
+    /// Реплики маскота при получении, каждая до 300 символов (необязательные).
+    #[serde(default)]
+    pub replies: Replies,
     /// Название (1..60 символов): видно после получения.
     pub title: String,
     /// Условие (1..200 символов): видно после получения.
@@ -56,8 +74,24 @@ pub struct PutRule {
     pub reason: String,
 }
 
+/// Колонки правила в одном месте: список, чтение перед правкой и ответ после неё.
+macro_rules! rule_cols {
+    () => {
+        "code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies"
+    };
+}
+
 fn view(r: RuleRow) -> RuleView {
+    let rarity = AchievementRarity::parse(&r.rarity).unwrap_or(AchievementRarity::Common);
+    let uploaded = r.icon == "custom";
+    let artwork = super::art::artwork(rarity, if uploaded { "star" } else { &r.icon }, uploaded);
+    let artwork_url = r
+        .icon_id
+        .filter(|_| uploaded)
+        .map(|id| format!("/api/v1/admin/achievements/art/{id}/{}", rarity.as_str()));
     RuleView {
+        artwork,
+        artwork_url,
         code: r.code,
         position: r.position,
         kind: r.kind,
@@ -68,11 +102,20 @@ fn view(r: RuleRow) -> RuleView {
         title: r.title,
         condition: r.condition,
         enabled: r.enabled,
+        icon_id: r.icon_id,
+        hint: r.hint,
+        replies: serde_json::from_value(r.replies).unwrap_or_default(),
     }
 }
 
 pub async fn list(db: &PgPool) -> Result<Vec<RuleView>, ApiError> {
-    let rows: Vec<RuleRow> = sqlx::query_as("select code, position, kind, params, goal, rarity, icon, title, condition, enabled from diary.achievement_rules order by position").fetch_all(db).await?;
+    let rows: Vec<RuleRow> = sqlx::query_as(concat!(
+        "select ",
+        rule_cols!(),
+        " from diary.achievement_rules order by position"
+    ))
+    .fetch_all(db)
+    .await?;
     Ok(rows.into_iter().map(view).collect())
 }
 
@@ -94,12 +137,28 @@ fn check(code: &str, b: &PutRule) -> Result<(), ApiError> {
     if AchievementRarity::parse(&b.rarity).is_none() {
         return Err(ApiError::invalid("rarity: unknown"));
     }
-    if !ICONS.contains(&b.icon.as_str()) {
-        return Err(ApiError::invalid("icon: unknown"));
+    match (b.icon.as_str(), b.icon_id) {
+        ("custom", Some(_)) => {}
+        ("custom", None) => {
+            return Err(ApiError::invalid("icon_id: required with icon \"custom\""));
+        }
+        (name, None) if ICONS.contains(&name) => {}
+        (_, Some(_)) => return Err(ApiError::invalid("icon_id: only with icon \"custom\"")),
+        _ => return Err(ApiError::invalid("icon: unknown")),
     }
     let text = |s: &str, max: usize| {
         !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
     };
+    let reply_ok = |r: &Option<String>| r.as_deref().is_none_or(|t| text(t, 300));
+    if !b.hint.as_deref().is_none_or(|h| text(h, 120))
+        || !reply_ok(&b.replies.witty)
+        || !reply_ok(&b.replies.warm)
+        || !reply_ok(&b.replies.dramatic)
+    {
+        return Err(ApiError::invalid(
+            "hint: 1..120 chars, replies: 1..300 chars each, plain text",
+        ));
+    }
     if !text(&b.title, 60) || !text(&b.condition, 200) {
         return Err(ApiError::invalid(
             "title: 1..60 chars, condition: 1..200 chars, plain text",
@@ -124,13 +183,21 @@ pub async fn put(
     sqlx::query("lock table diary.achievement_rules in share row exclusive mode")
         .execute(&mut *tx)
         .await?;
-    let old: Option<RuleRow> = sqlx::query_as("select code, position, kind, params, goal, rarity, icon, title, condition, enabled from diary.achievement_rules where code = $1").bind(code).fetch_optional(&mut *tx).await?;
+    let old: Option<RuleRow> = sqlx::query_as(concat!(
+        "select ",
+        rule_cols!(),
+        " from diary.achievement_rules where code = $1"
+    ))
+    .bind(code)
+    .fetch_optional(&mut *tx)
+    .await?;
     let row: RuleRow = sqlx::query_as(
-        "insert into diary.achievement_rules (code, position, kind, params, goal, rarity, icon, title, condition, enabled)
-         values ($1, coalesce((select max(position) from diary.achievement_rules), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9)
+        concat!("insert into diary.achievement_rules (code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies)
+         values ($1, coalesce((select max(position) from diary.achievement_rules), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          on conflict (code) do update set kind = excluded.kind, params = excluded.params, goal = excluded.goal, rarity = excluded.rarity,
-             icon = excluded.icon, title = excluded.title, condition = excluded.condition, enabled = excluded.enabled, updated_at = now()
-         returning code, position, kind, params, goal, rarity, icon, title, condition, enabled",
+             icon = excluded.icon, title = excluded.title, condition = excluded.condition, enabled = excluded.enabled,
+             icon_id = excluded.icon_id, hint = excluded.hint, replies = excluded.replies, updated_at = now()
+         returning ", rule_cols!()),
     )
     .bind(code)
     .bind(&body.kind)
@@ -141,10 +208,13 @@ pub async fn put(
     .bind(body.title.trim())
     .bind(body.condition.trim())
     .bind(body.enabled)
+    .bind(body.icon_id)
+    .bind(body.hint.as_deref().map(str::trim))
+    .bind(serde_json::to_value(&body.replies).unwrap_or_default())
     .fetch_one(&mut *tx)
     .await?;
-    let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "title": row.title, "condition": row.condition, "enabled": row.enabled, "reason": reason});
-    let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "title": o.title, "condition": o.condition, "enabled": o.enabled}));
+    let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "icon_id": row.icon_id, "title": row.title, "condition": row.condition, "hint": row.hint, "replies": row.replies, "enabled": row.enabled, "reason": reason});
+    let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "icon_id": o.icon_id, "title": o.title, "condition": o.condition, "hint": o.hint, "replies": o.replies, "enabled": o.enabled}));
     events::audit(
         &mut tx,
         "admin",

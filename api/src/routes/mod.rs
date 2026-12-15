@@ -85,6 +85,10 @@ pub fn router(state: AppState) -> Router {
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))
         .route("/me/achievements", get(achievements::my_achievements))
+        .route(
+            "/achievements/art/{icon_id}/{rarity}",
+            get(achievements::art),
+        )
         .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
@@ -332,6 +336,24 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/admin/achievements/rules",
             get(admin_panel::achievement_rules),
+        )
+        .route(
+            "/admin/achievements/icons",
+            put(admin_panel::upload_achievement_icon).layer(DefaultBodyLimit::max(
+                crate::services::diary::achievements::icons::MAX_BYTES + 64 * 1024,
+            )),
+        )
+        .route(
+            "/admin/achievements/frames",
+            get(admin_panel::achievement_frames),
+        )
+        .route(
+            "/admin/achievements/art/{icon_id}/{rarity}",
+            get(admin_panel::admin_achievement_art),
+        )
+        .route(
+            "/admin/achievements/titles",
+            get(admin_panel::achievement_titles),
         )
         .route(
             "/admin/achievements/rules/{code}",
