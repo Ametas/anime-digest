@@ -17,6 +17,7 @@ create table if not exists diary.achievement_icon_levels (
 
 alter table diary.achievement_rules drop constraint if exists achievement_rules_icon_check;
 alter table diary.achievement_rules drop constraint if exists achievement_rules_kind_check;
+alter table diary.achievement_rules drop constraint if exists achievement_rules_icon_id_check;
 alter table diary.achievement_rules
     add column if not exists icon_id uuid references diary.achievement_icons (id),
     -- намёк, видимый до получения (необязательный)
@@ -27,3 +28,4 @@ alter table diary.achievement_rules
     add constraint achievement_rules_icon_check check (icon in ('bolt', 'calendar', 'credits', 'degree', 'heart', 'manga', 'paw', 'planet', 'play', 'star', 'custom')),
     add constraint achievement_rules_icon_id_check check ((icon = 'custom') = (icon_id is not null)),
     add constraint achievement_rules_kind_check check (kind in ('titles', 'genre_completed', 'dropped_early', 'returned', 'planned_pile', 'franchise_complete'));
+create index if not exists achievement_rules_icon_idx on diary.achievement_rules (icon_id) where icon_id is not null;
