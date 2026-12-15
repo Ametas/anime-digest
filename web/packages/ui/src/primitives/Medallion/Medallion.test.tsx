@@ -11,6 +11,11 @@ it('добавляет знак вопроса только для скрыто�
   expect(screen.getByText('Редкая')).toBeInTheDocument();
 });
 
+it('в компактном виде подпись остаётся для скринридера, но не занимает места', () => {
+  render(<Medallion tone="epic" label="Эпическая" artwork="YWJj" compact />);
+  expect(screen.getByText('Эпическая').parentElement).toHaveAttribute('data-compact', 'true');
+});
+
 it('при анимации повторно использует тот же ресурс и заменяет центральный слой у секрета', () => {
   const props = { tone: 'epic', label: 'Эпическая', artwork: 'YWJj', motion: 'reveal' } as const;
   const { rerender } = render(<Medallion {...props} />);

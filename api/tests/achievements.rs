@@ -188,7 +188,7 @@ async fn rules_are_edited_by_admins_only_validated_and_audited(pool: PgPool) {
         bad(rule(2), "rarity", json!("divine")),
         bad(rule(2), "goal", json!(0)),
         bad(rule(2), "title", json!("  ")),
-        bad(rule(2), "reason", json!("")),
+        bad(rule(2), "reason", json!("ж".repeat(201))),
     ] {
         assert_eq!(
             admin(
@@ -252,6 +252,67 @@ async fn rules_are_edited_by_admins_only_validated_and_audited(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(n, 2, "аудит по каждому изменению");
+    // причина собирается сама из того, что поменялось; комментарий дописывается
+    let reasons: Vec<String> = sqlx::query_scalar(
+        "select after_data->>'reason' from hub.audit_log where action = 'achievement_rule.put' order by id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(reasons[0], "Создана награда «Тетрадь». Новая награда");
+    assert!(
+        reasons[1].starts_with("Изменено: ")
+            && reasons[1].contains("выключена")
+            && reasons[1].ends_with(". Пауза"),
+        "{reasons:?}"
+    );
+    // без комментария и без изменений журнал не засоряется; без комментария причина — только автотекст
+    let mut same = json!({"kind": "returned", "params": {}, "goal": 1, "rarity": "rare", "icon": "heart", "title": "Блудный зритель", "condition": "Вернуться", "enabled": false});
+    assert_eq!(
+        admin(
+            &app,
+            Method::PUT,
+            &format!("{path}/prodigal"),
+            Some(same.clone())
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    same["enabled"] = json!(true);
+    assert_eq!(
+        admin(&app, Method::PUT, &format!("{path}/prodigal"), Some(same))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let last: String = sqlx::query_scalar(
+        "select after_data->>'reason' from hub.audit_log where action = 'achievement_rule.put' order by id desc limit 1",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(last, "Изменено: включена");
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from hub.audit_log where action = 'achievement_rule.put'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 3, "повтор без изменений в аудит не идёт");
+    // имена тайтлов и франшиз приходят вместе с правилом
+    let list = admin(&app, Method::GET, path, None).await;
+    let dn = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["code"] == "death_note")
+        .unwrap();
+    assert!(
+        dn["titles"].is_array() && dn["titles"][0]["id"] == "1535",
+        "{dn}"
+    );
 }
 
 fn png(w: u32, h: u32) -> Vec<u8> {
@@ -483,6 +544,19 @@ async fn a_franchise_rule_counts_main_story_titles_only_and_the_picker_finds_tit
         .await
         .status,
         StatusCode::OK
+    );
+    let listed = admin(&app, Method::GET, "/v1/admin/achievements/rules", None).await;
+    let saga = listed
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["code"] == "zeta_saga")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        saga["franchise"]["name"], "Zeta Saga",
+        "название франшизы — первого видимого тайтла: {saga}"
     );
     entry(&app, uid, ids[0], "completed", 12).await;
     let half = find(&collection(&app, U).await, "secret_7");

@@ -2013,6 +2013,19 @@ type MonthPoint struct {
 	Month string `json:"month"`
 }
 
+// NamedFranchise defines model for NamedFranchise.
+type NamedFranchise struct {
+	Id   int64   `json:"id"`
+	Name *string `json:"name"`
+}
+
+// NamedTitle defines model for NamedTitle.
+type NamedTitle struct {
+	// Id Внешний id Shikimori.
+	Id   string  `json:"id"`
+	Name *string `json:"name"`
+}
+
 // NamesSaved defines model for NamesSaved.
 type NamesSaved struct {
 	// Saved Сколько имён записано (чужие, известные и пустые пропускаются).
@@ -2621,8 +2634,8 @@ type PutRule struct {
 	// Rarity `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
 	Rarity string `json:"rarity"`
 
-	// Reason Причина изменения для аудита, 1..200 символов.
-	Reason string `json:"reason"`
+	// Reason Комментарий к изменению (необязательный, до 200 символов). В аудит и так пишется автоматическая запись о том, что именно изменилось; комментарий добавляется к ней.
+	Reason *string `json:"reason"`
 
 	// Replies Реплики маскота при получении, каждая до 300 символов (необязательные).
 	Replies *Replies `json:"replies,omitempty"`
@@ -2898,11 +2911,12 @@ type RuleView struct {
 	Artwork string `json:"artwork"`
 
 	// ArtworkUrl Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
-	ArtworkUrl *string `json:"artwork_url"`
-	Code       string  `json:"code"`
-	Condition  string  `json:"condition"`
-	Enabled    bool    `json:"enabled"`
-	Goal       int32   `json:"goal"`
+	ArtworkUrl *string         `json:"artwork_url"`
+	Code       string          `json:"code"`
+	Condition  string          `json:"condition"`
+	Enabled    bool            `json:"enabled"`
+	Franchise  *NamedFranchise `json:"franchise"`
+	Goal       int32           `json:"goal"`
 
 	// Hint Намёк, видимый до получения.
 	Hint *string `json:"hint"`
@@ -2922,6 +2936,9 @@ type RuleView struct {
 	// Replies Реплики маскота при получении, по характеру.
 	Replies Replies `json:"replies"`
 	Title   string  `json:"title"`
+
+	// Titles Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
+	Titles []NamedTitle `json:"titles"`
 }
 
 // Schedule defines model for Schedule.

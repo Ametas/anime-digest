@@ -10,6 +10,8 @@ export interface MedallionProps {
   mystery?: boolean;
   dim?: boolean;
   label: string;
+  /** Подпись редкости не рисуется, но остаётся для скринридера: для плотных списков, где редкость показана рядом. */
+  compact?: boolean;
   diskRef?: DiskRef;
   origin?: DiskRef;
   returning?: boolean;
@@ -17,11 +19,11 @@ export interface MedallionProps {
 }
 
 /** Декоративная иллюстрация с подписью. Одинакова для витрины и компактной строки. */
-export function Medallion({ artwork, artworkUrl, tone, mystery, dim, label, motion, diskRef, origin, returning }: MedallionProps) {
+export function Medallion({ artwork, artworkUrl, tone, mystery, dim, label, compact, motion, diskRef, origin, returning }: MedallionProps) {
   const target = useFlight(origin, returning);
   const src = artworkUrl || `data:image/svg+xml;base64,${artwork}`;
   return (
-    <span className={styles.root} data-tone={tone} data-motion={motion} data-dim={dim || undefined}>
+    <span className={styles.root} data-tone={tone} data-motion={motion} data-dim={dim || undefined} data-compact={compact || undefined}>
       <span className={styles.label}>{label}</span>
       <span ref={diskRef ?? target} className={styles.disk} aria-hidden="true">
         <img className={styles.frame} src={src} alt="" loading={origin ? 'eager' : 'lazy'} width={160} height={160} />

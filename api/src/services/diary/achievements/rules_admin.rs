@@ -4,16 +4,11 @@ use super::{
     art::{AchievementRarity, ICONS},
     custom::{Kind, Replies, RuleRow},
 };
-use crate::{
-    error::ApiError,
-    services::{
-        admin_users::{ReasonBody, clean_reason},
-        events,
-    },
-};
+use crate::{error::ApiError, services::events};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgPool;
+use std::collections::HashMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -42,6 +37,23 @@ pub struct RuleView {
     pub artwork: &'static str,
     /// Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
     pub artwork_url: Option<String>,
+    /// Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
+    pub titles: Vec<NamedTitle>,
+    /// Франшиза правила `franchise_complete` с названием (по первому тайтлу).
+    pub franchise: Option<NamedFranchise>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct NamedTitle {
+    /// Внешний id Shikimori.
+    pub id: String,
+    pub name: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct NamedFranchise {
+    pub id: i64,
+    pub name: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -70,8 +82,8 @@ pub struct PutRule {
     /// Условие (1..200 символов): видно после получения.
     pub condition: String,
     pub enabled: bool,
-    /// Причина изменения для аудита, 1..200 символов.
-    pub reason: String,
+    /// Комментарий к изменению (необязательный, до 200 символов). В аудит и так пишется автоматическая запись о том, что именно изменилось; комментарий добавляется к ней.
+    pub reason: Option<String>,
 }
 
 /// Колонки правила в одном месте: список, чтение перед правкой и ответ после неё.
@@ -81,7 +93,7 @@ macro_rules! rule_cols {
     };
 }
 
-fn view(r: RuleRow) -> RuleView {
+fn view(r: RuleRow, names: &Names) -> RuleView {
     let rarity = AchievementRarity::parse(&r.rarity).unwrap_or(AchievementRarity::Common);
     let uploaded = r.icon == "custom";
     let artwork = super::art::artwork(rarity, if uploaded { "star" } else { &r.icon }, uploaded);
@@ -89,9 +101,12 @@ fn view(r: RuleRow) -> RuleView {
         .icon_id
         .filter(|_| uploaded)
         .map(|id| format!("/api/v1/admin/achievements/art/{id}/{}", rarity.as_str()));
+    let (titles, franchise) = names.of(&r);
     RuleView {
         artwork,
         artwork_url,
+        titles,
+        franchise,
         code: r.code,
         position: r.position,
         kind: r.kind,
@@ -108,6 +123,102 @@ fn view(r: RuleRow) -> RuleView {
     }
 }
 
+/// Названия из каталога для правил: тайтлы по внешним id Shikimori и франшизы (название берут у первого по выходу видимого тайтла).
+#[derive(Default)]
+struct Names {
+    titles: HashMap<String, String>,
+    franchises: HashMap<i64, String>,
+}
+
+impl Names {
+    async fn load(db: &PgPool, rows: &[&RuleRow]) -> Result<Self, ApiError> {
+        let mut ids: Vec<String> = Vec::new();
+        let mut franchises: Vec<i64> = Vec::new();
+        for r in rows {
+            match Kind::parse(&r.kind, &r.params) {
+                Ok(Kind::Titles { ids: i }) => ids.extend(i),
+                Ok(Kind::FranchiseComplete { franchise_id, .. }) => franchises.push(franchise_id),
+                _ => {}
+            }
+        }
+        let titles: Vec<(String, String)> = sqlx::query_as(
+            "select x.external_id, coalesce(t.name_ru, t.name_orig) from catalog.title_external_ids x
+               join catalog.titles t on t.id = x.title_id
+              where x.provider = 'shikimori' and x.media_type = 'anime' and x.external_id = any($1)",
+        )
+        .bind(&ids)
+        .fetch_all(db)
+        .await?;
+        let franchises: Vec<(i64, String)> = sqlx::query_as(
+            "select distinct on (ft.franchise_id) ft.franchise_id, coalesce(t.name_ru, t.name_orig)
+               from catalog.franchise_titles ft join catalog.titles t on t.id = ft.title_id
+              where ft.franchise_id = any($1)
+              order by ft.franchise_id, t.aired_on nulls last, t.id",
+        )
+        .bind(&franchises)
+        .fetch_all(db)
+        .await?;
+        Ok(Self {
+            titles: titles.into_iter().collect(),
+            franchises: franchises.into_iter().collect(),
+        })
+    }
+
+    fn of(&self, r: &RuleRow) -> (Vec<NamedTitle>, Option<NamedFranchise>) {
+        match Kind::parse(&r.kind, &r.params) {
+            Ok(Kind::Titles { ids }) => (
+                ids.into_iter()
+                    .map(|id| NamedTitle {
+                        name: self.titles.get(&id).cloned(),
+                        id,
+                    })
+                    .collect(),
+                None,
+            ),
+            Ok(Kind::FranchiseComplete { franchise_id, .. }) => (
+                Vec::new(),
+                Some(NamedFranchise {
+                    id: franchise_id,
+                    name: self.franchises.get(&franchise_id).cloned(),
+                }),
+            ),
+            _ => (Vec::new(), None),
+        }
+    }
+}
+
+/// Что изменилось в правиле, словами для аудита («Изменено: название, иконка»); новое правило — «Создана награда».
+fn summary(old: Option<&RuleRow>, new: &RuleRow) -> Option<String> {
+    let Some(o) = old else {
+        return Some(format!("Создана награда «{}»", new.title));
+    };
+    let changes = [
+        (o.title != new.title, "название"),
+        (o.condition != new.condition, "условие"),
+        (o.hint != new.hint, "намёк"),
+        (
+            o.kind != new.kind || o.params != new.params || o.goal != new.goal,
+            "правило",
+        ),
+        (o.rarity != new.rarity, "редкость"),
+        (o.icon != new.icon || o.icon_id != new.icon_id, "иконка"),
+        (o.replies != new.replies, "реплики"),
+    ];
+    let mut parts: Vec<&str> = changes
+        .iter()
+        .filter(|(c, _)| *c)
+        .map(|(_, n)| *n)
+        .collect();
+    if o.enabled != new.enabled {
+        parts.push(if new.enabled {
+            "включена"
+        } else {
+            "выключена"
+        });
+    }
+    (!parts.is_empty()).then(|| format!("Изменено: {}", parts.join(", ")))
+}
+
 pub async fn list(db: &PgPool) -> Result<Vec<RuleView>, ApiError> {
     let rows: Vec<RuleRow> = sqlx::query_as(concat!(
         "select ",
@@ -116,7 +227,8 @@ pub async fn list(db: &PgPool) -> Result<Vec<RuleView>, ApiError> {
     ))
     .fetch_all(db)
     .await?;
-    Ok(rows.into_iter().map(view).collect())
+    let names = Names::load(db, &rows.iter().collect::<Vec<_>>()).await?;
+    Ok(rows.into_iter().map(|r| view(r, &names)).collect())
 }
 
 fn check(code: &str, b: &PutRule) -> Result<(), ApiError> {
@@ -174,10 +286,14 @@ pub async fn put(
     body: PutRule,
 ) -> Result<RuleView, ApiError> {
     check(code, &body)?;
-    let reason_body = ReasonBody {
-        reason: body.reason.clone(),
-    };
-    let reason = clean_reason(&reason_body)?;
+    let comment = body
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty());
+    if comment.is_some_and(|c| c.chars().count() > 200 || c.chars().any(char::is_control)) {
+        return Err(ApiError::invalid("reason: up to 200 characters"));
+    }
     let mut tx = db.begin().await?;
     // номера выдаются по очереди; два параллельных создания разведёт блокировка таблицы правил
     sqlx::query("lock table diary.achievement_rules in share row exclusive mode")
@@ -213,19 +329,30 @@ pub async fn put(
     .bind(serde_json::to_value(&body.replies).unwrap_or_default())
     .fetch_one(&mut *tx)
     .await?;
-    let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "icon_id": row.icon_id, "title": row.title, "condition": row.condition, "hint": row.hint, "replies": row.replies, "enabled": row.enabled, "reason": reason});
-    let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "icon_id": o.icon_id, "title": o.title, "condition": o.condition, "hint": o.hint, "replies": o.replies, "enabled": o.enabled}));
-    events::audit(
-        &mut tx,
-        "admin",
-        actor,
-        "achievement_rule.put",
-        "achievement_rule",
-        code,
-        before,
-        Some(new),
-    )
-    .await?;
+    // причину пишем сами по тому, что изменилось; комментарий админа дописывается; повторное сохранение того же правила в аудит не идёт
+    if let Some(what) = summary(old.as_ref(), &row) {
+        let reason: String = match comment {
+            Some(c) => format!("{what}. {c}"),
+            None => what,
+        }
+        .chars()
+        .take(200)
+        .collect();
+        let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "icon_id": row.icon_id, "title": row.title, "condition": row.condition, "hint": row.hint, "replies": row.replies, "enabled": row.enabled, "reason": reason});
+        let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "icon_id": o.icon_id, "title": o.title, "condition": o.condition, "hint": o.hint, "replies": o.replies, "enabled": o.enabled}));
+        events::audit(
+            &mut tx,
+            "admin",
+            actor,
+            "achievement_rule.put",
+            "achievement_rule",
+            code,
+            before,
+            Some(new),
+        )
+        .await?;
+    }
     tx.commit().await?;
-    Ok(view(row))
+    let names = Names::load(db, &[&row]).await?;
+    Ok(view(row, &names))
 }

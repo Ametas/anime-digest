@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Field, SettingRow, Switch } from '@anime-hub/ui';
+import { Button, Field, SettingRow, Switch } from '@anime-hub/ui';
 import type { ParamsDraft } from './params';
 import { TitlePicker } from './TitlePicker';
 import styles from './Awards.module.css';
@@ -10,17 +10,22 @@ export function KindParams({ kind, value, onChange }: { kind: string; value: Par
   if (kind === 'titles') {
     return (
       <div className={styles.params}>
-        <ul className={styles.chosen}>
-          {value.titles.map((title) => (
-            <li key={title.id}>
-              <Badge tone="lav">{title.name}</Badge>
-              <Button size="sm" aria-label={t('awards.picker.remove', { name: title.name })} onClick={() => onChange({ ...value, titles: value.titles.filter((x) => x.id !== title.id) })}>×</Button>
-            </li>
-          ))}
-        </ul>
+        {value.titles.length === 0 ? <p className={styles.muted}>{t('awards.params.noTitles')}</p> : (
+          <ul className={styles.chosen} aria-label={t('awards.params.chosen')}>
+            {value.titles.map((title) => (
+              <li key={title.id} className={styles.pick}>
+                <span className={styles.hitText}>
+                  <b>{title.name ?? t('awards.params.unknownTitle')}</b>
+                  <span className={styles.muted}>Shikimori {title.id}</span>
+                </span>
+                <Button size="sm" aria-label={t('awards.picker.remove', { name: title.name ?? title.id })} onClick={() => onChange({ ...value, titles: value.titles.filter((x) => x.id !== title.id) })}>{t('awards.picker.removeShort')}</Button>
+              </li>
+            ))}
+          </ul>
+        )}
         <TitlePicker
           actionLabel={t('awards.picker.add')}
-          accept={(item) => item.shikimori_id != null && !value.titles.some((x) => x.id === item.shikimori_id)}
+          blocked={(item) => (item.shikimori_id == null ? 'noShikimori' : value.titles.some((x) => x.id === item.shikimori_id) ? 'added' : null)}
           onPick={(item) => onChange({ ...value, titles: [...value.titles, { id: item.shikimori_id!, name: item.name }] })}
         />
         <p className={styles.muted}>{t('awards.params.titlesHint')}</p>
@@ -30,10 +35,10 @@ export function KindParams({ kind, value, onChange }: { kind: string; value: Par
   if (kind === 'franchise_complete') {
     return (
       <div className={styles.params}>
-        {value.franchise && <p><Badge tone="lav">{value.franchise.name}</Badge></p>}
+        {value.franchise && <p className={styles.pick}><span className={styles.hitText}><b>{value.franchise.name}</b><span className={styles.muted}>{t('awards.params.franchiseId', { id: value.franchise.id })}</span></span></p>}
         <TitlePicker
           actionLabel={t('awards.picker.choose')}
-          accept={(item) => item.franchise_id != null}
+          blocked={(item) => (item.franchise_id == null ? 'noFranchise' : null)}
           onPick={(item) => onChange({ ...value, franchise: { id: item.franchise_id!, name: item.name } })}
         />
         <SettingRow title={t('awards.params.all')} hint={t('awards.params.allHint')}>

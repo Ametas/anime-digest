@@ -1653,6 +1653,16 @@ export interface components {
             missing: string;
             title: string;
         };
+        NamedFranchise: {
+            /** Format: int64 */
+            id: number;
+            name?: string | null;
+        };
+        NamedTitle: {
+            /** @description Внешний id Shikimori. */
+            id: string;
+            name?: string | null;
+        };
         Overview: {
             money: components["schemas"]["OverviewMoney"];
             /** Format: int64 */
@@ -1976,8 +1986,8 @@ export interface components {
             params: Record<string, never>;
             /** @description `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`. */
             rarity: string;
-            /** @description Причина изменения для аудита, 1..200 символов. */
-            reason: string;
+            /** @description Комментарий к изменению (необязательный, до 200 символов). В аудит и так пишется автоматическая запись о том, что именно изменилось; комментарий добавляется к ней. */
+            reason?: string | null;
             /** @description Реплики маскота при получении, каждая до 300 символов (необязательные). */
             replies?: components["schemas"]["Replies"];
             /** @description Название (1..60 символов): видно после получения. */
@@ -2087,6 +2097,7 @@ export interface components {
             code: string;
             condition: string;
             enabled: boolean;
+            franchise?: components["schemas"]["NamedFranchise"] | null;
             /** Format: int32 */
             goal: number;
             /** @description Намёк, видимый до получения. */
@@ -2109,6 +2120,8 @@ export interface components {
             /** @description Реплики маскота при получении, по характеру. */
             replies: components["schemas"]["Replies"];
             title: string;
+            /** @description Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия. */
+            titles: components["schemas"]["NamedTitle"][];
         };
         SecretDetails: {
             condition: string;
