@@ -8,8 +8,10 @@ use common::{
     Resp, TOK_ADMIN, TOK_DIARY, TestApp,
     shiki::{Fixture, MockShiki},
 };
+use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::io::Cursor;
 
 const U: i64 = 9301;
 
@@ -250,4 +252,277 @@ async fn rules_are_edited_by_admins_only_validated_and_audited(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(n, 2, "аудит по каждому изменению");
+}
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    DynamicImage::ImageRgba8(RgbaImage::from_pixel(w, h, Rgba([180, 40, 120, 255])))
+        .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+async fn upload(app: &TestApp, token: &str, user: Option<i64>, body: Vec<u8>) -> Resp {
+    let (status, headers, bytes) = app
+        .raw(
+            Method::PUT,
+            "/v1/admin/achievements/icons",
+            token,
+            user,
+            body,
+        )
+        .await;
+    Resp {
+        status,
+        headers,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    }
+}
+
+fn custom_rule(icon_id: &str, kind: Value, params: Value, goal: i32) -> Value {
+    json!({"kind": kind, "params": params, "goal": goal, "rarity": "epic", "icon": "custom", "icon_id": icon_id,
+           "title": "Свой значок", "condition": "Условие своего значка", "hint": "Два сезона и никакой жалости",
+           "replies": {"witty": "Хороший мальчик.", "dramatic": "Так вершатся легенды."},
+           "enabled": true, "reason": "Проверка"})
+}
+
+#[sqlx::test]
+async fn an_uploaded_icon_is_cut_into_levels_validated_and_served_inside_the_frame(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    assert_eq!(
+        upload(&app, TOK_DIARY, Some(U), png(1024, 1024))
+            .await
+            .status,
+        StatusCode::FORBIDDEN,
+        "только админ"
+    );
+    for bad in [
+        png(1024, 512),
+        png(256, 256),
+        b"not an image".to_vec(),
+        b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(),
+    ] {
+        assert_eq!(
+            upload(&app, TOK_ADMIN, None, bad).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let ok = upload(&app, TOK_ADMIN, None, png(1024, 1024)).await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.body);
+    assert_eq!(
+        (ok.body["levels"].clone(), ok.body["width"].clone()),
+        (json!(4), json!(1024))
+    );
+    let id = ok.body["id"].as_str().unwrap().to_string();
+
+    // иконка, не привязанная к включённому правилу, не отдаётся
+    let art = format!("/v1/achievements/art/{id}/epic");
+    assert_eq!(
+        app.get(&art, TOK_DIARY, U).await.status,
+        StatusCode::NOT_FOUND
+    );
+    // custom требует icon_id и наоборот
+    let rule = custom_rule(&id, json!("planned_pile"), json!({}), 1);
+    let mut no_id = rule.clone();
+    no_id["icon_id"] = Value::Null;
+    let mut stray = rule.clone();
+    stray["icon"] = json!("star");
+    for body in [no_id, stray] {
+        assert_eq!(
+            admin(
+                &app,
+                Method::PUT,
+                "/v1/admin/achievements/rules/eternal_plan",
+                Some(body)
+            )
+            .await
+            .status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        admin(
+            &app,
+            Method::PUT,
+            "/v1/admin/achievements/rules/eternal_plan",
+            Some(rule)
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    let (status, headers, bytes) = app
+        .raw(
+            Method::GET,
+            &format!("{art}?size=512"),
+            TOK_DIARY,
+            Some(U),
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/svg+xml");
+    assert!(
+        headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
+    let svg = String::from_utf8(bytes).unwrap();
+    assert!(
+        svg.contains("data:image/png;base64,") && svg.contains("<svg"),
+        "иконка встроена в рамку: {svg:.120}"
+    );
+    assert_eq!(
+        app.get(
+            "/v1/achievements/art/00000000-0000-0000-0000-000000000000/epic",
+            TOK_DIARY,
+            U
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get(&format!("/v1/achievements/art/{id}/divine"), TOK_DIARY, U)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let frames = admin(&app, Method::GET, "/v1/admin/achievements/frames", None).await;
+    assert_eq!(frames.body.as_array().unwrap().len(), 6);
+}
+
+#[sqlx::test]
+async fn hint_is_shown_while_closed_and_replies_and_art_only_after_receiving(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let uid = app.user_id(U).await;
+    let id = upload(&app, TOK_ADMIN, None, png(1024, 1024)).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let put = admin(
+        &app,
+        Method::PUT,
+        "/v1/admin/achievements/rules/eternal_plan",
+        Some(custom_rule(&id, json!("planned_pile"), json!({}), 1)),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    let closed = find(&collection(&app, U).await, "secret_6");
+    assert_eq!(closed["hint"], "Два сезона и никакой жалости");
+    assert!(
+        closed["reveal"].is_null() && closed["artwork_url"].is_null(),
+        "закрытое не раскрывает ни реплик, ни картинки: {closed}"
+    );
+    entry(&app, uid, title(&app, 93000).await, "planned", 0).await;
+    let open = find(&collection(&app, U).await, "eternal_plan");
+    assert_eq!(open["reveal"]["replies"]["witty"], "Хороший мальчик.");
+    assert!(open["reveal"]["replies"]["warm"].is_null());
+    assert!(open["hint"].is_null());
+    assert_eq!(
+        open["artwork_url"],
+        format!("/api/v1/achievements/art/{id}/epic")
+    );
+    let bad = custom_rule(&id, json!("planned_pile"), json!({}), 1);
+    let mut long = bad.clone();
+    long["replies"] = json!({"witty": "я".repeat(301)});
+    assert_eq!(
+        admin(
+            &app,
+            Method::PUT,
+            "/v1/admin/achievements/rules/eternal_plan",
+            Some(long)
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test]
+async fn a_franchise_rule_counts_main_story_titles_only_and_the_picker_finds_titles(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let uid = app.user_id(U).await;
+    let mut ids = Vec::new();
+    for (n, name) in [
+        (94001, "Zeta Saga"),
+        (94002, "Zeta Saga 2"),
+        (94003, "Zeta Saga Special"),
+    ] {
+        ids.push(
+            app.seed(&Fixture::new(n, name, name, "released").episodes(12, 12))
+                .await,
+        );
+    }
+    let franchise: i64 =
+        sqlx::query_scalar("insert into catalog.franchises default values returning id")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        sqlx::query("insert into catalog.franchise_titles (title_id, franchise_id, side_story) values ($1, $2, $3)")
+            .bind(id)
+            .bind(franchise)
+            .bind(i == 2)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let rule = json!({"kind": "franchise_complete", "params": {"franchise_id": franchise, "all": true}, "goal": 1, "rarity": "legendary",
+                      "icon": "paw", "title": "Сага", "condition": "Досмотреть основную историю саги", "enabled": true, "reason": "Проверка"});
+    assert_eq!(
+        admin(
+            &app,
+            Method::PUT,
+            "/v1/admin/achievements/rules/zeta_saga",
+            Some(rule)
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    entry(&app, uid, ids[0], "completed", 12).await;
+    let half = find(&collection(&app, U).await, "secret_7");
+    assert_eq!(half["hidden"], true, "одна из двух частей основной истории");
+    entry(&app, uid, ids[1], "completed", 12).await;
+    assert_eq!(
+        find(&collection(&app, U).await, "zeta_saga")["unlocked"],
+        true,
+        "спешл не нужен"
+    );
+    // подбор: название, внешний id Shikimori и франшиза
+    let hits = admin(
+        &app,
+        Method::GET,
+        "/v1/admin/achievements/titles?q=Zeta%20Saga",
+        None,
+    )
+    .await;
+    assert_eq!(hits.status, StatusCode::OK, "{}", hits.body);
+    let first = &hits.body.as_array().unwrap()[0];
+    assert!(
+        first["shikimori_id"].is_string() && first["franchise_id"] == json!(franchise),
+        "{first}"
+    );
+    assert_eq!(
+        admin(&app, Method::GET, "/v1/admin/achievements/titles?q=z", None)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        app.call(
+            Method::GET,
+            "/v1/admin/achievements/titles?q=Zeta",
+            Some(TOK_DIARY),
+            Some(U),
+            None
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
 }

@@ -36,6 +36,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/achievements/art/{icon_id}/{rarity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Картинка награды с загруженной иконкой (SVG: фон, иконка и рамка редкости). Ссылку отдают коллекция и полка профиля; она не меняется,
+         *     пока не меняется иконка, поэтому кешируется надолго. Иконка выключенного правила не отдаётся.
+         */
+        get: operations["art"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/access/passkey/options": {
         parameters: {
             query?: never;
@@ -1899,8 +1919,10 @@ export interface components {
             link_id: number;
         };
         Achievement: {
-            /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
+            /** @description SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`. */
             artwork: string;
+            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
+            artwork_url?: string | null;
             /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
             /** Format: int64 */
@@ -1909,6 +1931,8 @@ export interface components {
             granted?: boolean | null;
             /** @description Пока true, название, условие, прогресс и иллюстрация скрыты. */
             hidden: boolean;
+            /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
+            hint?: string | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -1923,7 +1947,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -3345,6 +3369,12 @@ export interface components {
             /** @description Telegram username бота без @ (результат getMe). */
             username: string;
         };
+        /** @description Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости. */
+        Replies: {
+            dramatic?: string | null;
+            warm?: string | null;
+            witty?: string | null;
+        };
         RewardInfo: {
             /** Format: int64 */
             days: number;
@@ -3439,6 +3469,7 @@ export interface components {
         SearchStatus: "ok" | "empty" | "unavailable" | "rate_limited";
         SecretDetails: {
             condition: string;
+            replies?: components["schemas"]["Replies"] | null;
             title: string;
         };
         SendResult: {
@@ -3483,8 +3514,10 @@ export interface components {
             unlocked: number;
         };
         ShelfItem: {
-            /** @description SVG в base64 без префикса. */
+            /** @description SVG в base64 без префикса (у награды с загруженной иконкой только рамка). */
             artwork: string;
+            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). */
+            artwork_url?: string | null;
             code: string;
             /** @description Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого. */
             condition?: string | null;
@@ -3492,6 +3525,7 @@ export interface components {
             goal: number;
             metric?: components["schemas"]["AchievementMetric"] | null;
             rarity: components["schemas"]["AchievementRarity"];
+            replies?: components["schemas"]["Replies"] | null;
             /** @description Название секретной награды; у обычных `null`: клиент подписывает их по `code`. */
             title?: string | null;
             /** Format: date-time */
@@ -4211,6 +4245,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    art: {
+        parameters: {
+            query?: {
+                /** @description Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                icon_id: string;
+                /** @description common, uncommon, rare, epic, legendary, mythic */
+                rarity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

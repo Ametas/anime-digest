@@ -2,6 +2,42 @@
 // Файл создаёт `make gen` (web/packages/api/scripts/gen.mjs). Руками не правим.
 
 export interface paths {
+    "/v1/admin/achievements/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["achievement_frames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/achievements/icons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Загрузить иконку награды: тело запроса — квадратный PNG, JPEG или WebP от 512 до 4096 px (редактор делает 1024×1024). Сервер режет
+         *     его на уровни 128, 256, 512 и 1024 (не больше исходника) и возвращает `id` для правила (`icon: "custom"`, `icon_id`).
+         */
+        put: operations["upload_achievement_icon"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/achievements/rules": {
         parameters: {
             query?: never;
@@ -29,6 +65,23 @@ export interface paths {
         get?: never;
         /** Создать или изменить правило. Удаления нет: правило выключают (`enabled: false`), выданное остаётся. Изменение пишется в аудит. */
         put: operations["put_achievement_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/achievements/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза. */
+        get: operations["achievement_titles"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -946,8 +999,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Achievement: {
-            /** @description SVG в base64 без префикса. У скрытой награды только рамка. */
+            /** @description SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`. */
             artwork: string;
+            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
+            artwork_url?: string | null;
             /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
             /** Format: int64 */
@@ -956,6 +1011,8 @@ export interface components {
             granted?: boolean | null;
             /** @description Пока true, название, условие, прогресс и иллюстрация скрыты. */
             hidden: boolean;
+            /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
+            hint?: string | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -975,7 +1032,7 @@ export interface components {
             changed: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -1380,6 +1437,11 @@ export interface components {
         FeaturesList: {
             items: components["schemas"]["FeatureStatus"][];
         };
+        /** @description Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80. */
+        FrameView: {
+            artwork: string;
+            rarity: string;
+        };
         /** @description Охват франшиз среди видимых тайтлов (единый предикат `visible!`: 18+, скрытые и непроверенные не считаются). */
         FranchiseCoverage: {
             /**
@@ -1505,6 +1567,20 @@ export interface components {
             plan_code: string;
             /** @description Причина: попадает в аудит. */
             reason: string;
+        };
+        IconInfo: {
+            /**
+             * Format: uuid
+             * @description Идентификатор иконки; его указывают в правиле (`icon_id` вместе с `icon: "custom"`).
+             */
+            id: string;
+            /** @description Сколько уровней разрешения сохранено. */
+            levels: number;
+            /**
+             * Format: int32
+             * @description Сторона исходника, px.
+             */
+            width: number;
         };
         ManualCards: {
             /**
@@ -1703,6 +1779,23 @@ export interface components {
              */
             refunded_stars: number;
         };
+        PickerItem: {
+            /**
+             * Format: int64
+             * @description Франшиза каталога (для правила `franchise_complete`); `null`, если в ней меньше двух видимых тайтлов.
+             */
+            franchise_id?: number | null;
+            kind?: string | null;
+            name: string;
+            name_orig: string;
+            poster_url?: string | null;
+            /** @description Внешний id Shikimori: его кладут в `ids` правила `titles`. `null` — тайтл Shikimori не знает. */
+            shikimori_id?: string | null;
+            /** Format: int64 */
+            title_id: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
         PinBody: {
             /** @description Идентификатор тайтла у провайдера. */
             external_id: string;
@@ -1849,11 +1942,18 @@ export interface components {
              * @description Сколько единиц условия нужно (1..100000).
              */
             goal: number;
-            /** @description `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star`. */
+            /** @description Намёк до получения, до 120 символов (необязательный). */
+            hint?: string | null;
+            /** @description `bolt`, `calendar`, `credits`, `degree`, `heart`, `manga`, `paw`, `planet`, `play`, `star` или `custom` (тогда нужен `icon_id`). */
             icon: string;
+            /**
+             * Format: uuid
+             * @description Идентификатор загруженной иконки (`PUT /v1/admin/achievements/icons`); только вместе с `icon: "custom"`.
+             */
+            icon_id?: string | null;
             kind: string;
             /**
-             * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
+             * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
              *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
              */
             params: Record<string, never>;
@@ -1861,6 +1961,8 @@ export interface components {
             rarity: string;
             /** @description Причина изменения для аудита, 1..200 символов. */
             reason: string;
+            /** @description Реплики маскота при получении, каждая до 300 символов (необязательные). */
+            replies?: components["schemas"]["Replies"];
             /** @description Название (1..60 символов): видно после получения. */
             title: string;
         };
@@ -1946,6 +2048,12 @@ export interface components {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
         };
+        /** @description Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости. */
+        Replies: {
+            dramatic?: string | null;
+            warm?: string | null;
+            witty?: string | null;
+        };
         RevokeResult: {
             subscription: components["schemas"]["SubscriptionInfo"];
             /**
@@ -1960,7 +2068,14 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             goal: number;
+            /** @description Намёк, видимый до получения. */
+            hint?: string | null;
             icon: string;
+            /**
+             * Format: uuid
+             * @description Загруженная иконка (`icon: "custom"`).
+             */
+            icon_id?: string | null;
             /** @description `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`. */
             kind: string;
             params: Record<string, never>;
@@ -1970,10 +2085,13 @@ export interface components {
              */
             position: number;
             rarity: string;
+            /** @description Реплики маскота при получении, по характеру. */
+            replies: components["schemas"]["Replies"];
             title: string;
         };
         SecretDetails: {
             condition: string;
+            replies?: components["schemas"]["Replies"] | null;
             title: string;
         };
         SetAchievement: {
@@ -2363,6 +2481,79 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    achievement_frames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameView"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_achievement_icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Файл больше 8 МиБ */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     achievement_rules: {
         parameters: {
             query?: never;
@@ -2412,6 +2603,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuleView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    achievement_titles: {
+        parameters: {
+            query: {
+                /** @description Часть названия, не короче 2 символов. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickerItem"][];
                 };
             };
             400: {

@@ -3,9 +3,11 @@
 //! а наполнение (какие тайтлы, сколько, какая иконка) — данные, которые правит админ.
 use super::art::{AchievementRarity, ICONS};
 use crate::error::ApiError;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 /// Вид правила с разобранными параметрами.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +25,8 @@ pub enum Kind {
     Returned,
     /// Тайтлов в планах.
     PlannedPile,
+    /// Основная история франшизы каталога (побочные не считаются): досмотрено столько тайтлов, сколько нужно (`all` — все).
+    FranchiseComplete { franchise_id: i64, all: bool },
 }
 
 #[derive(Deserialize)]
@@ -37,6 +41,14 @@ struct GenreParams {
     shikimori_id: i32,
     #[serde(default)]
     names: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FranchiseParams {
+    franchise_id: i64,
+    #[serde(default)]
+    all: bool,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +90,16 @@ impl Kind {
                     max_progress: p.max_progress,
                 })
             }
+            "franchise_complete" => {
+                let p: FranchiseParams = serde_json::from_value(params.clone()).map_err(bad)?;
+                if p.franchise_id <= 0 {
+                    return Err("franchise_id: positive".into());
+                }
+                Ok(Self::FranchiseComplete {
+                    franchise_id: p.franchise_id,
+                    all: p.all,
+                })
+            }
             "returned" | "planned_pile" => match params.as_object() {
                 Some(o) if o.is_empty() => Ok(if kind == "returned" {
                     Self::Returned
@@ -99,7 +121,23 @@ impl Kind {
             Self::DroppedEarly { .. } => DroppedEarly,
             Self::Returned => Returned,
             Self::PlannedPile => PlannedPile,
+            Self::FranchiseComplete { .. } => CompletedFranchise,
         }
+    }
+}
+
+/// Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Replies {
+    pub witty: Option<String>,
+    pub warm: Option<String>,
+    pub dramatic: Option<String>,
+}
+
+impl Replies {
+    pub fn is_empty(&self) -> bool {
+        self.witty.is_none() && self.warm.is_none() && self.dramatic.is_none()
     }
 }
 
@@ -114,6 +152,9 @@ pub struct CustomRule {
     pub icon: String,
     pub title: String,
     pub condition: String,
+    pub icon_id: Option<Uuid>,
+    pub hint: Option<String>,
+    pub replies: Replies,
 }
 
 #[derive(FromRow)]
@@ -128,13 +169,16 @@ pub(super) struct RuleRow {
     pub title: String,
     pub condition: String,
     pub enabled: bool,
+    pub icon_id: Option<Uuid>,
+    pub hint: Option<String>,
+    pub replies: Value,
 }
 
 impl RuleRow {
     pub(super) fn into_rule(self) -> Option<CustomRule> {
         let kind = Kind::parse(&self.kind, &self.params).ok()?;
         let rarity = AchievementRarity::parse(&self.rarity)?;
-        ICONS.contains(&self.icon.as_str()).then_some(())?;
+        (self.icon == "custom" || ICONS.contains(&self.icon.as_str())).then_some(())?;
         Some(CustomRule {
             code: self.code,
             position: self.position,
@@ -144,6 +188,9 @@ impl RuleRow {
             icon: self.icon,
             title: self.title,
             condition: self.condition,
+            icon_id: self.icon_id,
+            hint: self.hint,
+            replies: serde_json::from_value(self.replies).unwrap_or_default(),
         })
     }
 }
@@ -151,12 +198,52 @@ impl RuleRow {
 /// Включённые правила по порядку. Строка с неразбираемыми параметрами пропускается (её чинит админ), а не ломает всю коллекцию.
 pub async fn load(db: &PgPool) -> Result<Vec<CustomRule>, ApiError> {
     let rows: Vec<RuleRow> = sqlx::query_as(
-        "select code, position, kind, params, goal, rarity, icon, title, condition, enabled
+        "select code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies
            from diary.achievement_rules where enabled order by position",
     )
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().filter_map(RuleRow::into_rule).collect())
+}
+
+/// Прогресс и цель правила сейчас. Цель обычно хранится в правиле, а у «франшиза целиком (`all`)» равна числу тайтлов основной истории.
+pub async fn evaluate(db: &PgPool, user: i64, rule: &CustomRule) -> Result<(i64, i64), ApiError> {
+    if let Kind::FranchiseComplete { franchise_id, all } = &rule.kind {
+        let (done, total) = franchise_progress(db, user, *franchise_id).await?;
+        return Ok((done, if *all { total.max(1) } else { rule.goal }));
+    }
+    Ok((progress(db, user, &rule.kind).await?, rule.goal))
+}
+
+/// Тайтлы основной истории франшизы (видимые): сколько их всего и сколько досмотрено. Побочные определяет общее правило `is_side`.
+async fn franchise_progress(
+    db: &PgPool,
+    user: i64,
+    franchise_id: i64,
+) -> Result<(i64, i64), ApiError> {
+    let rows: Vec<(Option<bool>, Option<String>, bool)> = sqlx::query_as(concat!(
+        "select ft.side_story, t.kind,
+                exists (select 1 from diary.entries e where e.user_id = $1 and e.title_id = t.id and e.status = 'completed'
+                          and t.episodes_total > 0 and e.progress >= t.episodes_total)
+           from catalog.franchise_titles ft
+           join catalog.titles t on t.id = ft.title_id and ", visible!("t"), "
+          where ft.franchise_id = $2 and t.media_type = 'anime'"
+    ))
+    .bind(user)
+    .bind(franchise_id)
+    .fetch_all(db)
+    .await?;
+    let main: Vec<bool> = rows
+        .into_iter()
+        .filter(|(side, kind, _)| {
+            !crate::services::providers::story::is_side(*side, kind.as_deref())
+        })
+        .map(|r| r.2)
+        .collect();
+    Ok((
+        main.iter().filter(|d| **d).count() as i64,
+        main.len() as i64,
+    ))
 }
 
 /// Сколько единиц условия выполнено сейчас. Считаются только видимые аниме (хентай и скрытые не в счёт).
@@ -207,6 +294,7 @@ pub async fn progress(db: &PgPool, user: i64, kind: &Kind) -> Result<i64, ApiErr
         .bind(user)
         .fetch_one(db)
         .await?,
+        Kind::FranchiseComplete { franchise_id, .. } => franchise_progress(db, user, *franchise_id).await?.0,
         Kind::PlannedPile => sqlx::query_scalar(concat!(
             "select count(*) from diary.entries e
                join catalog.titles t on t.id = e.title_id and ", visible!("t"), "
