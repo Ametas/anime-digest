@@ -751,7 +751,8 @@
       "noTitles": "Тайтлы не выбраны. Найдите их поиском ниже.",
       "chosen": "Выбранные тайтлы",
       "franchiseId": "Франшиза №{{id}}",
-      "unknownTitle": "Нет в каталоге"
+      "unknownTitle": "Нет в каталоге",
+      "shikimoriId": "Shikimori {{id}}"
     },
     "picker": {
       "search": "Найти тайтл в каталоге",

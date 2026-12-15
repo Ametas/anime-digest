@@ -16,7 +16,7 @@ export function KindParams({ kind, value, onChange }: { kind: string; value: Par
               <li key={title.id} className={styles.pick}>
                 <span className={styles.hitText}>
                   <b>{title.name ?? t('awards.params.unknownTitle')}</b>
-                  <span className={styles.muted}>Shikimori {title.id}</span>
+                  <span className={styles.muted}>{t('awards.params.shikimoriId', { id: title.id })}</span>
                 </span>
                 <Button size="sm" aria-label={t('awards.picker.remove', { name: title.name ?? title.id })} onClick={() => onChange({ ...value, titles: value.titles.filter((x) => x.id !== title.id) })}>{t('awards.picker.removeShort')}</Button>
               </li>
