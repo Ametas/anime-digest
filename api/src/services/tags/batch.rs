@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     prompt,
-    runs::{self, CONCURRENCY, MAX_TOKENS, TagRunView},
+    runs::{self, MAX_TOKENS, TagRunView},
     vocab::{self, VOCAB_VERSION},
 };
 use crate::{
@@ -89,7 +89,7 @@ pub struct BatchPreview {
     pub estimated_cost: Option<f64>,
 }
 
-/// Сколько раз тайтл может закончиться ошибкой в боевых прогонах, прежде чем перестанет попадать в выборку: сбой, который повторяется, не лечится повтором,
+/// Сколько раз тайтл может закончиться ошибкой в боевых прогонах, прежде чем перестанет попадать в выборку (временные сбои поставщика — перегрузка, обрыв связи, помечаются `transient:` и не считаются): сбой, который повторяется, не лечится повтором,
 /// а каждая попытка стоит денег.
 const MAX_ATTEMPTS: i64 = 2;
 
@@ -112,7 +112,7 @@ pub(super) async fn pending(
         " and not ",
         tagged_in!("t", "$1", "($6 or r.model not like 'manual:%')"),
         " and (select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
-                where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is not null) < $3
+                where rt.title_id = t.id and r.mode = 'batch' and r.vocab_version = $1 and rt.error is not null and rt.error not like 'transient:%') < $3
            and ($4::bigint is null
                 or t.id in (select e.title_id from diary.entries e where e.user_id = $5)
                 or t.id in (select m.title_id from diary.entries e
@@ -265,7 +265,7 @@ fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> 
     }
 }
 
-/// Разметка поставщиком без пакетов: тайтлы идут обычными запросами по `CONCURRENCY` за раз, результат сохраняется сразу, цена полная.
+/// Разметка поставщиком без пакетов: тайтлы идут обычными запросами по `LlmConfig::concurrency` за раз, результат сохраняется сразу, цена полная.
 /// Сбой одного тайтла записывается ошибкой и не останавливает остальные. Прогон не переживает перезапуск API: после него `resume` закроет его
 /// с пометкой «тайтлов без ответа», а оставшиеся тайтлы попадут в следующий запуск (размеченные пропускаются).
 async fn run_live(
@@ -276,7 +276,7 @@ async fn run_live(
     vocab: &'static str,
     ids: Vec<i64>,
 ) {
-    let gate = Arc::new(Semaphore::new(CONCURRENCY));
+    let gate = Arc::new(Semaphore::new(llm.config().concurrency(model.provider)));
     let mut jobs = JoinSet::new();
     for chunk in ids.chunks(CHUNK) {
         let titles = match runs::inputs(db, chunk).await {
@@ -306,7 +306,7 @@ async fn run_live(
                         }
                     }
                     Err(e) => {
-                        runs::store_error(&db, run_id, title.id, false, &e.to_string(), None, None).await
+                        runs::store_error(&db, run_id, title.id, false, &failure_text(&e), None, None).await
                     }
                 };
                 if let Err(e) = saved {
@@ -317,6 +317,15 @@ async fn run_live(
     }
     while jobs.join_next().await.is_some() {}
     finish(db, run_id).await;
+}
+
+/// Текст ошибки запроса для журнала: у временных сбоев поставщика (перегрузка, обрыв) метка `transient:`, по ней выборка не считает их попытками тайтла.
+fn failure_text(e: &crate::services::llm::LlmError) -> String {
+    if e.is_transient() {
+        format!("transient: {e}")
+    } else {
+        e.to_string()
+    }
 }
 
 /// Отправляет тайтлы пакетами. Тайтлы пакета, который не удалось создать, записываются ошибкой: остальные пакеты это не останавливает.

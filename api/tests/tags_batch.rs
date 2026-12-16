@@ -343,6 +343,32 @@ async fn a_provider_without_batches_tags_titles_with_plain_requests_at_full_pric
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
 }
 
+/// Перегрузка поставщика не должна навсегда вычёркивать тайтл: временные сбои помечаются и не считаются попытками, а настоящие (не разобранный ответ) считаются.
+#[sqlx::test]
+async fn overload_failures_do_not_use_up_the_attempts_of_a_title(pool: PgPool) {
+    let rig = common::admin_rig::rig(pool, &[]).await;
+    rig.catalog_title(8301, 300).await;
+    rig.llm.on("generateContent", vec![Reply::status(503)]);
+    for round in 1..=4 {
+        let r = rig
+            .post(
+                "/v1/admin/tags/batch",
+                json!({"model": common::admin_rig::GEMINI, "effort": null, "limit": null}),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "раунд {round}: {:?}", r.body);
+        let done = finished(&rig, r.body["id"].as_i64().unwrap()).await;
+        assert_eq!(done["status"], "failed", "{done}");
+    }
+    let marked: i64 = sqlx::query_scalar(
+        "select count(*) from catalog.tag_run_titles where error like 'transient:%'",
+    )
+    .fetch_one(&rig.app.pool)
+    .await
+    .unwrap();
+    assert_eq!(marked, 4);
+}
+
 #[sqlx::test]
 async fn a_v3_sample_run_uses_the_v3_prompt_and_keeps_the_v2_tags_of_the_same_titles(pool: PgPool) {
     let rig = rig(pool).await;

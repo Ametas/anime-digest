@@ -11,7 +11,7 @@ use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, cli
 
 const NAME: &str = "deepseek";
 
-pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
+pub fn body(cfg: &LlmConfig, model: &ModelSpec, req: &ChatRequest) -> Value {
     let mut messages = Vec::with_capacity(req.turns.len() + 1);
     // стабильная часть одним системным сообщением: так её принимают все OpenAI-совместимые серверы, а префикс остаётся неизменным для кэша
     if !req.system.is_empty() {
@@ -23,7 +23,15 @@ pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
             "content": t.text,
         })
     }));
-    json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false })
+    let mut body = json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false });
+    // по умолчанию у DeepSeek размышления включены с глубиной high: ответ занимает секунды и сотни токенов сверху; настройки из `.env` их выключают или ограничивают
+    if let Some(on) = cfg.deepseek_thinking {
+        body["thinking"] = json!({ "type": if on { "enabled" } else { "disabled" } });
+    }
+    if let Some(effort) = &cfg.deepseek_reasoning_effort {
+        body["reasoning_effort"] = json!(effort);
+    }
+    body
 }
 
 /// Текст сообщения: строка, а у части серверов — список частей с `text`.
@@ -68,6 +76,96 @@ pub fn parse(json: &Value) -> Result<Reply, LlmError> {
     })
 }
 
+/// Сколько раз пробуем запрос, прежде чем отдать ошибку: перегрузка прокси-сервиса (429, 503) обычно проходит за секунды.
+const ATTEMPTS: u32 = 8;
+/// Потолок паузы между попытками.
+const MAX_PAUSE_MS: u64 = 60_000;
+
+/// Через сколько секунд сервер просит повторить: заголовок `Retry-After` или поле `retry_after` в теле.
+fn retry_after(headers: &reqwest::header::HeaderMap, body: &str) -> Option<u64> {
+    headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .or_else(|| {
+            serde_json::from_str::<Value>(body)
+                .ok()?
+                .get("retry_after")?
+                .as_u64()
+        })
+}
+
+/// Пауза перед следующей попыткой: растёт вдвое от базовой, не меньше, чем просит сервер; небольшой разброс разводит параллельные запросы.
+fn pause(cfg: &LlmConfig, attempt: u32, asked_secs: Option<u64>) -> std::time::Duration {
+    let grown = cfg.deepseek_retry_ms.saturating_mul(1 << attempt.min(10));
+    let asked = asked_secs.unwrap_or(0).saturating_mul(1000);
+    let jitter = u64::from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos()),
+    ) % (cfg.deepseek_retry_ms / 2 + 1);
+    std::time::Duration::from_millis(grown.max(asked).min(MAX_PAUSE_MS) + jitter)
+}
+
+/// Один запрос без повторов: ошибка несёт статус и тело; вторым значением — просьба сервера подождать.
+async fn once(
+    http: &reqwest::Client,
+    cfg: &LlmConfig,
+    key: &str,
+    payload: &Value,
+) -> (Result<Value, LlmError>, Option<u64>) {
+    let resp = match http
+        .post(format!("{}/chat/completions", cfg.deepseek_url))
+        .bearer_auth(key)
+        .json(payload)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                Err(LlmError::Transport {
+                    provider: NAME,
+                    message: e.without_url().to_string(),
+                }),
+                None,
+            );
+        }
+    };
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let text = match resp.text().await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                Err(LlmError::Transport {
+                    provider: NAME,
+                    message: e.without_url().to_string(),
+                }),
+                None,
+            );
+        }
+    };
+    let asked = retry_after(&headers, &text);
+    if !status.is_success() {
+        return (
+            Err(LlmError::Api {
+                provider: NAME,
+                status: status.as_u16(),
+                body: clip(&text),
+            }),
+            asked,
+        );
+    }
+    (
+        serde_json::from_str(&text).map_err(|e| LlmError::Transport {
+            provider: NAME,
+            message: format!("bad json: {e}"),
+        }),
+        None,
+    )
+}
+
 pub async fn chat(
     http: &reqwest::Client,
     cfg: &LlmConfig,
@@ -75,39 +173,35 @@ pub async fn chat(
     req: &ChatRequest,
 ) -> Result<Reply, LlmError> {
     let key = cfg.deepseek_key.as_deref().ok_or(LlmError::NoKey(NAME))?;
-    let resp = http
-        .post(format!("{}/chat/completions", cfg.deepseek_url))
-        .bearer_auth(key)
-        .json(&body(model, req))
-        .send()
-        .await
-        .map_err(|e| LlmError::Transport {
-            provider: NAME,
-            message: e.without_url().to_string(),
-        })?;
-    let status = resp.status();
-    let text = resp.text().await.map_err(|e| LlmError::Transport {
-        provider: NAME,
-        message: e.without_url().to_string(),
-    })?;
-    if !status.is_success() {
-        return Err(LlmError::Api {
-            provider: NAME,
-            status: status.as_u16(),
-            body: clip(&text),
-        });
+    let payload = body(cfg, model, req);
+    let mut attempt = 0;
+    loop {
+        let (result, asked) = once(http, cfg, key, &payload).await;
+        match result {
+            Ok(json) => return parse(&json),
+            Err(e) if e.is_transient() && attempt + 1 < ATTEMPTS => {
+                tokio::time::sleep(pause(cfg, attempt, asked)).await;
+                attempt += 1;
+            }
+            Err(e) => return Err(e),
+        }
     }
-    let json: Value = serde_json::from_str(&text).map_err(|e| LlmError::Transport {
-        provider: NAME,
-        message: format!("bad json: {e}"),
-    })?;
-    parse(&json)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::services::llm::{Provider, Turn};
+
+    fn config(pairs: &[(&str, &str)]) -> LlmConfig {
+        LlmConfig::from_vars(&|k| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == k)
+                .map(|(_, v)| v.to_string())
+        })
+        .unwrap()
+    }
 
     fn spec() -> ModelSpec {
         ModelSpec {
@@ -121,6 +215,7 @@ mod tests {
     #[test]
     fn the_body_joins_the_system_blocks_and_maps_roles() {
         let b = body(
+            &config(&[]),
             &spec(),
             &ChatRequest {
                 system: vec!["роль".into(), "профиль".into()],
@@ -152,8 +247,38 @@ mod tests {
             (json!(70), json!(false))
         );
         assert!(
-            b.get("reasoning_effort").is_none(),
-            "усилие модели не задаётся"
+            b.get("reasoning_effort").is_none() && b.get("thinking").is_none(),
+            "по умолчанию настроек размышлений нет"
+        );
+    }
+
+    #[test]
+    fn thinking_settings_from_the_env_go_into_the_body() {
+        let req = ChatRequest {
+            system: vec![],
+            turns: vec![Turn {
+                role: Role::User,
+                text: "а".into(),
+            }],
+            max_tokens: 10,
+            effort: None,
+        };
+        let off = body(&config(&[("DEEPSEEK_THINKING", "disabled")]), &spec(), &req);
+        assert_eq!(off["thinking"]["type"], "disabled");
+        let max = body(
+            &config(&[
+                ("DEEPSEEK_THINKING", "enabled"),
+                ("DEEPSEEK_REASONING_EFFORT", "max"),
+            ]),
+            &spec(),
+            &req,
+        );
+        assert_eq!(
+            (
+                max["thinking"]["type"].clone(),
+                max["reasoning_effort"].clone()
+            ),
+            (json!("enabled"), json!("max"))
         );
     }
 
