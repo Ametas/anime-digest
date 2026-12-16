@@ -10,13 +10,13 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use tokio::{sync::Semaphore, task::JoinSet};
 
-use super::{
+use crate::{
     batch::finish,
     manual::{id_of, item_parsed, objects},
     prompt::{self, TitleInput},
     runs,
 };
-use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
+use anime_llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
 
 /// Текст ошибки запроса для журнала: у временных сбоев поставщика (перегрузка, обрыв) метка `transient:`, по ней выборка не считает их попытками тайтла.
 fn failure_text(e: &LlmError) -> String {
@@ -69,7 +69,7 @@ async fn portion(
     model: &ModelSpec,
     vocab: &str,
     ids: &[i64],
-) -> Result<(), crate::error::ApiError> {
+) -> Result<(), anime_core::error::ApiError> {
     let titles = runs::inputs(db, ids).await?;
     if titles.is_empty() {
         return Ok(());
@@ -102,8 +102,8 @@ async fn settle(
     model: &ModelSpec,
     vocab: &str,
     titles: &[TitleInput],
-    reply: &crate::services::llm::Reply,
-) -> Result<(), crate::error::ApiError> {
+    reply: &anime_llm::Reply,
+) -> Result<(), anime_core::error::ApiError> {
     let (items, _) = objects(&reply.text);
     let parts = i64::try_from(titles.len()).unwrap_or(1).max(1);
     for (i, t) in titles.iter().enumerate() {

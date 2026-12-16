@@ -7,11 +7,11 @@ use serde_json::Value;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::{
+use crate::{
     batch::{self, Scope},
     prompt, runs,
 };
-use crate::error::ApiError;
+use anime_core::error::ApiError;
 
 /// Сколько карточек отдаём за раз.
 pub const MAX_CARDS: i64 = 100;

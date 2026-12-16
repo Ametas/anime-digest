@@ -40,6 +40,7 @@ dependencies = [
  "anime-llm",
  "anime-providers",
  "anime-recommend",
+ "anime-tags",
  "anyhow",
  "async-trait",
  "axum",
@@ -127,6 +128,22 @@ dependencies = [
  "anime-core",
  "anime-providers",
  "anyhow",
+ "chrono",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
+name = "anime-tags"
+version = "0.1.0"
+dependencies = [
+ "anime-core",
+ "anime-llm",
+ "anime-recommend",
  "chrono",
  "serde",
  "serde_json",

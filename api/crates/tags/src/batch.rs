@@ -9,17 +9,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::{
+use crate::{
     prompt,
     runs::{self, MAX_TOKENS, TagRunView},
     vocab::{self, VOCAB_VERSION},
 };
-use crate::{
-    error::ApiError,
-    services::llm::{
-        ChatRequest, EFFORTS, Llm, ModelSpec, Provider, Role, Turn,
-        batch::{BatchRequest, Outcome},
-    },
+use anime_core::error::ApiError;
+use anime_llm::{
+    ChatRequest, EFFORTS, Llm, ModelSpec, Provider, Role, Turn,
+    batch::{BatchRequest, Outcome},
 };
 
 /// Сколько запросов в одном пакете: пакет грузится одним запросом, и слишком большое тело упирается в таймауты и прокси.
@@ -255,7 +253,7 @@ pub async fn start(
             submit(&db, &llm, id, &model, effort, scope.vocab, ids).await;
             wait(&db, &llm, id, &model, scope.vocab).await;
         } else {
-            super::live::run(&db, &llm, id, &model, scope.vocab, ids).await;
+            crate::live::run(&db, &llm, id, &model, scope.vocab, ids).await;
         }
     });
     Ok(run)

@@ -1,0 +1,19 @@
+[package]
+name = "anime-tags"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Теги каталога: промпт и разбор ответа модели, прогоны (живые и пакетные), ручной импорт, проверка владельцем, метрики качества.
+# Без состояния приложения: только база, общие правила ядра, клиент LLM и профиль вкуса из подбора.
+[dependencies]
+anime-core = { path = "../core" }
+anime-llm = { path = "../llm" }
+anime-recommend = { path = "../recommend" }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
