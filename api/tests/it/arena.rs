@@ -182,9 +182,9 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
     let body: Value = serde_json::from_str(&a.body).unwrap();
     assert_eq!(body["model"], SONNET);
     let system = body["system"].as_array().unwrap();
-    assert_eq!(system.len(), 2);
-    assert!(system[0].get("cache_control").is_none());
-    assert_eq!(system[1]["cache_control"]["type"], "ephemeral");
+    assert_eq!(system.len(), 3, "образ, общие правила, профиль");
+    assert!(system[0].get("cache_control").is_none() && system[1].get("cache_control").is_none());
+    assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
     assert!(
         system[0]["text"]
             .as_str()
@@ -192,7 +192,13 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
             .contains("девушка-маскот"),
         "образ-маскот в первом блоке"
     );
-    let profile = system[1]["text"].as_str().unwrap();
+    assert!(
+        system[1]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Правила, которые важнее образа")
+    );
+    let profile = system[2]["text"].as_str().unwrap();
     assert!(
         profile.contains("Врата Штейна")
             && profile.contains("оценка 10/10")
@@ -218,7 +224,71 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
             .as_array()
             .unwrap()
             .len(),
-        2
+        3
+    );
+}
+
+/// Характер маскота выбирается для диалога: его образ — первый блок системной части, версия промпта диалога — версия образа (сводка считает
+/// образы отдельно); список образов отдаёт состояние арены, неизвестный образ — 400.
+#[sqlx::test]
+async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool) {
+    let rig = rig(pool, &[]).await;
+    let status = rig.get("/v1/admin/arena").await;
+    assert_eq!(
+        status.body["personas"],
+        json!([
+            "coquette", "critic", "caring", "narrator", "otaku", "minimal"
+        ])
+    );
+    rig.script(
+        vec![anthropic("ответ Claude", USAGE())],
+        vec![gemini("ответ Gemini")],
+    );
+    let r = rig
+        .post(
+            "/v1/admin/arena/battles",
+            json!({"text": "что посмотреть", "persona": "critic"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let id = r.body["id"].as_i64().unwrap();
+    let seen = rig.llm.seen();
+    let body: Value =
+        serde_json::from_str(&seen.iter().find(|s| s.path == "/v1/messages").unwrap().body)
+            .unwrap();
+    assert!(
+        body["system"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("ироничный критик"),
+        "{}",
+        body["system"][0]
+    );
+    rig.post(
+        &format!("/v1/admin/arena/battles/{id}/vote"),
+        json!({"vote": "tie"}),
+    )
+    .await;
+    let stats = rig.get("/v1/admin/arena/stats").await;
+    assert!(
+        stats.body["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["prompt_version"] == "v4-critic"),
+        "{:?}",
+        stats.body
+    );
+    let bad = rig
+        .post(
+            "/v1/admin/arena/battles",
+            json!({"text": "что посмотреть", "persona": "pirate"}),
+        )
+        .await;
+    assert!(
+        bad.status == StatusCode::BAD_REQUEST || bad.status == StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        bad.body
     );
 }
 
@@ -490,7 +560,10 @@ async fn the_list_hides_models_until_the_vote_and_stats_count_only_rated_battles
         );
     }
     let sonnet = row(SONNET);
-    assert_eq!(sonnet["prompt_version"], arena::context::PROMPT_VERSION);
+    assert_eq!(
+        sonnet["prompt_version"],
+        arena::Persona::default().version()
+    );
     assert!((sonnet["avg_cost"].as_f64().unwrap() - 0.0073).abs() < 1e-9);
     // 3000 из 4000 входных токенов прочитаны из кэша
     assert!((sonnet["cache_share"].as_f64().unwrap() - 0.75).abs() < 1e-9);

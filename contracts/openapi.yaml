@@ -312,13 +312,15 @@ paths:
     post:
       tags:
       - admin
-      summary: 'Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.'
+      summary: |-
+        Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+        Характер маскота выбирается для диалога.
       operationId: arena_start_battle
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArenaTextBody'
+              $ref: '#/components/schemas/ArenaStartBody'
         required: true
       responses:
         '201':
@@ -337,7 +339,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: Нет двух подключённых моделей
+          description: Нет ни одной подключённой модели
           content:
             application/problem+json:
               schema:
@@ -6775,6 +6777,20 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Usage'
           - type: 'null'
+    ArenaStartBody:
+      type: object
+      required:
+      - text
+      properties:
+        persona:
+          oneOf:
+          - $ref: '#/components/schemas/Persona'
+            description: Характер маскота для этого диалога; не задан — первый из `personas` состояния арены.
+          - type: 'null'
+        text:
+          type: string
+          description: Запрос владельца, до 4000 знаков.
+      additionalProperties: false
     ArenaStats:
       type: object
       required:
@@ -6793,6 +6809,7 @@ components:
       - models
       - turns_left_today
       - max_turns_per_battle
+      - personas
       properties:
         max_turns_per_battle:
           type: integer
@@ -6801,6 +6818,11 @@ components:
           type: integer
           description: 'Сколько моделей подключено (названия не раскрываются: это ломает слепой тест).'
           minimum: 0
+        personas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Persona'
+          description: Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента.
         ready:
           type: boolean
           description: Подключена ли хоть одна модель.
@@ -9613,6 +9635,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProfileWatching'
+    Persona:
+      type: string
+      description: Характер маскота.
+      enum:
+      - coquette
+      - critic
+      - caring
+      - narrator
+      - otaku
+      - minimal
     PickerItem:
       type: object
       required:

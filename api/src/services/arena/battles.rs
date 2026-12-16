@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, context, settings};
+use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, Persona, context, settings};
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Reply, Role, Turn, Usage},
@@ -147,6 +147,7 @@ pub async fn status(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<ArenaStatus
         models,
         turns_left_today: turns_left_today(db, llm, owner_id).await?,
         max_turns_per_battle: MAX_TURNS,
+        personas: Persona::ALL.to_vec(),
     })
 }
 
@@ -377,12 +378,14 @@ async fn ensure_budget(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<(), ApiE
     Ok(())
 }
 
-/// Новый диалог: пара моделей (или одна, если другой нет — одиночный диалог), контекст из дневника владельца, первый ход.
+/// Новый диалог: пара моделей (или одна, если другой нет — одиночный диалог), образ маскота (у обеих сторон один), контекст из дневника
+/// владельца, первый ход. Версия промпта диалога — версия образа: сводка считается по образам отдельно.
 pub async fn start(
     db: &PgPool,
     llm: &Llm,
     owner_id: i64,
     text: &str,
+    persona: Persona,
 ) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
     let models = &llm.config().models;
@@ -401,7 +404,7 @@ pub async fn start(
         }
     };
     ensure_budget(db, llm, owner_id).await?;
-    let system = context::build(db, owner_id)
+    let system = context::build(db, owner_id, persona)
         .await?
         .join(context::BLOCK_SEPARATOR);
     // усилие обеих сторон фиксируется на диалог: оценка относится именно к нему, и кэш поставщика не сбивается между ходами
@@ -421,7 +424,7 @@ pub async fn start(
         .bind(effort_a)
         .bind(effort_b)
         .bind(&system)
-        .bind(context::PROMPT_VERSION)
+        .bind(persona.version())
         .fetch_one(db)
         .await?;
     let battle = load_battle(db, owner_id, id).await?;

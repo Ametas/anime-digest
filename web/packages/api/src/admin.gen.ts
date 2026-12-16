@@ -133,7 +133,10 @@ export interface paths {
         /** Последние диалоги; названия моделей только у оценённых. */
         get: operations["arena_list_battles"];
         put?: never;
-        /** Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки. */
+        /**
+         * Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+         *     Характер маскота выбирается для диалога.
+         */
         post: operations["arena_start_battle"];
         delete?: never;
         options?: never;
@@ -1229,6 +1232,11 @@ export interface components {
             latency_ms?: number | null;
             usage?: components["schemas"]["Usage"] | null;
         };
+        ArenaStartBody: {
+            persona?: components["schemas"]["Persona"] | null;
+            /** @description Запрос владельца, до 4000 знаков. */
+            text: string;
+        };
         ArenaStats: {
             models: components["schemas"]["ArenaModelStats"][];
         };
@@ -1238,6 +1246,8 @@ export interface components {
             max_turns_per_battle: number;
             /** @description Сколько моделей подключено (названия не раскрываются: это ломает слепой тест). */
             models: number;
+            /** @description Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента. */
+            personas: components["schemas"]["Persona"][];
             /** @description Подключена ли хоть одна модель. */
             ready: boolean;
             /** @description Модель одна: диалоги одиночные (отвечает одна модель, оценка «хорошо»/«плохо»), сравнения нет. */
@@ -1889,6 +1899,11 @@ export interface components {
              */
             refunded_stars: number;
         };
+        /**
+         * @description Характер маскота.
+         * @enum {string}
+         */
+        Persona: "coquette" | "critic" | "caring" | "narrator" | "otaku" | "minimal";
         PickerItem: {
             /**
              * Format: int64
@@ -2874,7 +2889,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ArenaTextBody"];
+                "application/json": components["schemas"]["ArenaStartBody"];
             };
         };
         responses: {
@@ -2902,7 +2917,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Нет двух подключённых моделей */
+            /** @description Нет ни одной подключённой модели */
             409: {
                 headers: {
                     [name: string]: unknown;

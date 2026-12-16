@@ -272,6 +272,36 @@ func (e Period) Valid() bool {
 	}
 }
 
+// Defines values for Persona.
+const (
+	Caring   Persona = "caring"
+	Coquette Persona = "coquette"
+	Critic   Persona = "critic"
+	Minimal  Persona = "minimal"
+	Narrator Persona = "narrator"
+	Otaku    Persona = "otaku"
+)
+
+// Valid indicates whether the value is a known member of the Persona enum.
+func (e Persona) Valid() bool {
+	switch e {
+	case Caring:
+		return true
+	case Coquette:
+		return true
+	case Critic:
+		return true
+	case Minimal:
+		return true
+	case Narrator:
+		return true
+	case Otaku:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyStatus.
 const (
 	Confirmed       PolicyStatus = "confirmed"
@@ -841,6 +871,14 @@ type ArenaSideCost struct {
 	Usage     *Usage   `json:"usage"`
 }
 
+// ArenaStartBody defines model for ArenaStartBody.
+type ArenaStartBody struct {
+	Persona *Persona `json:"persona"`
+
+	// Text Запрос владельца, до 4000 знаков.
+	Text string `json:"text"`
+}
+
 // ArenaStats defines model for ArenaStats.
 type ArenaStats struct {
 	Models []ArenaModelStats `json:"models"`
@@ -852,6 +890,9 @@ type ArenaStatus struct {
 
 	// Models Сколько моделей подключено (названия не раскрываются: это ломает слепой тест).
 	Models int `json:"models"`
+
+	// Personas Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента.
+	Personas []Persona `json:"personas"`
 
 	// Ready Подключена ли хоть одна модель.
 	Ready bool `json:"ready"`
@@ -2346,6 +2387,9 @@ type PersonProfile struct {
 	Stats    *ProfileStats     `json:"stats"`
 	Watching []ProfileWatching `json:"watching"`
 }
+
+// Persona Характер маскота.
+type Persona string
 
 // PickerItem defines model for PickerItem.
 type PickerItem struct {
@@ -4547,7 +4591,7 @@ type SiteStoriesParams struct {
 type PutAchievementRuleJSONRequestBody = PutRule
 
 // ArenaStartBattleJSONRequestBody defines body for ArenaStartBattle for application/json ContentType.
-type ArenaStartBattleJSONRequestBody = ArenaTextBody
+type ArenaStartBattleJSONRequestBody = ArenaStartBody
 
 // ArenaBattleTurnJSONRequestBody defines body for ArenaBattleTurn for application/json ContentType.
 type ArenaBattleTurnJSONRequestBody = ArenaTextBody
@@ -4947,14 +4991,16 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
 	ArenaListBattles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+	// Характер маскота выбирается для диалога.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
 	ArenaStartBattleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+	// Характер маскота выбирается для диалога.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6604,7 +6650,8 @@ func (c *Client) ArenaListBattles(ctx context.Context, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
-// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+// ArenaStartBattleWithBody Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+// Характер маскота выбирается для диалога.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6621,7 +6668,8 @@ func (c *Client) ArenaStartBattleWithBody(ctx context.Context, contentType strin
 	return c.Client.Do(req)
 }
 
-// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+// ArenaStartBattle Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+// Характер маскота выбирается для диалога.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -18539,14 +18587,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/arena/battles (the `ArenaListBattles` operationId).
 	ArenaListBattlesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaListBattlesResponse, error)
 
-	// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+	// Характер маскота выбирается для диалога.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/admin/arena/battles (the `ArenaStartBattle` operationId).
 	ArenaStartBattleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaStartBattleResponse, error)
 
-	// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+	// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+	// Характер маскота выбирается для диалога.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30345,7 +30395,8 @@ func (c *ClientWithResponses) ArenaListBattlesWithResponse(ctx context.Context, 
 	return ParseArenaListBattlesResponse(rsp)
 }
 
-// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+// ArenaStartBattleWithBodyWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+// Характер маскота выбирается для диалога.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30358,7 +30409,8 @@ func (c *ClientWithResponses) ArenaStartBattleWithBodyWithResponse(ctx context.C
 	return ParseArenaStartBattleResponse(rsp)
 }
 
-// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+// ArenaStartBattleWithResponse Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+// Характер маскота выбирается для диалога.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

@@ -43,6 +43,16 @@ pub struct ArenaTextBody {
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ArenaStartBody {
+    /// Запрос владельца, до 4000 знаков.
+    pub text: String,
+    /// Характер маскота для этого диалога; не задан — первый из `personas` состояния арены.
+    #[serde(default)]
+    pub persona: Option<arena::Persona>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ArenaVoteBody {
     /// Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
     pub vote: String,
@@ -59,25 +69,35 @@ pub async fn status(
     Ok(Json(arena::status(&state.db, &state.llm, owner).await?))
 }
 
-/// Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки.
+/// Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
+/// Характер маскота выбирается для диалога.
 #[utoipa::path(post, path = "/v1/admin/arena/battles", operation_id = "arena_start_battle", tag = "admin", security(("service_token" = [])),
-    request_body = ArenaTextBody,
+    request_body = ArenaStartBody,
     responses(
         (status = 201, body = ArenaBattle),
         (status = 400, body = Problem, content_type = "application/problem+json"),
         (status = 403, body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "Нет двух подключённых моделей", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Нет ни одной подключённой модели", body = Problem, content_type = "application/problem+json"),
         (status = 429, description = "Исчерпан дневной лимит ходов", body = Problem, content_type = "application/problem+json"),
     ))]
 pub async fn start(
     State(state): State<AppState>,
     admin: Option<Extension<AdminUser>>,
-    ApiJson(body): ApiJson<ArenaTextBody>,
+    ApiJson(body): ApiJson<ArenaStartBody>,
 ) -> Result<(StatusCode, Json<ArenaBattle>), ApiError> {
     let owner = owner(&state, admin).await?;
     Ok((
         StatusCode::CREATED,
-        Json(arena::start(&state.db, &state.llm, owner, &body.text).await?),
+        Json(
+            arena::start(
+                &state.db,
+                &state.llm,
+                owner,
+                &body.text,
+                body.persona.unwrap_or_default(),
+            )
+            .await?,
+        ),
     ))
 }
 
