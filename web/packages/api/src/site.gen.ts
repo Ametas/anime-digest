@@ -2407,6 +2407,8 @@ export interface components {
             genres: components["schemas"]["GenreOption"][];
             /** @description Виды тайтлов каталога (`tv`, `movie`, `ova`…). */
             kinds: string[];
+            /** @description Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента. */
+            moods: components["schemas"]["Mood"][];
             /**
              * Format: int64
              * @description Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
@@ -2925,6 +2927,11 @@ export interface components {
             /** @description `YYYY-MM`. */
             month: string;
         };
+        /**
+         * @description Настроение подбора.
+         * @enum {string}
+         */
+        Mood: "light" | "dark" | "romance" | "action" | "deep";
         NamesSaved: {
             /**
              * Format: int64
@@ -7689,6 +7696,11 @@ export interface operations {
                 tags_not?: string;
                 /** @description Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень). */
                 levels?: string;
+                /**
+                 * @description Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+                 *     вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
+                 */
+                moods?: string;
                 /** @description Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история». */
                 include_side?: boolean;
                 /** @description Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да). */

@@ -14,7 +14,7 @@ const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл 
 const facets = {
   kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }],
   tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
-  tagged_titles: 90, visible_titles: 100,
+  tagged_titles: 90, visible_titles: 100, moods: ['light', 'dark', 'romance', 'action', 'deep'],
 };
 const taste = {
   signal_titles: 40, rated_titles: 38, franchises: 22,
@@ -133,6 +133,22 @@ describe('страница «Рекомендации»', () => {
     fakeApi({ items: [rec(1, { watched_with: 'Мастера Меча Онлайн', similar_to: ['Sword Art Online'] })] });
     await renderScreen();
     expect(await screen.findByText(/его часто смотрят вместе с «Мастера Меча Онлайн»\. похоже на ваши тайтлы: Sword Art Online\./)).toBeInTheDocument();
+  });
+
+  it('настроение уходит в запрос, «Помрачнее» выключает «Полегче»', async () => {
+    const { queries } = fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Полегче' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Романтика' }));
+    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('light,romance'));
+    await userEvent.click(screen.getByRole('button', { name: 'Помрачнее' }));
+    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('romance,dark'));
+    expect(screen.getByRole('button', { name: 'Полегче' })).toHaveAttribute('aria-pressed', 'false');
+    // выключили всё — снова исходная выдача (из кеша, без нового запроса)
+    await userEvent.click(screen.getByRole('button', { name: 'Романтика' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Помрачнее' }));
+    for (const name of ['Полегче', 'Помрачнее', 'Романтика']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+    expect(queries[0]?.get('moods')).toBeNull();
   });
 
   it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {
