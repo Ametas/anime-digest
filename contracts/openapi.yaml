@@ -7071,6 +7071,7 @@ components:
       - queued
       - processed
       - failed
+      - stopped
       properties:
         failed:
           type: integer
@@ -7097,6 +7098,9 @@ components:
         running:
           type: boolean
           description: Идёт ли загрузка сейчас.
+        stopped:
+          type: boolean
+          description: 'Загрузка остановлена раньше времени: несколько тайтлов подряд закончились ошибкой (источник отказывает).'
         titles:
           type: integer
           format: int64
