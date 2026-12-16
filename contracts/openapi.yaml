@@ -6821,6 +6821,7 @@ components:
       required:
       - titles
       - pending_total
+      - given_up
       - max_titles
       properties:
         estimated_cost:
@@ -6829,6 +6830,10 @@ components:
           - 'null'
           format: double
           description: Оценка расхода, доллары; `null`, если цена модели неизвестна. Это прикидка, точный расход покажет прогон.
+        given_up:
+          type: integer
+          format: int64
+          description: 'Сколько тайтлов выборки не размечено и в разметку больше не идут: они дважды закончились ошибкой разбора ответа (временные сбои не считаются).'
         max_titles:
           type: integer
           format: int64

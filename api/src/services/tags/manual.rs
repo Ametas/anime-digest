@@ -79,7 +79,7 @@ pub async fn next_cards(
     if !(1..=MAX_CARDS).contains(&take) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_CARDS}")));
     }
-    let all = batch::pending(db, scope, owner, i64::MAX, true).await?;
+    let all = batch::pending(db, scope, owner, i64::MAX, true, false).await?;
     let ids: Vec<i64> = all.iter().take(take as usize).copied().collect();
     let mut titles = runs::inputs(db, &ids).await?;
     // порядок выдачи — как в выборке (самые популярные первыми)

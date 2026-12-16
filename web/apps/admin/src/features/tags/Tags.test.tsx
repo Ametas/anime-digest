@@ -25,7 +25,7 @@ function api(over: { review?: object } = {}) {
     if (c.path === '/v1/admin/tags') return { body: OVERVIEW };
     if (c.path === '/v1/admin/tags/runs' && c.method === 'GET') return { body: [RUN] };
     if (c.path === '/v1/admin/tags/runs' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 4, status: 'running', done: 0 } };
-    if (c.path === '/v1/admin/tags/batch/preview') return { body: { titles: 3, pending_total: 3, max_titles: 20000, estimated_cost: 0.0066 } };
+    if (c.path === '/v1/admin/tags/batch/preview') return { body: { titles: 3, pending_total: 3, given_up: 0, max_titles: 20000, estimated_cost: 0.0066 } };
     if (c.path === '/v1/admin/tags/batch' && c.method === 'POST') return { status: 201, body: { ...RUN, id: 5, mode: 'batch', status: 'running', done: 0, planned: 3 } };
     if (c.path === '/v1/admin/tags/manual/instructions') return { body: { text: 'ПРАВИЛА v3' } };
     if (c.path === '/v1/admin/tags/manual/next') return { body: { remaining: 7, count: 2, text: '### 1\nКарточка' } };
