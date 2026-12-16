@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
@@ -11,8 +11,8 @@ const model = (key: string, extra: object = {}) => ({ key, percentile: 0.5, perc
 const report = {
   median_lookalikes: 37,
   franchises: [
-    { name: 'Re:Zero', place: 812, place_interest: 95, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
-    { name: 'Frieren', place: 4, place_interest: 6, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
+    { name: 'Re:Zero', place: 812, place_interest: 95, place_co_watch: 40, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
+    { name: 'Frieren', place: 4, place_interest: 6, place_co_watch: 4, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
   ],
   folds: 30, tune_folds: 14, report_folds: 16, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000], co_watch_titles: 40, history_titles: 52,
   models: [
@@ -46,6 +46,8 @@ describe('оценка подбора в админке', () => {
     expect(breakdown).toHaveTextContent('Re:Zero');
     expect(breakdown).toHaveTextContent('812 / 4 800');
     expect(breakdown).toHaveTextContent('Без популярности');
+    expect(breakdown).toHaveTextContent('С «с этим смотрят» 0,6');
+    expect(within(breakdown).getByRole('row', { name: /Re:Zero/ })).toHaveTextContent(/95\s*40/);
     expect(breakdown).toHaveTextContent('Shield Hero (0,71)');
     expect(breakdown).toHaveTextContent('Политика и интриги');
     expect(screen.getByText('37')).toBeInTheDocument();

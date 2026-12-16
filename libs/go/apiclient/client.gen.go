@@ -1591,6 +1591,9 @@ type FranchiseReport struct {
 	// Place Место среди кандидатов по боевому порядку (1 — лучшее) и размер набора кандидатов.
 	Place int64 `json:"place"`
 
+	// PlaceCoWatch Место при боевом порядке плюс «с этим смотрят» с весом 0,6 (`full_co60`): какие франшизы сигнал подтянул, а какие опустил. Без списков равно `place`.
+	PlaceCoWatch int64 `json:"place_co_watch"`
+
 	// PlaceInterest Место только по сходству с историей, без примеси популярности и качества (`interest`): разделяет «словарь не различает» и «популярность тянет вниз».
 	PlaceInterest int64 `json:"place_interest"`
 	Pool          int64 `json:"pool"`

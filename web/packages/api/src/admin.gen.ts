@@ -1625,6 +1625,11 @@ export interface components {
             place: number;
             /**
              * Format: int64
+             * @description Место при боевом порядке плюс «с этим смотрят» с весом 0,6 (`full_co60`): какие франшизы сигнал подтянул, а какие опустил. Без списков равно `place`.
+             */
+            place_co_watch: number;
+            /**
+             * Format: int64
              * @description Место только по сходству с историей, без примеси популярности и качества (`interest`): разделяет «словарь не различает» и «популярность тянет вниз».
              */
             place_interest: number;

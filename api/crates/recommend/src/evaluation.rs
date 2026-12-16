@@ -179,6 +179,8 @@ pub struct FranchiseReport {
     pub place: i64,
     /// Место только по сходству с историей, без примеси популярности и качества (`interest`): разделяет «словарь не различает» и «популярность тянет вниз».
     pub place_interest: i64,
+    /// Место при боевом порядке плюс «с этим смотрят» с весом 0,6 (`full_co60`): какие франшизы сигнал подтянул, а какие опустил. Без списков равно `place`.
+    pub place_co_watch: i64,
     pub pool: i64,
     /// Перцентиль популярности убранной франшизы по каталогу, 0…1.
     pub popularity: f64,
@@ -375,18 +377,21 @@ pub fn evaluate(
                 .find(|(n, _)| *n == Params::default().neighbors)
                 .expect("base model is built")
                 .1;
-            let detail = franchise_report(
-                titles,
-                *held,
-                base,
-                &items[target_in_pool],
-                &pool[target_in_pool],
-                &scores[INTEREST],
-                target,
-                places[FULL],
-                places[INTEREST],
-                set.len(),
-            );
+            let detail = FranchiseReport {
+                place_co_watch: places[FULL_CO_WATCH].round() as i64,
+                ..franchise_report(
+                    titles,
+                    *held,
+                    base,
+                    &items[target_in_pool],
+                    &pool[target_in_pool],
+                    &scores[INTEREST],
+                    target,
+                    places[FULL],
+                    places[INTEREST],
+                    set.len(),
+                )
+            };
             folds.push(Fold {
                 places,
                 pool: set.len(),
@@ -446,6 +451,8 @@ fn co_watch_scores(
 /// Индексы вариантов в [`VARIANTS`] (после `random`), нужные разбору.
 const INTEREST: usize = 3;
 const FULL: usize = 5;
+/// Индекс `full_co60` в [`VARIANTS`]: варианты «с этим смотрят» идут в конце — только сигнал, затем смеси по [`CO_WEIGHTS`].
+const FULL_CO_WATCH: usize = VARIANTS.len() - CO_VARIANTS + 2;
 
 /// Разбор убранной франшизы `held`: её теги, ближайшие франшизы остальной истории и число «двойников» среди кандидатов.
 #[allow(clippy::too_many_arguments)]
@@ -500,6 +507,7 @@ fn franchise_report(
         name,
         place: place.round() as i64,
         place_interest: place_interest.round() as i64,
+        place_co_watch: place.round() as i64,
         pool: pool as i64,
         popularity: candidate.popularity,
         lookalikes: interest
@@ -782,10 +790,14 @@ mod tests {
             get("full_co100").hit10,
             get("full").hit10
         );
+        // разбор показывает место со смесью 0,6: франшизу B сигнал подтянул
+        assert_eq!(VARIANTS[FULL_CO_WATCH], "full_co60");
+        assert!(e.franchises.iter().any(|f| f.place_co_watch < f.place));
         // без списков смеси совпадают с боевым порядком
         let plain = evaluate(&mut space, &history, &pool, &CoWatch::default());
         let p = |k: &str| plain.models.iter().find(|m| m.key == k).unwrap().percentile;
         assert!((p("full_co60") - p("full")).abs() < 1e-12);
+        assert!(plain.franchises.iter().all(|f| f.place_co_watch == f.place));
     }
 
     #[test]
