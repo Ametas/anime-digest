@@ -119,7 +119,7 @@ MAL — `nsfw=black` (и `gray`, если `CATALOG_HIDE_R_PLUS`) или `rating=
 2. `titles`: добавляются столбцы (`field_sources`, `merged_at`: метаданные, мгновенно), снимается `not null` с `shikimori_id` (краткая блокировка).
 3. Перенос: `title_external_ids` из `shikimori_id`/`mal_id`/`anilist_id` (`origin='legacy'`); `source_records` для Shikimori синтезируется из текущих значений (`fetched_at = synced_at`), чтобы существующий тайтл сразу можно было пересобрать;
    жанры получают `code` и записи `genre_aliases`; `import_items.external_id` заполняется из `shikimori_id`, первичный ключ пересоздаётся (таблица небольшая и эфемерная); FK `import_jobs.source → providers` добавляется `not valid` и сразу `validate`.
-4. Замер: миграция на 300 тыс. тайтлов (`tests/db.rs`, `catalog_providers_migration_is_fast_enough_on_a_big_catalog`).
+4. Замер: миграция на 300 тыс. тайтлов (`tests/it/db.rs`, `catalog_providers_migration_is_fast_enough_on_a_big_catalog`).
 
 Откатов нет. План восстановления при ошибке: транзакция миграции откатывается целиком (sqlx), база остаётся в состоянии `0009`; при неудаче уже применённой — восстановление из ночного дампа (`backup`), старые столбцы
 `titles` не удалялись, поэтому прежние версии кода продолжают работать с `titles` до следующей миграции (`0011` удалит устаревшее после проверки в бою).
