@@ -269,22 +269,30 @@ async fn an_empty_catalog_has_nothing_to_tag(pool: PgPool) {
     assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
 }
 
-/// Поставщик без пакетов (Gemini в стенде, так же DeepSeek) размечает обычными запросами: усилие игнорируется, цена полная, результат сохраняется сразу,
-/// сбой одного тайтла не останавливает остальные, повторный запуск берёт только неразмеченное.
+/// Строка ответа порции: номер тайтла и теги.
+fn portion_line(id: i64, tags: &str) -> String {
+    format!(r#"{{"id": {id}, "unknown": false, "tags": {tags}}}"#)
+}
+
+/// Поставщик без пакетов (Gemini в стенде, так же DeepSeek) размечает порциями: все карточки в одном запросе, ответ строкой на тайтл, усилие игнорируется,
+/// цена полная и делится между тайтлами порции; тайтл без строки в ответе получает временную ошибку и добирается следующим запуском.
 #[sqlx::test]
-async fn a_provider_without_batches_tags_titles_with_plain_requests_at_full_price(pool: PgPool) {
+async fn a_provider_without_batches_tags_a_portion_in_one_request_at_full_price(pool: PgPool) {
     let rig =
         common::admin_rig::rig(pool, &[("GEMINI_PRICE_IN", "1"), ("GEMINI_PRICE_OUT", "4")]).await;
-    rig.catalog_title(8201, 300).await;
-    rig.catalog_title(8202, 200).await;
+    let a = rig.catalog_title(8201, 300).await;
+    let b = rig.catalog_title(8202, 200).await;
+    let c = rig.catalog_title(8203, 100).await;
     rig.llm.on(
         "generateContent",
         vec![
-            common::admin_rig::gemini(
-                r#"{"unknown": false, "tags": ["level_system", "monster_hunting"]}"#,
-            ),
-            Reply::status(500),
-            common::admin_rig::gemini(r#"{"unknown": false, "tags": ["journey"]}"#),
+            // в ответе нет строки для c, у b тег чужой словарю: его отбросит разбор, но тайтл сохранится
+            common::admin_rig::gemini(&format!(
+                "```json\n{}\n{}\n```",
+                portion_line(a, r#"["level_system", "monster_hunting"]"#),
+                portion_line(b, r#"["journey", "no_such_tag"]"#)
+            )),
+            common::admin_rig::gemini(&portion_line(c, r#"["journey"]"#)),
         ],
     );
     let run = |effort: Value| {
@@ -307,23 +315,34 @@ async fn a_provider_without_batches_tags_titles_with_plain_requests_at_full_pric
             done["done"].clone(),
             done["failed"].clone()
         ),
-        (json!("done"), json!(1), json!(1)),
+        (json!("done"), json!(2), json!(1)),
         "{done}"
     );
-    // 200 входных и 50 выходных токенов заглушки: 200·1 + 50·4 = 400 микродолларов, без скидки пакета
+    assert_eq!(
+        rig.requests("generateContent").len(),
+        1,
+        "три тайтла — один запрос"
+    );
+    // карточки порции и формат ответа в запросе
+    let sent = rig.requests("generateContent")[0].to_string();
+    assert!(
+        sent.contains(&format!("### {a}"))
+            && sent.contains(&format!("### {c}"))
+            && sent.contains("ФОРМАТ ПОРЦИИ")
+    );
+    // 200 входных и 50 выходных токенов заглушки на порцию: 200·1 + 50·4 = 400 микродолларов, без скидки пакета
     assert!(
         (done["cost"].as_f64().unwrap() - 0.0004).abs() < 1e-9,
         "{done}"
     );
-    assert_eq!(rig.requests("generateContent").len(), 2);
     let tagged: i64 = sqlx::query_scalar(
-        "select count(distinct title_id) from catalog.current_title_tags where vocab_version = 'v3' and tag in ('level_system', 'monster_hunting')",
+        "select count(distinct title_id) from catalog.current_title_tags where vocab_version = 'v3' and tag in ('level_system', 'monster_hunting', 'journey')",
     )
     .fetch_one(&rig.app.pool)
     .await
     .unwrap();
-    assert_eq!(tagged, 1);
-    // повтор: размеченный тайтл не уходит, неудавшийся получает вторую попытку
+    assert_eq!(tagged, 2);
+    // повтор: размеченные не уходят, c получает ответ
     let again = run(json!(null)).await;
     assert_eq!(again.status, StatusCode::CREATED, "{:?}", again.body);
     assert_eq!(again.body["planned"], 1);
@@ -341,6 +360,29 @@ async fn a_provider_without_batches_tags_titles_with_plain_requests_at_full_pric
         )
         .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}
+
+/// Порции режутся по `TAGS_LIVE_GROUP`: при размере 2 пять тайтлов — три запроса.
+#[sqlx::test]
+async fn portions_are_cut_by_the_configured_group_size(pool: PgPool) {
+    let rig = common::admin_rig::rig(pool, &[("TAGS_LIVE_GROUP", "2")]).await;
+    let mut ids = Vec::new();
+    for n in 0..5 {
+        ids.push(rig.catalog_title(8400 + n, 500 - n as i32).await);
+    }
+    rig.llm.on(
+        "generateContent",
+        vec![common::admin_rig::gemini("нет ответа")],
+    );
+    let r = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": common::admin_rig::GEMINI, "effort": null, "limit": null}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    finished(&rig, r.body["id"].as_i64().unwrap()).await;
+    assert_eq!(rig.requests("generateContent").len(), 3);
 }
 
 /// Перегрузка поставщика не должна навсегда вычёркивать тайтл: временные сбои помечаются и не считаются попытками, а настоящие (не разобранный ответ) считаются.

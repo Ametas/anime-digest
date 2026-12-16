@@ -33,6 +33,11 @@ pub struct Price {
     pub cache_write: f64,
 }
 
+/// Потолок порции: больше карточек в одном запросе модель путает.
+pub const MAX_GROUP: usize = 50;
+/// Потолок ответа DeepSeek за запрос (по документации поставщика 65 536 токенов).
+const MAX_GROUP_TOKENS: u32 = 64_000;
+
 /// Допустимые уровни усилия Claude: чем ниже, тем быстрее и дешевле ответ (меньше размышлений).
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -82,6 +87,12 @@ pub struct LlmConfig {
     pub tags_daily_titles: i64,
     /// Сколько тайтлов за раз можно отправить на боевую разметку пакетом (защита счёта от случайного «весь каталог» дважды).
     pub tags_batch_max_titles: i64,
+    /// Сколько тайтлов отправлять в одном запросе при разметке поставщиком без пакетов (порция): словарь уходит один раз на порцию, запросов в разы меньше.
+    pub tags_live_group: usize,
+    /// Потолок ответа на порцию, токены (с размышлениями): должен вместить размышления модели и по строке тегов на каждый тайтл.
+    pub tags_group_max_tokens: u32,
+    /// Таймаут одного запроса к модели, секунды: ответ порции с размышлениями долгий.
+    pub llm_timeout_secs: u64,
     /// Как часто опрашивать поставщика о готовности пакета, секунд.
     pub tags_batch_poll_secs: u64,
 }
@@ -220,6 +231,10 @@ impl LlmConfig {
             arena_daily_turns: num("ARENA_DAILY_TURNS", 60)?,
             tags_daily_titles: num("TAGS_DAILY_TITLES", 600)?,
             tags_batch_max_titles: num("TAGS_BATCH_MAX_TITLES", 20_000)?,
+            tags_live_group: usize::try_from(num("TAGS_LIVE_GROUP", 10)?)?.clamp(1, MAX_GROUP),
+            tags_group_max_tokens: u32::try_from(num("TAGS_GROUP_MAX_TOKENS", 32_000)?)?
+                .min(MAX_GROUP_TOKENS),
+            llm_timeout_secs: u64::try_from(num("LLM_TIMEOUT_SECS", 600)?)?,
             tags_batch_poll_secs: u64::try_from(num("TAGS_BATCH_POLL_SECS", 60)?)?,
         })
     }
@@ -275,6 +290,14 @@ mod tests {
         let c = cfg(&[]).unwrap();
         assert!(c.models.is_empty());
         assert_eq!(c.arena_daily_turns, 60);
+        assert_eq!(
+            (
+                c.tags_live_group,
+                c.tags_group_max_tokens,
+                c.llm_timeout_secs
+            ),
+            (10, 32_000, 600)
+        );
     }
 
     #[test]
@@ -341,6 +364,16 @@ mod tests {
         assert_eq!(c.concurrency(Provider::Gemini), 4);
         assert!(cfg(&[("DEEPSEEK_THINKING", "off")]).is_err());
         assert!(cfg(&[("DEEPSEEK_REASONING_EFFORT", "turbo")]).is_err());
+    }
+
+    #[test]
+    fn the_portion_size_and_answer_limit_are_capped() {
+        let c = cfg(&[
+            ("TAGS_LIVE_GROUP", "500"),
+            ("TAGS_GROUP_MAX_TOKENS", "900000"),
+        ])
+        .unwrap();
+        assert_eq!((c.tags_live_group, c.tags_group_max_tokens), (50, 64_000));
     }
 
     #[test]

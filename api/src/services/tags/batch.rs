@@ -3,11 +3,10 @@
 //! Ответ компактный (только теги), поэтому тайтл стоит в разы дешевле пилота. Прогон переживает перезапуск API: пакеты живут у поставщика, а `resume`
 //! подхватывает опрос. 18+ не отправляем: выборка идёт через единый предикат видимости каталога.
 
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use tokio::{sync::Semaphore, task::JoinSet};
 use utoipa::ToSchema;
 
 use super::{
@@ -183,10 +182,14 @@ pub async fn preview(
     let max = llm.config().tags_batch_max_titles;
     let all = pending(db, scope, owner, max, false).await?;
     let take = wanted(llm, limit)?.min(i64::try_from(all.len()).unwrap_or(i64::MAX));
+    // порцией (поставщики без пакетов) системная часть уходит один раз на порцию, а не на тайтл
+    let system_share = if model.provider == Provider::Anthropic {
+        EST_SYSTEM_TOKENS
+    } else {
+        EST_SYSTEM_TOKENS / llm.config().tags_live_group as f64
+    };
     let per_title = model.price.map(|p| {
-        (EST_CARD_TOKENS * p.input
-            + EST_SYSTEM_TOKENS * p.cache_read
-            + EST_OUTPUT_TOKENS * p.output)
+        (EST_CARD_TOKENS * p.input + system_share * p.cache_read + EST_OUTPUT_TOKENS * p.output)
             / 1_000_000.0
             * discount(model)
     });
@@ -244,7 +247,7 @@ pub async fn start(
             submit(&db, &llm, id, &model, effort, scope.vocab, ids).await;
             wait(&db, &llm, id, &model, scope.vocab).await;
         } else {
-            run_live(&db, &llm, id, &model, scope.vocab, ids).await;
+            super::live::run(&db, &llm, id, &model, scope.vocab, ids).await;
         }
     });
     Ok(run)
@@ -262,69 +265,6 @@ fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> 
             max_tokens: MAX_TOKENS,
             effort: effort.clone(),
         },
-    }
-}
-
-/// Разметка поставщиком без пакетов: тайтлы идут обычными запросами по `LlmConfig::concurrency` за раз, результат сохраняется сразу, цена полная.
-/// Сбой одного тайтла записывается ошибкой и не останавливает остальные. Прогон не переживает перезапуск API: после него `resume` закроет его
-/// с пометкой «тайтлов без ответа», а оставшиеся тайтлы попадут в следующий запуск (размеченные пропускаются).
-async fn run_live(
-    db: &PgPool,
-    llm: &Llm,
-    run_id: i64,
-    model: &ModelSpec,
-    vocab: &'static str,
-    ids: Vec<i64>,
-) {
-    let gate = Arc::new(Semaphore::new(llm.config().concurrency(model.provider)));
-    let mut jobs = JoinSet::new();
-    for chunk in ids.chunks(CHUNK) {
-        let titles = match runs::inputs(db, chunk).await {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!(run = run_id, error = %e, "cannot read titles for a live run");
-                continue;
-            }
-        };
-        for title in titles {
-            let (db, llm, model, gate) = (db.clone(), llm.clone(), model.clone(), gate.clone());
-            jobs.spawn(async move {
-                let Ok(_permit) = gate.acquire_owned().await else {
-                    return;
-                };
-                let req = request_for(&title, &None, vocab).req;
-                let saved = match llm.chat(&model, &req).await {
-                    Ok(reply) => {
-                        let cost = reply.usage.cost(model.price);
-                        match prompt::parse_compact_in(vocab, &reply.text) {
-                            Ok(parsed) => {
-                                runs::store(&db, run_id, title.id, false, &parsed, Some(reply.usage), cost).await
-                            }
-                            Err(e) => {
-                                runs::store_error(&db, run_id, title.id, false, &e, Some(reply.usage), cost).await
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        runs::store_error(&db, run_id, title.id, false, &failure_text(&e), None, None).await
-                    }
-                };
-                if let Err(e) = saved {
-                    tracing::warn!(run = run_id, title = title.id, error = %e, "cannot store a live result");
-                }
-            });
-        }
-    }
-    while jobs.join_next().await.is_some() {}
-    finish(db, run_id).await;
-}
-
-/// Текст ошибки запроса для журнала: у временных сбоев поставщика (перегрузка, обрыв) метка `transient:`, по ней выборка не считает их попытками тайтла.
-fn failure_text(e: &crate::services::llm::LlmError) -> String {
-    if e.is_transient() {
-        format!("transient: {e}")
-    } else {
-        e.to_string()
     }
 }
 
@@ -492,7 +432,7 @@ async fn ingest(
 }
 
 /// Закрывает прогон: ошибка, только если не удалось ни одного тайтла; тайтлы без ответа поставщика отмечаем в тексте.
-async fn finish(db: &PgPool, run_id: i64) {
+pub(super) async fn finish(db: &PgPool, run_id: i64) {
     let res = sqlx::query(
         "update catalog.tag_runs set status = case when done = 0 then 'failed' else 'done' end,
                 error = case when done = 0 then 'every title failed'
