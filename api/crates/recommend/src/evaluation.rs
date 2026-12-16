@@ -251,6 +251,18 @@ pub fn evaluate(
     pool: &[Candidate],
     co: &CoWatch,
 ) -> Evaluation {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_THREADS));
+    evaluate_in(space, titles, pool, co, threads)
+}
+
+/// То же в заданном числе потоков (тесты сверяют параллельный расчёт с последовательным).
+fn evaluate_in(
+    space: &mut Space,
+    titles: &[TitleSignal],
+    pool: &[Candidate],
+    co: &CoWatch,
+    threads: usize,
+) -> Evaluation {
     let items: Vec<Item> = pool
         .iter()
         .map(|c| space.candidate(features_of(c)))
@@ -285,8 +297,8 @@ pub fn evaluate(
     let mut folds: Vec<Fold> = Vec::new();
     let mut skipped = 0;
     if by_key.len() >= MIN_FOLDS {
-        for held in &by_key {
-            match folds::fold(space, &ctx, *held) {
+        for f in folds::run_all(space, &ctx, &by_key, threads) {
+            match f {
                 Some(f) => folds.push(f),
                 None => skipped += 1,
             }
@@ -297,6 +309,9 @@ pub fn evaluate(
     out.history_titles = titles.len() as i64;
     out
 }
+
+/// Потоков офлайн-оценки не больше этого (франшиз в истории десятки, больше потоков не ускоряют).
+const MAX_THREADS: usize = 8;
 
 /// Индексы вариантов в [`VARIANTS`] (после `random`), нужные разбору.
 const INTEREST: usize = 3;
@@ -648,6 +663,26 @@ mod tests {
         let p = |k: &str| plain.models.iter().find(|m| m.key == k).unwrap().percentile;
         assert!((p("full_co60") - p("full")).abs() < 1e-12);
         assert!(plain.franchises.iter().all(|f| f.place_co_watch == f.place));
+    }
+
+    /// Параллельный расчёт совпадает с последовательным до бита: те же места, перцентили и разбор, в том же порядке.
+    #[test]
+    fn parallel_evaluation_matches_the_sequential_one() {
+        let (mut space, mut history, pool) = scenario();
+        history.push(title(
+            30,
+            1030,
+            &["school", "romance_main", "slice_of_life"],
+        ));
+        let lists = (0..10).map(|i| (i, vec![(1030, 0)])).collect();
+        let co = CoWatch::from_lists(lists);
+        let mut copy = space.clone();
+        let one = evaluate_in(&mut space, &history, &pool, &co, 1);
+        let many = evaluate_in(&mut copy, &history, &pool, &co, 4);
+        assert_eq!(
+            serde_json::to_string(&one).unwrap(),
+            serde_json::to_string(&many).unwrap()
+        );
     }
 
     #[test]

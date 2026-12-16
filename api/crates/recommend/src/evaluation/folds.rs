@@ -24,6 +24,54 @@ pub(super) struct Context<'a> {
     pub pool_keys: &'a [i64],
 }
 
+/// Все франшизы `held` по порядку; `None` — франшиза пропущена (см. [`fold`]). Франшизы независимы, поэтому считаются в `threads` потоках, каждый на своей
+/// копии пространства признаков. Признаки истории регистрируются заранее во всех весах классов: тогда копии не добавляют новых номеров признаков,
+/// и результат совпадает с последовательным расчётом до бита.
+pub(super) fn run_all(
+    space: &mut Space,
+    ctx: &Context<'_>,
+    held: &[i64],
+    threads: usize,
+) -> Vec<Option<Fold>> {
+    register(space, ctx.titles);
+    let threads = threads.clamp(1, held.len().max(1));
+    if threads == 1 {
+        return held.iter().map(|h| fold(space, ctx, *h)).collect();
+    }
+    let mut done: Vec<(usize, Option<Fold>)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|t| {
+                let mut own = space.clone();
+                s.spawn(move || {
+                    (t..held.len())
+                        .step_by(threads)
+                        .map(|i| (i, fold(&mut own, ctx, held[i])))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("evaluation thread panicked"))
+            .collect()
+    });
+    done.sort_by_key(|(i, _)| *i);
+    done.into_iter().map(|(_, f)| f).collect()
+}
+
+/// Регистрирует признаки истории в пространстве при боевых весах классов и весах всех опытов (номер признака даётся при первой встрече).
+fn register(space: &mut Space, titles: &[TitleSignal]) {
+    for classes in
+        std::iter::once(FeatureWeights::default()).chain(EXPERIMENTS.iter().map(|e| e.classes))
+    {
+        space.set_classes(classes);
+        for t in titles {
+            space.encode(t.features.iter().map(|f| (f.clone(), 1.0)));
+        }
+    }
+    space.set_classes(FeatureWeights::default());
+}
+
 /// Одна франшиза истории `held`: убираем её, строим модели по остальной истории и ранжируем кандидатов всеми вариантами.
 /// `None` — франшизы нет среди кандидатов (не голова каталога или осталась в истории другой записью).
 pub(super) fn fold(space: &mut Space, ctx: &Context<'_>, held: i64) -> Option<Fold> {
