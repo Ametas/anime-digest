@@ -10,6 +10,8 @@ use anyhow::{Result, bail};
 pub enum Provider {
     Anthropic,
     Gemini,
+    /// Любой OpenAI-совместимый сервис (`/chat/completions`): сейчас DeepSeek через магазин ключей, адрес и ключ — из `.env`.
+    Deepseek,
 }
 
 impl Provider {
@@ -17,6 +19,7 @@ impl Provider {
         match self {
             Provider::Anthropic => "anthropic",
             Provider::Gemini => "gemini",
+            Provider::Deepseek => "deepseek",
         }
     }
 }
@@ -57,6 +60,9 @@ pub struct LlmConfig {
     pub anthropic_url: String,
     pub gemini_key: Option<String>,
     pub gemini_url: String,
+    pub deepseek_key: Option<String>,
+    /// Адрес до `/chat/completions` включительно без последнего слова (например `https://aethel-store.com/v1`).
+    pub deepseek_url: String,
     /// Модели арены, для которых есть ключ.
     pub models: Vec<ModelSpec>,
     /// Потолок ответа модели за ход, токены (с размышлениями).
@@ -86,6 +92,30 @@ fn anthropic_price(model: &str) -> Option<Price> {
         cache_read,
         cache_write: input * 1.25,
     })
+}
+
+/// Цена из пары переменных «за миллион токенов, доллары»: нужны обе, иначе цены нет (в панели прочерк). Кэш считаем по цене входа.
+fn price_from_vars(
+    text: &dyn Fn(&str) -> Option<String>,
+    key_in: &str,
+    key_out: &str,
+) -> Result<Option<Price>> {
+    let (Some(i), Some(o)) = (text(key_in), text(key_out)) else {
+        return Ok(None);
+    };
+    let parse = |k: &str, v: &str| -> Result<f64> {
+        v.parse::<f64>()
+            .ok()
+            .filter(|n| *n >= 0.0)
+            .ok_or_else(|| anyhow::anyhow!("{k} must be a number (USD per 1M tokens)"))
+    };
+    let input = parse(key_in, &i)?;
+    Ok(Some(Price {
+        input,
+        output: parse(key_out, &o)?,
+        cache_read: input,
+        cache_write: input,
+    }))
 }
 
 impl LlmConfig {
@@ -130,28 +160,21 @@ impl LlmConfig {
             }
         }
         if let (Some(_), Some(model)) = (&gemini_key, text("GEMINI_MODEL")) {
-            let price = match (text("GEMINI_PRICE_IN"), text("GEMINI_PRICE_OUT")) {
-                (Some(i), Some(o)) => {
-                    let parse = |k: &str, v: &str| -> Result<f64> {
-                        v.parse::<f64>().ok().filter(|n| *n >= 0.0).ok_or_else(|| {
-                            anyhow::anyhow!("{k} must be a number (USD per 1M tokens)")
-                        })
-                    };
-                    let input = parse("GEMINI_PRICE_IN", &i)?;
-                    Some(Price {
-                        input,
-                        output: parse("GEMINI_PRICE_OUT", &o)?,
-                        cache_read: input,
-                        cache_write: input,
-                    })
-                }
-                _ => None,
-            };
+            let price = price_from_vars(&text, "GEMINI_PRICE_IN", "GEMINI_PRICE_OUT")?;
             models.push(ModelSpec {
                 id: format!("gemini:{model}"),
                 provider: Provider::Gemini,
                 model,
                 price,
+            });
+        }
+        let deepseek_key = text("DEEPSEEK_API_KEY");
+        if let (Some(_), Some(model)) = (&deepseek_key, text("DEEPSEEK_MODEL")) {
+            models.push(ModelSpec {
+                id: format!("deepseek:{model}"),
+                provider: Provider::Deepseek,
+                model,
+                price: price_from_vars(&text, "DEEPSEEK_PRICE_IN", "DEEPSEEK_PRICE_OUT")?,
             });
         }
         Ok(LlmConfig {
@@ -162,6 +185,8 @@ impl LlmConfig {
                 "GEMINI_BASE_URL",
                 "https://generativelanguage.googleapis.com",
             ),
+            deepseek_key,
+            deepseek_url: url("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
             models,
             max_output_tokens: u32::try_from(num("ARENA_MAX_OUTPUT_TOKENS", 8000)?)?,
             arena_daily_turns: num("ARENA_DAILY_TURNS", 60)?,
@@ -180,6 +205,7 @@ impl LlmConfig {
         match p {
             Provider::Anthropic => self.anthropic_key.as_deref(),
             Provider::Gemini => self.gemini_key.as_deref(),
+            Provider::Deepseek => self.deepseek_key.as_deref(),
         }
     }
 
@@ -243,6 +269,27 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(c.models[0].price.unwrap().output, 6.0);
+    }
+
+    #[test]
+    fn deepseek_needs_both_a_key_and_a_model_and_takes_its_address_from_the_env() {
+        assert!(cfg(&[("DEEPSEEK_API_KEY", "k")]).unwrap().models.is_empty());
+        let c = cfg(&[("DEEPSEEK_API_KEY", "k"), ("DEEPSEEK_MODEL", "d-x")]).unwrap();
+        assert_eq!(c.models[0].id, "deepseek:d-x");
+        assert_eq!(c.models[0].provider, Provider::Deepseek);
+        assert_eq!(c.deepseek_url, "https://api.deepseek.com");
+        assert_eq!(c.key(Provider::Deepseek), Some("k"));
+        assert!(!Provider::Deepseek.supports_effort());
+        let c = cfg(&[
+            ("DEEPSEEK_API_KEY", "k"),
+            ("DEEPSEEK_MODEL", "d-x"),
+            ("DEEPSEEK_BASE_URL", "https://shop.example/v1/"),
+            ("DEEPSEEK_PRICE_IN", "0.1"),
+            ("DEEPSEEK_PRICE_OUT", "0.3"),
+        ])
+        .unwrap();
+        assert_eq!(c.deepseek_url, "https://shop.example/v1");
+        assert_eq!(c.models[0].price.unwrap().output, 0.3);
     }
 
     #[test]

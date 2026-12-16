@@ -7,6 +7,7 @@
 pub mod anthropic;
 pub mod batch;
 pub mod config;
+pub mod deepseek;
 pub mod gemini;
 
 use std::time::{Duration, Instant};
@@ -152,6 +153,7 @@ impl Llm {
         let mut reply = match model.provider {
             Provider::Anthropic => anthropic::chat(&self.http, &self.config, model, req).await?,
             Provider::Gemini => gemini::chat(&self.http, &self.config, model, req).await?,
+            Provider::Deepseek => deepseek::chat(&self.http, &self.config, model, req).await?,
         };
         reply.latency_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
         Ok(reply)

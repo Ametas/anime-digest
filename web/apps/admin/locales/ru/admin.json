@@ -444,7 +444,7 @@
     "needSession": "Арена доступна только по админской сессии сайта.",
     "notReady": {
       "title": "Подключено меньше двух моделей",
-      "hint": "Добавьте в .env ключ ANTHROPIC_API_KEY и/или GEMINI_API_KEY с GEMINI_MODEL и перезапустите api."
+      "hint": "Добавьте в .env ключ ANTHROPIC_API_KEY и/или пару GEMINI_API_KEY + GEMINI_MODEL, и/или DEEPSEEK_API_KEY + DEEPSEEK_MODEL (адрес — DEEPSEEK_BASE_URL) и перезапустите api."
     },
     "new": "Новое сравнение",
     "turnsLeft_one": "осталось {{count}} ход на сегодня",
