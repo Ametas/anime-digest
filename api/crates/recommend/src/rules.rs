@@ -20,9 +20,9 @@ use std::collections::HashMap;
 
 use sqlx::{FromRow, PgPool};
 
-use super::super::{diary::Status, providers::story::is_side};
 use super::taste::{self, Affinity};
-use crate::error::ApiError;
+use anime_core::error::ApiError;
+use {anime_core::diary::Status, anime_providers::story::is_side};
 
 /// Настройки рекомендаций (переключатели на странице).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

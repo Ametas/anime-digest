@@ -8,5 +8,5 @@ pub mod metrics;
 pub mod prompt;
 pub mod review;
 pub mod runs;
-pub mod vocab;
-pub mod vocab_v3;
+// словарь тегов нужен и подбору: живёт в `anime-core`, здесь — под прежним путём
+pub use anime_core::{vocab, vocab_v3};

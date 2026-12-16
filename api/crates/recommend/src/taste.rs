@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use sqlx::{FromRow, PgPool};
 
-use super::super::diary::Status;
-use crate::error::ApiError;
+use anime_core::diary::Status;
+use anime_core::error::ApiError;
 
 /// Сколько оценок нужно, чтобы доверять распределению пользователя; меньше — абсолютная шкала.
 pub const MIN_RATED: usize = 10;
@@ -319,7 +319,7 @@ struct Row {
 
 /// Профиль пользователя по его дневнику. Берутся только видимые тайтлы (единый предикат `visible!`) и невзрослые жанры.
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteProfile, ApiError> {
-    load_in(db, user_id, crate::services::tags::vocab::VOCAB_VERSION).await
+    load_in(db, user_id, anime_core::vocab::VOCAB_VERSION).await
 }
 
 /// Профиль с тегами словаря заданной версии.

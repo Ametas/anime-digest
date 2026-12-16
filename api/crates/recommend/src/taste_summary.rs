@@ -11,9 +11,9 @@ use super::{
     similar::{self, Model, genre_feature},
     taste,
 };
-use crate::{
+use anime_core::{
     error::ApiError,
-    services::tags::vocab::{self, split_feature},
+    vocab::{self, split_feature},
 };
 
 /// Сколько характерных признаков каждого вида показываем.

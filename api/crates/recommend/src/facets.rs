@@ -4,9 +4,9 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use crate::{
+use anime_core::{
     error::ApiError,
-    services::tags::vocab::{self, Kind, VOCAB_VERSION},
+    vocab::{self, Kind, VOCAB_VERSION},
 };
 
 #[derive(Debug, Serialize, ToSchema)]

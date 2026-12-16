@@ -6,9 +6,9 @@ use std::collections::HashMap;
 
 use sqlx::PgPool;
 
-use crate::{
+use anime_core::{
     error::ApiError,
-    services::tags::vocab::{self, VOCAB_VERSION},
+    vocab::{self, VOCAB_VERSION},
 };
 
 /// Теги одного тайтла в двух видах.

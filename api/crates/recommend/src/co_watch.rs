@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use sqlx::PgPool;
 
 use super::{similar::franchise_activity, taste::TitleSignal};
-use crate::error::ApiError;
+use anime_core::error::ApiError;
 
 /// Насколько быстро убывает вклад с местом в списке: на месте `RANK_SCALE` — половина вклада первого места.
 const RANK_SCALE: f64 = 10.0;
 
 /// Ключ франшизы как в оценке: id франшизы или минус id тайтла без франшизы.
-pub(super) fn key_of(franchise: Option<i64>, title_id: i64) -> i64 {
+pub fn key_of(franchise: Option<i64>, title_id: i64) -> i64 {
     franchise.unwrap_or(-title_id)
 }
 
@@ -95,7 +95,7 @@ impl CoWatch {
 
 #[cfg(test)]
 impl CoWatch {
-    pub(super) fn from_lists(lists: HashMap<i64, Vec<(i64, i16)>>) -> Self {
+    pub fn from_lists(lists: HashMap<i64, Vec<(i64, i16)>>) -> Self {
         CoWatch { lists }
     }
 }
@@ -103,7 +103,8 @@ impl CoWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::{diary::Status, recommend::taste::Affinity};
+    use crate::taste::Affinity;
+    use anime_core::diary::Status;
 
     fn title(id: i64, franchise: Option<i64>, status: Status) -> TitleSignal {
         TitleSignal {

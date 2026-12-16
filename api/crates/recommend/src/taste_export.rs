@@ -9,7 +9,7 @@ use super::{
     similar::{self, genre_feature},
     taste,
 };
-use crate::{error::ApiError, services::tags::vocab::VOCAB_VERSION};
+use anime_core::{error::ApiError, vocab::VOCAB_VERSION};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ExportEntry {

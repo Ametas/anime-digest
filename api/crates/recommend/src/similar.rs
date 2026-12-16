@@ -14,22 +14,18 @@ use std::collections::{HashMap, HashSet};
 use sqlx::PgPool;
 
 use super::taste::TitleSignal;
-use crate::{
+use anime_core::{
+    diary::Status,
     error::ApiError,
-    services::{
-        diary::Status,
-        tags::{
-            metrics::pearson,
-            vocab::{self, VOCAB_VERSION, feature_key},
-        },
-    },
+    stats::pearson,
+    vocab::{self, VOCAB_VERSION, feature_key},
 };
 
 /// Насколько слабее соседний уровень (0–3) в векторе порядкового признака: уровни 2 и 3 близки, 0 и 3 нет.
 const LEVEL_SPREAD: f64 = 0.5;
 /// Сколько ближайших франшиз участвует в интересе. По офлайн-оценке на дневнике владельца (37 франшиз) 40 соседей, то есть почти вся история, лучше 10 во всех метриках верха
 /// выдачи (первые 10/50/100: 11/32/51 % против 5/22/35 %, медианное место 95 против 195), у кого франшиз меньше, учитывается вся история.
-pub(super) const NEIGHBORS: usize = 40;
+pub const NEIGHBORS: usize = 40;
 /// Сколько ближайших франшиз участвует в предсказании удовлетворённости (оно включается только после проверки и от числа соседей интереса не зависит).
 const SATISFACTION_NEIGHBORS: usize = 5;
 /// Насколько снижается вес франшизы, которую пользователь оценил явно низко (оценка на его шкале −1 → вес на 90% меньше). Сходство с ней — не то, что он ищет.
@@ -309,7 +305,7 @@ struct Franchise {
 
 /// Сила интереса к франшизе: растёт логарифмом от числа сезонов (до `MAX_FRANCHISE_WEIGHT`) и умножается на самый сильный статус внутри неё.
 /// Общая для сходства по признакам и для «с этим смотрят».
-pub(super) fn franchise_activity(ts: &[&TitleSignal]) -> f64 {
+pub fn franchise_activity(ts: &[&TitleSignal]) -> f64 {
     let n = ts.len().max(1) as f64;
     (1.0 + 0.2 * n.ln()).min(MAX_FRANCHISE_WEIGHT)
         * ts.iter()
@@ -810,7 +806,7 @@ pub async fn load_space_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::recommend::taste::Affinity;
+    use crate::taste::Affinity;
 
     fn space() -> Space {
         // каталог из 10 000: «взрослые герои» у половины, «игровой мир» и «турниры» редкие, «романтика» средняя
