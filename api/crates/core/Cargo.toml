@@ -1,0 +1,17 @@
+[package]
+name = "anime-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Общий фундамент API: ошибка (problem+json), SQL-фрагменты общих правил, типы дневника. Без состояния приложения.
+[dependencies]
+anyhow = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }

@@ -91,6 +91,7 @@ getrandom = { workspace = true }
 p256 = { workspace = true }
 ciborium = { workspace = true }
 image = { workspace = true }
+anime-core = { path = "crates/core" }
 anime-llm = { path = "crates/llm" }
 anime-providers = { path = "crates/providers" }
 
@@ -119,6 +120,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.fast.package.anime-llm]
+opt-level = 1
+
+[profile.fast.package.anime-core]
 opt-level = 1
 
 [dev-dependencies]
