@@ -258,6 +258,19 @@ async fn co_watch_lists_are_loaded_for_the_diary_and_used_by_the_evaluation(pool
         ),
         "{status}"
     );
+    assert_eq!(
+        (
+            status["queued"].clone(),
+            status["processed"].clone(),
+            status["failed"].clone()
+        ),
+        (
+            serde_json::json!(10),
+            serde_json::json!(10),
+            serde_json::json!(0)
+        ),
+        "ход загрузки виден в состоянии: {status}"
+    );
     let rank: i16 =
         sqlx::query_scalar("select rank from catalog.title_similar where similar_id = $1 limit 1")
             .bind(school)

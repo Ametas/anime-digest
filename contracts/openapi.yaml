@@ -7068,15 +7068,32 @@ components:
       - with_list
       - links
       - running
+      - queued
+      - processed
+      - failed
       properties:
+        failed:
+          type: integer
+          format: int64
         fetched:
           type: integer
           format: int64
           description: Из них списки загружены (не старше 30 дней).
+        last_error:
+          type:
+          - string
+          - 'null'
         links:
           type: integer
           format: int64
           description: Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
+        processed:
+          type: integer
+          format: int64
+        queued:
+          type: integer
+          format: int64
+          description: 'Текущая или последняя загрузка (с запуска API): тайтлов в очереди, обработано (с ошибкой или без) и ошибок; текст последней ошибки.'
         running:
           type: boolean
           description: Идёт ли загрузка сейчас.

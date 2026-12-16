@@ -975,11 +975,18 @@ type Capabilities struct {
 
 // CoWatchStatus defines model for CoWatchStatus.
 type CoWatchStatus struct {
+	Failed int64 `json:"failed"`
+
 	// Fetched Из них списки загружены (не старше 30 дней).
-	Fetched int64 `json:"fetched"`
+	Fetched   int64   `json:"fetched"`
+	LastError *string `json:"last_error"`
 
 	// Links Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
-	Links int64 `json:"links"`
+	Links     int64 `json:"links"`
+	Processed int64 `json:"processed"`
+
+	// Queued Текущая или последняя загрузка (с запуска API): тайтлов в очереди, обработано (с ошибкой или без) и ошибок; текст последней ошибки.
+	Queued int64 `json:"queued"`
 
 	// Running Идёт ли загрузка сейчас.
 	Running bool `json:"running"`
