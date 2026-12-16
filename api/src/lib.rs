@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate anime_core;
+
 pub mod auth;
 pub mod config;
 pub mod error;

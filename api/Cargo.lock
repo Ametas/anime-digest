@@ -36,6 +36,7 @@ dependencies = [
 name = "anime-api"
 version = "0.1.0"
 dependencies = [
+ "anime-core",
  "anime-llm",
  "anime-providers",
  "anyhow",
@@ -67,6 +68,21 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "anime-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "utoipa",
 ]
 
 [[package]]
