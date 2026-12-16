@@ -189,6 +189,57 @@ pub async fn recommend(
     cands.truncate(MAX_CANDIDATES as usize);
     let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
 
+    let picks = score(db, user_id, opts, &cands, &mut space, &model, &rejected).await?;
+    let picks = diversify(
+        picks,
+        |p| p.rank,
+        // одна запись на франшизу — только среди нового; продолжения, приквелы и побочные истории франшиз дневника показываются как есть
+        |p| {
+            matches!(p.tag, Tag::Fresh | Tag::InPlans)
+                .then_some(p.franchise)
+                .flatten()
+        },
+        |p| p.id,
+        |a, b| Space::similarity(&a.item, &b.item),
+    );
+    let pool = picks.len() as i64;
+    let page: Vec<Pick> = picks
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+    if page.is_empty() {
+        return Ok(Recommendations {
+            items: Vec::new(),
+            pool,
+            offset,
+            truncated,
+            profile_ready: !profile.genres.is_empty(),
+            untagged_hidden: hidden,
+        });
+    }
+    let items = page_items(db, cfg, user_id, page, &by_id, &model).await?;
+    Ok(Recommendations {
+        items,
+        pool,
+        offset,
+        truncated,
+        profile_ready: !profile.genres.is_empty(),
+        untagged_hidden: hidden,
+    })
+}
+
+/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (минус отторжение от скрытого, плюс бонус продолжения).
+async fn score(
+    db: &PgPool,
+    user_id: i64,
+    opts: &Options,
+    cands: &[Candidate],
+    space: &mut Space,
+    model: &Model,
+    rejected: &[Item],
+) -> Result<Vec<Pick>, ApiError> {
+    let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
     let mut picks: Vec<Pick> = Vec::new();
     for chunk in cands.chunks(EVAL_CHUNK) {
         let ids: Vec<i64> = chunk.iter().map(|c| c.id).collect();
@@ -238,34 +289,18 @@ pub async fn recommend(
             });
         }
     }
-    let picks = diversify(
-        picks,
-        |p| p.rank,
-        // одна запись на франшизу — только среди нового; продолжения, приквелы и побочные истории франшиз дневника показываются как есть
-        |p| {
-            matches!(p.tag, Tag::Fresh | Tag::InPlans)
-                .then_some(p.franchise)
-                .flatten()
-        },
-        |p| p.id,
-        |a, b| Space::similarity(&a.item, &b.item),
-    );
-    let pool = picks.len() as i64;
-    let page: Vec<Pick> = picks
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
-        .collect();
-    if page.is_empty() {
-        return Ok(Recommendations {
-            items: Vec::new(),
-            pool,
-            offset,
-            truncated,
-            profile_ready: !profile.genres.is_empty(),
-            untagged_hidden: hidden,
-        });
-    }
+    Ok(picks)
+}
+
+/// Карточки страницы: краткие карточки тайтлов (и того, что продолжают), жанры, теги, объяснение, личные данные пользователя.
+async fn page_items(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+    page: Vec<Pick>,
+    by_id: &HashMap<i64, &Candidate>,
+    model: &Model,
+) -> Result<Vec<Recommendation>, ApiError> {
     let mut ids: Vec<i64> = page
         .iter()
         .flat_map(|p| std::iter::once(p.id).chain(p.after))
@@ -293,7 +328,7 @@ pub async fn recommend(
             continue;
         };
         let (genres, matched) = by_id.get(&p.id).map_or((Vec::new(), Vec::new()), |c| {
-            (c.genre_names.clone(), matched_genres(&model, c))
+            (c.genre_names.clone(), matched_genres(model, c))
         });
         items.push(Recommendation {
             title,
@@ -306,7 +341,7 @@ pub async fn recommend(
             tags: tags.remove(&p.id).unwrap_or_default(),
             matched_tags: by_id
                 .get(&p.id)
-                .map_or_else(Vec::new, |c| matched_tags(&model, c)),
+                .map_or_else(Vec::new, |c| matched_tags(model, c)),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
@@ -319,14 +354,7 @@ pub async fn recommend(
         }
     }
     personal::decorate_briefs(db, cfg, user_id, briefs).await?;
-    Ok(Recommendations {
-        items,
-        pool,
-        offset,
-        truncated,
-        profile_ready: !profile.genres.is_empty(),
-        untagged_hidden: hidden,
-    })
+    Ok(items)
 }
 
 #[cfg(test)]
