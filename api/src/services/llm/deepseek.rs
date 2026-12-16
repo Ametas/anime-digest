@@ -1,0 +1,198 @@
+//! DeepSeek по OpenAI-совместимому протоколу (`POST <адрес>/chat/completions`, ключ в `Authorization: Bearer`). Адрес и ключ из `.env`:
+//! это может быть сам DeepSeek или магазин ключей с тем же форматом, поэтому код ни от какого домена не зависит.
+//!
+//! Кэш у DeepSeek неявный (по общему префиксу): попадания приходят в `prompt_cache_hit_tokens` (или `prompt_tokens_details.cached_tokens`
+//! у сервисов-посредников) и учитываются как чтение кэша. Размышления входят в `completion_tokens` и оплачиваются как выход, текст
+//! размышлений (`reasoning_content`) пользователю не показываем. Усилия у модели нет, картинок она не принимает: только текст.
+
+use serde_json::{Value, json};
+
+use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, clip};
+
+const NAME: &str = "deepseek";
+
+pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
+    let mut messages = Vec::with_capacity(req.turns.len() + 1);
+    // стабильная часть одним системным сообщением: так её принимают все OpenAI-совместимые серверы, а префикс остаётся неизменным для кэша
+    if !req.system.is_empty() {
+        messages.push(json!({ "role": "system", "content": req.system.join("\n\n") }));
+    }
+    messages.extend(req.turns.iter().map(|t| {
+        json!({
+            "role": match t.role { Role::User => "user", Role::Assistant => "assistant" },
+            "content": t.text,
+        })
+    }));
+    json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false })
+}
+
+/// Текст сообщения: строка, а у части серверов — список частей с `text`.
+fn content(message: Option<&Value>) -> String {
+    match message.and_then(|m| m.get("content")) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => String::new(),
+    }
+}
+
+pub fn parse(json: &Value) -> Result<Reply, LlmError> {
+    let choice = json.pointer("/choices/0");
+    let stop = choice
+        .and_then(|c| c.get("finish_reason"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let text = content(choice.and_then(|c| c.get("message")));
+    if text.trim().is_empty() {
+        return Err(LlmError::Empty {
+            provider: NAME,
+            reason: stop.unwrap_or_else(|| "no finish reason".into()),
+        });
+    }
+    let n = |pointer: &str| json.pointer(pointer).and_then(Value::as_i64);
+    let cached = n("/usage/prompt_cache_hit_tokens")
+        .or_else(|| n("/usage/prompt_tokens_details/cached_tokens"))
+        .unwrap_or(0);
+    Ok(Reply {
+        text,
+        usage: Usage {
+            input: (n("/usage/prompt_tokens").unwrap_or(0) - cached).max(0),
+            output: n("/usage/completion_tokens").unwrap_or(0),
+            cache_read: cached,
+            cache_write: 0,
+        },
+        stop,
+        latency_ms: 0,
+    })
+}
+
+pub async fn chat(
+    http: &reqwest::Client,
+    cfg: &LlmConfig,
+    model: &ModelSpec,
+    req: &ChatRequest,
+) -> Result<Reply, LlmError> {
+    let key = cfg.deepseek_key.as_deref().ok_or(LlmError::NoKey(NAME))?;
+    let resp = http
+        .post(format!("{}/chat/completions", cfg.deepseek_url))
+        .bearer_auth(key)
+        .json(&body(model, req))
+        .send()
+        .await
+        .map_err(|e| LlmError::Transport {
+            provider: NAME,
+            message: e.without_url().to_string(),
+        })?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| LlmError::Transport {
+        provider: NAME,
+        message: e.without_url().to_string(),
+    })?;
+    if !status.is_success() {
+        return Err(LlmError::Api {
+            provider: NAME,
+            status: status.as_u16(),
+            body: clip(&text),
+        });
+    }
+    let json: Value = serde_json::from_str(&text).map_err(|e| LlmError::Transport {
+        provider: NAME,
+        message: format!("bad json: {e}"),
+    })?;
+    parse(&json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::llm::{Provider, Turn};
+
+    fn spec() -> ModelSpec {
+        ModelSpec {
+            id: "deepseek:m".into(),
+            provider: Provider::Deepseek,
+            model: "deepseek-v4.1-flash-1214-uncensored".into(),
+            price: None,
+        }
+    }
+
+    #[test]
+    fn the_body_joins_the_system_blocks_and_maps_roles() {
+        let b = body(
+            &spec(),
+            &ChatRequest {
+                system: vec!["роль".into(), "профиль".into()],
+                turns: vec![
+                    Turn {
+                        role: Role::User,
+                        text: "а".into(),
+                    },
+                    Turn {
+                        role: Role::Assistant,
+                        text: "б".into(),
+                    },
+                    Turn {
+                        role: Role::User,
+                        text: "в".into(),
+                    },
+                ],
+                max_tokens: 70,
+                effort: Some("low".into()),
+            },
+        );
+        assert_eq!(b["model"], "deepseek-v4.1-flash-1214-uncensored");
+        assert_eq!(b["messages"][0]["role"], "system");
+        assert_eq!(b["messages"][0]["content"], "роль\n\nпрофиль");
+        assert_eq!(b["messages"][2]["role"], "assistant");
+        assert_eq!(b["messages"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            (b["max_tokens"].clone(), b["stream"].clone()),
+            (json!(70), json!(false))
+        );
+        assert!(
+            b.get("reasoning_effort").is_none(),
+            "усилие модели не задаётся"
+        );
+    }
+
+    #[test]
+    fn the_reply_ignores_reasoning_and_splits_the_cache_out_of_the_input() {
+        let r = parse(&json!({
+            "choices": [{"message": {"content": "ответ", "reasoning_content": "скрыто"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 80, "prompt_cache_hit_tokens": 700}
+        }))
+        .unwrap();
+        assert_eq!(r.text, "ответ");
+        assert_eq!(
+            r.usage,
+            Usage {
+                input: 300,
+                output: 80,
+                cache_read: 700,
+                cache_write: 0
+            }
+        );
+        assert_eq!(r.stop.as_deref(), Some("stop"));
+        // посредники кладут кэш в prompt_tokens_details, а текст — списком частей
+        let r = parse(&json!({
+            "choices": [{"message": {"content": [{"type": "text", "text": "раз"}, {"type": "text", "text": "два"}]}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 50, "completion_tokens": 5, "prompt_tokens_details": {"cached_tokens": 20}}
+        }))
+        .unwrap();
+        assert_eq!(
+            (r.text.as_str(), r.usage.cache_read, r.usage.input),
+            ("раздва", 20, 30)
+        );
+    }
+
+    #[test]
+    fn an_empty_answer_is_an_error_with_the_finish_reason() {
+        let e =
+            parse(&json!({"choices": [{"message": {"content": null}, "finish_reason": "length"}]}))
+                .unwrap_err();
+        assert!(e.to_string().contains("length"), "{e}");
+        assert!(parse(&json!({})).is_err());
+    }
+}
