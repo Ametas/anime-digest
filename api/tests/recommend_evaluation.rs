@@ -307,3 +307,49 @@ async fn co_watch_lists_are_loaded_for_the_diary_and_used_by_the_evaluation(pool
         model("full")
     );
 }
+
+/// Источник отказывает (403): загрузка останавливается после пяти тайтлов подряд с ошибкой, а не перебирает весь дневник; состояние говорит, почему.
+#[sqlx::test]
+async fn co_watch_loading_stops_when_the_source_keeps_refusing(pool: PgPool) {
+    let shiki = common::shiki::MockShiki::start().await;
+    let rig = rig(
+        pool,
+        &[
+            ("SHIKIMORI_BASE_URL", shiki.url.as_str()),
+            ("SHIKIMORI_RPS", "5"),
+            ("SHIKIMORI_RPM_WORKER", "90"),
+            ("PROVIDER_RETRIES", "0"),
+        ],
+    )
+    .await;
+    for i in 0..9 {
+        tagged_diary_title(&rig, 100 + i, 9, &["game_world"]).await;
+    }
+    shiki.fail_next(1000, 403, None);
+    let co = "/v1/admin/recommendations/co-watch";
+    let started = rig.post(co, serde_json::json!({})).await;
+    assert_eq!(started.status, StatusCode::ACCEPTED, "{:?}", started.body);
+    let mut status = serde_json::Value::Null;
+    for _ in 0..600 {
+        status = rig.get(co).await.body;
+        if status["running"] == false {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        (
+            status["stopped"].clone(),
+            status["processed"].clone(),
+            status["failed"].clone(),
+            status["fetched"].clone()
+        ),
+        (
+            serde_json::json!(true),
+            serde_json::json!(5),
+            serde_json::json!(5),
+            serde_json::json!(0)
+        ),
+        "{status}"
+    );
+}

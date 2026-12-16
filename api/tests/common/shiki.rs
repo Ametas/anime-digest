@@ -481,6 +481,9 @@ async fn similar(
         &HashMap::new(),
         &h,
     );
+    if let Some(resp) = maybe_fail(&st).await {
+        return resp;
+    }
     let ids = st
         .lock()
         .unwrap()

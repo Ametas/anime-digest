@@ -28,7 +28,11 @@ export function CoWatchPanel() {
           )}
         </Tiles>
       )}
-      {s?.last_error && <p className={styles.hint} role="status">{t('recs.coWatch.lastError', { error: s.last_error })}</p>}
+      {s?.last_error && (
+        <p className={styles.hint} role="status">
+          {t(s.stopped ? 'recs.coWatch.stopped' : 'recs.coWatch.lastError', { error: s.last_error })}
+        </p>
+      )}
       <div className={styles.controls}>
         <Button loading={start.isPending || s?.running} disabled={!s || s.running || s.fetched >= s.titles} onClick={() => start.mutate()}>
           {s?.running ? t('recs.coWatch.running') : t('recs.coWatch.start')}

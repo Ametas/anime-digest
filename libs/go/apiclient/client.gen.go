@@ -991,6 +991,9 @@ type CoWatchStatus struct {
 	// Running Идёт ли загрузка сейчас.
 	Running bool `json:"running"`
 
+	// Stopped Загрузка остановлена раньше времени: несколько тайтлов подряд закончились ошибкой (источник отказывает).
+	Stopped bool `json:"stopped"`
+
 	// Titles Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.
 	Titles int64 `json:"titles"`
 

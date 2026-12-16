@@ -24,6 +24,9 @@ const REFRESH_DAYS: i32 = 30;
 
 /// Сколько раз повторяем тайтл при временном сбое (лимитер занят, источник ответил 429 или 5xx), прежде чем пропустить его до следующего запуска.
 const ATTEMPTS: u32 = 3;
+/// После стольких тайтлов подряд с ошибкой загрузка останавливается: источник отказывает (например, 403 защиты от ботов), и продолжать — только
+/// нагружать его и размыкать выключатель, от которого зависят поиск и синхронизация каталога.
+const MAX_FAILS_IN_ROW: i64 = 5;
 /// Пауза перед повтором, если источник не сказал, сколько ждать.
 const PAUSE: Duration = Duration::from_secs(10);
 
@@ -37,6 +40,7 @@ struct Progress {
     processed: i64,
     failed: i64,
     last_error: Option<String>,
+    stopped: bool,
 }
 
 static PROGRESS: Mutex<Progress> = Mutex::new(Progress {
@@ -44,6 +48,7 @@ static PROGRESS: Mutex<Progress> = Mutex::new(Progress {
     processed: 0,
     failed: 0,
     last_error: None,
+    stopped: false,
 });
 
 fn progress() -> Progress {
@@ -73,6 +78,8 @@ pub struct CoWatchStatus {
     pub processed: i64,
     pub failed: i64,
     pub last_error: Option<String>,
+    /// Загрузка остановлена раньше времени: несколько тайтлов подряд закончились ошибкой (источник отказывает).
+    pub stopped: bool,
 }
 
 /// Тайтлы дневника `owner` и все тайтлы франшиз дневника с id Shikimori; видимые (18+ не трогаем).
@@ -119,6 +126,7 @@ pub async fn status(db: &PgPool, owner: i64) -> Result<CoWatchStatus, ApiError> 
         processed: p.processed,
         failed: p.failed,
         last_error: p.last_error,
+        stopped: p.stopped,
     })
 }
 
@@ -171,6 +179,7 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
 /// и не останавливают её. Возвращает число сохранённых.
 async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, String)>) -> usize {
     let mut done = 0;
+    let mut in_row = 0;
     for (title_id, external) in titles {
         let result = match fetch_one(shiki.as_ref(), &external).await {
             Ok(ids) => store(db, title_id, &ids).await.map_err(|e| e.to_string()),
@@ -179,15 +188,26 @@ async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, Stri
         match result {
             Ok(()) => {
                 done += 1;
+                in_row = 0;
                 update(|p| p.processed += 1);
             }
             Err(e) => {
                 tracing::warn!(title = title_id, error = %e, "co-watch list not loaded");
+                in_row += 1;
+                let stop = in_row >= MAX_FAILS_IN_ROW;
                 update(|p| {
                     p.processed += 1;
                     p.failed += 1;
                     p.last_error = Some(e);
+                    p.stopped = stop;
                 });
+                if stop {
+                    tracing::warn!(
+                        failures = in_row,
+                        "co-watch loading stopped: the source keeps failing"
+                    );
+                    break;
+                }
             }
         }
     }

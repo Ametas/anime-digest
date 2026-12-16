@@ -1342,6 +1342,8 @@ export interface components {
             queued: number;
             /** @description Идёт ли загрузка сейчас. */
             running: boolean;
+            /** @description Загрузка остановлена раньше времени: несколько тайтлов подряд закончились ошибкой (источник отказывает). */
+            stopped: boolean;
             /**
              * Format: int64
              * @description Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.

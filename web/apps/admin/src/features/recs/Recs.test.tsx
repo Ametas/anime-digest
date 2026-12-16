@@ -80,8 +80,8 @@ describe('оценка подбора в админке', () => {
     const calls = stubApi((c) => {
       if (c.path !== '/v1/admin/recommendations/co-watch') return { status: 404, body: {} };
       return c.method === 'POST'
-        ? { status: 202, body: { titles: 120, fetched: 0, with_list: 0, links: 0, running: true, queued: 90, processed: 3, failed: 1, last_error: 'provider limiter is busy' } }
-        : { body: { titles: 120, fetched: 30, with_list: 28, links: 410, running: false, queued: 0, processed: 0, failed: 0, last_error: null } };
+        ? { status: 202, body: { titles: 120, fetched: 0, with_list: 0, links: 0, running: true, queued: 90, processed: 3, failed: 1, last_error: 'provider limiter is busy', stopped: false } }
+        : { body: { titles: 120, fetched: 30, with_list: 28, links: 410, running: false, queued: 0, processed: 0, failed: 0, last_error: null, stopped: false } };
     });
     await renderApp(<CoWatchPanel />);
     expect(await screen.findByText('410')).toBeInTheDocument();
