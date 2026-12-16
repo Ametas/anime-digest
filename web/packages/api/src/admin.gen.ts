@@ -2136,14 +2136,14 @@ export interface components {
         /** @enum {string} */
         SlideLayout: "cover" | "text" | "highlight" | "achievements";
         StartBatch: {
-            /** @description Усилие Claude; `null` — умолчание модели. */
+            /** @description Усилие Claude; `null` — умолчание модели. Для моделей без усилия игнорируется. */
             effort?: string | null;
             /**
              * Format: int64
              * @description Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
              */
             limit?: number | null;
-            /** @description Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic. */
+            /** @description Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами. */
             model: string;
             /**
              * Format: int64

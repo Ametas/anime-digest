@@ -3266,13 +3266,13 @@ type SourceSearchPage struct {
 
 // StartBatch defines model for StartBatch.
 type StartBatch struct {
-	// Effort Усилие Claude; `null` — умолчание модели.
+	// Effort Усилие Claude; `null` — умолчание модели. Для моделей без усилия игнорируется.
 	Effort *string `json:"effort"`
 
 	// Limit Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
 	Limit *int64 `json:"limit"`
 
-	// Model Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
+	// Model Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
 	Model string `json:"model"`
 
 	// SampleHeads Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.

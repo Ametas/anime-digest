@@ -258,15 +258,8 @@ async fn a_failed_title_gets_one_more_try_and_is_then_left_alone(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn gemini_cannot_run_a_batch_and_an_empty_catalog_has_nothing_to_tag(pool: PgPool) {
+async fn an_empty_catalog_has_nothing_to_tag(pool: PgPool) {
     let rig = rig(pool).await;
-    let g = rig
-        .post(
-            "/v1/admin/tags/batch",
-            json!({"model": common::admin_rig::GEMINI, "effort": null, "limit": null}),
-        )
-        .await;
-    assert_eq!(g.status, StatusCode::BAD_REQUEST, "{:?}", g.body);
     let none = rig
         .post(
             "/v1/admin/tags/batch",
@@ -274,6 +267,80 @@ async fn gemini_cannot_run_a_batch_and_an_empty_catalog_has_nothing_to_tag(pool:
         )
         .await;
     assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
+}
+
+/// Поставщик без пакетов (Gemini в стенде, так же DeepSeek) размечает обычными запросами: усилие игнорируется, цена полная, результат сохраняется сразу,
+/// сбой одного тайтла не останавливает остальные, повторный запуск берёт только неразмеченное.
+#[sqlx::test]
+async fn a_provider_without_batches_tags_titles_with_plain_requests_at_full_price(pool: PgPool) {
+    let rig =
+        common::admin_rig::rig(pool, &[("GEMINI_PRICE_IN", "1"), ("GEMINI_PRICE_OUT", "4")]).await;
+    rig.catalog_title(8201, 300).await;
+    rig.catalog_title(8202, 200).await;
+    rig.llm.on(
+        "generateContent",
+        vec![
+            common::admin_rig::gemini(
+                r#"{"unknown": false, "tags": ["level_system", "monster_hunting"]}"#,
+            ),
+            Reply::status(500),
+            common::admin_rig::gemini(r#"{"unknown": false, "tags": ["journey"]}"#),
+        ],
+    );
+    let run = |effort: Value| {
+        rig.post(
+            "/v1/admin/tags/batch",
+            json!({"model": common::admin_rig::GEMINI, "effort": effort, "limit": null, "vocab_version": "v3"}),
+        )
+    };
+    let r = run(json!("low")).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert!(
+        r.body["effort"].is_null(),
+        "усилие у Gemini не хранится: {:?}",
+        r.body
+    );
+    let done = finished(&rig, r.body["id"].as_i64().unwrap()).await;
+    assert_eq!(
+        (
+            done["status"].clone(),
+            done["done"].clone(),
+            done["failed"].clone()
+        ),
+        (json!("done"), json!(1), json!(1)),
+        "{done}"
+    );
+    // 200 входных и 50 выходных токенов заглушки: 200·1 + 50·4 = 400 микродолларов, без скидки пакета
+    assert!(
+        (done["cost"].as_f64().unwrap() - 0.0004).abs() < 1e-9,
+        "{done}"
+    );
+    assert_eq!(rig.requests("generateContent").len(), 2);
+    let tagged: i64 = sqlx::query_scalar(
+        "select count(distinct title_id) from catalog.current_title_tags where vocab_version = 'v3' and tag in ('level_system', 'monster_hunting')",
+    )
+    .fetch_one(&rig.app.pool)
+    .await
+    .unwrap();
+    assert_eq!(tagged, 1);
+    // повтор: размеченный тайтл не уходит, неудавшийся получает вторую попытку
+    let again = run(json!(null)).await;
+    assert_eq!(again.status, StatusCode::CREATED, "{:?}", again.body);
+    assert_eq!(again.body["planned"], 1);
+    let done = finished(&rig, again.body["id"].as_i64().unwrap()).await;
+    assert_eq!(
+        (done["status"].clone(), done["done"].clone()),
+        (json!("done"), json!(1)),
+        "{done}"
+    );
+    // неизвестное усилие у модели с усилием — ошибка, у модели без усилия не проверяется
+    let bad = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": "turbo", "limit": null}),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
 }
 
 #[sqlx::test]

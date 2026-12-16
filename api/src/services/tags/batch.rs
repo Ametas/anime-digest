@@ -1,17 +1,18 @@
-//! Боевая разметка каталога пакетами (Message Batches API, −50 % цены): все видимые тайтлы, которых ещё нет в боевых прогонах текущей версии словаря,
+//! Боевая разметка каталога пакетами (Message Batches API, −50 % цены; у поставщиков без пакетов — обычными запросами по четыре за раз, полная цена): все видимые тайтлы, которых ещё нет в боевых прогонах текущей версии словаря,
 //! уходят пакетами по `CHUNK` запросов, а фоновая задача раз в `TAGS_BATCH_POLL_SECS` спрашивает, не закончились ли они, и забирает результаты.
 //! Ответ компактный (только теги), поэтому тайтл стоит в разы дешевле пилота. Прогон переживает перезапуск API: пакеты живут у поставщика, а `resume`
 //! подхватывает опрос. 18+ не отправляем: выборка идёт через единый предикат видимости каталога.
 
-use std::{collections::HashSet, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use tokio::{sync::Semaphore, task::JoinSet};
 use utoipa::ToSchema;
 
 use super::{
     prompt,
-    runs::{self, MAX_TOKENS, TagRunView},
+    runs::{self, CONCURRENCY, MAX_TOKENS, TagRunView},
     vocab::{self, VOCAB_VERSION},
 };
 use crate::{
@@ -34,9 +35,9 @@ const EST_OUTPUT_TOKENS: f64 = 130.0;
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartBatch {
-    /// Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
+    /// Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
     pub model: String,
-    /// Усилие Claude; `null` — умолчание модели.
+    /// Усилие Claude; `null` — умолчание модели. Для моделей без усилия игнорируется.
     pub effort: Option<String>,
     /// Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
     pub limit: Option<i64>,
@@ -143,17 +144,21 @@ fn model_for_batch<'a>(
         .config()
         .model(id)
         .ok_or_else(|| ApiError::NotFound("model is not configured".into()))?;
-    if model.provider != Provider::Anthropic {
-        return Err(ApiError::invalid(
-            "batches are only available for Anthropic models",
-        ));
-    }
-    if effort.is_some_and(|e| !EFFORTS.contains(&e)) {
+    if model.provider.supports_effort() && effort.is_some_and(|e| !EFFORTS.contains(&e)) {
         return Err(ApiError::invalid(
             "effort must be low, medium, high, xhigh or max",
         ));
     }
     Ok(model)
+}
+
+/// Пакет у Anthropic стоит половину обычной цены; остальные поставщики берут полную.
+fn discount(model: &ModelSpec) -> f64 {
+    if model.provider == Provider::Anthropic {
+        DISCOUNT
+    } else {
+        1.0
+    }
 }
 
 fn wanted(llm: &Llm, limit: Option<i64>) -> Result<i64, ApiError> {
@@ -183,7 +188,7 @@ pub async fn preview(
             + EST_SYSTEM_TOKENS * p.cache_read
             + EST_OUTPUT_TOKENS * p.output)
             / 1_000_000.0
-            * DISCOUNT
+            * discount(model)
     });
     Ok(BatchPreview {
         titles: take,
@@ -201,6 +206,10 @@ pub async fn start(
     req: &StartBatch,
 ) -> Result<TagRunView, ApiError> {
     let model = model_for_batch(llm, &req.model, req.effort.as_deref())?.clone();
+    let effort = req
+        .effort
+        .clone()
+        .filter(|_| model.provider.supports_effort());
     let open: i64 = sqlx::query_scalar(
         "select count(*) from catalog.tag_runs where mode = 'batch' and status = 'running'",
     )
@@ -222,17 +231,21 @@ pub async fn start(
         "insert into catalog.tag_runs (model, effort, vocab_version, mode, planned, started_by) values ($1, $2, $3, 'batch', $4, $5) returning id",
     )
     .bind(&req.model)
-    .bind(&req.effort)
+    .bind(&effort)
     .bind(scope.vocab)
     .bind(i32::try_from(ids.len()).map_err(ApiError::internal)?)
     .bind(owner)
     .fetch_one(db)
     .await?;
     let run = runs::get(db, id).await?;
-    let (db, llm, effort) = (db.clone(), llm.clone(), req.effort.clone());
+    let (db, llm) = (db.clone(), llm.clone());
     tokio::spawn(async move {
-        submit(&db, &llm, id, &model, effort, scope.vocab, ids).await;
-        wait(&db, &llm, id, &model, scope.vocab).await;
+        if model.provider == Provider::Anthropic {
+            submit(&db, &llm, id, &model, effort, scope.vocab, ids).await;
+            wait(&db, &llm, id, &model, scope.vocab).await;
+        } else {
+            run_live(&db, &llm, id, &model, scope.vocab, ids).await;
+        }
     });
     Ok(run)
 }
@@ -250,6 +263,60 @@ fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> 
             effort: effort.clone(),
         },
     }
+}
+
+/// Разметка поставщиком без пакетов: тайтлы идут обычными запросами по `CONCURRENCY` за раз, результат сохраняется сразу, цена полная.
+/// Сбой одного тайтла записывается ошибкой и не останавливает остальные. Прогон не переживает перезапуск API: после него `resume` закроет его
+/// с пометкой «тайтлов без ответа», а оставшиеся тайтлы попадут в следующий запуск (размеченные пропускаются).
+async fn run_live(
+    db: &PgPool,
+    llm: &Llm,
+    run_id: i64,
+    model: &ModelSpec,
+    vocab: &'static str,
+    ids: Vec<i64>,
+) {
+    let gate = Arc::new(Semaphore::new(CONCURRENCY));
+    let mut jobs = JoinSet::new();
+    for chunk in ids.chunks(CHUNK) {
+        let titles = match runs::inputs(db, chunk).await {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::warn!(run = run_id, error = %e, "cannot read titles for a live run");
+                continue;
+            }
+        };
+        for title in titles {
+            let (db, llm, model, gate) = (db.clone(), llm.clone(), model.clone(), gate.clone());
+            jobs.spawn(async move {
+                let Ok(_permit) = gate.acquire_owned().await else {
+                    return;
+                };
+                let req = request_for(&title, &None, vocab).req;
+                let saved = match llm.chat(&model, &req).await {
+                    Ok(reply) => {
+                        let cost = reply.usage.cost(model.price);
+                        match prompt::parse_compact_in(vocab, &reply.text) {
+                            Ok(parsed) => {
+                                runs::store(&db, run_id, title.id, false, &parsed, Some(reply.usage), cost).await
+                            }
+                            Err(e) => {
+                                runs::store_error(&db, run_id, title.id, false, &e, Some(reply.usage), cost).await
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        runs::store_error(&db, run_id, title.id, false, &e.to_string(), None, None).await
+                    }
+                };
+                if let Err(e) = saved {
+                    tracing::warn!(run = run_id, title = title.id, error = %e, "cannot store a live result");
+                }
+            });
+        }
+    }
+    while jobs.join_next().await.is_some() {}
+    finish(db, run_id).await;
 }
 
 /// Отправляет тайтлы пакетами. Тайтлы пакета, который не удалось создать, записываются ошибкой: остальные пакеты это не останавливает.
@@ -377,7 +444,7 @@ async fn ingest(
         }
         let saved = match line.outcome {
             Outcome::Done(reply) => {
-                let cost = reply.usage.cost(model.price).map(|c| c * DISCOUNT);
+                let cost = reply.usage.cost(model.price).map(|c| c * discount(model));
                 match prompt::parse_compact_in(vocab, &reply.text) {
                     Ok(parsed) => {
                         runs::store(
