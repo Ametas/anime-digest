@@ -11409,7 +11409,7 @@ components:
           type:
           - string
           - 'null'
-          description: Усилие Claude; `null` — умолчание модели.
+          description: Усилие Claude; `null` — умолчание модели. Для моделей без усилия игнорируется.
         limit:
           type:
           - integer
@@ -11418,7 +11418,7 @@ components:
           description: Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
         model:
           type: string
-          description: Идентификатор модели (`GET /v1/admin/tags`); пакеты умеет только Anthropic.
+          description: Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
         sample_heads:
           type:
           - integer
