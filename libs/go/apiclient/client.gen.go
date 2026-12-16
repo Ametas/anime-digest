@@ -1458,17 +1458,20 @@ type Facets struct {
 	// Kinds Виды тайтлов каталога (`tv`, `movie`, `ova`…).
 	Kinds []string `json:"kinds"`
 
-	// Moods Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента.
+	// Moods Независимые переключатели настроения в порядке показа; подписи — у клиента.
 	Moods []Mood `json:"moods"`
 
 	// TaggedTitles Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
 	TaggedTitles int64 `json:"tagged_titles"`
 
 	// Tags Теги каталога в порядке словаря; пусто, пока каталог не размечен.
-	Tags          []TagOption `json:"tags"`
-	VisibleTitles int64       `json:"visible_titles"`
-	YearMax       *int32      `json:"year_max"`
-	YearMin       *int32      `json:"year_min"`
+	Tags []TagOption `json:"tags"`
+
+	// Tones Тон (R15): взаимоисключающие «полегче» и «помрачнее»; клиент показывает их одной шкалой с положением «как обычно».
+	Tones         []Mood `json:"tones"`
+	VisibleTitles int64  `json:"visible_titles"`
+	YearMax       *int32 `json:"year_max"`
+	YearMin       *int32 `json:"year_min"`
 }
 
 // FeatureState defines model for FeatureState.
@@ -3951,9 +3954,13 @@ type TitleCard struct {
 	DubSubscribed bool `json:"dub_subscribed"`
 
 	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
-	DubSubscriptionAvailable bool         `json:"dub_subscription_available"`
-	Entry                    *EntryData   `json:"entry"`
-	Title                    TitleDetails `json:"title"`
+	DubSubscriptionAvailable bool       `json:"dub_subscription_available"`
+	Entry                    *EntryData `json:"entry"`
+	Levels                   []TagBadge `json:"levels"`
+
+	// Tags Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
+	Tags  []TagBadge   `json:"tags"`
+	Title TitleDetails `json:"title"`
 }
 
 // TitleDetails defines model for TitleDetails.
@@ -4532,7 +4539,7 @@ type GetRecommendationsParams struct {
 	// Levels Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
 	Levels *string `form:"levels,omitempty" json:"levels,omitempty"`
 
-	// Moods Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+	// Moods Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До четырёх, `light` и `dark`
 	// вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
 	Moods *string `form:"moods,omitempty" json:"moods,omitempty"`
 

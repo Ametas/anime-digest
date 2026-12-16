@@ -39,7 +39,9 @@ pub struct Facets {
     /// Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
     pub tagged_titles: i64,
     pub visible_titles: i64,
-    /// Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента.
+    /// Тон (R15): взаимоисключающие «полегче» и «помрачнее»; клиент показывает их одной шкалой с положением «как обычно».
+    pub tones: Vec<Mood>,
+    /// Независимые переключатели настроения в порядке показа; подписи — у клиента.
     pub moods: Vec<Mood>,
 }
 
@@ -103,7 +105,8 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
         })
         .collect();
     Ok(Facets {
-        moods: mood::ALL.to_vec(),
+        tones: mood::TONES.to_vec(),
+        moods: mood::INDEPENDENT.to_vec(),
         kinds,
         year_min,
         year_max,

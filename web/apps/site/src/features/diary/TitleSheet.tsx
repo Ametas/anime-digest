@@ -11,6 +11,7 @@ import { UpcomingEpisodes } from './UpcomingEpisodes';
 import { useEntry, useEntryPreview, useFranchise, usePatchEntry, useRemoveEntry, useTitleCard } from './hooks';
 import { type Entry, maxProgress, percent, shownEpisodes, STATUSES, type Status } from './model';
 import { TitleCover } from './TitleCover';
+import { TitleFacts } from './TitleFacts';
 import { useOpenTitle } from './useOpenTitle';
 import styles from './TitleSheet.module.css';
 
@@ -58,6 +59,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
         </div>
         <UpcomingEpisodes items={card.data?.title.upcoming ?? []} />
       </div>
+      {card.data && <TitleFacts card={card.data} {...at(1)} />}
       <section {...at(1)}>
         <h4>{t('diary.sheet.status')}</h4>
         <Segmented variant="pills" aria-label={t('diary.sheet.status')} value={entry.status} onValueChange={(status) => set({ status })} options={STATUSES.map((s) => ({ value: s, label: t(`diary.status.${s}`) }))} />

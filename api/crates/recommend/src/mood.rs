@@ -12,17 +12,13 @@ use anime_core::error::ApiError;
 
 /// Самая большая добавка (и самый большой штраф) настроения к порядку: сопоставима с силой вкуса, чтобы пресет заметно сдвигал выдачу.
 pub const WEIGHT: f64 = 0.6;
-/// Сколько пресетов можно включить сразу.
-pub const MAX_MOODS: usize = 3;
+/// Сколько пресетов можно включить сразу: тон (один из `TONES`) и все независимые.
+pub const MAX_MOODS: usize = 4;
 
-/// Все настроения в порядке показа.
-pub const ALL: [Mood; 5] = [
-    Mood::Light,
-    Mood::Dark,
-    Mood::Romance,
-    Mood::Action,
-    Mood::Deep,
-];
+/// Тон: «полегче» или «помрачнее», вместе нельзя (клиент показывает одной шкалой с положением «как обычно»).
+pub const TONES: [Mood; 2] = [Mood::Light, Mood::Dark];
+/// Независимые переключатели в порядке показа.
+pub const INDEPENDENT: [Mood; 3] = [Mood::Romance, Mood::Action, Mood::Deep];
 
 /// Настроение подбора.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -157,6 +153,16 @@ mod tests {
         assert!(validate(&[Mood::Light, Mood::Romance]).is_ok());
         assert!(validate(&[Mood::Light, Mood::Dark]).is_err());
         assert!(validate(&[Mood::Deep, Mood::Deep]).is_err());
-        assert!(validate(&[Mood::Light, Mood::Romance, Mood::Action, Mood::Deep]).is_err());
+        assert!(validate(&[Mood::Light, Mood::Romance, Mood::Action, Mood::Deep]).is_ok());
+        assert!(
+            validate(&[
+                Mood::Light,
+                Mood::Romance,
+                Mood::Action,
+                Mood::Deep,
+                Mood::Dark
+            ])
+            .is_err()
+        );
     }
 }

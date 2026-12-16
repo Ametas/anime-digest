@@ -114,3 +114,9 @@
 .offer { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--bd); border-radius: var(--r-md); }
 
 .offer .pc { margin: 0; }
+
+.facts { display: flex; flex-direction: column; gap: 18px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 8px; }
+
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }

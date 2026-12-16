@@ -933,3 +933,65 @@ async fn moods_reorder_by_tag_levels_without_narrowing_the_pool(pool: PgPool) {
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", r.body);
     }
 }
+
+/// Карточка тайтла несёт нашу разметку: флаги и все уровни в порядке словаря (у неразмеченного — пусто, блок не показывается); фасеты отдают
+/// тон отдельно от независимых настроений, а тон с тремя переключателями сразу — допустимый запрос.
+#[sqlx::test]
+async fn the_title_card_carries_tags_and_levels_and_facets_split_the_tone(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let marked = seed(&app, show(30, "Marked", &[DRAMA]), "tv", "2020-04-01").await;
+    let plain = seed(&app, show(31, "Plain", &[DRAMA]), "tv", "2020-04-01").await;
+    tagged(
+        &app,
+        marked,
+        "batch",
+        &[("darkness", Some(3)), ("isekai", None), ("comedy", Some(1))],
+    )
+    .await;
+    let card = app
+        .get(&format!("/v1/catalog/titles/{marked}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(card.status, StatusCode::OK, "{:?}", card.body);
+    assert_eq!(
+        card.body["tags"],
+        json!([{"key": "isekai", "ru": "Исекай", "level": null}])
+    );
+    let levels: Vec<(String, i64)> = card.body["levels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["key"].as_str().unwrap().to_string(),
+                l["level"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(levels.len(), 2, "{levels:?}");
+    assert!(
+        levels.contains(&("darkness".to_string(), 3))
+            && levels.contains(&("comedy".to_string(), 1))
+    );
+    let empty = app
+        .get(&format!("/v1/catalog/titles/{plain}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(
+        (empty.body["tags"].clone(), empty.body["levels"].clone()),
+        (json!([]), json!([]))
+    );
+
+    let facets = app
+        .get("/v1/me/recommendations/facets", TOK_DIARY, USER)
+        .await;
+    assert_eq!(facets.body["tones"], json!(["light", "dark"]));
+    assert_eq!(facets.body["moods"], json!(["romance", "action", "deep"]));
+    let all = app
+        .get(
+            &format!("{PATH}?moods=light,romance,action,deep"),
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
+}

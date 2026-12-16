@@ -135,7 +135,7 @@ pub struct BrowseParams {
     pub tags_not: Option<String>,
     /// Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
     pub levels: Option<String>,
-    /// Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+    /// Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До четырёх, `light` и `dark`
     /// вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
     pub moods: Option<String>,
     /// Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».

@@ -1,7 +1,7 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
@@ -14,7 +14,7 @@ const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл 
 const facets = {
   kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }],
   tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
-  tagged_titles: 90, visible_titles: 100, moods: ['light', 'dark', 'romance', 'action', 'deep'],
+  tagged_titles: 90, visible_titles: 100, tones: ['light', 'dark'], moods: ['romance', 'action', 'deep'],
 };
 const taste = {
   signal_titles: 40, rated_titles: 38, franchises: 22,
@@ -135,19 +135,21 @@ describe('страница «Рекомендации»', () => {
     expect(await screen.findByText(/его часто смотрят вместе с «Мастера Меча Онлайн»\. похоже на ваши тайтлы: Sword Art Online\./)).toBeInTheDocument();
   });
 
-  it('настроение уходит в запрос, «Помрачнее» выключает «Полегче»', async () => {
+  it('тон — одна шкала, независимые настроения складываются; всё вместе уходит в запрос одним списком', async () => {
     const { queries } = fakeApi({ items: [rec(1)] });
     await renderScreen();
-    await userEvent.click(await screen.findByRole('button', { name: 'Полегче' }));
+    await screen.findByText('Настроение');
+    const tone = screen.getByRole('radiogroup', { name: 'Тон' });
+    expect(within(tone).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Полегче', 'Как обычно', 'Помрачнее']);
+    expect(within(tone).getByRole('radio', { name: 'Как обычно' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(tone).getByRole('radio', { name: 'Полегче' }));
     await userEvent.click(screen.getByRole('button', { name: 'Романтика' }));
-    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('light,romance'));
-    await userEvent.click(screen.getByRole('button', { name: 'Помрачнее' }));
-    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('romance,dark'));
-    expect(screen.getByRole('button', { name: 'Полегче' })).toHaveAttribute('aria-pressed', 'false');
-    // выключили всё — снова исходная выдача (из кеша, без нового запроса)
-    await userEvent.click(screen.getByRole('button', { name: 'Романтика' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Помрачнее' }));
-    for (const name of ['Полегче', 'Помрачнее', 'Романтика']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Подумать' }));
+    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('light,romance,deep'));
+    // другое положение шкалы просто заменяет тон; переключатели остаются как были, в любом порядке нажатий
+    await userEvent.click(within(tone).getByRole('radio', { name: 'Помрачнее' }));
+    await waitFor(() => expect(queries.at(-1)?.get('moods')).toBe('dark,romance,deep'));
+    expect(screen.getByRole('button', { name: 'Романтика' })).toHaveAttribute('aria-pressed', 'true');
     expect(queries[0]?.get('moods')).toBeNull();
   });
 

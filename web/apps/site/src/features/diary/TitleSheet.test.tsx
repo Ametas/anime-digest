@@ -35,10 +35,10 @@ function fakeApi(detail?: Promise<Response>) {
       case 'GET /v1/me/diary/entries/1': return detail ?? ok(entry);
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
       case 'GET /v1/catalog/sources': return ok({ default_source: 'shikimori', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'anilibria', name: 'AniLiberty' }, { code: 'annict', name: 'Annict' }, { code: 'kitsu', name: 'Kitsu' }] });
-      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 5, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', upcoming: [{ episode: 1, at: '2026-12-13T14:30:00Z', estimated: false }, { episode: 2, at: '2026-12-20T14:30:00Z', estimated: true }], sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
+      case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, tags: [{ key: 'isekai', ru: 'Исекай', level: null }], levels: [{ key: 'darkness', ru: 'Мрачность', level: 3 }, { key: 'comedy', ru: 'Юмор', level: 1 }], title: { id: 5, score: 8.4, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', upcoming: [{ episode: 1, at: '2026-12-13T14:30:00Z', estimated: false }, { episode: 2, at: '2026-12-20T14:30:00Z', estimated: true }], sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
       case 'PATCH /v1/me/diary/entries/1': return ok(entry);
       case 'GET /v1/me/diary/entries/2': return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
-      case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
+      case 'GET /v1/catalog/titles/2': return ok({ dub_subscribed: false, dub_subscription_available: false, tags: [], levels: [], title: { id: 2, name: 'Данданн: фильм', name_orig: 'Dandadan Movie', genres: [], episodes_aired: 1, episodes_total: 1, kind: 'movie', year: 2026, links: [], release_status: 'anons', sources: [] } });
       case 'PUT /v1/me/diary/titles/1/source': return ok({ title_id: 1, source: (calls.at(-1)!.body as { source: string | null }).source, has_data: true, franchise: { id: 7, titles: 1 } });
       case 'PUT /v1/me/diary/titles/5/source': return ok({ title_id: 5, source: 'kitsu', has_data: true, franchise: null });
       case 'PUT /v1/me/diary/franchises/7/source': return ok({ updated: 2, missing: 0 });
@@ -139,8 +139,24 @@ describe('шторка карточки тайтла', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Короткое описание.')).toBeInTheDocument();
     expect(within(dialog).getByText('Экшен · Комедия')).toBeInTheDocument();
+    // факты: плитки, наши теги и уровни с пометкой, что это наша разметка
+    expect(within(dialog).getByText('8,4')).toBeInTheDocument();
+    expect(within(dialog).getByText('Исекай')).toBeInTheDocument();
+    const levels = within(dialog).getByRole('list', { name: 'Уровни' });
+    expect(levels).toHaveTextContent('Мрачность');
+    expect(levels).toHaveTextContent('3 из 3');
+    expect(within(dialog).getByText(/По нашей разметке тегов/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'В дневник' }));
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title_id: 5, status: 'planned' }));
+  });
+
+  it('у неразмеченного тайтла блоков тегов и уровней нет', async () => {
+    fakeApi();
+    await renderAt('/?title=2');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Данданн: фильм')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('list', { name: 'Уровни' })).toBeNull();
+    expect(within(dialog).queryByText(/По нашей разметке/)).toBeNull();
   });
 
   it('в шторке расписание выходов: ближайшая серия по данным источника, следующие помечены прогнозом', async () => {
