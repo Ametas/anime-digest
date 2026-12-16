@@ -58,15 +58,14 @@ services:
     read_only: false
     cap_drop: []
     working_dir: /app
+    # общий с api каталог сборки (CARGO_TARGET_DIR из образа dev): библиотека и зависимости собираются один раз, второй cargo ждёт блокировку
     command: ["cargo", "watch", "-x", "run --bin worker"]
-    environment:
-      CARGO_TARGET_DIR: /cache/target-worker
     volumes:
       - ./api:/app
       - cargo_registry:/usr/local/cargo/registry
       - cargo_target:/cache
     healthcheck:
-      test: ["CMD", "/cache/target-worker/debug/worker", "healthcheck"]
+      test: ["CMD", "/cache/target/debug/worker", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 60

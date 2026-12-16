@@ -192,7 +192,8 @@ services:
   api:
     # api и worker — один образ (два бинарника): собирается один раз, вдвое меньше памяти и времени, чем две одинаковые сборки Rust.
     image: anime-hub-api
-    build: { context: ./api }
+    # профиль сборки api: release (по умолчанию) или fast (быстрее пересборка, наш крейт с opt-level 1) — api/Dockerfile, Cargo.toml
+    build: { context: ./api, args: { CARGO_PROFILE: "${API_CARGO_PROFILE:-release}" } }
     restart: unless-stopped
     networks: [core, edge]
     environment:
