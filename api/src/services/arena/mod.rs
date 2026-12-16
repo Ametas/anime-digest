@@ -5,10 +5,12 @@
 
 mod battles;
 pub mod context;
+pub mod persona;
 pub mod settings;
 mod stats;
 
 pub use battles::{ArenaBattle, ArenaBattleList, continue_battle, get, list, start, status, vote};
+pub use persona::Persona;
 pub use settings::{ArenaModelSetting, ArenaSettings, PutArenaSetting};
 pub use stats::{ArenaModelStats, ArenaStats, stats};
 
@@ -31,4 +33,6 @@ pub struct ArenaStatus {
     /// Сколько ходов осталось на сегодня.
     pub turns_left_today: i64,
     pub max_turns_per_battle: i64,
+    /// Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента.
+    pub personas: Vec<Persona>,
 }

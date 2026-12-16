@@ -6,7 +6,7 @@ import { ArenaScreen } from './ArenaScreen';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const STATUS = { ready: true, solo: false, models: 2, turns_left_today: 40, max_turns_per_battle: 6 };
+const STATUS = { ready: true, solo: false, models: 2, turns_left_today: 40, max_turns_per_battle: 6, personas: ['coquette', 'critic', 'caring', 'narrator', 'otaku', 'minimal'] };
 const turn = (idx: number, extra: object = {}) => ({ idx, prompt: idx === 1 ? 'что-то вроде Врат Штейна' : 'а помрачнее', a: { text: `ответ A${idx}` }, b: { text: `ответ B${idx}` }, cost_a: null, cost_b: null, created_at: '2026-12-11T10:00:00Z', ...extra });
 const battle = (extra: object = {}) => ({ id: 7, created_at: '2026-12-11T10:00:00Z', turns: [turn(1)], solo: false, vote: null, reveal: null, can_continue: true, ...extra });
 const rated = battle({
@@ -36,7 +36,7 @@ function api(over: { status?: object; battleView?: object; voteView?: object; st
 
 describe('арена моделей', () => {
   it('ни одной модели: объясняет, что добавить в .env', async () => {
-    api({ status: { ready: false, solo: false, models: 0, turns_left_today: 60, max_turns_per_battle: 6 } });
+    api({ status: { ready: false, solo: false, models: 0, turns_left_today: 60, max_turns_per_battle: 6, personas: [] } });
     await renderApp(<ArenaScreen />);
     expect(await screen.findByText('Не подключено ни одной модели')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Спросить обе модели' })).toBeNull();
@@ -47,7 +47,7 @@ describe('арена моделей', () => {
     await renderApp(<ArenaScreen />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
     await userEvent.click(screen.getByRole('button', { name: 'Спросить обе модели' }));
-    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'coquette' }));
 
     const a = await screen.findByRole('region', { name: 'A' });
     const b = screen.getByRole('region', { name: 'B' });
@@ -84,8 +84,11 @@ describe('арена моделей', () => {
     });
     await renderApp(<ArenaScreen />);
     expect(await screen.findByText(/Подключена одна модель/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Характер маскота' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Ироничный критик' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
     await userEvent.click(screen.getByRole('button', { name: 'Спросить модель' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'critic' }));
     const answer = await screen.findByRole('region', { name: 'Ответ' });
     expect(within(answer).getByText('ответ A1')).toBeInTheDocument();
     expect(within(answer).getByText('deepseek:flash')).toBeInTheDocument();

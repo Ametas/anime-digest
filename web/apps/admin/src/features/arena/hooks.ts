@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api';
+import type { components } from '@anime-hub/api/admin';
+
+/** Характер маскота ИИ-подбора. */
+export type Persona = components['schemas']['Persona'];
 
 const KEY = ['admin', 'arena'] as const;
 
@@ -58,7 +62,7 @@ async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Pr
 export function useStartBattle() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async (text: string) => ok(await adminApi.POST('/v1/admin/arena/battles', { body: { text } })),
+    mutationFn: async ({ text, persona }: { text: string; persona: Persona }) => ok(await adminApi.POST('/v1/admin/arena/battles', { body: { text, persona } })),
     onSuccess: (data) => refresh(data.id, data),
   });
 }

@@ -1,15 +1,16 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DataTable, EmptyState, Field, Panel, SkeletonRows } from '@anime-hub/ui';
+import { Button, DataTable, EmptyState, Field, Panel, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { BattlePanel } from './BattlePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { useArenaFormat } from './format';
-import { type ArenaError, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
+import { type ArenaError, type Persona, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
 import styles from './Arena.module.css';
 
-function StartPanel({ onStarted, turnsLeft, solo }: { onStarted: (id: number) => void; turnsLeft: number; solo: boolean }) {
+function StartPanel({ onStarted, turnsLeft, solo, personas }: { onStarted: (id: number) => void; turnsLeft: number; solo: boolean; personas: Persona[] }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
+  const [persona, setPersona] = useState<Persona>(personas[0] ?? 'coquette');
   const start = useStartBattle();
   const error = start.error as ArenaError | null;
   return (
@@ -19,9 +20,10 @@ function StartPanel({ onStarted, turnsLeft, solo }: { onStarted: (id: number) =>
         className={styles.composer}
         onSubmit={(e) => {
           e.preventDefault();
-          start.mutate(text, { onSuccess: (b) => { setText(''); onStarted(b.id); } });
+          start.mutate({ text, persona }, { onSuccess: (b) => { setText(''); onStarted(b.id); } });
         }}
       >
+        <Select label={t('arena.persona.label')} options={personas.map((p) => ({ value: p, label: t(`arena.persona.${p}`) }))} value={persona} onValueChange={(v) => setPersona(v as Persona)} />
         <Field multiline label={t('arena.prompt')} placeholder={t('arena.placeholder')} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} error={error ? t('arena.error', { detail: error.message }) : undefined} />
         <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{solo ? t('arena.solo.ask') : t('arena.ask')}</Button>
         {start.isPending && <p className={styles.hint} role="status">{solo ? t('arena.solo.thinking') : t('arena.thinking')}</p>}
@@ -128,7 +130,7 @@ export function ArenaScreen() {
   return (
     <>
       <SettingsPanel />
-      <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} solo={status.data.solo} />
+      <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} solo={status.data.solo} personas={status.data.personas} />
       {selected !== null && <BattlePanel key={selected} id={selected} />}
       <StatsPanel />
       <History selected={selected} onOpen={setSelected} />
