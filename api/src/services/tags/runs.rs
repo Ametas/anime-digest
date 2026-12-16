@@ -20,8 +20,6 @@ use crate::{
 
 /// Верхняя граница одного прогона.
 pub const MAX_RUN_TITLES: i64 = 300;
-/// Сколько запросов к модели идёт одновременно.
-pub(super) const CONCURRENCY: usize = 4;
 /// Потолок ответа на один тайтл, токены (с размышлениями).
 pub(super) const MAX_TOKENS: u32 = 4000;
 /// Случайные тайтлы берём из самых популярных: на малоизвестных модель опирается на память, и проверять их нечем.
@@ -207,7 +205,7 @@ async fn execute(
     let ids: Vec<i64> = picked.iter().map(|(id, _)| *id).collect();
     let titles = inputs(db, &ids).await?;
     let in_diary: std::collections::HashMap<i64, bool> = picked.into_iter().collect();
-    let gate = Arc::new(Semaphore::new(CONCURRENCY));
+    let gate = Arc::new(Semaphore::new(llm.config().concurrency(model.provider)));
     let mut jobs = JoinSet::new();
     for title in titles {
         let (db, llm, model, effort, gate) = (

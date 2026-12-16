@@ -101,6 +101,17 @@ pub enum LlmError {
     },
 }
 
+impl LlmError {
+    /// Временный сбой, который проходит сам: перегрузка поставщика (429, 5xx) или обрыв связи. Повтор позже имеет смысл, ответ не «плохой».
+    pub fn is_transient(&self) -> bool {
+        match self {
+            LlmError::Api { status, .. } => matches!(status, 408 | 425 | 429 | 500..=599),
+            LlmError::Transport { .. } => true,
+            LlmError::NoKey(_) | LlmError::Empty { .. } => false,
+        }
+    }
+}
+
 /// Клиент всех поставщиков: общий пул соединений, ключи и адреса из конфига.
 #[derive(Clone)]
 pub struct Llm {

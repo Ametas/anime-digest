@@ -64,6 +64,10 @@ pub struct LlmConfig {
     /// Режим размышлений DeepSeek: `Some(false)` — выключены (быстрее и дешевле: размышления оплачиваются как выход и занимают большую часть времени ответа),
     /// `Some(true)` — включены, `None` — не передаём, действует умолчание поставщика (включены).
     pub deepseek_thinking: Option<bool>,
+    /// Сколько запросов DeepSeek идёт одновременно при разметке: у ключа магазина предел четыре, и упираться в него нельзя (лишние получают 429).
+    pub deepseek_concurrency: usize,
+    /// Базовая пауза перед повтором запроса DeepSeek при 429/5xx, миллисекунды (растёт вдвое с каждой попыткой; `Retry-After` сервера важнее).
+    pub deepseek_retry_ms: u64,
     /// Глубина размышлений DeepSeek (`low`, `high`, `max`); `None` — умолчание поставщика.
     pub deepseek_reasoning_effort: Option<String>,
     /// Адрес до `/chat/completions` включительно без последнего слова (например `https://aethel-store.com/v1`).
@@ -180,6 +184,8 @@ impl LlmConfig {
             Some("disabled") => Some(false),
             Some(_) => bail!("DEEPSEEK_THINKING must be enabled or disabled"),
         };
+        let deepseek_concurrency = usize::try_from(num("DEEPSEEK_CONCURRENCY", 3)?)?;
+        let deepseek_retry_ms = u64::try_from(num("DEEPSEEK_RETRY_MS", 2000)?)?;
         let deepseek_reasoning_effort = text("DEEPSEEK_REASONING_EFFORT");
         if deepseek_reasoning_effort
             .as_deref()
@@ -205,6 +211,8 @@ impl LlmConfig {
             ),
             deepseek_key,
             deepseek_thinking,
+            deepseek_concurrency,
+            deepseek_retry_ms,
             deepseek_reasoning_effort,
             deepseek_url: url("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
             models,
@@ -218,6 +226,14 @@ impl LlmConfig {
 
     pub fn model(&self, id: &str) -> Option<&ModelSpec> {
         self.models.iter().find(|m| m.id == id)
+    }
+
+    /// Сколько запросов к поставщику можно вести одновременно (разметка тайтлов, пилоты).
+    pub fn concurrency(&self, p: Provider) -> usize {
+        match p {
+            Provider::Deepseek => self.deepseek_concurrency,
+            _ => 4,
+        }
     }
 
     /// Ключ поставщика.
@@ -321,6 +337,8 @@ mod tests {
         .unwrap();
         assert_eq!(c.deepseek_thinking, Some(false));
         assert_eq!(c.deepseek_reasoning_effort.as_deref(), Some("low"));
+        assert_eq!(c.concurrency(Provider::Deepseek), 3);
+        assert_eq!(c.concurrency(Provider::Gemini), 4);
         assert!(cfg(&[("DEEPSEEK_THINKING", "off")]).is_err());
         assert!(cfg(&[("DEEPSEEK_REASONING_EFFORT", "turbo")]).is_err());
     }

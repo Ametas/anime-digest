@@ -13,6 +13,7 @@ fn llm(mock: &Mock) -> (Llm, anime_api::services::llm::ModelSpec) {
         ("DEEPSEEK_BASE_URL", &format!("{}/v1", mock.url)),
         ("DEEPSEEK_PRICE_IN", "0.1"),
         ("DEEPSEEK_PRICE_OUT", "0.4"),
+        ("DEEPSEEK_RETRY_MS", "1"),
     ];
     let cfg = LlmConfig::from_vars(&|k| {
         vars.iter()
@@ -85,4 +86,56 @@ async fn a_wrong_key_or_model_is_an_api_error_with_the_status_and_no_key_in_the_
     let err = llm.chat(&model, &request()).await.unwrap_err();
     assert!(matches!(err, LlmError::Api { status: 403, .. }), "{err}");
     assert!(!err.to_string().contains("sk-test-deepseek"));
+}
+
+fn ok_reply() -> Reply {
+    Reply::json(
+        r#"{"choices":[{"message":{"content":"ок"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":1}}"#,
+    )
+}
+
+#[tokio::test]
+async fn overload_answers_are_retried_until_the_service_recovers() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![
+            Reply::status(429),
+            Reply {
+                status: 503,
+                ..Reply::json(r#"{"error":"The server is temporarily busy.","retry_after":0}"#)
+            },
+            ok_reply(),
+        ],
+    );
+    let (llm, model) = llm(&mock);
+    let reply = llm.chat(&model, &request()).await.unwrap();
+    assert_eq!(reply.text, "ок");
+    assert_eq!(
+        mock.count("POST /v1/chat/completions"),
+        3,
+        "две перегрузки и успех"
+    );
+}
+
+#[tokio::test]
+async fn a_service_that_never_recovers_gives_a_transient_error_after_the_attempts_and_a_wrong_key_is_not_retried()
+ {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![Reply::status(503)]);
+    let (llm, model) = llm(&mock);
+    let err = llm.chat(&model, &request()).await.unwrap_err();
+    assert!(err.is_transient(), "{err}");
+    assert_eq!(mock.count("POST /v1/chat/completions"), 8);
+
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![Reply::status(401)]);
+    let (llm, model) = self::llm(&mock);
+    let err = llm.chat(&model, &request()).await.unwrap_err();
+    assert!(!err.is_transient(), "{err}");
+    assert_eq!(
+        mock.count("POST /v1/chat/completions"),
+        1,
+        "неверный ключ повтором не лечится"
+    );
 }
