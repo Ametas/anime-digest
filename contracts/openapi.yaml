@@ -5238,6 +5238,14 @@ paths:
         required: false
         schema:
           type: string
+      - name: moods
+        in: query
+        description: |-
+          Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+          вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
+        required: false
+        schema:
+          type: string
       - name: include_side
         in: query
         description: Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
@@ -7807,6 +7815,7 @@ components:
       - tags
       - tagged_titles
       - visible_titles
+      - moods
       properties:
         genres:
           type: array
@@ -7818,6 +7827,11 @@ components:
           items:
             type: string
           description: Виды тайтлов каталога (`tv`, `movie`, `ova`…).
+        moods:
+          type: array
+          items:
+            $ref: '#/components/schemas/Mood'
+          description: Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента.
         tagged_titles:
           type: integer
           format: int64
@@ -9042,6 +9056,15 @@ components:
         month:
           type: string
           description: '`YYYY-MM`.'
+    Mood:
+      type: string
+      description: Настроение подбора.
+      enum:
+      - light
+      - dark
+      - romance
+      - action
+      - deep
     NamedFranchise:
       type: object
       required:

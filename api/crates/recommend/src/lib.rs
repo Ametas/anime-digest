@@ -11,6 +11,7 @@ pub mod diversity;
 pub mod evaluation;
 pub mod facets;
 pub mod filters;
+pub mod mood;
 pub mod order;
 pub mod pool;
 pub mod rules;

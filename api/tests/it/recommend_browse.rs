@@ -864,3 +864,72 @@ async fn titles_watched_with_your_favourite_rise_and_say_so(pool: PgPool) {
         .unwrap();
     assert!(other["watched_with"].is_null(), "{other}");
 }
+
+/// Настроение сдвигает порядок по тегам-уровням, а не сужает пул: «полегче» поднимает смешное и светлое над мрачным, «помрачнее» — наоборот;
+/// неразмеченный тайтл остаётся в выдаче. «Полегче» и «помрачнее» вместе и неизвестное настроение — 400.
+#[sqlx::test]
+async fn moods_reorder_by_tag_levels_without_narrowing_the_pool(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let loved = seed(&app, show(10, "Loved", &[DRAMA]), "tv", "2018-04-01").await;
+    watch(&app, loved, "completed", Some(9)).await;
+    let grim = seed(&app, show(20, "Grim", &[DRAMA]), "tv", "2019-04-01").await;
+    let funny = seed(&app, show(21, "Funny", &[DRAMA]), "tv", "2019-04-01").await;
+    let plain = seed(&app, show(22, "Untagged", &[DRAMA]), "tv", "2019-04-01").await;
+    tagged(
+        &app,
+        grim,
+        "batch",
+        &[
+            ("comedy", Some(0)),
+            ("darkness", Some(3)),
+            ("tension", Some(3)),
+        ],
+    )
+    .await;
+    tagged(
+        &app,
+        funny,
+        "batch",
+        &[
+            ("comedy", Some(3)),
+            ("darkness", Some(0)),
+            ("tension", Some(0)),
+        ],
+    )
+    .await;
+    let order = |body: &Value| ids(body);
+    let pos = |body: &Value, id: i64| order(body).iter().position(|x| *x == id).unwrap();
+
+    let light = app
+        .get(&format!("{PATH}?moods=light"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(light.status, StatusCode::OK, "{:?}", light.body);
+    assert!(
+        pos(&light.body, funny) < pos(&light.body, grim),
+        "{:?}",
+        order(&light.body)
+    );
+    assert!(
+        order(&light.body).contains(&plain),
+        "неразмеченное не выпадает"
+    );
+    assert_eq!(light.body["pool"], 3, "пул тот же");
+
+    let dark = app
+        .get(&format!("{PATH}?moods=dark"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(dark.status, StatusCode::OK, "{:?}", dark.body);
+    assert!(
+        pos(&dark.body, grim) < pos(&dark.body, funny),
+        "{:?}",
+        order(&dark.body)
+    );
+
+    for bad in ["light,dark", "happy", "deep,deep"] {
+        let r = app
+            .get(&format!("{PATH}?moods={bad}"), TOK_DIARY, USER)
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", r.body);
+    }
+}

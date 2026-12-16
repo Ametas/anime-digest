@@ -4,6 +4,7 @@ export type Recommendation = components['schemas']['Recommendation'];
 export type Facets = components['schemas']['Facets'];
 export type TagOption = components['schemas']['TagOption'];
 export type Taste = components['schemas']['TasteSummary'];
+export type Mood = components['schemas']['Mood'];
 
 /** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
 export const PAGE = 20;
@@ -19,12 +20,14 @@ export interface Filters {
   tags: string[];
   tagsNot: string[];
   levels: Record<string, 'low' | 'high'>;
+  /** Настроение: сдвигает порядок по тегам-уровням, выдачу не сужает. */
+  moods: Mood[];
   side: boolean | null;
   prequels: boolean;
   planned: boolean;
 }
 
-export const EMPTY: Filters = { yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {}, side: null, prequels: true, planned: true };
+export const EMPTY: Filters = { yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {}, moods: [], side: null, prequels: true, planned: true };
 
 /** Параметры запроса: списки через запятую, пустое не передаётся. `side` — уже с учётом настройки дневника. */
 export function toQuery(f: Filters, side: boolean) {
@@ -36,6 +39,7 @@ export function toQuery(f: Filters, side: boolean) {
     tags: f.tags.length ? f.tags.join(',') : undefined,
     tags_not: f.tagsNot.length ? f.tagsNot.join(',') : undefined,
     levels: levelsParam(f.levels),
+    moods: f.moods.length ? f.moods.join(',') : undefined,
     include_side: side,
     include_prequels: f.prequels,
     include_planned: f.planned,
@@ -47,6 +51,16 @@ const levelsParam = (levels: Filters['levels']) => {
   const parts = Object.entries(levels).map(([tag, v]) => `${tag}:${v === 'low' ? '0-1' : '2-3'}`);
   return parts.length ? parts.join(',') : undefined;
 };
+
+/** Сколько настроений можно включить сразу и какие исключают друг друга: подсказка интерфейса, проверяет API. */
+const MAX_MOODS = 3;
+const OPPOSITE: Partial<Record<Mood, Mood>> = { light: 'dark', dark: 'light' };
+
+/** Переключить настроение: противоположное выключается, сверх предела уходит самое раннее. */
+export function toggleMood(moods: Mood[], m: Mood): Mood[] {
+  if (moods.includes(m)) return moods.filter((x) => x !== m);
+  return [...moods.filter((x) => x !== OPPOSITE[m]), m].slice(-MAX_MOODS);
+}
 
 /** Задан ли хотя бы один фильтр по тегам. */
 export const tagged = (f: Filters) => f.tags.length > 0 || f.tagsNot.length > 0 || Object.keys(f.levels).length > 0;

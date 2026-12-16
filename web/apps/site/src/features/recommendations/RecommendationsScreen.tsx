@@ -3,7 +3,7 @@ import { Button, Chip, EmptyState, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { ContinuationsBlock, OnHoldBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
-import { EMPTY, type Filters, narrowed, years } from './model';
+import { EMPTY, type Filters, narrowed, toggleMood, years } from './model';
 import { HiddenBlock } from './HiddenBlock';
 import { TagFilters } from './TagFilters';
 import { TasteBlock } from './TasteBlock';
@@ -46,6 +46,15 @@ export function RecommendationsScreen() {
         <div className={styles.filters}>
           <Select label={t('recommendations.year.from')} options={yearOptions} value={filters.yearFrom} onValueChange={(yearFrom) => set({ yearFrom })} />
           <Select label={t('recommendations.year.to')} options={yearOptions} value={filters.yearTo} onValueChange={(yearTo) => set({ yearTo })} />
+        </div>
+        <div className={styles.group}>
+          <p className={styles.label}>{t('recommendations.mood.label')}</p>
+          <div className={styles.chips}>
+            {facets.data.moods.map((m) => (
+              <Chip key={m} pressed={filters.moods.includes(m)} onPressedChange={() => set({ moods: toggleMood(filters.moods, m) })}>{t(`recommendations.mood.${m}`)}</Chip>
+            ))}
+          </div>
+          <p className={styles.pool}>{t('recommendations.mood.hint')}</p>
         </div>
         <div className={styles.group}>
           <p className={styles.label}>{t('recommendations.kind')}</p>

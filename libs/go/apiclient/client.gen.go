@@ -224,6 +224,33 @@ func (e Level) Valid() bool {
 	}
 }
 
+// Defines values for Mood.
+const (
+	Action  Mood = "action"
+	Dark    Mood = "dark"
+	Deep    Mood = "deep"
+	Light   Mood = "light"
+	Romance Mood = "romance"
+)
+
+// Valid indicates whether the value is a known member of the Mood enum.
+func (e Mood) Valid() bool {
+	switch e {
+	case Action:
+		return true
+	case Dark:
+		return true
+	case Deep:
+		return true
+	case Light:
+		return true
+	case Romance:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Period.
 const (
 	All   Period = "all"
@@ -1376,6 +1403,9 @@ type Facets struct {
 	// Kinds Виды тайтлов каталога (`tv`, `movie`, `ova`…).
 	Kinds []string `json:"kinds"`
 
+	// Moods Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента.
+	Moods []Mood `json:"moods"`
+
 	// TaggedTitles Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
 	TaggedTitles int64 `json:"tagged_titles"`
 
@@ -2052,6 +2082,9 @@ type MonthPoint struct {
 	// Month `YYYY-MM`.
 	Month string `json:"month"`
 }
+
+// Mood Настроение подбора.
+type Mood string
 
 // NamedFranchise defines model for NamedFranchise.
 type NamedFranchise struct {
@@ -4440,6 +4473,10 @@ type GetRecommendationsParams struct {
 
 	// Levels Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
 	Levels *string `form:"levels,omitempty" json:"levels,omitempty"`
+
+	// Moods Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+	// вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
+	Moods *string `form:"moods,omitempty" json:"moods,omitempty"`
 
 	// IncludeSide Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
 	IncludeSide *bool `form:"include_side,omitempty" json:"include_side,omitempty"`
@@ -17237,6 +17274,18 @@ func NewGetRecommendationsRequest(server string, params *GetRecommendationsParam
 		if params.Levels != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "levels", *params.Levels, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Moods != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "moods", *params.Moods, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

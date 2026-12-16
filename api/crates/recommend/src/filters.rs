@@ -1,8 +1,12 @@
-//! Жёсткие фильтры выдачи подбора и предел пула кандидатов: общие для выборки пула (`pool`) и страницы подбора в приложении.
+//! Фильтры выдачи подбора и предел пула кандидатов: общие для выборки пула (`pool`) и страницы подбора в приложении. Настроение (`moods`) пул не сужает,
+//! а сдвигает порядок (`mood`).
 
 use anime_core::error::ApiError;
 
-use crate::tag_filters::TagFilters;
+use crate::{
+    mood::{self, Mood},
+    tag_filters::TagFilters,
+};
 
 pub const MAX_CANDIDATES: i64 = 2000;
 
@@ -17,6 +21,8 @@ pub struct Filters {
     pub genres: Vec<i64>,
     /// Фильтры по тегам каталога (R10).
     pub tags: TagFilters,
+    /// Настроение (R15): мягкая добавка к порядку, пул не сужает.
+    pub moods: Vec<Mood>,
 }
 
 impl Filters {
@@ -39,6 +45,7 @@ impl Filters {
             return Err(ApiError::invalid("invalid kind"));
         }
         self.tags.validate()?;
+        mood::validate(&self.moods)?;
         Ok(())
     }
 }

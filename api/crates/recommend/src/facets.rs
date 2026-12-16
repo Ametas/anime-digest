@@ -1,5 +1,6 @@
 //! Значения для фильтров страницы рекомендаций: виды тайтлов, диапазон лет и жанры каталога (только видимое, без 18+ через `visible!`).
 
+use crate::mood::{self, Mood};
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -38,6 +39,8 @@ pub struct Facets {
     /// Сколько видимых тайтлов размечено тегами и сколько всего: охват разметки.
     pub tagged_titles: i64,
     pub visible_titles: i64,
+    /// Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента.
+    pub moods: Vec<Mood>,
 }
 
 pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
@@ -100,6 +103,7 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
         })
         .collect();
     Ok(Facets {
+        moods: mood::ALL.to_vec(),
         kinds,
         year_min,
         year_max,

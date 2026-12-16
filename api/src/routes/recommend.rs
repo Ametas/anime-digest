@@ -135,6 +135,9 @@ pub struct BrowseParams {
     pub tags_not: Option<String>,
     /// Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень).
     pub levels: Option<String>,
+    /// Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+    /// вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
+    pub moods: Option<String>,
     /// Показывать побочные истории; по умолчанию — как в настройке дневника «только основная история».
     pub include_side: Option<bool>,
     /// Показывать более ранние части основной истории с бейджем «приквел» (по умолчанию да).
@@ -190,6 +193,7 @@ pub async fn browse(
             without: csv(p.tags_not.as_deref())?,
             levels: TagFilters::parse_levels(p.levels.as_deref())?,
         },
+        moods: csv(p.moods.as_deref())?,
     };
     let defaults = Options::default();
     let opts = Options {

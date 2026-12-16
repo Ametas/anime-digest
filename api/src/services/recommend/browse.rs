@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use super::{
     co_watch::{self, CoWatch, Signal, key_of},
     diversity::diversify,
+    mood::{self, Mood},
     order::{
         Candidate, MatchedTag, dismissed_penalty, features_of, matched_genres, matched_tags, rank,
     },
@@ -201,6 +202,7 @@ pub async fn recommend(
         model: &model,
         rejected: &rejected,
         co_watch: &co_watch,
+        moods: &filters.moods,
     };
     let picks = score(db, user_id, opts, &cands, &mut space, &taste).await?;
     let picks = diversify(
@@ -242,14 +244,15 @@ pub async fn recommend(
     })
 }
 
-/// Вкус пользователя для порядка: модель по истории, скрытое кнопкой «Не интересно» и сигналы «с этим смотрят» по ключам франшиз.
+/// Вкус пользователя для порядка: модель по истории, скрытое кнопкой «Не интересно», сигналы «с этим смотрят» по ключам франшиз и выбранное настроение.
 struct Taste<'a> {
     model: &'a Model,
     rejected: &'a [Item],
     co_watch: &'a HashMap<i64, Signal>,
+    moods: &'a [Mood],
 }
 
-/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (плюс «с этим смотрят», минус отторжение от скрытого, плюс бонус продолжения).
+/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (плюс «с этим смотрят» и настроение, минус отторжение от скрытого, плюс бонус продолжения).
 async fn score(
     db: &PgPool,
     user_id: i64,
@@ -293,7 +296,9 @@ async fn score(
             let signal = co.get(&id).copied().unwrap_or(0.0);
             picks.push(Pick {
                 id,
-                rank: rank(&a, c) + co_watch::bonus(signal, a.below_niche, co_watch::WEIGHT)
+                rank: rank(&a, c)
+                    + co_watch::bonus(signal, a.below_niche, co_watch::WEIGHT)
+                    + mood::bonus(c, taste.moods)
                     - dismissed_penalty(
                         taste
                             .rejected
