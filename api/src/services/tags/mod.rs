@@ -2,6 +2,7 @@
 //! боевая разметка всего каталога включится после того, как метрики покажут, что теги дают пользу.
 
 pub mod batch;
+mod live;
 pub mod manual;
 pub mod metrics;
 pub mod prompt;

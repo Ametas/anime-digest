@@ -128,6 +128,28 @@ pub fn system_blocks_compact_in(version: &str) -> Vec<String> {
     vec![format!("{rules}{}", vocab::vocabulary_text())]
 }
 
+/// Описание формата порции (несколько карточек в одном запросе): общее для ручного пилота и разметки порциями через API.
+pub const PORTION_FORMAT: &str = "ФОРМАТ ПОРЦИИ. Я буду присылать по несколько карточек подряд; каждая начинается со строки `### <номер>`. Размечай каждую карточку \
+независимо от остальных. Для каждой верни ровно одну строку JSON: {\"id\": <номер>, \"unknown\": false, \"tags\": [\"ключ\", …]}. Все строки — \
+одним блоком кода, без пояснений, в порядке карточек, по одной строке на карточку (если данных мало — \"unknown\": true и пустой список тегов).";
+
+/// Карточки порции подряд: каждая начинается со строки `### <номер>`.
+pub fn cards_text(titles: &[TitleInput]) -> String {
+    titles
+        .iter()
+        .map(|t| format!("### {}\n{}", t.id, user_text(t)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Системная часть запроса порцией: правила и словарь версии и формат порции.
+pub fn portion_system(version: &str) -> Vec<String> {
+    let mut blocks = system_blocks_compact_in(version);
+    let last = blocks.pop().unwrap_or_default();
+    blocks.push(format!("{last}\n\n{PORTION_FORMAT}"));
+    blocks
+}
+
 /// Карточка тайтла для запроса.
 pub fn user_text(t: &TitleInput) -> String {
     let mut out = format!("Название: {} / {}\n", t.name, t.name_orig);

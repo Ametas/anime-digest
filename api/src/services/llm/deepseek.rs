@@ -107,13 +107,13 @@ fn pause(cfg: &LlmConfig, attempt: u32, asked_secs: Option<u64>) -> std::time::D
     std::time::Duration::from_millis(grown.max(asked).min(MAX_PAUSE_MS) + jitter)
 }
 
-/// Один запрос без повторов: ошибка несёт статус и тело; вторым значением — просьба сервера подождать.
+/// Один запрос без повторов: ошибка несёт статус и тело; вторым значением — просьба сервера подождать, третьим — запрос оборвался по таймауту.
 async fn once(
     http: &reqwest::Client,
     cfg: &LlmConfig,
     key: &str,
     payload: &Value,
-) -> (Result<Value, LlmError>, Option<u64>) {
+) -> (Result<Value, LlmError>, Option<u64>, bool) {
     let resp = match http
         .post(format!("{}/chat/completions", cfg.deepseek_url))
         .bearer_auth(key)
@@ -123,12 +123,14 @@ async fn once(
     {
         Ok(r) => r,
         Err(e) => {
+            let timed_out = e.is_timeout();
             return (
                 Err(LlmError::Transport {
                     provider: NAME,
                     message: e.without_url().to_string(),
                 }),
                 None,
+                timed_out,
             );
         }
     };
@@ -137,12 +139,14 @@ async fn once(
     let text = match resp.text().await {
         Ok(t) => t,
         Err(e) => {
+            let timed_out = e.is_timeout();
             return (
                 Err(LlmError::Transport {
                     provider: NAME,
                     message: e.without_url().to_string(),
                 }),
                 None,
+                timed_out,
             );
         }
     };
@@ -155,6 +159,7 @@ async fn once(
                 body: clip(&text),
             }),
             asked,
+            false,
         );
     }
     (
@@ -163,6 +168,7 @@ async fn once(
             message: format!("bad json: {e}"),
         }),
         None,
+        false,
     )
 }
 
@@ -176,10 +182,13 @@ pub async fn chat(
     let payload = body(cfg, model, req);
     let mut attempt = 0;
     loop {
-        let (result, asked) = once(http, cfg, key, &payload).await;
+        let (result, asked, timed_out) = once(http, cfg, key, &payload).await;
         match result {
             Ok(json) => return parse(&json),
-            Err(e) if e.is_transient() && attempt + 1 < ATTEMPTS => {
+            // оборванный по таймауту запрос долгий: повторяем один раз, а не восемь
+            Err(e)
+                if e.is_transient() && attempt + 1 < ATTEMPTS && !(timed_out && attempt >= 1) =>
+            {
                 tokio::time::sleep(pause(cfg, attempt, asked)).await;
                 attempt += 1;
             }

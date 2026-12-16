@@ -56,6 +56,17 @@ pub struct Usage {
 }
 
 impl Usage {
+    /// Доля расхода порции на один из `parts` тайтлов: поровну, остаток у первого; сумма долей равна целому.
+    pub fn share(self, parts: i64, index: i64) -> Usage {
+        let part = |v: i64| v / parts + if index == 0 { v % parts } else { 0 };
+        Usage {
+            input: part(self.input),
+            output: part(self.output),
+            cache_read: part(self.cache_read),
+            cache_write: part(self.cache_write),
+        }
+    }
+
     /// Стоимость в долларах; `None`, если цена модели неизвестна.
     pub fn cost(&self, price: Option<Price>) -> Option<f64> {
         let p = price?;
@@ -119,13 +130,10 @@ pub struct Llm {
     config: std::sync::Arc<LlmConfig>,
 }
 
-/// Общий таймаут запроса: ответы с размышлениями длиннее обычных.
-const TIMEOUT: Duration = Duration::from_secs(180);
-
 impl Llm {
     pub fn new(config: LlmConfig) -> Self {
         let http = reqwest::Client::builder()
-            .timeout(TIMEOUT)
+            .timeout(Duration::from_secs(config.llm_timeout_secs))
             .user_agent("anime-hub")
             .build()
             .expect("http client");
@@ -179,6 +187,25 @@ pub(crate) fn clip(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shares_of_a_portion_add_up_to_the_whole() {
+        let usage = Usage {
+            input: 1_003,
+            output: 500,
+            cache_read: 7,
+            cache_write: 0,
+        };
+        let sum = (0..4)
+            .map(|i| usage.share(4, i))
+            .fold(Usage::default(), |a, b| Usage {
+                input: a.input + b.input,
+                output: a.output + b.output,
+                cache_read: a.cache_read + b.cache_read,
+                cache_write: a.cache_write + b.cache_write,
+            });
+        assert_eq!(sum, usage);
+    }
 
     #[test]
     fn cost_sums_the_four_token_kinds_and_needs_a_price() {

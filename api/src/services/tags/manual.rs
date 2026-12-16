@@ -64,11 +64,7 @@ pub fn instructions(vocab_version: Option<&str>) -> Result<ManualInstructions, A
     let scope = Scope::parse(vocab_version, None)?;
     let system = prompt::system_blocks_compact_in(scope.vocab).join("\n");
     Ok(ManualInstructions {
-        text: format!(
-            "{system}\n\nФОРМАТ ПОРЦИИ. Я буду присылать по несколько карточек подряд; каждая начинается со строки `### <номер>`. Размечай каждую карточку \
-независимо от остальных. Для каждой верни ровно одну строку JSON: {{\"id\": <номер>, \"unknown\": false, \"tags\": [\"ключ\", …]}}. Все строки — \
-одним блоком кода, без пояснений, в порядке карточек, по одной строке на карточку (если данных мало — \"unknown\": true и пустой список тегов)."
-        ),
+        text: format!("{system}\n\n{}", prompt::PORTION_FORMAT),
     })
 }
 
@@ -88,11 +84,7 @@ pub async fn next_cards(
     let mut titles = runs::inputs(db, &ids).await?;
     // порядок выдачи — как в выборке (самые популярные первыми)
     titles.sort_by_key(|t| ids.iter().position(|i| *i == t.id));
-    let text = titles
-        .iter()
-        .map(|t| format!("### {}\n{}", t.id, prompt::user_text(t)))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = prompt::cards_text(&titles);
     Ok(ManualCards {
         remaining: i64::try_from(all.len()).unwrap_or(i64::MAX),
         count: i64::try_from(titles.len()).unwrap_or(i64::MAX),
@@ -101,7 +93,7 @@ pub async fn next_cards(
 }
 
 /// Достаёт из ответа модели JSON-объекты: массив целиком либо по объекту в строке (блоки кода и запятые в конце строк допустимы).
-fn objects(text: &str) -> (Vec<Value>, i64) {
+pub(super) fn objects(text: &str) -> (Vec<Value>, i64) {
     let cleaned: String = text
         .lines()
         .filter(|l| !l.trim_start().starts_with("```"))
@@ -139,9 +131,28 @@ fn label_of(label: Option<&str>) -> Result<String, ApiError> {
 }
 
 /// Номер тайтла из объекта ответа (число или строка).
-fn id_of(v: &Value) -> Option<i64> {
+pub(super) fn id_of(v: &Value) -> Option<i64> {
     let id = v.get("id")?;
     id.as_i64().or_else(|| id.as_str()?.trim().parse().ok())
+}
+
+/// Теги одного объекта ответа по словарю версии: разобранное и сколько тегов отброшено как чужие словарю. `Err` — объект не читается.
+pub(super) fn item_parsed(version: &str, item: &Value) -> Result<(prompt::Parsed, usize), String> {
+    let tags: Vec<&str> = item
+        .get("tags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let unknown = item
+        .get("unknown")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let compact = serde_json::json!({"unknown": unknown, "tags": tags}).to_string();
+    let parsed = prompt::parse_compact_in(version, &compact)?;
+    let dropped = tags.len().saturating_sub(parsed.tags.len());
+    Ok((parsed, dropped))
 }
 
 /// Разбирает ответ модели по словарю версии и сохраняет прогон `manual:<метка>`.
@@ -168,21 +179,9 @@ pub async fn import(
             skipped += 1;
             continue;
         };
-        let tags: Vec<&str> = item
-            .get("tags")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
-        let unknown = item
-            .get("unknown")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let compact = serde_json::json!({"unknown": unknown, "tags": tags}).to_string();
-        match prompt::parse_compact_in(scope.vocab, &compact) {
-            Ok(p) => {
-                dropped += tags.len().saturating_sub(p.tags.len()) as i64;
+        match item_parsed(scope.vocab, item) {
+            Ok((p, lost)) => {
+                dropped += lost as i64;
                 parsed.push((id, p));
             }
             Err(_) => skipped += 1,
