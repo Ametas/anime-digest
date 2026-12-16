@@ -275,7 +275,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
             .as_array()
             .unwrap()
             .iter()
-            .all(|m| m["prompt_version"] == "v4-critic"),
+            .all(|m| m["prompt_version"] == "v5-critic"),
         "{:?}",
         stats.body
     );
