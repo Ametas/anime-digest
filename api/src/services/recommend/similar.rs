@@ -307,6 +307,16 @@ struct Franchise {
     satisfaction: Option<(f64, f64)>,
 }
 
+/// Сила интереса к франшизе: растёт логарифмом от числа сезонов (до `MAX_FRANCHISE_WEIGHT`) и умножается на самый сильный статус внутри неё.
+/// Общая для сходства по признакам и для «с этим смотрят».
+pub(super) fn franchise_activity(ts: &[&TitleSignal]) -> f64 {
+    let n = ts.len().max(1) as f64;
+    (1.0 + 0.2 * n.ln()).min(MAX_FRANCHISE_WEIGHT)
+        * ts.iter()
+            .map(|t| status_weight(t.status))
+            .fold(0.0, f64::max)
+}
+
 /// Вес статуса как свидетельства интереса: брошенное тоже выбрано, но слабее досмотренного.
 fn status_weight(s: Status) -> f64 {
     match s {
@@ -411,10 +421,7 @@ impl Model {
                 .into_iter()
                 .map(|(f, c)| (f.to_string(), c / n))
                 .collect();
-            let activity = (1.0 + 0.2 * n.ln()).min(MAX_FRANCHISE_WEIGHT)
-                * ts.iter()
-                    .map(|t| status_weight(t.status))
-                    .fold(0.0, f64::max);
+            let activity = franchise_activity(ts);
             let name = ts
                 .iter()
                 .map(|t| t.name.as_str())

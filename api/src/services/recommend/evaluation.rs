@@ -11,7 +11,8 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{
-    order::{Candidate, features_of, quality, rank, rank_with},
+    co_watch::{CoWatch, key_of},
+    order::{Candidate, NICHE_PENALTY, features_of, quality, rank, rank_with},
     pool::{self, Popularity},
     similar::{self, FeatureWeights, Item, Model, Params, Space},
     taste::{self, TitleSignal},
@@ -32,7 +33,7 @@ const FEW_NEIGHBORS: usize = 10;
 const MANY_NEIGHBORS: usize = 20;
 
 /// Варианты порядка в том порядке, в каком их считает [`evaluate`] и показывает страница (после `random`). `full` — боевой порядок подбора.
-const VARIANTS: [&str; 18] = [
+const VARIANTS: [&str; 22] = [
     "popularity",
     "quality",
     "interest_k10",
@@ -51,7 +52,16 @@ const VARIANTS: [&str; 18] = [
     "full_k10",
     "full_k5",
     "full_pop15",
+    "co_watch",
+    "full_co30",
+    "full_co60",
+    "full_co100",
 ];
+
+/// Веса «с этим смотрят» (доля от максимума среди кандидатов, 0…1) в вариантах `full_co*`, после опытов в [`VARIANTS`].
+const CO_WEIGHTS: [f64; 3] = [0.30, 0.60, 1.00];
+/// Число вариантов «с этим смотрят» в конце [`VARIANTS`]: только сигнал и три смеси с боевым порядком.
+const CO_VARIANTS: usize = 1 + CO_WEIGHTS.len();
 
 /// Опыт над боевым порядком: другие веса классов признаков, параметры интереса, вес популярности.
 struct Experiment {
@@ -126,7 +136,8 @@ pub struct EvalModel {
     /// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
     /// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
     /// (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
-    /// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15).
+    /// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15),
+    /// `co_watch` (только «с этим смотрят» по спискам похожих Shikimori), `full_co30`, `full_co60`, `full_co100` (боевой порядок плюс «с этим смотрят» с весом 0,3, 0,6 и 1).
     pub key: String,
     /// Средний перцентиль убранной франшизы среди кандидатов, 0…1 (0,5 — как случайно, 1 — всегда первая).
     pub percentile: f64,
@@ -201,10 +212,10 @@ pub struct Evaluation {
     pub vocab_version: String,
     /// Если задано, кандидаты и частоты признаков ограничены тайтлами, размеченными прогоном этой версии (сравнение словарей на одной выборке).
     pub only_tagged_in: Option<String>,
-}
-
-fn key_of(franchise: Option<i64>, title_id: i64) -> i64 {
-    franchise.unwrap_or(-title_id)
+    /// «С этим смотрят»: у скольких тайтлов истории загружены списки похожих Shikimori и сколько тайтлов в истории всего. Без списков варианты `co_watch`
+    /// и `full_co*` совпадают с популярностью и боевым порядком.
+    pub co_watch_titles: i64,
+    pub history_titles: i64,
 }
 
 /// Половина разбиения: детерминированный бит от ключа франшизы (`true` — «для подбора варианта»).
@@ -229,12 +240,13 @@ struct Fold {
     detail: FranchiseReport,
 }
 
+/// Оценки кандидатов `set` по основным вариантам и штраф «ниши» боевой модели у каждого (его снимает «с этим смотрят»).
 fn scores_of(
     set: &[usize],
     pool: &[Candidate],
     items: &[Item],
     models: &[(usize, Model)],
-) -> Vec<Vec<f64>> {
+) -> (Vec<Vec<f64>>, Vec<f64>) {
     let at = |k: usize| {
         models
             .iter()
@@ -248,10 +260,12 @@ fn scores_of(
         at(MANY_NEIGHBORS),
     );
     let mut out: Vec<Vec<f64>> =
-        vec![Vec::with_capacity(set.len()); VARIANTS.len() - EXPERIMENTS.len()];
+        vec![Vec::with_capacity(set.len()); VARIANTS.len() - EXPERIMENTS.len() - CO_VARIANTS];
+    let mut niche = Vec::with_capacity(set.len());
     for &i in set {
         let c = &pool[i];
         let a = base.assess(&items[i], None);
+        niche.push(a.below_niche);
         let a_few = few.assess(&items[i], None);
         let a_many = many.assess(&items[i], None);
         let row = [
@@ -268,7 +282,7 @@ fn scores_of(
             col.push(v);
         }
     }
-    out
+    (out, niche)
 }
 
 /// Оценка модели на всех франшизах истории. `pool` — кандидаты каталога (головы франшиз).
@@ -276,6 +290,7 @@ pub(super) fn evaluate(
     space: &mut Space,
     titles: &[TitleSignal],
     pool: &[Candidate],
+    co: &CoWatch,
 ) -> Evaluation {
     let items: Vec<Item> = pool
         .iter()
@@ -341,7 +356,7 @@ pub(super) fn evaluate(
                 skipped += 1;
                 continue;
             };
-            let mut scores = scores_of(&set, pool, &items, &models);
+            let (mut scores, niche) = scores_of(&set, pool, &items, &models);
             for (e, masked) in EXPERIMENTS.iter().zip(&class_items) {
                 space.set_classes(e.classes);
                 let model = Model::build_with(space, &rest, e.params);
@@ -352,6 +367,8 @@ pub(super) fn evaluate(
                 );
             }
             space.set_classes(FeatureWeights::default());
+            let co_rows = co_watch_scores(co, &rest, &set, pool, &pool_keys, &scores[FULL], &niche);
+            scores.extend(co_rows);
             let places: Vec<f64> = scores.iter().map(|s| place(s, target)).collect();
             let base = &models
                 .iter()
@@ -379,7 +396,51 @@ pub(super) fn evaluate(
             });
         }
     }
-    report(&folds, skipped, pool.len())
+    let mut out = report(&folds, skipped, pool.len());
+    out.co_watch_titles = co.covered(titles) as i64;
+    out.history_titles = titles.len() as i64;
+    out
+}
+
+/// Варианты «с этим смотрят» для набора кандидатов `set`: только сигнал (при равенстве — популярнее выше) и смеси с боевым порядком `full`.
+/// Сигнал нормирован на максимум среди кандидатов, чтобы вес смеси не зависел от длины истории. Смесь снимает штраф «ниши» (`niche`) пропорционально сигналу:
+/// франшиза вне ваших тег-кластеров, которую смотрят вместе с вашими, — не ниша, а именно то, чего не видят теги; иначе штраф (до двух единиц) перебивает сигнал.
+#[allow(clippy::too_many_arguments)]
+fn co_watch_scores(
+    co: &CoWatch,
+    rest: &[TitleSignal],
+    set: &[usize],
+    pool: &[Candidate],
+    pool_keys: &[i64],
+    full: &[f64],
+    niche: &[f64],
+) -> Vec<Vec<f64>> {
+    let raw = co.scores(rest);
+    let signal: Vec<f64> = set
+        .iter()
+        .map(|&i| raw.get(&pool_keys[i]).copied().unwrap_or(0.0))
+        .collect();
+    let top = signal.iter().copied().fold(0.0, f64::max);
+    let norm: Vec<f64> = signal
+        .iter()
+        .map(|v| if top > 0.0 { v / top } else { 0.0 })
+        .collect();
+    let mut out = vec![
+        norm.iter()
+            .zip(set)
+            .map(|(v, &i)| v + 1e-3 * pool[i].popularity)
+            .collect::<Vec<f64>>(),
+    ];
+    for w in CO_WEIGHTS {
+        out.push(
+            full.iter()
+                .zip(&norm)
+                .zip(niche)
+                .map(|((f, v), n)| f + w * v + NICHE_PENALTY * n * v)
+                .collect(),
+        );
+    }
+    out
 }
 
 /// Индексы вариантов в [`VARIANTS`] (после `random`), нужные разбору.
@@ -552,6 +613,8 @@ fn report(folds: &[Fold], skipped: usize, candidates: usize) -> Evaluation {
         models: Vec::new(),
         vocab_version: String::new(),
         only_tagged_in: None,
+        co_watch_titles: 0,
+        history_titles: 0,
     };
     if folds.is_empty() {
         return out;
@@ -608,9 +671,12 @@ pub async fn run(
     let mut space = similar::load_space_in(db, vocab, only_tagged_in).await?;
     let mut pool = pool::catalog_heads(db, vocab, only_tagged_in).await?;
     Popularity::load(db).await?.apply(&mut pool);
-    let mut out = tokio::task::spawn_blocking(move || evaluate(&mut space, &profile.titles, &pool))
-        .await
-        .map_err(|e| ApiError::Internal(anyhow::anyhow!("evaluation task failed: {e}")))?;
+    let ids: Vec<i64> = profile.titles.iter().map(|t| t.title_id).collect();
+    let co = CoWatch::load(db, &ids).await?;
+    let mut out =
+        tokio::task::spawn_blocking(move || evaluate(&mut space, &profile.titles, &pool, &co))
+            .await
+            .map_err(|e| ApiError::Internal(anyhow::anyhow!("evaluation task failed: {e}")))?;
     out.vocab_version = vocab.to_string();
     out.only_tagged_in = only_tagged_in.map(str::to_string);
     Ok(out)
@@ -673,7 +739,7 @@ mod tests {
     #[test]
     fn a_model_that_knows_the_taste_beats_random_and_popularity_on_held_out_franchises() {
         let (mut space, history, pool) = scenario();
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         assert_eq!(e.folds, 10);
         assert_eq!(e.skipped, 0);
         let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
@@ -695,10 +761,36 @@ mod tests {
         assert!(get("random").hit10 < 0.3 && get("interest").hit10 > get("random").hit10 + 0.5);
     }
 
+    /// Франшиза вне вкуса по признакам (B среди 40 одинаковых B) находится по «с этим смотрят»: её называют списки похожих франшиз A из истории.
+    #[test]
+    fn co_watch_finds_a_franchise_that_tags_cannot_tell_apart() {
+        let (mut space, mut history, pool) = scenario();
+        history.push(title(
+            30,
+            1030,
+            &["school", "romance_main", "slice_of_life"],
+        ));
+        let lists = (0..10).map(|i| (i, vec![(1030, 0)])).collect();
+        let co = CoWatch::from_lists(lists);
+        let e = evaluate(&mut space, &history, &pool, &co);
+        let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
+        assert_eq!((e.co_watch_titles, e.history_titles), (10, 11));
+        assert!(
+            get("full_co100").hit10 > get("full").hit10,
+            "{} {}",
+            get("full_co100").hit10,
+            get("full").hit10
+        );
+        // без списков смеси совпадают с боевым порядком
+        let plain = evaluate(&mut space, &history, &pool, &CoWatch::default());
+        let p = |k: &str| plain.models.iter().find(|m| m.key == k).unwrap().percentile;
+        assert!((p("full_co60") - p("full")).abs() < 1e-12);
+    }
+
     #[test]
     fn every_variant_is_reported_in_order_and_the_halves_cover_all_folds() {
         let (mut space, history, pool) = scenario();
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         let keys: Vec<&str> = e.models.iter().map(|m| m.key.as_str()).collect();
         let mut expected = vec!["random"];
         expected.extend(VARIANTS);
@@ -721,7 +813,7 @@ mod tests {
     #[test]
     fn each_held_out_franchise_gets_a_breakdown_with_lookalikes_neighbours_and_tags() {
         let (mut space, history, pool) = scenario();
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         assert_eq!(e.franchises.len() as i64, e.folds);
         // самые неудачные первыми
         assert!(e.franchises.windows(2).all(|w| w[0].place >= w[1].place));
@@ -764,7 +856,7 @@ mod tests {
             df.insert(format!("darkness#{l}"), 15);
         }
         let mut space = Space::from_df(df, 60);
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
         assert!(
             get("full_no_levels").percentile >= get("full").percentile,
@@ -795,7 +887,7 @@ mod tests {
             .map(|i| cand(i, Some(1000 + i), 100 + 1000 * i as i32, &tags))
             .collect();
         let history: Vec<TitleSignal> = (20..30).map(|i| title(i, 1000 + i, &tags)).collect();
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         let get = |k: &str| e.models.iter().find(|m| m.key == k).unwrap();
         assert!(
             get("interest_pop30").percentile > get("interest").percentile + 0.02,
@@ -808,7 +900,7 @@ mod tests {
     #[test]
     fn too_few_franchises_give_no_verdict() {
         let (mut space, history, pool) = scenario();
-        let e = evaluate(&mut space, &history[..5], &pool);
+        let e = evaluate(&mut space, &history[..5], &pool, &CoWatch::default());
         assert_eq!(e.folds, 0);
         assert!(e.models.is_empty());
     }
@@ -817,7 +909,7 @@ mod tests {
     fn a_franchise_missing_from_the_catalog_is_skipped_not_counted() {
         let (mut space, mut history, pool) = scenario();
         history.push(title(99, 9999, &["game_world"]));
-        let e = evaluate(&mut space, &history, &pool);
+        let e = evaluate(&mut space, &history, &pool, &CoWatch::default());
         assert_eq!((e.folds, e.skipped), (10, 1));
     }
 

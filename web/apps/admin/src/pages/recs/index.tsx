@@ -1,5 +1,10 @@
-import { RecsScreen } from '../../features/recs';
+import { CoWatchPanel, RecsScreen } from '../../features/recs';
 
 export function RecsPage() {
-  return <RecsScreen />;
+  return (
+    <>
+      <CoWatchPanel />
+      <RecsScreen />
+    </>
+  );
 }

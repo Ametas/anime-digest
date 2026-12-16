@@ -177,6 +177,19 @@ pub fn parse_story_nodes(json: &Value) -> Result<Vec<story::StoryNode>, String> 
         .collect())
 }
 
+/// Ответ `GET /api/animes/{id}/similar`: массив тайтлов, берём их id по порядку.
+fn parse_similar(json: &Value) -> Result<Vec<String>, String> {
+    let items = json.as_array().ok_or("similar: not an array")?;
+    Ok(items
+        .iter()
+        .filter_map(|x| match x.get("id")? {
+            Value::Number(n) => Some(n.to_string()),
+            Value::String(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect())
+}
+
 /// Ответ `GET /api/animes/{id}/franchise`: `nodes[]` с `id`, `weight`, `date`; участники в порядке выхода (по дате, затем по идентификатору).
 pub fn parse_franchise(json: &Value) -> Result<Franchise, String> {
     let nodes = json
@@ -295,6 +308,17 @@ impl Provider for ShikimoriProvider {
             }
         }
         Ok(fr)
+    }
+
+    /// «С этим смотрят»: REST `GET /api/animes/{id}/similar`, массив тайтлов в порядке Shikimori.
+    async fn similar(&self, call: Call, external_id: &str) -> Result<Vec<String>, ProviderError> {
+        if external_id.is_empty() || !external_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(ProviderError::NotFound);
+        }
+        let json = self
+            .get_json(call, &format!("/api/animes/{external_id}/similar"), &[])
+            .await?;
+        parse_similar(&json).map_err(ProviderError::BadResponse)
     }
 
     async fn get_many(
@@ -660,6 +684,14 @@ pub fn parse_rate(row: &Value) -> Result<ListEntry, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn similar_keeps_the_source_order_of_ids() {
+        let json =
+            serde_json::json!([{"id": 11757, "name": "SAO"}, {"id": "z52299"}, {"name": "без id"}]);
+        assert_eq!(super::parse_similar(&json).unwrap(), ["11757", "z52299"]);
+        assert!(super::parse_similar(&serde_json::json!({"error": 1})).is_err());
+    }
+
     use super::*;
 
     const SEARCH: &str = include_str!("../../../tests/fixtures/providers/shikimori_search.json");

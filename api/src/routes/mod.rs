@@ -322,6 +322,10 @@ pub fn router(state: AppState) -> Router {
             "/admin/recommendations/evaluation",
             get(recommend::evaluation),
         )
+        .route(
+            "/admin/recommendations/co-watch",
+            get(recommend::co_watch_status).post(recommend::co_watch_start),
+        )
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
         .route(

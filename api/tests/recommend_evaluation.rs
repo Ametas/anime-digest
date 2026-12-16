@@ -82,6 +82,10 @@ async fn the_evaluation_runs_on_the_diary_of_the_admin_and_compares_with_simple_
             "full_k10",
             "full_k5",
             "full_pop15",
+            "co_watch",
+            "full_co30",
+            "full_co60",
+            "full_co100",
         ]
     );
     assert_eq!(
@@ -189,4 +193,104 @@ async fn the_evaluation_can_use_the_v3_vocabulary_on_the_titles_tagged_by_it(poo
 
     let bad = rig.get(&format!("{PATH}?vocab=v9")).await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}
+
+/// «С этим смотрят» (пилот): списки похожих Shikimori грузятся для тайтлов дневника, чужие каталогу id отбрасываются, место в списке сохраняется,
+/// повторный запуск свежие списки не перезапрашивает; оценка видит списки и находит «школьную» франшизу истории, которую теги не отличают от других.
+#[sqlx::test]
+async fn co_watch_lists_are_loaded_for_the_diary_and_used_by_the_evaluation(pool: PgPool) {
+    let shiki = common::shiki::MockShiki::start().await;
+    let rig = rig(
+        pool,
+        &[
+            ("SHIKIMORI_BASE_URL", shiki.url.as_str()),
+            ("SHIKIMORI_RPS", "5"),
+            ("SHIKIMORI_RPM_WORKER", "90"),
+        ],
+    )
+    .await;
+    let co = "/v1/admin/recommendations/co-watch";
+    for i in 0..9 {
+        tagged_diary_title(&rig, 100 + i, 9, &["game_world", "tournament_battles"]).await;
+        // «игровые» франшизы истории называют похожей школьную 400 (и тайтл, которого нет в каталоге)
+        shiki.set_similar(100 + i, &[999_999, 400]);
+    }
+    let school = tagged_diary_title(&rig, 400, 9, &["school", "romance_main"]).await;
+    for i in 0..20 {
+        let t = rig.catalog_title(300 + i, 5000 + i as i32).await;
+        tagged(
+            &rig.app,
+            t,
+            "batch",
+            &[("school", None), ("romance_main", None)],
+        )
+        .await;
+    }
+    let before = rig.get(co).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
+    assert_eq!(
+        (
+            before.body["titles"].clone(),
+            before.body["fetched"].clone()
+        ),
+        (serde_json::json!(10), serde_json::json!(0))
+    );
+    let started = rig.post(co, serde_json::json!({})).await;
+    assert_eq!(started.status, StatusCode::ACCEPTED, "{:?}", started.body);
+    let mut status = serde_json::Value::Null;
+    for _ in 0..100 {
+        status = rig.get(co).await.body;
+        if status["running"] == false && status["fetched"] == 10 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        (
+            status["fetched"].clone(),
+            status["with_list"].clone(),
+            status["links"].clone()
+        ),
+        (
+            serde_json::json!(10),
+            serde_json::json!(9),
+            serde_json::json!(9)
+        ),
+        "{status}"
+    );
+    let rank: i16 =
+        sqlx::query_scalar("select rank from catalog.title_similar where similar_id = $1 limit 1")
+            .bind(school)
+            .fetch_one(&rig.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rank, 1,
+        "место в списке Shikimori с учётом тайтла, которого нет в каталоге"
+    );
+    // свежие списки не перезапрашиваются
+    let requests = shiki.count("/api/animes/");
+    let again = rig.post(co, serde_json::json!({})).await;
+    assert_eq!(again.status, StatusCode::ACCEPTED, "{:?}", again.body);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(shiki.count("/api/animes/"), requests);
+
+    let e = rig.get(PATH).await;
+    assert_eq!(e.status, StatusCode::OK, "{:?}", e.body);
+    assert_eq!(e.body["co_watch_titles"], 9, "{:?}", e.body);
+    let model = |k: &str| {
+        e.body["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["key"] == k)
+            .unwrap_or_else(|| panic!("нет варианта {k}"))
+            .clone()
+    };
+    assert!(
+        model("full_co100")["hit10"].as_f64() > model("full")["hit10"].as_f64(),
+        "{} / {}",
+        model("full_co100"),
+        model("full")
+    );
 }

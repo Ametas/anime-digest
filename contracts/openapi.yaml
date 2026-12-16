@@ -1138,6 +1138,51 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/recommendations/co-watch:
+    get:
+      tags:
+      - admin
+      summary: '«С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.'
+      operationId: get_co_watch_status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoWatchStatus'
+        '403':
+          description: Нужна админская сессия сайта
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      summary: Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+      operationId: start_co_watch
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoWatchStatus'
+        '403':
+          description: Нужна админская сессия сайта
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Загрузка уже идёт или Shikimori выключен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/recommendations/evaluation:
     get:
       tags:
@@ -7015,6 +7060,34 @@ components:
             Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
+    CoWatchStatus:
+      type: object
+      required:
+      - titles
+      - fetched
+      - with_list
+      - links
+      - running
+      properties:
+        fetched:
+          type: integer
+          format: int64
+          description: Из них списки загружены (не старше 30 дней).
+        links:
+          type: integer
+          format: int64
+          description: Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
+        running:
+          type: boolean
+          description: Идёт ли загрузка сейчас.
+        titles:
+          type: integer
+          format: int64
+          description: Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.
+        with_list:
+          type: integer
+          format: int64
+          description: Из загруженных — с непустым списком.
     CodeBody:
       type: object
       required:
@@ -7555,7 +7628,8 @@ components:
             `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
             и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
             (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
-            `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15).
+            `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15),
+            `co_watch` (только «с этим смотрят» по спискам похожих Shikimori), `full_co30`, `full_co60`, `full_co100` (боевой порядок плюс «с этим смотрят» с весом 0,3, 0,6 и 1).
         median_rank:
           type: number
           format: double
@@ -7588,11 +7662,19 @@ components:
       - popularity_bounds
       - models
       - vocab_version
+      - co_watch_titles
+      - history_titles
       properties:
         candidates:
           type: integer
           format: int64
           description: Кандидатов в каталоге (головы франшиз и тайтлы без франшизы).
+        co_watch_titles:
+          type: integer
+          format: int64
+          description: |-
+            «С этим смотрят»: у скольких тайтлов истории загружены списки похожих Shikimori и сколько тайтлов в истории всего. Без списков варианты `co_watch`
+            и `full_co*` совпадают с популярностью и боевым порядком.
         folds:
           type: integer
           format: int64
@@ -7602,6 +7684,9 @@ components:
           items:
             $ref: '#/components/schemas/FranchiseReport'
           description: Разбор каждой убранной франшизы, самые неудачные первыми.
+        history_titles:
+          type: integer
+          format: int64
         median_lookalikes:
           type: integer
           format: int64

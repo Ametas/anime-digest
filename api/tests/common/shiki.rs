@@ -200,6 +200,8 @@ pub struct MockState {
     pub ignore_censored: bool,
     /// Сколько ответов 5xx на детали конкретного тайтла (по id) ещё осталось.
     pub detail_fail: HashMap<i64, usize>,
+    /// Списки «с этим смотрят» (`/api/animes/{id}/similar`) по id тайтла; нет записи — пустой список.
+    pub similar: HashMap<i64, Vec<i64>>,
 }
 
 #[derive(Clone)]
@@ -468,6 +470,31 @@ async fn rates(
     Json(out).into_response()
 }
 
+async fn similar(
+    State(st): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+    h: HeaderMap,
+) -> Response {
+    record(
+        &st,
+        &format!("/api/animes/{id}/similar"),
+        &HashMap::new(),
+        &h,
+    );
+    let ids = st
+        .lock()
+        .unwrap()
+        .similar
+        .get(&id)
+        .cloned()
+        .unwrap_or_default();
+    let out: Vec<Value> = ids
+        .iter()
+        .map(|i| json!({"id": i, "name": format!("S{i}")}))
+        .collect();
+    Json(out).into_response()
+}
+
 impl MockShiki {
     pub async fn start() -> Self {
         let state: Shared = Arc::default();
@@ -475,6 +502,7 @@ impl MockShiki {
             .route("/api/graphql", axum::routing::post(graphql))
             .route("/api/users/{nick}", get(user))
             .route("/api/users/{id}/anime_rates", get(rates))
+            .route("/api/animes/{id}/similar", get(similar))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -499,6 +527,10 @@ impl MockShiki {
             .unwrap()
             .users
             .insert(nick.into(), MockUser { id, rates, private });
+    }
+
+    pub fn set_similar(&self, id: i64, ids: &[i64]) {
+        self.state.lock().unwrap().similar.insert(id, ids.to_vec());
     }
 
     pub fn fail_next(&self, n: usize, status: u16, retry_after: Option<u64>) {
