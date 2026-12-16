@@ -1,9 +1,9 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, Chip, EmptyState, Select, SkeletonRows } from '@anime-hub/ui';
+import { Button, Chip, EmptyState, Segmented, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { ContinuationsBlock, OnHoldBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
-import { EMPTY, type Filters, narrowed, toggleMood, years } from './model';
+import { EMPTY, type Filters, type Mood, narrowed, NEUTRAL, years } from './model';
 import { HiddenBlock } from './HiddenBlock';
 import { TagFilters } from './TagFilters';
 import { TasteBlock } from './TasteBlock';
@@ -35,6 +35,9 @@ export function RecommendationsScreen() {
   const head = pages[0];
   const yearOptions = [{ value: ANY, label: t('recommendations.year.any') }, ...years(facets.data).map((y) => ({ value: String(y), label: String(y) }))];
   const genres = allGenres ? facets.data.genres : facets.data.genres.slice(0, GENRES_SHOWN);
+  // шкала тона: «полегче» — «как обычно» — «помрачнее» (взаимоисключение видно из самой шкалы)
+  const [first, ...rest] = facets.data.tones;
+  const tones: (Mood | typeof NEUTRAL)[] = first ? [first, NEUTRAL, ...rest] : [];
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
   return (
@@ -50,8 +53,9 @@ export function RecommendationsScreen() {
         <div className={styles.group}>
           <p className={styles.label}>{t('recommendations.mood.label')}</p>
           <div className={styles.chips}>
+            {tones.length > 0 && <Segmented aria-label={t('recommendations.mood.tone')} value={filters.tone} onValueChange={(tone) => set({ tone })} options={tones.map((m) => ({ value: m, label: t(`recommendations.mood.${m}`) }))} />}
             {facets.data.moods.map((m) => (
-              <Chip key={m} pressed={filters.moods.includes(m)} onPressedChange={() => set({ moods: toggleMood(filters.moods, m) })}>{t(`recommendations.mood.${m}`)}</Chip>
+              <Chip key={m} pressed={filters.moods.includes(m)} onPressedChange={() => set({ moods: toggle(filters.moods, m) })}>{t(`recommendations.mood.${m}`)}</Chip>
             ))}
           </div>
           <p className={styles.pool}>{t('recommendations.mood.hint')}</p>

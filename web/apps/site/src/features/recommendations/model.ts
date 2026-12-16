@@ -7,6 +7,9 @@ export type Taste = components['schemas']['TasteSummary'];
 export type Mood = components['schemas']['Mood'];
 
 /** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
+/** Положение шкалы тона «как обычно». */
+export const NEUTRAL = 'neutral';
+
 export const PAGE = 20;
 export const MAX_OFFSET = 500;
 
@@ -20,14 +23,15 @@ export interface Filters {
   tags: string[];
   tagsNot: string[];
   levels: Record<string, 'low' | 'high'>;
-  /** Настроение: сдвигает порядок по тегам-уровням, выдачу не сужает. */
+  /** Тон («полегче» или «помрачнее»; `NEUTRAL` — как обычно) и независимые настроения: сдвигают порядок по тегам-уровням, выдачу не сужают. */
+  tone: Mood | typeof NEUTRAL;
   moods: Mood[];
   side: boolean | null;
   prequels: boolean;
   planned: boolean;
 }
 
-export const EMPTY: Filters = { yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {}, moods: [], side: null, prequels: true, planned: true };
+export const EMPTY: Filters = { yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {}, tone: NEUTRAL, moods: [], side: null, prequels: true, planned: true };
 
 /** Параметры запроса: списки через запятую, пустое не передаётся. `side` — уже с учётом настройки дневника. */
 export function toQuery(f: Filters, side: boolean) {
@@ -39,7 +43,7 @@ export function toQuery(f: Filters, side: boolean) {
     tags: f.tags.length ? f.tags.join(',') : undefined,
     tags_not: f.tagsNot.length ? f.tagsNot.join(',') : undefined,
     levels: levelsParam(f.levels),
-    moods: f.moods.length ? f.moods.join(',') : undefined,
+    moods: moodsParam(f),
     include_side: side,
     include_prequels: f.prequels,
     include_planned: f.planned,
@@ -52,15 +56,11 @@ const levelsParam = (levels: Filters['levels']) => {
   return parts.length ? parts.join(',') : undefined;
 };
 
-/** Сколько настроений можно включить сразу и какие исключают друг друга: подсказка интерфейса, проверяет API. */
-const MAX_MOODS = 3;
-const OPPOSITE: Partial<Record<Mood, Mood>> = { light: 'dark', dark: 'light' };
-
-/** Переключить настроение: противоположное выключается, сверх предела уходит самое раннее. */
-export function toggleMood(moods: Mood[], m: Mood): Mood[] {
-  if (moods.includes(m)) return moods.filter((x) => x !== m);
-  return [...moods.filter((x) => x !== OPPOSITE[m]), m].slice(-MAX_MOODS);
-}
+/** Тон и настроения для запроса одним списком: `light,romance`; пусто не передаётся. */
+const moodsParam = (f: Filters) => {
+  const all = [...(f.tone === NEUTRAL ? [] : [f.tone]), ...f.moods];
+  return all.length ? all.join(',') : undefined;
+};
 
 /** Задан ли хотя бы один фильтр по тегам. */
 export const tagged = (f: Filters) => f.tags.length > 0 || f.tagsNot.length > 0 || Object.keys(f.levels).length > 0;

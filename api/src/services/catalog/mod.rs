@@ -32,7 +32,7 @@ use super::{
     diary::{EntryData, Status},
     providers::{Call, ProvidersConfig, text::normalize},
 };
-use crate::{error::ApiError, state::AppState};
+use crate::{error::ApiError, services::recommend::tag_filters::TagBadge, state::AppState};
 
 pub const MIN_QUERY_CHARS: usize = 2;
 pub const MAX_QUERY_CHARS: usize = 100;
@@ -367,6 +367,9 @@ pub struct TitleCard {
     pub dub_subscription_available: bool,
     /// Пользователь уже подписан на озвучку этого тайтла.
     pub dub_subscribed: bool,
+    /// Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
+    pub tags: Vec<TagBadge>,
+    pub levels: Vec<TagBadge>,
 }
 
 #[derive(FromRow)]
@@ -462,6 +465,7 @@ pub async fn card(
         } else {
             (false, false)
         };
+    let r_id = r.id;
     let mut card = TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -490,7 +494,11 @@ pub async fn card(
         entry,
         dub_subscription_available,
         dub_subscribed,
+        tags: Vec::new(),
+        levels: Vec::new(),
     };
+    let marked = crate::services::recommend::tag_filters::of_title(db, r_id).await?;
+    (card.tags, card.levels) = (marked.tags, marked.levels);
     personal::decorate_card(db, providers, user_id, &mut card.title).await?;
     let t = &card.title;
     card.title.upcoming = upcoming::upcoming(

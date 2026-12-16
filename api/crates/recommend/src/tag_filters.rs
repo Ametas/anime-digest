@@ -178,6 +178,48 @@ pub async fn badges(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, Vec<TagBadg
         .collect())
 }
 
+/// Вся разметка одного тайтла для его карточки: флаги и все уровни (0–3) в порядке словаря. Пустые списки — тайтл не размечен.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct TitleTags {
+    pub tags: Vec<TagBadge>,
+    pub levels: Vec<TagBadge>,
+}
+
+pub async fn of_title(db: &PgPool, id: i64) -> Result<TitleTags, ApiError> {
+    let rows: Vec<(String, Option<i16>)> = sqlx::query_as(
+        "select tag, level from catalog.current_title_tags where title_id = $1 and vocab_version = $2",
+    )
+    .bind(id)
+    .bind(VOCAB_VERSION)
+    .fetch_all(db)
+    .await?;
+    let mut found: Vec<(usize, &vocab::Tag, Option<i16>)> = rows
+        .iter()
+        .filter_map(|(tag, level)| {
+            let pos = vocab::TAGS.iter().position(|t| t.key == tag)?;
+            Some((pos, &vocab::TAGS[pos], *level))
+        })
+        .collect();
+    found.sort_by_key(|(pos, _, _)| *pos);
+    let badge = |t: &vocab::Tag, level| TagBadge {
+        key: t.key.to_string(),
+        ru: t.ru.to_string(),
+        level,
+    };
+    Ok(TitleTags {
+        tags: found
+            .iter()
+            .filter(|(_, t, _)| t.kind == Kind::Flag)
+            .map(|(_, t, l)| badge(t, *l))
+            .collect(),
+        levels: found
+            .iter()
+            .filter(|(_, t, l)| t.kind == Kind::Level && l.is_some())
+            .map(|(_, t, l)| badge(t, *l))
+            .collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

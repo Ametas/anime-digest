@@ -2407,7 +2407,7 @@ export interface components {
             genres: components["schemas"]["GenreOption"][];
             /** @description Виды тайтлов каталога (`tv`, `movie`, `ova`…). */
             kinds: string[];
-            /** @description Доступные переключатели настроения (R15) в порядке показа; подписи — у клиента. */
+            /** @description Независимые переключатели настроения в порядке показа; подписи — у клиента. */
             moods: components["schemas"]["Mood"][];
             /**
              * Format: int64
@@ -2416,6 +2416,8 @@ export interface components {
             tagged_titles: number;
             /** @description Теги каталога в порядке словаря; пусто, пока каталог не размечен. */
             tags: components["schemas"]["TagOption"][];
+            /** @description Тон (R15): взаимоисключающие «полегче» и «помрачнее»; клиент показывает их одной шкалой с положением «как обычно». */
+            tones: components["schemas"]["Mood"][];
             /** Format: int64 */
             visible_titles: number;
             /** Format: int32 */
@@ -4023,6 +4025,9 @@ export interface components {
             /** @description Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл. */
             dub_subscription_available: boolean;
             entry?: components["schemas"]["EntryData"] | null;
+            levels: components["schemas"]["TagBadge"][];
+            /** @description Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок). */
+            tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleDetails"];
         };
         TitleDetails: {
@@ -7697,7 +7702,7 @@ export interface operations {
                 /** @description Диапазоны уровней тегов-уровней через запятую: `fanservice:2-3,darkness:0-1` (одно число — ровно этот уровень). */
                 levels?: string;
                 /**
-                 * @description Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До трёх, `light` и `dark`
+                 * @description Настроение через запятую (`light,romance`): `light` — полегче, `dark` — помрачнее, `romance`, `action`, `deep` — подумать. До четырёх, `light` и `dark`
                  *     вместе нельзя. Сдвигает порядок по тегам-уровням, пул не сужает.
                  */
                 moods?: string;
