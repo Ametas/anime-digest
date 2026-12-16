@@ -358,3 +358,68 @@ async fn co_watch_loading_stops_when_the_source_keeps_refusing(pool: PgPool) {
         "{status}"
     );
 }
+
+/// Воркер грузит списки «с этим смотрят» для тайтлов всех дневников (не только владельца), по `limit` за прогон, и свежие не перезапрашивает;
+/// без Shikimori прогон ничего не делает.
+#[sqlx::test]
+async fn the_worker_loads_co_watch_lists_for_every_diary(pool: PgPool) {
+    use anime_api::services::recommend::co_watch_sync;
+    let shiki = common::shiki::MockShiki::start().await;
+    let rig = rig(
+        pool,
+        &[
+            ("SHIKIMORI_BASE_URL", shiki.url.as_str()),
+            ("SHIKIMORI_RPS", "5"),
+            ("SHIKIMORI_RPM_WORKER", "90"),
+        ],
+    )
+    .await;
+    let mine = tagged_diary_title(&rig, 100, 9, &["game_world"]).await;
+    let theirs = rig.catalog_title(200, 5000).await;
+    let r = rig
+        .app
+        .post(
+            "/v1/me/diary/entries",
+            TOK_DIARY,
+            9101,
+            serde_json::json!({"title_id": theirs, "status": "completed"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let outside = rig.catalog_title(300, 5000).await;
+    shiki.set_similar(100, &[300]);
+    shiki.set_similar(200, &[100]);
+
+    let first = co_watch_sync::refresh(&rig.app.pool, &rig.app.providers, 1)
+        .await
+        .unwrap();
+    assert_eq!(first, 1, "не больше limit за прогон");
+    let rest = co_watch_sync::refresh(&rig.app.pool, &rig.app.providers, 10)
+        .await
+        .unwrap();
+    assert_eq!(rest, 1);
+    let fetched: Vec<i64> =
+        sqlx::query_scalar("select title_id from catalog.title_similar_state order by title_id")
+            .fetch_all(&rig.app.pool)
+            .await
+            .unwrap();
+    let mut want = vec![mine, theirs];
+    want.sort_unstable();
+    assert_eq!(fetched, want, "тайтл вне дневников не грузится");
+    let links: i64 =
+        sqlx::query_scalar("select count(*) from catalog.title_similar where similar_id = any($1)")
+            .bind([outside, mine])
+            .fetch_one(&rig.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(links, 2);
+    // свежие списки не перезапрашиваются
+    let requests = shiki.count("/api/animes/");
+    assert_eq!(
+        co_watch_sync::refresh(&rig.app.pool, &rig.app.providers, 10)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(shiki.count("/api/animes/"), requests);
+}

@@ -3306,6 +3306,8 @@ export interface components {
             /** @description Теги каталога (R10): флаги и заметные уровни; пусто, если тайтл ещё не размечен. */
             tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleBrief"];
+            /** @description «С этим смотрят»: тайтл вашего дневника, вместе с которым его чаще смотрят на Shikimori (если этот сигнал заметно поднял карточку). */
+            watched_with?: string | null;
         };
         Recommendations: {
             items: components["schemas"]["Recommendation"][];

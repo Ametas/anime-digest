@@ -2853,6 +2853,9 @@ type Recommendation struct {
 
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
+
+	// WatchedWith «С этим смотрят»: тайтл вашего дневника, вместе с которым его чаще смотрят на Shikimori (если этот сигнал заметно поднял карточку).
+	WatchedWith *string `json:"watched_with"`
 }
 
 // Recommendations defines model for Recommendations.

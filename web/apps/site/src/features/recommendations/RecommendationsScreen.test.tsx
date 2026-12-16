@@ -10,7 +10,7 @@ import site from '../../../locales/ru/site.json';
 import { RecommendationsScreen } from './RecommendationsScreen';
 
 const brief = (id: number, name: string, extra: object = {}) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2024, score: 8.1, sources: [], ...extra });
-const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], matched_tags: [], similar_to: [], tags: [], approximate: false, synopsis: null, ...extra });
+const rec = (id: number, extra: object = {}) => ({ title: brief(id, `Тайтл ${id}`), tag: 'fresh', in_progress: false, genres: ['Драма'], matched_genres: [], matched_tags: [], similar_to: [], watched_with: null, tags: [], approximate: false, synopsis: null, ...extra });
 const facets = {
   kinds: ['tv', 'movie'], year_min: 2000, year_max: 2024, genres: [{ id: 7, name: 'Драма' }, { id: 8, name: 'Комедия' }],
   tags: [{ key: 'isekai', ru: 'Исекай', kind: 'flag', count: 40 }, { key: 'harem', ru: 'Гарем', kind: 'flag', count: 12 }, { key: 'fanservice', ru: 'Фансервис', kind: 'level', count: 90 }],
@@ -127,6 +127,12 @@ describe('страница «Рекомендации»', () => {
     fakeApi({ items: [rec(1, { similar_to: ['Sword Art Online'], matched_genres: ['Драма'], matched_tags: [{ key: 'isekai', ru: 'Исекай', bucket: null }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high' }] })] });
     await renderScreen();
     expect(await screen.findByText(/похоже на ваши тайтлы: Sword Art Online\. жанры, которых у вас в дневнике много: Драма\. теги, которых у вас в дневнике много: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
+  });
+
+  it('«почему подходит» первым называет тайтл дневника, с которым его смотрят вместе', async () => {
+    fakeApi({ items: [rec(1, { watched_with: 'Мастера Меча Онлайн', similar_to: ['Sword Art Online'] })] });
+    await renderScreen();
+    expect(await screen.findByText(/его часто смотрят вместе с «Мастера Меча Онлайн»\. похоже на ваши тайтлы: Sword Art Online\./)).toBeInTheDocument();
   });
 
   it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {

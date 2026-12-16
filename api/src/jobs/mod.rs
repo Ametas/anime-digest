@@ -30,7 +30,7 @@ use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use tokio::sync::watch;
 
-use crate::services::providers::Registry;
+use crate::services::{providers::Registry, recommend::co_watch_sync};
 
 /// Файл-heartbeat для `worker healthcheck`: обновляется публикатором при успешном обращении к БД и Redis.
 pub const HEARTBEAT: &str = "/tmp/worker.alive";
@@ -312,6 +312,14 @@ pub async fn run(
                 registry,
                 cfg.franchise_flags_per_run
             ))
+        ),
+        j.every(
+            "catalog_co_watch",
+            cfg.catalog_details_interval,
+            &stats.catalog,
+            || j.with_sources(async {
+                Ok(co_watch_sync::refresh(db, registry, cfg.co_watch_per_run).await?)
+            })
         ),
         j.every(
             "catalog_schedule",

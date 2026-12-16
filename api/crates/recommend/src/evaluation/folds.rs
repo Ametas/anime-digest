@@ -8,7 +8,8 @@ use super::{
     is_tune, key_of, place,
 };
 use crate::{
-    order::{Candidate, NICHE_PENALTY, quality, rank, rank_with},
+    co_watch,
+    order::{Candidate, quality, rank, rank_with},
     similar::{FeatureWeights, Item, Model, Params, Space},
     taste::TitleSignal,
 };
@@ -201,9 +202,8 @@ fn scores_of(
     (out, niche)
 }
 
-/// Варианты «с этим смотрят» для набора кандидатов `set`: только сигнал (при равенстве — популярнее выше) и смеси с боевым порядком `full`.
-/// Сигнал нормирован на максимум среди кандидатов, чтобы вес смеси не зависел от длины истории. Смесь снимает штраф «ниши» (`niche`) пропорционально сигналу:
-/// франшиза вне ваших тег-кластеров, которую смотрят вместе с вашими, — не ниша, а именно то, чего не видят теги; иначе штраф (до двух единиц) перебивает сигнал.
+/// Варианты «с этим смотрят» для набора кандидатов `set`: только сигнал (при равенстве — популярнее выше) и смеси с боевым порядком `full` с весами
+/// [`CO_WEIGHTS`]. Нормировка и добавка — те же, что в выдаче ([`co_watch::normalized`], [`co_watch::bonus`]); `niche` — штраф ниши кандидатов.
 #[allow(clippy::too_many_arguments)]
 fn co_watch_scores(
     co: &CoWatch,
@@ -214,16 +214,9 @@ fn co_watch_scores(
     full: &[f64],
     niche: &[f64],
 ) -> Vec<Vec<f64>> {
-    let raw = co.scores(rest);
-    let signal: Vec<f64> = set
-        .iter()
-        .map(|&i| raw.get(&pool_keys[i]).copied().unwrap_or(0.0))
-        .collect();
-    let top = signal.iter().copied().fold(0.0, f64::max);
-    let norm: Vec<f64> = signal
-        .iter()
-        .map(|v| if top > 0.0 { v / top } else { 0.0 })
-        .collect();
+    let raw = co.signals(rest);
+    let keys: Vec<i64> = set.iter().map(|&i| pool_keys[i]).collect();
+    let norm = co_watch::normalized(&raw, &keys);
     let mut out = vec![
         norm.iter()
             .zip(set)
@@ -235,7 +228,7 @@ fn co_watch_scores(
             full.iter()
                 .zip(&norm)
                 .zip(niche)
-                .map(|((f, v), n)| f + w * v + NICHE_PENALTY * n * v)
+                .map(|((f, v), n)| f + co_watch::bonus(*v, *n, w))
                 .collect(),
         );
     }

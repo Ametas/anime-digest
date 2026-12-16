@@ -12,6 +12,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
+    co_watch::{self, CoWatch, Signal, key_of},
     diversity::diversify,
     order::{
         Candidate, MatchedTag, dismissed_penalty, features_of, matched_genres, matched_tags, rank,
@@ -43,6 +44,8 @@ pub const MAX_OFFSET: i64 = 500;
 
 /// Бонус продолжения в итоговом порядке (веса вкуса и качества — в `order`).
 const SEQUEL_BONUS: f64 = 0.5;
+/// С какого нормированного сигнала «с этим смотрят» (0…1) карточка объясняется им: слабый сигнал почти не двигает порядок.
+const EXPLAIN_CO_WATCH: f64 = 0.25;
 /// Длина краткого сюжета, знаков.
 const SYNOPSIS_CHARS: usize = 240;
 
@@ -81,6 +84,8 @@ pub struct Recommendation {
     pub similar_to: Vec<String>,
     /// Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
     pub matched_tags: Vec<MatchedTag>,
+    /// «С этим смотрят»: тайтл вашего дневника, вместе с которым его чаще смотрят на Shikimori (если этот сигнал заметно поднял карточку).
+    pub watched_with: Option<String>,
     /// Краткий сюжет из каталога.
     pub synopsis: Option<String>,
     /// Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
@@ -143,6 +148,7 @@ struct Pick {
     in_progress: bool,
     approximate: bool,
     similar_to: Vec<String>,
+    watched_with: Option<String>,
     franchise: Option<i64>,
     item: Item,
 }
@@ -189,7 +195,14 @@ pub async fn recommend(
     cands.truncate(MAX_CANDIDATES as usize);
     let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
 
-    let picks = score(db, user_id, opts, &cands, &mut space, &model, &rejected).await?;
+    let ids: Vec<i64> = profile.titles.iter().map(|t| t.title_id).collect();
+    let co_watch = CoWatch::load(db, &ids).await?.signals(&profile.titles);
+    let taste = Taste {
+        model: &model,
+        rejected: &rejected,
+        co_watch: &co_watch,
+    };
+    let picks = score(db, user_id, opts, &cands, &mut space, &taste).await?;
     let picks = diversify(
         picks,
         |p| p.rank,
@@ -229,17 +242,29 @@ pub async fn recommend(
     })
 }
 
-/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (минус отторжение от скрытого, плюс бонус продолжения).
+/// Вкус пользователя для порядка: модель по истории, скрытое кнопкой «Не интересно» и сигналы «с этим смотрят» по ключам франшиз.
+struct Taste<'a> {
+    model: &'a Model,
+    rejected: &'a [Item],
+    co_watch: &'a HashMap<i64, Signal>,
+}
+
+/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (плюс «с этим смотрят», минус отторжение от скрытого, плюс бонус продолжения).
 async fn score(
     db: &PgPool,
     user_id: i64,
     opts: &Options,
     cands: &[Candidate],
     space: &mut Space,
-    model: &Model,
-    rejected: &[Item],
+    taste: &Taste<'_>,
 ) -> Result<Vec<Pick>, ApiError> {
     let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
+    let keys: Vec<i64> = cands.iter().map(|c| key_of(c.franchise, c.id)).collect();
+    let co: HashMap<i64, f64> = cands
+        .iter()
+        .map(|c| c.id)
+        .zip(co_watch::normalized(taste.co_watch, &keys))
+        .collect();
     let mut picks: Vec<Pick> = Vec::new();
     for chunk in cands.chunks(EVAL_CHUNK) {
         let ids: Vec<i64> = chunk.iter().map(|c| c.id).collect();
@@ -264,12 +289,14 @@ async fn score(
                 continue;
             };
             let item = space.candidate(features_of(c));
-            let a = model.assess(&item, None);
+            let a = taste.model.assess(&item, None);
+            let signal = co.get(&id).copied().unwrap_or(0.0);
             picks.push(Pick {
                 id,
-                rank: rank(&a, c)
+                rank: rank(&a, c) + co_watch::bonus(signal, a.below_niche, co_watch::WEIGHT)
                     - dismissed_penalty(
-                        rejected
+                        taste
+                            .rejected
                             .iter()
                             .map(|r| Space::similarity(&item, r))
                             .fold(0.0, f64::max),
@@ -284,6 +311,10 @@ async fn score(
                 in_progress,
                 approximate,
                 similar_to: a.similar_to,
+                watched_with: (signal >= EXPLAIN_CO_WATCH)
+                    .then(|| taste.co_watch.get(&key_of(c.franchise, c.id)))
+                    .flatten()
+                    .map(|s| s.from.clone()),
                 franchise: c.franchise,
                 item,
             });
@@ -342,6 +373,7 @@ async fn page_items(
             matched_tags: by_id
                 .get(&p.id)
                 .map_or_else(Vec::new, |c| matched_tags(model, c)),
+            watched_with: p.watched_with,
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
