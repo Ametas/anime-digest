@@ -6,9 +6,9 @@ import { ArenaScreen } from './ArenaScreen';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const STATUS = { ready: true, models: 2, turns_left_today: 40, max_turns_per_battle: 6 };
+const STATUS = { ready: true, solo: false, models: 2, turns_left_today: 40, max_turns_per_battle: 6 };
 const turn = (idx: number, extra: object = {}) => ({ idx, prompt: idx === 1 ? 'что-то вроде Врат Штейна' : 'а помрачнее', a: { text: `ответ A${idx}` }, b: { text: `ответ B${idx}` }, cost_a: null, cost_b: null, created_at: '2026-12-11T10:00:00Z', ...extra });
-const battle = (extra: object = {}) => ({ id: 7, created_at: '2026-12-11T10:00:00Z', turns: [turn(1)], vote: null, reveal: null, can_continue: true, ...extra });
+const battle = (extra: object = {}) => ({ id: 7, created_at: '2026-12-11T10:00:00Z', turns: [turn(1)], solo: false, vote: null, reveal: null, can_continue: true, ...extra });
 const rated = battle({
   vote: 'a',
   reveal: { model_a: 'claude-sonnet-5-5', model_b: 'gemini:g-test', effort_a: 'low', effort_b: null },
@@ -16,7 +16,7 @@ const rated = battle({
   turns: [turn(1, { cost_a: { cost: 0.0073, latency_ms: 4200, usage: { input: 1000, output: 500, cache_read: 3000, cache_write: 0 } }, cost_b: { cost: null, latency_ms: 2100, usage: { input: 200, output: 50, cache_read: 0, cache_write: 0 } } })],
 });
 
-function api(over: { status?: object; battleView?: object; startError?: boolean } = {}) {
+function api(over: { status?: object; battleView?: object; voteView?: object; startError?: boolean } = {}) {
   let view: object = over.battleView ?? battle();
   let effort: string | null = null;
   const settings = () => ({ models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
@@ -25,20 +25,20 @@ function api(over: { status?: object; battleView?: object; startError?: boolean 
     if (c.path === '/v1/admin/arena/settings' && c.method === 'PUT') { effort = (c.body as { effort: string | null }).effort; return { body: settings() }; }
     if (c.path === '/v1/admin/arena') return { body: over.status ?? STATUS };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'GET') return { body: { items: [{ id: 7, created_at: '2026-12-11T10:00:00Z', first_prompt: 'что-то вроде Врат Штейна', turns: 1, vote: null, model_a: null, model_b: null }] } };
-    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v3-mascot', effort: 'low', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
+    if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v3-mascot', effort: 'low', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, good: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'POST') return over.startError ? { status: 429, body: { detail: 'too many requests' } } : { status: 201, body: view };
     if (c.path === '/v1/admin/arena/battles/7' && c.method === 'GET') return { body: view };
-    if (c.path === '/v1/admin/arena/battles/7/vote') { view = rated; return { body: rated }; }
+    if (c.path === '/v1/admin/arena/battles/7/vote') { view = over.voteView ?? rated; return { body: view }; }
     if (c.path === '/v1/admin/arena/battles/7/turns') { view = battle({ turns: [turn(1), turn(2)] }); return { body: view }; }
     return undefined;
   });
 }
 
 describe('арена моделей', () => {
-  it('меньше двух моделей: объясняет, что добавить в .env', async () => {
-    api({ status: { ready: false, models: 1, turns_left_today: 60, max_turns_per_battle: 6 } });
+  it('ни одной модели: объясняет, что добавить в .env', async () => {
+    api({ status: { ready: false, solo: false, models: 0, turns_left_today: 60, max_turns_per_battle: 6 } });
     await renderApp(<ArenaScreen />);
-    expect(await screen.findByText('Подключено меньше двух моделей')).toBeInTheDocument();
+    expect(await screen.findByText('Не подключено ни одной модели')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Спросить обе модели' })).toBeNull();
   });
 
@@ -73,6 +73,27 @@ describe('арена моделей', () => {
     expect(screen.queryByRole('button', { name: 'B лучше' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /Уточнить/ })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Лучше A');
+  });
+
+  it('одна модель: один ответ с названием модели сразу, оценка «хорошо» или «плохо»', async () => {
+    const solo = { solo: true, reveal: { model_a: 'deepseek:flash', model_b: null, effort_a: null, effort_b: null }, turns: [turn(1, { b: { text: null, error: null } })] };
+    const calls = api({
+      status: { ...STATUS, solo: true, models: 1 },
+      battleView: battle(solo),
+      voteView: battle({ ...solo, vote: 'good', can_continue: false }),
+    });
+    await renderApp(<ArenaScreen />);
+    expect(await screen.findByText(/Подключена одна модель/)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
+    await userEvent.click(screen.getByRole('button', { name: 'Спросить модель' }));
+    const answer = await screen.findByRole('region', { name: 'Ответ' });
+    expect(within(answer).getByText('ответ A1')).toBeInTheDocument();
+    expect(within(answer).getByText('deepseek:flash')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'B' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'A лучше' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Хорошо' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/battles/7/vote')?.body).toEqual({ vote: 'good' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Хороший ответ');
   });
 
   it('уточнение отправляется в тот же диалог и добавляет ход', async () => {

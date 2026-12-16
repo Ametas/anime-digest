@@ -74,7 +74,7 @@ export function useBattleTurn(id: number) {
 export function useBattleVote(id: number) {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async (vote: 'a' | 'b' | 'tie' | 'bad') => ok(await adminApi.POST('/v1/admin/arena/battles/{id}/vote', { params: { path: { id } }, body: { vote } })),
+    mutationFn: async (vote: 'a' | 'b' | 'tie' | 'bad' | 'good') => ok(await adminApi.POST('/v1/admin/arena/battles/{id}/vote', { params: { path: { id } }, body: { vote } })),
     onSuccess: (data) => refresh(id, data),
   });
 }

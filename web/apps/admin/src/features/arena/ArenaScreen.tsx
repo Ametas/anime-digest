@@ -7,13 +7,14 @@ import { useArenaFormat } from './format';
 import { type ArenaError, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
 import styles from './Arena.module.css';
 
-function StartPanel({ onStarted, turnsLeft }: { onStarted: (id: number) => void; turnsLeft: number }) {
+function StartPanel({ onStarted, turnsLeft, solo }: { onStarted: (id: number) => void; turnsLeft: number; solo: boolean }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
   const start = useStartBattle();
   const error = start.error as ArenaError | null;
   return (
-    <Panel title={t('arena.new')} aside={t('arena.turnsLeft', { count: turnsLeft })} flow>
+    <Panel title={solo ? t('arena.solo.new') : t('arena.new')} aside={t('arena.turnsLeft', { count: turnsLeft })} flow>
+      {solo && <p className={styles.hint}>{t('arena.solo.hint')}</p>}
       <form
         className={styles.composer}
         onSubmit={(e) => {
@@ -22,8 +23,8 @@ function StartPanel({ onStarted, turnsLeft }: { onStarted: (id: number) => void;
         }}
       >
         <Field multiline label={t('arena.prompt')} placeholder={t('arena.placeholder')} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} error={error ? t('arena.error', { detail: error.message }) : undefined} />
-        <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{t('arena.ask')}</Button>
-        {start.isPending && <p className={styles.hint} role="status">{t('arena.thinking')}</p>}
+        <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{solo ? t('arena.solo.ask') : t('arena.ask')}</Button>
+        {start.isPending && <p className={styles.hint} role="status">{solo ? t('arena.solo.thinking') : t('arena.thinking')}</p>}
       </form>
     </Panel>
   );
@@ -54,7 +55,7 @@ function History({ selected, onOpen }: { selected: number | null; onOpen: (id: n
             cells: [
               <Button key="b" variant="row" onClick={() => onOpen(i.id)}>{i.first_prompt}</Button>,
               dateTime(i.created_at),
-              i.vote ? t(`arena.verdict.${i.vote}`) : t('arena.blind'),
+              i.vote ? t(i.model_b == null ? `arena.solo.verdict.${i.vote}` : `arena.verdict.${i.vote}`) : i.model_b == null && i.model_a != null ? t('arena.solo.aside') : t('arena.blind'),
             ],
           }))}
         />
@@ -86,6 +87,7 @@ function StatsPanel() {
             { key: 'losses', label: t('arena.stats.losses'), numeric: true },
             { key: 'ties', label: t('arena.stats.ties'), numeric: true },
             { key: 'bad', label: t('arena.stats.bad'), numeric: true },
+            { key: 'good', label: t('arena.stats.good'), numeric: true },
             { key: 'cost', label: t('arena.stats.cost'), numeric: true },
             { key: 'latency', label: t('arena.stats.latency'), numeric: true },
             { key: 'cache', label: t('arena.stats.cache'), numeric: true },
@@ -102,6 +104,7 @@ function StatsPanel() {
               number(m.losses),
               number(m.ties),
               number(m.bad),
+              number(m.good),
               money(m.avg_cost),
               seconds(m.avg_latency_ms),
               percent(m.cache_share),
@@ -125,7 +128,7 @@ export function ArenaScreen() {
   return (
     <>
       <SettingsPanel />
-      <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} />
+      <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} solo={status.data.solo} />
       {selected !== null && <BattlePanel key={selected} id={selected} />}
       <StatsPanel />
       <History selected={selected} onOpen={setSelected} />

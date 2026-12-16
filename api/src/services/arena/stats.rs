@@ -18,8 +18,10 @@ pub struct ArenaModelStats {
     pub wins: i64,
     pub losses: i64,
     pub ties: i64,
-    /// Диалоги, где обе модели плохи.
+    /// Диалоги, где обе модели плохи (у одиночного диалога — ответ плохой).
     pub bad: i64,
+    /// Одиночные диалоги, оценённые «хорошо».
+    pub good: i64,
     /// Средняя стоимость хода, доллары; `null` — цена неизвестна.
     pub avg_cost: Option<f64>,
     pub avg_latency_ms: Option<f64>,
@@ -42,7 +44,7 @@ pub async fn stats(db: &PgPool, owner_id: i64) -> Result<ArenaStats, ApiError> {
              from arena.battles b join arena.turns t on t.battle_id = b.id where b.owner_id = $1 and b.vote is not null
              union all
              select b.id, b.prompt_version, b.effort_b, b.model_b, 'b', b.vote, t.cost_b::float8, t.latency_b_ms, t.usage_b, t.error_b
-             from arena.battles b join arena.turns t on t.battle_id = b.id where b.owner_id = $1 and b.vote is not null
+             from arena.battles b join arena.turns t on t.battle_id = b.id where b.owner_id = $1 and b.vote is not null and b.model_b is not null
          )
          select model, prompt_version, effort,
                 count(distinct id) filter (where vote is not null) as battles,
@@ -50,6 +52,7 @@ pub async fn stats(db: &PgPool, owner_id: i64) -> Result<ArenaStats, ApiError> {
                 count(distinct id) filter (where vote in ('a', 'b') and vote <> side) as losses,
                 count(distinct id) filter (where vote = 'tie') as ties,
                 count(distinct id) filter (where vote = 'bad') as bad,
+                count(distinct id) filter (where vote = 'good') as good,
                 avg(cost) as avg_cost,
                 avg(latency)::float8 as avg_latency_ms,
                 avg((usage ->> 'output')::float8) as avg_output_tokens,

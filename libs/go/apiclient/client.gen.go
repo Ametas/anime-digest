@@ -741,9 +741,12 @@ type ArenaBattle struct {
 	CreatedAt   time.Time    `json:"created_at"`
 	Id          int64        `json:"id"`
 	Reveal      *ArenaReveal `json:"reveal"`
-	Turns       []ArenaTurn  `json:"turns"`
 
-	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
+	// Solo Одиночный диалог: подключена одна модель, отвечает только сторона «A», оценка — `good` или `bad`.
+	Solo  bool        `json:"solo"`
+	Turns []ArenaTurn `json:"turns"`
+
+	// Vote Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`; `null` — оценки ещё нет.
 	Vote *string `json:"vote"`
 }
 
@@ -781,7 +784,7 @@ type ArenaModelStats struct {
 	AvgLatencyMs    *float64 `json:"avg_latency_ms"`
 	AvgOutputTokens *float64 `json:"avg_output_tokens"`
 
-	// Bad Диалоги, где обе модели плохи.
+	// Bad Диалоги, где обе модели плохи (у одиночного диалога — ответ плохой).
 	Bad int64 `json:"bad"`
 
 	// Battles Оценённых диалогов с этой моделью.
@@ -794,7 +797,10 @@ type ArenaModelStats struct {
 	Effort *string `json:"effort"`
 
 	// Errors Ходов, где модель не ответила (ошибка поставщика).
-	Errors int64  `json:"errors"`
+	Errors int64 `json:"errors"`
+
+	// Good Одиночные диалоги, оценённые «хорошо».
+	Good   int64  `json:"good"`
 	Losses int64  `json:"losses"`
 	Model  string `json:"model"`
 
@@ -804,13 +810,15 @@ type ArenaModelStats struct {
 	Wins          int64  `json:"wins"`
 }
 
-// ArenaReveal Названия моделей: только после оценки.
+// ArenaReveal Названия моделей: после оценки, а у одиночного диалога сразу (сравнивать не с чем).
 type ArenaReveal struct {
 	// EffortA Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки).
 	EffortA *string `json:"effort_a"`
 	EffortB *string `json:"effort_b"`
 	ModelA  string  `json:"model_a"`
-	ModelB  string  `json:"model_b"`
+
+	// ModelB `null` у одиночного диалога.
+	ModelB *string `json:"model_b"`
 }
 
 // ArenaSettings defines model for ArenaSettings.
@@ -845,8 +853,11 @@ type ArenaStatus struct {
 	// Models Сколько моделей подключено (названия не раскрываются: это ломает слепой тест).
 	Models int `json:"models"`
 
-	// Ready Хватает ли моделей для сравнения (нужно две).
+	// Ready Подключена ли хоть одна модель.
 	Ready bool `json:"ready"`
+
+	// Solo Модель одна: диалоги одиночные (отвечает одна модель, оценка «хорошо»/«плохо»), сравнения нет.
+	Solo bool `json:"solo"`
 
 	// TurnsLeftToday Сколько ходов осталось на сегодня.
 	TurnsLeftToday int64 `json:"turns_left_today"`
@@ -874,7 +885,7 @@ type ArenaTurn struct {
 
 // ArenaVoteBody defines model for ArenaVoteBody.
 type ArenaVoteBody struct {
-	// Vote `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).
+	// Vote Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
 	Vote string `json:"vote"`
 }
 

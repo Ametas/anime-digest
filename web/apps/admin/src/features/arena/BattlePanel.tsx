@@ -11,6 +11,8 @@ type Turn = Battle['turns'][number];
 type SideCost = NonNullable<Turn['cost_a']>;
 
 const VOTES = ['a', 'b', 'tie', 'bad'] as const;
+/** Оценки одиночного диалога: сравнивать не с чем, поэтому только «хорошо» или «плохо». */
+const SOLO_VOTES = ['good', 'bad'] as const;
 
 function Costs({ cost, model }: { cost: SideCost | null | undefined; model: string }) {
   const { t } = useTranslation('admin');
@@ -62,7 +64,8 @@ function Composer({ id, remaining }: { id: number; remaining: number }) {
   );
 }
 
-/** Диалог арены: запросы, два ответа «A» и «B» без названий моделей, оценка вслепую. После оценки видны модели, стоимость, задержка и токены. */
+/** Диалог арены: запросы, два ответа «A» и «B» без названий моделей, оценка вслепую. После оценки видны модели, стоимость, задержка и токены.
+ *  Одиночный диалог (подключена одна модель): один ответ с названием модели и расходами сразу, оценка «хорошо» или «плохо». */
 export function BattlePanel({ id }: { id: number }) {
   const { t } = useTranslation('admin');
   const q = useBattle(id);
@@ -71,23 +74,25 @@ export function BattlePanel({ id }: { id: number }) {
   if (q.isError || !q.data) return <Panel title={t('arena.battle')}><p role="alert">{t('arena.loadFailed')}</p></Panel>;
   const b = q.data;
   const rated = b.vote != null;
+  const votes = b.solo ? SOLO_VOTES : VOTES;
+  const aside = rated ? t('arena.rated') : b.solo ? t('arena.solo.aside') : t('arena.blind');
   return (
-    <Panel title={t('arena.battleN', { id: b.id })} aside={rated ? t('arena.rated') : t('arena.blind')} flow>
+    <Panel title={b.solo ? t('arena.solo.battleN', { id: b.id }) : t('arena.battleN', { id: b.id })} aside={aside} flow>
       {b.turns.map((turn) => (
         <div key={turn.idx} className={styles.turn}>
           <p className={styles.prompt}><b>{t('arena.you')}</b> {turn.prompt}</p>
           <div className={styles.sides}>
-            <Side label="A" side={turn.a} model={b.reveal?.model_a} effort={b.reveal?.effort_a} cost={turn.cost_a} />
-            <Side label="B" side={turn.b} model={b.reveal?.model_b} effort={b.reveal?.effort_b} cost={turn.cost_b} />
+            <Side label={b.solo ? t('arena.solo.answer') : 'A'} side={turn.a} model={b.reveal?.model_a} effort={b.reveal?.effort_a} cost={turn.cost_a} />
+            {!b.solo && <Side label="B" side={turn.b} model={b.reveal?.model_b ?? undefined} effort={b.reveal?.effort_b} cost={turn.cost_b} />}
           </div>
         </div>
       ))}
       {rated ? (
-        <p className={styles.verdict} role="status">{t(`arena.verdict.${b.vote}`)}</p>
+        <p className={styles.verdict} role="status">{b.solo ? t(`arena.solo.verdict.${b.vote}`) : t(`arena.verdict.${b.vote}`)}</p>
       ) : (
-        <div role="group" aria-label={t('arena.voteLabel')} className={styles.votes}>
-          {VOTES.map((v) => (
-            <Button key={v} variant={v === 'a' || v === 'b' ? 'fill' : 'outline'} loading={vote.isPending && vote.variables === v} disabled={vote.isPending} onClick={() => vote.mutate(v)}>{t(`arena.vote.${v}`)}</Button>
+        <div role="group" aria-label={b.solo ? t('arena.solo.voteLabel') : t('arena.voteLabel')} className={styles.votes}>
+          {votes.map((v) => (
+            <Button key={v} variant={v === 'a' || v === 'b' || v === 'good' ? 'fill' : 'outline'} loading={vote.isPending && vote.variables === v} disabled={vote.isPending} onClick={() => vote.mutate(v)}>{b.solo ? t(`arena.solo.vote.${v}`) : t(`arena.vote.${v}`)}</Button>
           ))}
         </div>
       )}

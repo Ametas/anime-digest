@@ -6555,6 +6555,7 @@ components:
       - id
       - created_at
       - turns
+      - solo
       - can_continue
       properties:
         can_continue:
@@ -6570,6 +6571,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ArenaReveal'
           - type: 'null'
+        solo:
+          type: boolean
+          description: 'Одиночный диалог: подключена одна модель, отвечает только сторона «A», оценка — `good` или `bad`.'
         turns:
           type: array
           items:
@@ -6578,7 +6582,7 @@ components:
           type:
           - string
           - 'null'
-          description: '`a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.'
+          description: 'Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`; `null` — оценки ещё нет.'
     ArenaBattleList:
       type: object
       required:
@@ -6648,6 +6652,7 @@ components:
       - losses
       - ties
       - bad
+      - good
       - errors
       properties:
         avg_cost:
@@ -6669,7 +6674,7 @@ components:
         bad:
           type: integer
           format: int64
-          description: Диалоги, где обе модели плохи.
+          description: Диалоги, где обе модели плохи (у одиночного диалога — ответ плохой).
         battles:
           type: integer
           format: int64
@@ -6689,6 +6694,10 @@ components:
           type: integer
           format: int64
           description: Ходов, где модель не ответила (ошибка поставщика).
+        good:
+          type: integer
+          format: int64
+          description: Одиночные диалоги, оценённые «хорошо».
         losses:
           type: integer
           format: int64
@@ -6705,10 +6714,9 @@ components:
           format: int64
     ArenaReveal:
       type: object
-      description: 'Названия моделей: только после оценки.'
+      description: 'Названия моделей: после оценки, а у одиночного диалога сразу (сравнивать не с чем).'
       required:
       - model_a
-      - model_b
       properties:
         effort_a:
           type:
@@ -6722,7 +6730,10 @@ components:
         model_a:
           type: string
         model_b:
-          type: string
+          type:
+          - string
+          - 'null'
+          description: '`null` у одиночного диалога.'
     ArenaSettings:
       type: object
       required:
@@ -6778,6 +6789,7 @@ components:
       description: Состояние арены.
       required:
       - ready
+      - solo
       - models
       - turns_left_today
       - max_turns_per_battle
@@ -6791,7 +6803,10 @@ components:
           minimum: 0
         ready:
           type: boolean
-          description: Хватает ли моделей для сравнения (нужно две).
+          description: Подключена ли хоть одна модель.
+        solo:
+          type: boolean
+          description: 'Модель одна: диалоги одиночные (отвечает одна модель, оценка «хорошо»/«плохо»), сравнения нет.'
         turns_left_today:
           type: integer
           format: int64
@@ -6842,7 +6857,7 @@ components:
       properties:
         vote:
           type: string
-          description: '`a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).'
+          description: 'Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.'
       additionalProperties: false
     Attribution:
       type: object
