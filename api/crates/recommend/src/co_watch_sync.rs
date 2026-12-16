@@ -14,10 +14,8 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use crate::{
-    error::ApiError,
-    services::providers::{Call, Provider, ProviderError, Registry},
-};
+use anime_core::error::ApiError;
+use anime_providers::{Call, Provider, ProviderError, Registry};
 
 /// Через сколько дней список считается устаревшим и запрашивается заново.
 const REFRESH_DAYS: i32 = 30;
@@ -239,11 +237,7 @@ async fn fetch_one(shiki: &dyn Provider, external: &str) -> Result<Vec<String>, 
 }
 
 /// Сохраняет список: внешние id переводятся в тайтлы каталога с исходным местом, прежний список заменяется целиком.
-pub(crate) async fn store(
-    db: &PgPool,
-    title_id: i64,
-    external_ids: &[String],
-) -> Result<(), ApiError> {
+pub async fn store(db: &PgPool, title_id: i64, external_ids: &[String]) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
     sqlx::query("delete from catalog.title_similar where title_id = $1")
         .bind(title_id)

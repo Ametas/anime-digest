@@ -9,7 +9,7 @@ const MMR_POOL: usize = 200;
 
 /// Порядок выдачи: сортировка по убыванию оценки, одна запись на франшизу (лучшая), затем MMR по верхушке.
 /// `tie` разводит равные оценки (стабильный порядок), `similarity` — сходство двух записей 0…1.
-pub(super) fn diversify<T>(
+pub fn diversify<T>(
     mut items: Vec<T>,
     rank: impl Fn(&T) -> f64,
     franchise: impl Fn(&T) -> Option<i64>,

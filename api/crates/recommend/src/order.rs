@@ -7,7 +7,7 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::similar::{Assessment, Model, genre_feature};
-use crate::services::tags::vocab::{self, feature_key, level_feature, split_feature};
+use anime_core::vocab::{self, feature_key, level_feature, split_feature};
 
 /// Вес надбавки за оценки похожих франшиз (она уже умножена на доверие, поэтому реальный вклад обычно меньше).
 const SATISFACTION_WEIGHT: f64 = 0.20;
@@ -15,9 +15,9 @@ const SATISFACTION_WEIGHT: f64 = 0.20;
 const QUALITY_WEIGHT: f64 = 0.12;
 /// Вес популярности (перцентиль числа участников по всему каталогу): людям привычнее смотреть то, что смотрят другие, и одно сходство без этого уступало даже порядку
 /// по популярности. Выбран по офлайн-оценке на дневнике владельца: 0,30 лучше всего находит средние по известности франшизы, дальше растёт только доля хитов.
-pub(super) const POPULARITY_WEIGHT: f64 = 0.30;
+pub const POPULARITY_WEIGHT: f64 = 0.30;
 /// Штраф за каждую единицу интереса ниже порога ниши: тайтл вне вкусовой области уходит вниз выдачи, но не пропадает совсем.
-pub(super) const NICHE_PENALTY: f64 = 2.0;
+pub const NICHE_PENALTY: f64 = 2.0;
 /// Сглаживание оценки каталога: сколько «средних голосов» добавляется к числу участников, и среднее каталога.
 const QUALITY_PRIOR: f64 = 300.0;
 const QUALITY_MEAN: f64 = 7.0;
@@ -37,7 +37,7 @@ pub struct MatchedTag {
 }
 
 #[derive(FromRow)]
-pub(super) struct Candidate {
+pub struct Candidate {
     pub id: i64,
     pub score: Option<f64>,
     pub members: i32,
@@ -70,7 +70,7 @@ fn level_features_of(c: &Candidate) -> impl Iterator<Item = String> + '_ {
 }
 
 /// Все признаки кандидата для сходства: жанры (дублирующие теги сведены к ним), теги и порядковые уровни.
-pub(super) fn features_of(c: &Candidate) -> Vec<String> {
+pub fn features_of(c: &Candidate) -> Vec<String> {
     c.genre_ids
         .iter()
         .zip(&c.genre_names)
@@ -82,7 +82,7 @@ pub(super) fn features_of(c: &Candidate) -> Vec<String> {
 
 /// Качество каталога 0…1: оценка, сглаженная числом участников (мало участников — оценка ближе к среднему каталога), в границах 6…9.
 /// Число участников — приближение числа голосов: другого счётчика в каталоге нет.
-pub(super) fn quality(c: &Candidate) -> f64 {
+pub fn quality(c: &Candidate) -> f64 {
     let raw = c.score.map_or(QUALITY_MEAN, |s| {
         (f64::from(c.members) * s + QUALITY_PRIOR * QUALITY_MEAN)
             / (f64::from(c.members) + QUALITY_PRIOR)
@@ -91,12 +91,12 @@ pub(super) fn quality(c: &Candidate) -> f64 {
 }
 
 /// Итоговая оценка порядка. Интерес даёт основу (0…1), популярность, качество каталога и надбавка за оценки только двигают внутри уже подходящего, а ниша держит остальное внизу.
-pub(super) fn rank(a: &Assessment, c: &Candidate) -> f64 {
+pub fn rank(a: &Assessment, c: &Candidate) -> f64 {
     rank_with(a, c, POPULARITY_WEIGHT)
 }
 
 /// То же с другим весом популярности (офлайн-оценка сравнивает веса).
-pub(super) fn rank_with(a: &Assessment, c: &Candidate, popularity_weight: f64) -> f64 {
+pub fn rank_with(a: &Assessment, c: &Candidate, popularity_weight: f64) -> f64 {
     a.interest
         + SATISFACTION_WEIGHT * a.satisfaction
         + QUALITY_WEIGHT * (quality(c) - 0.5)
@@ -105,12 +105,12 @@ pub(super) fn rank_with(a: &Assessment, c: &Candidate, popularity_weight: f64) -
 }
 
 /// Штраф за сходство `max_similarity` (0…1) с самым близким из скрытых пользователем тайтлов.
-pub(super) fn dismissed_penalty(max_similarity: f64) -> f64 {
+pub fn dismissed_penalty(max_similarity: f64) -> f64 {
     DISMISS_WEIGHT * ((max_similarity - DISMISS_FLOOR) / (1.0 - DISMISS_FLOOR)).clamp(0.0, 1.0)
 }
 
 /// Характерные для истории жанры кандидата для «почему подходит», самые сильные первыми.
-pub(super) fn matched_genres(m: &Model, c: &Candidate) -> Vec<String> {
+pub fn matched_genres(m: &Model, c: &Candidate) -> Vec<String> {
     let mut found: Vec<(f64, &String)> = c
         .genre_ids
         .iter()
@@ -129,7 +129,7 @@ pub(super) fn matched_genres(m: &Model, c: &Candidate) -> Vec<String> {
 }
 
 /// Характерные для истории теги кандидата для «почему подходит», самые сильные первыми.
-pub(super) fn matched_tags(m: &Model, c: &Candidate) -> Vec<MatchedTag> {
+pub fn matched_tags(m: &Model, c: &Candidate) -> Vec<MatchedTag> {
     let mut found: Vec<(f64, String)> = tag_features_of(c)
         .filter_map(|f| {
             let score = m.typical_score(&f);

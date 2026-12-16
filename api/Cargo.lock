@@ -39,6 +39,7 @@ dependencies = [
  "anime-core",
  "anime-llm",
  "anime-providers",
+ "anime-recommend",
  "anyhow",
  "async-trait",
  "axum",
@@ -117,6 +118,22 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "anime-recommend"
+version = "0.1.0"
+dependencies = [
+ "anime-core",
+ "anime-providers",
+ "anyhow",
+ "chrono",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
 ]
 
 [[package]]

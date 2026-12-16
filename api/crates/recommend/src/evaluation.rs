@@ -17,7 +17,7 @@ use super::{
     similar::{self, FeatureWeights, Item, Model, Params, Space},
     taste::{self, TitleSignal},
 };
-use crate::{error::ApiError, services::tags::vocab};
+use anime_core::{error::ApiError, vocab};
 
 /// Минимум франшиз истории, с которых оценка осмысленна.
 const MIN_FOLDS: usize = 8;
@@ -77,9 +77,9 @@ const PRODUCTION: FeatureWeights = FeatureWeights {
     art: 1.0,
     family: 0.5,
 };
-const POP: f64 = crate::services::recommend::order::POPULARITY_WEIGHT;
+const POP: f64 = crate::order::POPULARITY_WEIGHT;
 const DEFAULT_PARAMS: Params = Params {
-    neighbors: crate::services::recommend::similar::NEIGHBORS,
+    neighbors: crate::similar::NEIGHBORS,
     power: 0.0,
     peak: 0.0,
 };
@@ -286,7 +286,7 @@ fn scores_of(
 }
 
 /// Оценка модели на всех франшизах истории. `pool` — кандидаты каталога (головы франшиз).
-pub(super) fn evaluate(
+pub fn evaluate(
     space: &mut Space,
     titles: &[TitleSignal],
     pool: &[Candidate],
@@ -687,7 +687,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::services::{diary::Status, recommend::taste::Affinity};
+    use crate::taste::Affinity;
+    use anime_core::diary::Status;
 
     fn cand(id: i64, franchise: Option<i64>, members: i32, tags: &[&str]) -> Candidate {
         Candidate {

@@ -4,11 +4,11 @@
 use sqlx::PgPool;
 
 use super::{
-    browse::{Filters, MAX_CANDIDATES},
+    filters::{Filters, MAX_CANDIDATES},
     order::Candidate,
     tag_filters,
 };
-use crate::{error::ApiError, services::tags::vocab::VOCAB_VERSION};
+use anime_core::{error::ApiError, vocab::VOCAB_VERSION};
 
 /// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, не скрыт кнопкой «Не интересно» (ни он, ни его франшиза), год, вид, жанры.
 macro_rules! base_filters {
@@ -47,7 +47,7 @@ macro_rules! candidate_select {
     };
 }
 
-pub(super) async fn candidates(
+pub async fn candidates(
     db: &PgPool,
     user_id: i64,
     f: &Filters,
@@ -79,11 +79,7 @@ pub(super) async fn candidates(
 }
 
 /// Сколько тайтлов подошло бы под остальные фильтры, но не показано, потому что без тегов фильтр по ним не применить.
-pub(super) async fn untagged_hidden(
-    db: &PgPool,
-    user_id: i64,
-    f: &Filters,
-) -> Result<i64, ApiError> {
+pub async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, ApiError> {
     Ok(sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
         base_filters!(),
@@ -100,7 +96,7 @@ pub(super) async fn untagged_hidden(
 }
 
 /// Тайтлы, скрытые пользователем кнопкой «Не интересно»: их признаки нужны, чтобы похожее опускалось в выдаче.
-pub(super) async fn dismissed(db: &PgPool, user_id: i64) -> Result<Vec<Candidate>, ApiError> {
+pub async fn dismissed(db: &PgPool, user_id: i64) -> Result<Vec<Candidate>, ApiError> {
     Ok(sqlx::query_as(concat!(
         candidate_select!("$2"),
         "t.id in (select title_id from diary.recommendation_dismissals where user_id = $1) group by t.id"
@@ -113,7 +109,7 @@ pub(super) async fn dismissed(db: &PgPool, user_id: i64) -> Result<Vec<Candidate
 
 /// Кандидаты для офлайн-оценки: видимые тайтлы каталога, по франшизе — только голова (самый ранний по дате выхода, затем по id); тайтл без франшизы — сам себе голова.
 /// Кандидаты с тегами словаря заданной версии; `only_tagged_in` оставляет только тайтлы, размеченные боевым прогоном этой версии (сравнение словарей на одной выборке).
-pub(super) async fn catalog_heads(
+pub async fn catalog_heads(
     db: &PgPool,
     vocab: &str,
     only_tagged_in: Option<&str>,
@@ -135,12 +131,12 @@ pub(super) async fn catalog_heads(
 }
 
 /// Распределение числа участников по видимому каталогу: из него берётся перцентиль популярности тайтла (`Candidate::popularity`).
-pub(super) struct Popularity {
+pub struct Popularity {
     sorted: Vec<i32>,
 }
 
 impl Popularity {
-    pub(super) async fn load(db: &PgPool) -> Result<Self, ApiError> {
+    pub async fn load(db: &PgPool) -> Result<Self, ApiError> {
         let sorted: Vec<i32> = sqlx::query_scalar(concat!(
             "select t.members from catalog.titles t where ",
             visible!("t"),
@@ -152,7 +148,7 @@ impl Popularity {
     }
 
     /// Перцентиль 0…1: доля каталога с меньшим числом участников, у равных — середина (пустой каталог — 0,5).
-    pub(super) fn percentile(&self, members: i32) -> f64 {
+    pub fn percentile(&self, members: i32) -> f64 {
         let n = self.sorted.len();
         if n == 0 {
             return 0.5;
@@ -162,7 +158,7 @@ impl Popularity {
         (less + at_most) as f64 / 2.0 / n as f64
     }
 
-    pub(super) fn apply(&self, candidates: &mut [Candidate]) {
+    pub fn apply(&self, candidates: &mut [Candidate]) {
         for c in candidates {
             c.popularity = self.percentile(c.members);
         }
