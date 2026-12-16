@@ -6782,6 +6782,13 @@ components:
       required:
       - text
       properties:
+        models:
+          type: array
+          items:
+            type: string
+          description: |-
+            Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
+            случайная пара из них вслепую.
         persona:
           oneOf:
           - $ref: '#/components/schemas/Persona'

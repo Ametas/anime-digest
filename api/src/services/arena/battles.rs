@@ -151,6 +151,44 @@ pub async fn status(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<ArenaStatus
     })
 }
 
+/// Модели диалога из подключённых: `chosen` пусто — из всех, иначе только из перечисленных (неизвестная — 400). Одна модель — одиночный диалог,
+/// две и больше — случайная пара (кто окажется «A», тоже решает случайность).
+fn choose<'a>(
+    models: &'a [ModelSpec],
+    chosen: &[String],
+    r1: u64,
+    r2: u64,
+) -> Result<(&'a ModelSpec, Option<&'a ModelSpec>), ApiError> {
+    if let Some(unknown) = chosen.iter().find(|c| !models.iter().any(|m| &m.id == *c)) {
+        return Err(ApiError::invalid(format!(
+            "model {unknown} is not configured"
+        )));
+    }
+    let pool: Vec<ModelSpec> = models
+        .iter()
+        .filter(|m| chosen.is_empty() || chosen.contains(&m.id))
+        .cloned()
+        .collect();
+    let by_id = |id: &str| {
+        models
+            .iter()
+            .find(|m| m.id == id)
+            .expect("model from the list")
+    };
+    match pool.as_slice() {
+        [] => Err(ApiError::Conflict(
+            "the arena needs a configured model: set the API keys in .env".into(),
+        )),
+        // одна модель — одиночный диалог без сравнения
+        [only] => Ok((by_id(&only.id), None)),
+        _ => {
+            let (a, b) = pick_pair(&pool, r1, r2)
+                .ok_or_else(|| ApiError::internal(anyhow::anyhow!("no model pair")))?;
+            Ok((by_id(&a.id), Some(by_id(&b.id))))
+        }
+    }
+}
+
 /// Пара разных моделей по двум случайным числам; какая окажется «A», тоже решает случайность.
 pub(super) fn pick_pair(
     models: &[ModelSpec],
@@ -386,23 +424,10 @@ pub async fn start(
     owner_id: i64,
     text: &str,
     persona: Persona,
+    chosen: &[String],
 ) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
-    let models = &llm.config().models;
-    let (a, b) = match models.as_slice() {
-        [] => {
-            return Err(ApiError::Conflict(
-                "the arena needs a configured model: set the API keys in .env".into(),
-            ));
-        }
-        // одна модель — одиночный диалог без сравнения
-        [only] => (only, None),
-        _ => {
-            let (a, b) = pick_pair(models, random_u64()?, random_u64()?)
-                .ok_or_else(|| ApiError::internal(anyhow::anyhow!("no model pair")))?;
-            (a, Some(b))
-        }
-    };
+    let (a, b) = choose(&llm.config().models, chosen, random_u64()?, random_u64()?)?;
     ensure_budget(db, llm, owner_id).await?;
     let system = context::build(db, owner_id, persona)
         .await?
@@ -564,6 +589,23 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), 6, "{seen:?}");
+    }
+
+    #[test]
+    fn chosen_models_narrow_the_pair_and_one_chosen_model_is_a_solo_battle() {
+        let ms = models(3);
+        let (a, b) = choose(&ms, &[], 0, 0).unwrap();
+        assert!(b.is_some_and(|b| b.id != a.id));
+        let (a, b) = choose(&ms, &["m2".to_string()], 5, 7).unwrap();
+        assert_eq!((a.id.as_str(), b.map(|b| b.id.as_str())), ("m2", None));
+        for r in 0..4 {
+            let (a, b) = choose(&ms, &["m0".to_string(), "m2".to_string()], r, r + 1).unwrap();
+            let mut pair = [a.id.as_str(), b.unwrap().id.as_str()];
+            pair.sort_unstable();
+            assert_eq!(pair, ["m0", "m2"]);
+        }
+        assert!(choose(&ms, &["nope".to_string()], 0, 0).is_err());
+        assert!(choose(&[], &[], 0, 0).is_err());
     }
 
     #[test]

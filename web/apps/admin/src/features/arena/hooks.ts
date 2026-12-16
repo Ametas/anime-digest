@@ -62,7 +62,7 @@ async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Pr
 export function useStartBattle() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({ text, persona }: { text: string; persona: Persona }) => ok(await adminApi.POST('/v1/admin/arena/battles', { body: { text, persona } })),
+    mutationFn: async ({ text, persona, models }: { text: string; persona: Persona; models: string[] }) => ok(await adminApi.POST('/v1/admin/arena/battles', { body: { text, persona, models } })),
     onSuccess: (data) => refresh(data.id, data),
   });
 }
