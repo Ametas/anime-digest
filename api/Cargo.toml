@@ -95,6 +95,7 @@ anime-core = { path = "crates/core" }
 anime-llm = { path = "crates/llm" }
 anime-providers = { path = "crates/providers" }
 anime-recommend = { path = "crates/recommend" }
+anime-tags = { path = "crates/tags" }
 
 # Тесты и отладка: у нашего крейта только номера строк (бэктрейсы остаются читаемыми), у зависимостей отладочной информации нет.
 # Полная отладочная информация раздувала тестовый бинарник и его линковку в разы.
@@ -127,6 +128,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.fast.package.anime-recommend]
+opt-level = 1
+
+[profile.fast.package.anime-tags]
 opt-level = 1
 
 [dev-dependencies]

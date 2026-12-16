@@ -8,8 +8,9 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use super::vocab;
-use crate::{error::ApiError, services::recommend::taste};
+use crate::vocab;
+use anime_core::error::ApiError;
+use anime_recommend::taste;
 
 /// Теги с уверенностью ниже этой в проверку предсказания оценок не идут.
 const FEATURE_CONFIDENCE: f32 = 0.5;

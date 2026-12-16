@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use super::vocab::{self, Kind};
-use crate::error::ApiError;
+use crate::vocab::{self, Kind};
+use anime_core::error::ApiError;
 
 const DESCRIPTION_CHARS: usize = 600;
 const MISSING_CHARS: usize = 500;

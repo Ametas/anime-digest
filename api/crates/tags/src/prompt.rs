@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::vocab::{self, Kind};
+use crate::vocab::{self, Kind};
 
 /// Сколько знаков описания отдаём модели.
 const DESCRIPTION_CHARS: usize = 1500;
@@ -109,7 +109,7 @@ pub fn system_blocks_compact() -> Vec<String> {
 
 /// То же для словаря заданной версии; `v3` без уровней и со своими правилами.
 pub fn system_blocks_compact_in(version: &str) -> Vec<String> {
-    if version == super::vocab_v3::VOCAB_V3 {
+    if version == crate::vocab_v3::VOCAB_V3 {
         let rules = format!(
             "{INTRO}{V3_RULES}\
 - Ничего не пиши вне JSON.\n\n\

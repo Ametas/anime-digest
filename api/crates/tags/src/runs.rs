@@ -9,14 +9,12 @@ use sqlx::{FromRow, PgPool};
 use tokio::{sync::Semaphore, task::JoinSet};
 use utoipa::ToSchema;
 
-use super::{
+use crate::{
     prompt::{self, Parsed, TitleInput},
     vocab::VOCAB_VERSION,
 };
-use crate::{
-    error::ApiError,
-    services::llm::{ChatRequest, EFFORTS, Llm},
-};
+use anime_core::error::ApiError;
+use anime_llm::{ChatRequest, EFFORTS, Llm};
 
 /// Верхняя граница одного прогона.
 pub const MAX_RUN_TITLES: i64 = 300;
@@ -198,7 +196,7 @@ async fn execute(
     db: &PgPool,
     llm: &Llm,
     run_id: i64,
-    model: &crate::services::llm::ModelSpec,
+    model: &anime_llm::ModelSpec,
     effort: Option<String>,
     picked: Vec<(i64, bool)>,
 ) -> Result<(), ApiError> {
@@ -220,7 +218,7 @@ async fn execute(
             let Ok(_permit) = gate.acquire_owned().await else { return };
             let req = ChatRequest {
                 system: prompt::system_blocks(),
-                turns: vec![crate::services::llm::Turn { role: crate::services::llm::Role::User, text: prompt::user_text(&title) }],
+                turns: vec![anime_llm::Turn { role: anime_llm::Role::User, text: prompt::user_text(&title) }],
                 max_tokens: MAX_TOKENS,
                 effort,
             };
@@ -254,7 +252,7 @@ pub(super) async fn store(
     title_id: i64,
     diary: bool,
     p: &Parsed,
-    usage: Option<crate::services::llm::Usage>,
+    usage: Option<anime_llm::Usage>,
     cost: Option<f64>,
 ) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
@@ -298,7 +296,7 @@ pub(super) async fn store_error(
     title_id: i64,
     diary: bool,
     error: &str,
-    usage: Option<crate::services::llm::Usage>,
+    usage: Option<anime_llm::Usage>,
     cost: Option<f64>,
 ) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
