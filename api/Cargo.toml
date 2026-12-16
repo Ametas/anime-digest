@@ -53,6 +53,19 @@ p256 = { version = "0.14.0", features = ["ecdsa"] }
 ciborium = "0.2.2"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 
+# Сборка образа: `target` лежит в кеше BuildKit (api/Dockerfile), поэтому release инкрементальный — после правки пересобираются только изменённые части
+# нашего крейта, а не все 52 тыс. строк. Зависимости собираются один раз и дальше берутся из кеша.
+[profile.release]
+incremental = true
+
+# Быстрая сборка для частых выкладок (`API_CARGO_PROFILE=fast` в .env): зависимости оптимизированы как в release, наш крейт — слабее (opt-level 1),
+# пересборка короче. Для прода по умолчанию остаётся release.
+[profile.fast]
+inherits = "release"
+
+[profile.fast.package.anime-api]
+opt-level = 1
+
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = "0.5.3"

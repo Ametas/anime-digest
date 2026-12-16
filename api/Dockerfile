@@ -13,12 +13,22 @@ FROM chef AS planner
 COPY . .
 RUN cargo chef prepare --recipe-path recipe.json
 
-# ---------- builder: зависимости кешируются отдельным слоем ----------
+# ---------- builder ----------
+# `target` и реестр crates лежат в кеше BuildKit и переживают пересборки: зависимости компилируются один раз, а наш крейт — инкрементально
+# (профили в Cargo.toml). Бинарники копируются из кеша в /out внутри того же шага: содержимое кеша в слой образа не попадает.
+# Профиль: `release` (по умолчанию) или `fast` (наш крейт с opt-level 1) — `API_CARGO_PROFILE` в .env.
 FROM chef AS builder
+ARG CARGO_PROFILE=release
 COPY --from=planner /app/recipe.json recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json
+RUN --mount=type=cache,id=anime-api-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=anime-api-target,target=/app/target,sharing=locked \
+    cargo chef cook --profile "${CARGO_PROFILE}" --recipe-path recipe.json
 COPY . .
-RUN cargo build --release --bin api --bin worker
+RUN --mount=type=cache,id=anime-api-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=anime-api-target,target=/app/target,sharing=locked \
+    cargo build --locked --profile "${CARGO_PROFILE}" --bin api --bin worker \
+    && mkdir -p /out \
+    && cp "target/${CARGO_PROFILE}/api" "target/${CARGO_PROFILE}/worker" /out/
 
 # ---------- dev: hot reload (docker-compose.dev.yml) ----------
 FROM chef AS dev
@@ -31,7 +41,7 @@ CMD ["cargo", "watch", "-x", "run --bin api"]
 FROM debian:bookworm-slim AS runtime
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /app/target/release/api /app/target/release/worker /usr/local/bin/
+COPY --from=builder /out/api /out/worker /usr/local/bin/
 USER app
 ENV PORT=8080
 EXPOSE 8080

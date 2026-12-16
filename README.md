@@ -395,7 +395,16 @@ docker compose up -d --build api bot-reminders
 
 `make dev` накладывает `docker-compose.dev.yml`: api и worker пересобираются через cargo-watch,
 боты — через air, исходники монтируются в контейнеры. Первая сборка долгая (зависимости и cargo-watch
-компилируются), поэтому у healthcheck большой `start_period`.
+компилируются), поэтому у healthcheck большой `start_period`. api и worker делят один каталог сборки: общая
+библиотека компилируется один раз.
+
+## Сборка образа api
+
+Зависимости собираются один раз (`cargo chef cook`), каталог `target` и реестр crates лежат в кеше BuildKit
+(`--mount=type=cache` в `api/Dockerfile`), release инкрементальный: после правки пересобираются только изменённые
+части нашего крейта. Кеш сбрасывает `docker builder prune` — тогда одна сборка снова полная. Тесты (`api/tests`)
+в контекст сборки не входят. Профиль задаёт `API_CARGO_PROFILE` в `.env`: `release` (по умолчанию) или `fast`
+(наш крейт с `opt-level = 1`, для частых выкладок).
 
 ## Бэкапы
 
