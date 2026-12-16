@@ -1,0 +1,16 @@
+[package]
+name = "anime-llm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Клиенты языковых моделей (Anthropic, Gemini, DeepSeek) по HTTP: арена, разметка тегов, будущий чат рекомендаций. Без базы и состояния приложения.
+[dependencies]
+anyhow = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }

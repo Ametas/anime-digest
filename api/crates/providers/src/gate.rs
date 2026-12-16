@@ -424,7 +424,7 @@ async fn buffered(response: reqwest::Response) -> Result<reqwest::Response, Stri
         .bytes()
         .await
         .map_err(|e| format!("read body: {}", e.without_url()))?;
-    let mut rebuilt = axum::http::Response::new(body);
+    let mut rebuilt = http::Response::new(body);
     *rebuilt.status_mut() = status;
     *rebuilt.version_mut() = version;
     *rebuilt.headers_mut() = headers;

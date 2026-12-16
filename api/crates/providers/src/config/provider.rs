@@ -8,7 +8,7 @@ use super::{
     Attribution, ImagePolicy, PolicyStatus, ProviderSettings, ProviderUnavailable, Secret, Switch,
     defs::Def, env::Env,
 };
-use crate::services::providers::{
+use crate::{
     gate::{BreakerConfig, GateConfig},
     limiter::Rates,
 };

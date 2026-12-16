@@ -117,7 +117,7 @@ pub async fn chat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::llm::Turn;
+    use crate::Turn;
 
     #[test]
     fn the_body_maps_roles_and_puts_the_system_part_aside() {

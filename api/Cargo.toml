@@ -1,3 +1,40 @@
+[workspace]
+# Крейты API: общий Cargo.lock и каталог target. Независимые части вынесены в crates/*, чтобы правка в одной не пересобирала остальные.
+members = ["crates/*"]
+default-members = [".", "crates/*"]
+resolver = "3"
+
+# Версии зависимостей — одно место для всех крейтов.
+[workspace.dependencies]
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+axum = "0.8.9"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+hmac = "0.13.0"
+redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "streams", "connection-manager", "script"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "gzip", "query", "rustls"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "chrono", "uuid", "json"] }
+subtle = "2.6.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
+utoipa = { version = "6.0.0", features = ["chrono", "uuid", "yaml"] }
+url = "2"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+roxmltree = "0.21.2"
+flate2 = "1.1.11"
+getrandom = "0.4"
+p256 = { version = "0.14.0", features = ["ecdsa"] }
+ciborium = "0.2.2"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+http = "1.5.0"
+
 [package]
 name = "anime-api"
 version = "0.1.0"
@@ -27,33 +64,35 @@ name = "providers_smoke"
 path = "src/bin/providers_smoke.rs"
 
 [dependencies]
-anyhow = "1.0.105"
-async-trait = "0.1.92"
-axum = "0.8.9"
-base64 = "0.23.1"
-chrono = { version = "0.4.45", features = ["serde"] }
-hmac = "0.13.0"
-redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "streams", "connection-manager", "script"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "gzip", "query", "rustls"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-sha2 = "0.11.2"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "chrono", "uuid", "json"] }
-subtle = "2.6.1"
-thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
-tower-http = { version = "0.7.1", features = ["trace"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
-utoipa = { version = "6.0.0", features = ["chrono", "uuid", "yaml"] }
-url = "2"
-uuid = { version = "1.29.3", features = ["v4", "serde"] }
-roxmltree = "0.21.2"
-flate2 = "1.1.11"
-getrandom = "0.4"
-p256 = { version = "0.14.0", features = ["ecdsa"] }
-ciborium = "0.2.2"
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+hmac = { workspace = true }
+redis = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+utoipa = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+roxmltree = { workspace = true }
+flate2 = { workspace = true }
+getrandom = { workspace = true }
+p256 = { workspace = true }
+ciborium = { workspace = true }
+image = { workspace = true }
+anime-llm = { path = "crates/llm" }
+anime-providers = { path = "crates/providers" }
 
 # Тесты и отладка: у нашего крейта только номера строк (бэктрейсы остаются читаемыми), у зависимостей отладочной информации нет.
 # Полная отладочная информация раздувала тестовый бинарник и его линковку в разы.
@@ -74,6 +113,12 @@ incremental = true
 inherits = "release"
 
 [profile.fast.package.anime-api]
+opt-level = 1
+
+[profile.fast.package.anime-providers]
+opt-level = 1
+
+[profile.fast.package.anime-llm]
 opt-level = 1
 
 [dev-dependencies]
