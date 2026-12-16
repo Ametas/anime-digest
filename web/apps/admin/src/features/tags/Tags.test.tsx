@@ -56,7 +56,7 @@ describe('теги каталога в админке', () => {
     expect(screen.queryByRole('button', { name: /Запустить \(/ })).not.toBeInTheDocument();
     await userEvent.type(await screen.findByRole('spinbutton', { name: 'Сколько тайтлов' }), '3');
     await userEvent.click(screen.getByRole('button', { name: 'Оценить' }));
-    expect(await screen.findByText(/В разметку уйдёт 3 из 3 ещё не размеченных тайтлов, примерная цена/)).toBeInTheDocument();
+    expect(await screen.findByText(/В разметку уйдёт 3 из 3 ещё не размеченных тайтлов выборки, примерная цена/)).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/v1/admin/tags/batch/preview')?.query).toBe('?model=claude-sonnet-5-5&limit=3');
     await userEvent.click(screen.getByRole('button', { name: 'Запустить (3)' }));
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/batch')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low', limit: 3 }));
