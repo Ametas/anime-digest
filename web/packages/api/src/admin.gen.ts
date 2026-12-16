@@ -1233,6 +1233,11 @@ export interface components {
             usage?: components["schemas"]["Usage"] | null;
         };
         ArenaStartBody: {
+            /**
+             * @description Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
+             *     случайная пара из них вслепую.
+             */
+            models?: string[];
             persona?: components["schemas"]["Persona"] | null;
             /** @description Запрос владельца, до 4000 знаков. */
             text: string;

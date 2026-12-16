@@ -49,6 +49,10 @@ pub struct ArenaStartBody {
     /// Характер маскота для этого диалога; не задан — первый из `personas` состояния арены.
     #[serde(default)]
     pub persona: Option<arena::Persona>,
+    /// Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
+    /// случайная пара из них вслепую.
+    #[serde(default)]
+    pub models: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -95,6 +99,7 @@ pub async fn start(
                 owner,
                 &body.text,
                 body.persona.unwrap_or_default(),
+                &body.models,
             )
             .await?,
         ),

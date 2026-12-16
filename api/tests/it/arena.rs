@@ -707,3 +707,32 @@ async fn effort_is_a_setting_per_model_fixed_per_battle_and_shown_after_the_vote
             .all(|r| r["effort"].is_null())
     );
 }
+
+/// Модели можно выбрать для диалога: одна выбранная из нескольких подключённых — одиночный диалог именно с ней (Claude, который отказывает,
+/// в пару не попадёт); неизвестная модель — 400.
+#[sqlx::test]
+async fn a_chosen_model_gives_a_solo_battle_even_with_several_configured(pool: PgPool) {
+    let rig = rig(pool, &[]).await;
+    rig.llm.on("generateContent", vec![gemini("ответ Gemini")]);
+    let r = rig
+        .post(
+            "/v1/admin/arena/battles",
+            json!({"text": "что посмотреть", "persona": "minimal", "models": [GEMINI]}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(r.body["solo"], true);
+    assert_eq!(r.body["reveal"]["model_a"], GEMINI);
+    assert_eq!(r.body["turns"][0]["a"]["text"], "ответ Gemini");
+    assert!(
+        !rig.llm.seen().iter().any(|s| s.path == "/v1/messages"),
+        "к Claude запроса не было"
+    );
+    let bad = rig
+        .post(
+            "/v1/admin/arena/battles",
+            json!({"text": "что посмотреть", "models": ["gpt-unknown"]}),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
+}

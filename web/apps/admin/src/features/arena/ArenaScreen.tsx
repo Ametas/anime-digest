@@ -1,32 +1,49 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DataTable, EmptyState, Field, Panel, Select, SkeletonRows } from '@anime-hub/ui';
+import { Button, Chip, DataTable, EmptyState, Field, Panel, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { BattlePanel } from './BattlePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { useArenaFormat } from './format';
-import { type ArenaError, type Persona, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
+import { type ArenaError, type Persona, useArenaSettings, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
 import styles from './Arena.module.css';
 
+/** Новый диалог: характер маскота, из каких моделей выбирать (не выбрано — из всех; одна — одиночный режим с ней), запрос. */
 function StartPanel({ onStarted, turnsLeft, solo, personas }: { onStarted: (id: number) => void; turnsLeft: number; solo: boolean; personas: Persona[] }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
   const [persona, setPersona] = useState<Persona>(personas[0] ?? 'coquette');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const models = useArenaSettings().data?.models ?? [];
   const start = useStartBattle();
   const error = start.error as ArenaError | null;
+  // одиночный диалог: выбрана одна модель или подключена всего одна
+  const single = chosen.length === 1 || (chosen.length === 0 && solo);
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   return (
-    <Panel title={solo ? t('arena.solo.new') : t('arena.new')} aside={t('arena.turnsLeft', { count: turnsLeft })} flow>
-      {solo && <p className={styles.hint}>{t('arena.solo.hint')}</p>}
+    <Panel title={single ? t('arena.solo.new') : t('arena.new')} aside={t('arena.turnsLeft', { count: turnsLeft })} flow>
+      {single && <p className={styles.hint}>{t('arena.solo.hint')}</p>}
       <form
         className={styles.composer}
         onSubmit={(e) => {
           e.preventDefault();
-          start.mutate({ text, persona }, { onSuccess: (b) => { setText(''); onStarted(b.id); } });
+          start.mutate({ text, persona, models: chosen }, { onSuccess: (b) => { setText(''); onStarted(b.id); } });
         }}
       >
-        <Select label={t('arena.persona.label')} options={personas.map((p) => ({ value: p, label: t(`arena.persona.${p}`) }))} value={persona} onValueChange={(v) => setPersona(v as Persona)} />
-        <Field multiline label={t('arena.prompt')} placeholder={t('arena.placeholder')} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} error={error ? t('arena.error', { detail: error.message }) : undefined} />
-        <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{solo ? t('arena.solo.ask') : t('arena.ask')}</Button>
-        {start.isPending && <p className={styles.hint} role="status">{solo ? t('arena.solo.thinking') : t('arena.thinking')}</p>}
+        <div className={styles.inputs}>
+          <Select label={t('arena.persona.label')} options={personas.map((p) => ({ value: p, label: t(`arena.persona.${p}`) }))} value={persona} onValueChange={(v) => setPersona(v as Persona)} />
+          {models.length > 1 && (
+            <div className={styles.models}>
+              <p className={styles.label}>{t('arena.models.label')}</p>
+              <div className={styles.chips}>
+                {models.map((m) => <Chip key={m.model} pressed={chosen.includes(m.model)} onPressedChange={() => toggle(m.model)}>{m.model}</Chip>)}
+              </div>
+              <p className={styles.hint}>{t('arena.models.hint')}</p>
+            </div>
+          )}
+          <Field multiline label={t('arena.prompt')} placeholder={t('arena.placeholder')} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} error={error ? t('arena.error', { detail: error.message }) : undefined} />
+        </div>
+        <Button type="submit" loading={start.isPending} disabled={text.trim() === '' || turnsLeft === 0}>{single ? t('arena.solo.ask') : t('arena.ask')}</Button>
+        {start.isPending && <p className={styles.hint} role="status">{single ? t('arena.solo.thinking') : t('arena.thinking')}</p>}
       </form>
     </Panel>
   );

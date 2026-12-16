@@ -47,7 +47,7 @@ describe('арена моделей', () => {
     await renderApp(<ArenaScreen />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
     await userEvent.click(screen.getByRole('button', { name: 'Спросить обе модели' }));
-    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'coquette' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'coquette', models: [] }));
 
     const a = await screen.findByRole('region', { name: 'A' });
     const b = screen.getByRole('region', { name: 'B' });
@@ -88,7 +88,7 @@ describe('арена моделей', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Ироничный критик' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
     await userEvent.click(screen.getByRole('button', { name: 'Спросить модель' }));
-    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'critic' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'critic', models: [] }));
     const answer = await screen.findByRole('region', { name: 'Ответ' });
     expect(within(answer).getByText('ответ A1')).toBeInTheDocument();
     expect(within(answer).getByText('deepseek:flash')).toBeInTheDocument();
@@ -97,6 +97,17 @@ describe('арена моделей', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Хорошо' }));
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/battles/7/vote')?.body).toEqual({ vote: 'good' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Хороший ответ');
+  });
+
+  it('выбранная одна модель из нескольких — одиночный вопрос именно ей', async () => {
+    const calls = api();
+    await renderApp(<ArenaScreen />);
+    expect(await screen.findByRole('button', { name: 'Спросить обе модели' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'gemini:g-test' }));
+    expect(screen.getByRole('button', { name: 'Спросить модель' })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Запрос' }), 'что-то вроде Врат Штейна');
+    await userEvent.click(screen.getByRole('button', { name: 'Спросить модель' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/arena/battles')?.body).toEqual({ text: 'что-то вроде Врат Штейна', persona: 'coquette', models: ['gemini:g-test'] }));
   });
 
   it('уточнение отправляется в тот же диалог и добавляет ход', async () => {

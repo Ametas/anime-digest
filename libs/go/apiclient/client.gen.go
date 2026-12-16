@@ -873,7 +873,10 @@ type ArenaSideCost struct {
 
 // ArenaStartBody defines model for ArenaStartBody.
 type ArenaStartBody struct {
-	Persona *Persona `json:"persona"`
+	// Models Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
+	// случайная пара из них вслепую.
+	Models  *[]string `json:"models,omitempty"`
+	Persona *Persona  `json:"persona"`
 
 	// Text Запрос владельца, до 4000 знаков.
 	Text string `json:"text"`
