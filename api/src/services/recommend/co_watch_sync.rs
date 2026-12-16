@@ -1,0 +1,176 @@
+//! Загрузка списков «с этим смотрят» из Shikimori для тайтлов дневника пользователя (пилот: история владельца, сотни запросов). Тайтлы франшиз дневника берутся
+//! целиком: у разных сезонов разные списки. Списки свежее `REFRESH_DAYS` не перезапрашиваются; запрос идёт классом воркера через общий лимитер источника.
+//! Хранятся только тайтлы, которые есть в нашем каталоге, с исходным местом в списке Shikimori.
+
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+use serde::Serialize;
+use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use crate::{
+    error::ApiError,
+    services::providers::{Call, Provider, ProviderError, Registry},
+};
+
+/// Через сколько дней список считается устаревшим и запрашивается заново.
+const REFRESH_DAYS: i32 = 30;
+
+/// Идёт ли загрузка: одна на процесс, второй запуск получает конфликт.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CoWatchStatus {
+    /// Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.
+    pub titles: i64,
+    /// Из них списки загружены (не старше 30 дней).
+    pub fetched: i64,
+    /// Из загруженных — с непустым списком.
+    pub with_list: i64,
+    /// Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
+    pub links: i64,
+    /// Идёт ли загрузка сейчас.
+    pub running: bool,
+}
+
+/// Тайтлы дневника `owner` и все тайтлы франшиз дневника с id Shikimori; видимые (18+ не трогаем).
+macro_rules! scope_sql {
+    () => {
+        concat!(
+            "select t.id, x.external_id from catalog.titles t
+             join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'shikimori' and x.media_type = 'anime'
+             where ",
+            visible!("t"),
+            " and (t.id in (select e.title_id from diary.entries e where e.user_id = $1)
+                   or t.id in (select m.title_id from diary.entries e
+                               join catalog.franchise_titles f on f.title_id = e.title_id
+                               join catalog.franchise_titles m on m.franchise_id = f.franchise_id
+                               where e.user_id = $1))"
+        )
+    };
+}
+
+pub async fn status(db: &PgPool, owner: i64) -> Result<CoWatchStatus, ApiError> {
+    let (titles, fetched, with_list, links): (i64, i64, i64, i64) = sqlx::query_as(concat!(
+        "with scope as (",
+        scope_sql!(),
+        ")
+         select (select count(*) from scope),
+                (select count(*) from scope s join catalog.title_similar_state st on st.title_id = s.id
+                  where st.fetched_at > now() - make_interval(days => $2)),
+                (select count(*) from scope s join catalog.title_similar_state st on st.title_id = s.id
+                  where st.fetched_at > now() - make_interval(days => $2) and st.resolved > 0),
+                (select count(*) from scope s join catalog.title_similar l on l.title_id = s.id)"
+    ))
+    .bind(owner)
+    .bind(REFRESH_DAYS)
+    .fetch_one(db)
+    .await?;
+    Ok(CoWatchStatus {
+        titles,
+        fetched,
+        with_list,
+        links,
+        running: RUNNING.load(Ordering::SeqCst),
+    })
+}
+
+/// Запускает загрузку в фоне и сразу отдаёт состояние. Без Shikimori — 409.
+pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchStatus, ApiError> {
+    let Some(shiki) = reg.get("shikimori") else {
+        return Err(ApiError::Conflict("shikimori is not enabled".into()));
+    };
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return Err(ApiError::Conflict(
+            "co-watch lists are already loading".into(),
+        ));
+    }
+    let pending: Vec<(i64, String)> = match sqlx::query_as(concat!(
+        "with scope as (",
+        scope_sql!(),
+        ")
+         select s.id, s.external_id from scope s
+         where not exists (select 1 from catalog.title_similar_state st
+                           where st.title_id = s.id and st.fetched_at > now() - make_interval(days => $2))
+         order by s.id"
+    ))
+    .bind(owner)
+    .bind(REFRESH_DAYS)
+    .fetch_all(db)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            RUNNING.store(false, Ordering::SeqCst);
+            return Err(e.into());
+        }
+    };
+    let db2 = db.clone();
+    tokio::spawn(async move {
+        let done = fetch_all(&db2, shiki, pending).await;
+        tracing::info!(titles = done, "co-watch lists loaded");
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+    status(db, owner).await
+}
+
+/// Загружает списки по очереди; сбой одного тайтла пишется в журнал и не останавливает остальные. Возвращает число сохранённых.
+async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, String)>) -> usize {
+    let mut done = 0;
+    for (title_id, external) in titles {
+        let ids = match shiki.similar(Call::worker(), &external).await {
+            Ok(ids) => ids,
+            Err(ProviderError::NotFound) => Vec::new(),
+            Err(e) => {
+                tracing::warn!(title = title_id, error = %e, "co-watch list unavailable");
+                continue;
+            }
+        };
+        match store(db, title_id, &ids).await {
+            Ok(()) => done += 1,
+            Err(e) => tracing::warn!(title = title_id, error = %e, "cannot store a co-watch list"),
+        }
+    }
+    done
+}
+
+/// Сохраняет список: внешние id переводятся в тайтлы каталога с исходным местом, прежний список заменяется целиком.
+pub(crate) async fn store(
+    db: &PgPool,
+    title_id: i64,
+    external_ids: &[String],
+) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    sqlx::query("delete from catalog.title_similar where title_id = $1")
+        .bind(title_id)
+        .execute(&mut *tx)
+        .await?;
+    let resolved = sqlx::query(
+        "insert into catalog.title_similar (title_id, similar_id, rank)
+         select $1, x.title_id, min(l.ord - 1)::smallint
+         from unnest($2::text[]) with ordinality as l(external_id, ord)
+         join catalog.title_external_ids x on x.provider = 'shikimori' and x.media_type = 'anime' and x.external_id = l.external_id
+         where x.title_id <> $1 and l.ord <= 32000
+         group by x.title_id
+         on conflict do nothing",
+    )
+    .bind(title_id)
+    .bind(external_ids)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "insert into catalog.title_similar_state (title_id, fetched_at, total, resolved) values ($1, now(), $2, $3)
+         on conflict (title_id) do update set fetched_at = now(), total = excluded.total, resolved = excluded.resolved",
+    )
+    .bind(title_id)
+    .bind(i32::try_from(external_ids.len()).unwrap_or(i32::MAX))
+    .bind(i32::try_from(resolved).unwrap_or(i32::MAX))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}

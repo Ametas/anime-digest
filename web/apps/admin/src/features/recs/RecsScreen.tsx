@@ -7,7 +7,7 @@ import { type EvaluationScope, useEvaluate } from './hooks';
 import styles from './Recs.module.css';
 
 /** Порядок строк: простые правила, потом варианты модели (число соседей, примесь популярности), потом порядок подбора целиком. Название модели и пояснение — из i18n по ключу, который отдаёт API. */
-const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x15', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_no_families', 'full_family_035', 'full_k10', 'full_k5', 'full_pop15'] as const;
+const KEYS = ['random', 'popularity', 'quality', 'interest_k10', 'interest', 'interest_pop30', 'full', 'full_k20', 'full_pop45', 'full_genres_x1', 'full_genres_x15', 'full_genres_x3', 'full_levels_half', 'full_no_levels', 'full_no_families', 'full_family_035', 'full_k10', 'full_k5', 'full_pop15', 'co_watch', 'full_co30', 'full_co60', 'full_co100'] as const;
 
 /** Режимы оценки: действующий словарь на всём каталоге либо два словаря на одной выборке пилота (тайтлы, размеченные v3). */
 const SCOPES: Record<string, EvaluationScope> = { v2: { vocab: 'v2' }, 'v2-sample': { vocab: 'v2', onlyTaggedIn: 'v3' }, 'v3-sample': { vocab: 'v3', onlyTaggedIn: 'v3' } };
@@ -48,6 +48,7 @@ export function RecsScreen() {
             <Stat compact label={t('recs.halves')} value={`${number(e.tune_folds)} / ${number(e.report_folds)}`} hint={t('recs.halvesHint')} />
             <Stat compact label={t('recs.candidates')} value={number(e.candidates)} />
             <Stat compact label={t('recs.lookalikes')} value={number(e.median_lookalikes)} hint={t('recs.lookalikesHint')} />
+            <Stat compact label={t('recs.coWatch.covered')} value={`${number(e.co_watch_titles)} / ${number(e.history_titles)}`} hint={t('recs.coWatch.coveredHint')} />
           </Tiles>
           <DataTable
             aria-label={t('recs.title')}

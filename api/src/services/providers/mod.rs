@@ -169,6 +169,11 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("franchises"))
     }
 
+    /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.
+    async fn similar(&self, _call: Call, _external_id: &str) -> Result<Vec<String>, ProviderError> {
+        Err(ProviderError::Unsupported("similar"))
+    }
+
     /// В каком источнике каталога ключуются записи списка (`ListEntry::external_id`). По умолчанию в своём; источник без каталога (Kitsu)
     /// отдаёт id другого источника (MyAnimeList = Shikimori), и тайтлы ищутся и подгружаются через него.
     fn list_id_space(&self) -> &'static str {

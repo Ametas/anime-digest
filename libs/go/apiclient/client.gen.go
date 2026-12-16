@@ -973,6 +973,24 @@ type Capabilities struct {
 	UserLists          bool `json:"user_lists"`
 }
 
+// CoWatchStatus defines model for CoWatchStatus.
+type CoWatchStatus struct {
+	// Fetched Из них списки загружены (не старше 30 дней).
+	Fetched int64 `json:"fetched"`
+
+	// Links Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
+	Links int64 `json:"links"`
+
+	// Running Идёт ли загрузка сейчас.
+	Running bool `json:"running"`
+
+	// Titles Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.
+	Titles int64 `json:"titles"`
+
+	// WithList Из загруженных — с непустым списком.
+	WithList int64 `json:"with_list"`
+}
+
 // CodeBody defines model for CodeBody.
 type CodeBody struct {
 	Code string `json:"code"`
@@ -1258,7 +1276,8 @@ type EvalModel struct {
 	// `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
 	// и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
 	// (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
-	// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15).
+	// `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15),
+	// `co_watch` (только «с этим смотрят» по спискам похожих Shikimori), `full_co30`, `full_co60`, `full_co100` (боевой порядок плюс «с этим смотрят» с весом 0,3, 0,6 и 1).
 	Key string `json:"key"`
 
 	// MedianRank Медианное место убранной франшизы (1 — лучшее).
@@ -1277,11 +1296,16 @@ type Evaluation struct {
 	// Candidates Кандидатов в каталоге (головы франшиз и тайтлы без франшизы).
 	Candidates int64 `json:"candidates"`
 
+	// CoWatchTitles «С этим смотрят»: у скольких тайтлов истории загружены списки похожих Shikimori и сколько тайтлов в истории всего. Без списков варианты `co_watch`
+	// и `full_co*` совпадают с популярностью и боевым порядком.
+	CoWatchTitles int64 `json:"co_watch_titles"`
+
 	// Folds Сколько франшиз истории оценено.
 	Folds int64 `json:"folds"`
 
 	// Franchises Разбор каждой убранной франшизы, самые неудачные первыми.
-	Franchises []FranchiseReport `json:"franchises"`
+	Franchises    []FranchiseReport `json:"franchises"`
+	HistoryTitles int64             `json:"history_titles"`
 
 	// MedianLookalikes Медианное число двойников по франшизам.
 	MedianLookalikes int64       `json:"median_lookalikes"`
@@ -5095,6 +5119,16 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 	PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetCoWatchStatus «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.
+	//
+	// Corresponds with GET /v1/admin/recommendations/co-watch (the `GetCoWatchStatus` operationId).
+	GetCoWatchStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartCoWatch Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+	//
+	// Corresponds with POST /v1/admin/recommendations/co-watch (the `StartCoWatch` operationId).
+	StartCoWatch(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRecommendationEvaluation Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
 	// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 	//
@@ -7112,6 +7146,36 @@ func (c *Client) AdminPasskeysRemove(ctx context.Context, id int64, reqEditors .
 // Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 func (c *Client) PaymentsList(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPaymentsListRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCoWatchStatus «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.
+//
+// Corresponds with GET /v1/admin/recommendations/co-watch (the `GetCoWatchStatus` operationId).
+func (c *Client) GetCoWatchStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCoWatchStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartCoWatch Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+//
+// Corresponds with POST /v1/admin/recommendations/co-watch (the `StartCoWatch` operationId).
+func (c *Client) StartCoWatch(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartCoWatchRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -11771,6 +11835,60 @@ func NewPaymentsListRequest(server string, params *PaymentsListParams) (*http.Re
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetCoWatchStatusRequest constructs an http.Request for the GetCoWatchStatus method
+func NewGetCoWatchStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/recommendations/co-watch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartCoWatchRequest constructs an http.Request for the StartCoWatch method
+func NewStartCoWatchRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/recommendations/co-watch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -18613,6 +18731,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/payments (the `PaymentsList` operationId).
 	PaymentsListWithResponse(ctx context.Context, params *PaymentsListParams, reqEditors ...RequestEditorFn) (*PaymentsListResponse, error)
 
+	// GetCoWatchStatusWithResponse «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/recommendations/co-watch (the `GetCoWatchStatus` operationId).
+	GetCoWatchStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCoWatchStatusResponse, error)
+
+	// StartCoWatchWithResponse Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/recommendations/co-watch (the `StartCoWatch` operationId).
+	StartCoWatchWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartCoWatchResponse, error)
+
 	// GetRecommendationEvaluationWithResponse Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
 	// месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 	//
@@ -22005,6 +22137,109 @@ func (r PaymentsListResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PaymentsListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCoWatchStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CoWatchStatus
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCoWatchStatusResponse) GetJSON200() *CoWatchStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetCoWatchStatusResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCoWatchStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCoWatchStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCoWatchStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCoWatchStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartCoWatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *CoWatchStatus
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r StartCoWatchResponse) GetJSON202() *CoWatchStatus {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartCoWatchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartCoWatchResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r StartCoWatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartCoWatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartCoWatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartCoWatchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30530,6 +30765,32 @@ func (c *ClientWithResponses) PaymentsListWithResponse(ctx context.Context, para
 	return ParsePaymentsListResponse(rsp)
 }
 
+// GetCoWatchStatusWithResponse «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/recommendations/co-watch (the `GetCoWatchStatus` operationId).
+func (c *ClientWithResponses) GetCoWatchStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCoWatchStatusResponse, error) {
+	rsp, err := c.GetCoWatchStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCoWatchStatusResponse(rsp)
+}
+
+// StartCoWatchWithResponse Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/recommendations/co-watch (the `StartCoWatch` operationId).
+func (c *ClientWithResponses) StartCoWatchWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartCoWatchResponse, error) {
+	rsp, err := c.StartCoWatch(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartCoWatchResponse(rsp)
+}
+
 // GetRecommendationEvaluationWithResponse Офлайн-оценка подбора на дневнике вошедшего администратора: каждая франшиза истории по очереди убирается, модель пересчитывается по остальным, и смотрим, на каком
 // месте среди каталога оказалась убранная; рядом простые правила (случайно, популярность, оценка каталога). Считается несколько секунд.
 //
@@ -34530,6 +34791,79 @@ func ParsePaymentsListResponse(rsp *http.Response) (*PaymentsListResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCoWatchStatusResponse parses an HTTP response from a GetCoWatchStatusWithResponse call
+func ParseGetCoWatchStatusResponse(rsp *http.Response) (*GetCoWatchStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCoWatchStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CoWatchStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartCoWatchResponse parses an HTTP response from a StartCoWatchWithResponse call
+func ParseStartCoWatchResponse(rsp *http.Response) (*StartCoWatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartCoWatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest CoWatchStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

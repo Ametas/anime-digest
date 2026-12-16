@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
+import { CoWatchPanel } from './CoWatchPanel';
 import { RecsScreen } from './RecsScreen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -13,7 +14,7 @@ const report = {
     { name: 'Re:Zero', place: 812, place_interest: 95, pool: 4800, popularity: 0.99, lookalikes: 55, neighbors: [{ name: 'Shield Hero', similarity: 0.71 }], tags: [{ ru: 'Исекай', typical: true }, { ru: 'Политика и интриги', typical: false }] },
     { name: 'Frieren', place: 4, place_interest: 6, pool: 4800, popularity: 0.97, lookalikes: 2, neighbors: [], tags: [] },
   ],
-  folds: 30, tune_folds: 14, report_folds: 16, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000],
+  folds: 30, tune_folds: 14, report_folds: 16, skipped: 2, candidates: 8000, popularity_bounds: [1000, 50000], co_watch_titles: 40, history_titles: 52,
   models: [
     model('random'),
     model('popularity', { percentile: 0.7, hit50: 0.25 }),
@@ -73,5 +74,19 @@ describe('оценка подбора в админке', () => {
     await renderApp(<RecsScreen />);
     await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось посчитать оценку');
+  });
+
+  it('«с этим смотрят»: показывает, сколько списков загружено, и запускает загрузку', async () => {
+    const calls = stubApi((c) => {
+      if (c.path !== '/v1/admin/recommendations/co-watch') return { status: 404, body: {} };
+      return c.method === 'POST'
+        ? { status: 202, body: { titles: 120, fetched: 0, with_list: 0, links: 0, running: true } }
+        : { body: { titles: 120, fetched: 30, with_list: 28, links: 410, running: false } };
+    });
+    await renderApp(<CoWatchPanel />);
+    expect(await screen.findByText('410')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Загрузить списки Shikimori' }));
+    expect(await screen.findByRole('button', { name: /Загружается/ })).toBeDisabled();
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/admin/recommendations/co-watch')).toBe(true);
   });
 });

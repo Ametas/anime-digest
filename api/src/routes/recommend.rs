@@ -17,6 +17,7 @@ use crate::{
         catalog::franchise::main_story_only,
         recommend::{
             browse::{self, Filters, Recommendations},
+            co_watch_sync::{self, CoWatchStatus},
             continuations::{self, Continuations},
             dismissals::{self, DismissedList},
             evaluation::{self, Evaluation},
@@ -382,4 +383,46 @@ pub async fn evaluation(
     Ok(Json(
         evaluation::run(&state.db, user_id, vocab, only).await?,
     ))
+}
+
+/// «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/recommendations/co-watch",
+    operation_id = "get_co_watch_status",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses(
+        (status = 200, body = CoWatchStatus),
+        (status = 403, description = "Нужна админская сессия сайта", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn co_watch_status(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+) -> Result<Json<CoWatchStatus>, ApiError> {
+    let user_id = super::arena::owner(&state, admin).await?;
+    Ok(Json(co_watch_sync::status(&state.db, user_id).await?))
+}
+
+/// Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются).
+#[utoipa::path(
+    post,
+    path = "/v1/admin/recommendations/co-watch",
+    operation_id = "start_co_watch",
+    tag = "admin",
+    security(("service_token" = [])),
+    responses(
+        (status = 202, body = CoWatchStatus),
+        (status = 403, description = "Нужна админская сессия сайта", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Загрузка уже идёт или Shikimori выключен", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn co_watch_start(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+) -> Result<(StatusCode, Json<CoWatchStatus>), ApiError> {
+    let user_id = super::arena::owner(&state, admin).await?;
+    let status = co_watch_sync::start(&state.db, &state.providers, user_id).await?;
+    Ok((StatusCode::ACCEPTED, Json(status)))
 }

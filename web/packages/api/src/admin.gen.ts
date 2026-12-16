@@ -554,6 +554,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recommendations/co-watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «С этим смотрят» (пилот): сколько тайтлов дневника вошедшего администратора уже получили списки похожих Shikimori. */
+        get: operations["get_co_watch_status"];
+        put?: never;
+        /** Запускает загрузку списков «с этим смотрят» из Shikimori для тайтлов дневника и франшиз дневника (сотни запросов, в фоне; свежие списки не перезапрашиваются). */
+        post: operations["start_co_watch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/recommendations/evaluation": {
         parameters: {
             query?: never;
@@ -1301,6 +1319,30 @@ export interface components {
             search_japanese_only: boolean;
             user_lists: boolean;
         };
+        CoWatchStatus: {
+            /**
+             * Format: int64
+             * @description Из них списки загружены (не старше 30 дней).
+             */
+            fetched: number;
+            /**
+             * Format: int64
+             * @description Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
+             */
+            links: number;
+            /** @description Идёт ли загрузка сейчас. */
+            running: boolean;
+            /**
+             * Format: int64
+             * @description Тайтлов в дневнике и франшизах дневника, у которых есть id Shikimori.
+             */
+            titles: number;
+            /**
+             * Format: int64
+             * @description Из загруженных — с непустым списком.
+             */
+            with_list: number;
+        };
         /** @description Запросы к источнику за один день (UTC). */
         DayCalls: {
             /**
@@ -1388,7 +1430,8 @@ export interface components {
              *     `interest_pop30` (оно плюс перцентиль популярности с весом 0,30), `full` (боевой порядок: сходство, популярность 0,30, качество каталога, ниша, без кнопок
              *     и бонуса продолжений), `full_k20`, `full_pop45` (он же при 20 соседях и с весом популярности 0,45), `full_genres_x1`, `full_genres_x15`, `full_genres_x3`
              *     (жанры источников вдвое слабее, в 0,75 и в 1,5 раза сильнее боевого), `full_levels_half`, `full_no_levels` (уровни вполсилы и без них), `full_no_families`,
-             *     `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15).
+             *     `full_family_035` (семьи признаков выключены и с показателем 0,35 вместо 0,5), `full_k10`, `full_k5` (боевой порядок при 10 и 5 соседях), `full_pop15` (боевой порядок с весом популярности 0,15),
+             *     `co_watch` (только «с этим смотрят» по спискам похожих Shikimori), `full_co30`, `full_co60`, `full_co100` (боевой порядок плюс «с этим смотрят» с весом 0,3, 0,6 и 1).
              */
             key: string;
             /**
@@ -1417,11 +1460,19 @@ export interface components {
             candidates: number;
             /**
              * Format: int64
+             * @description «С этим смотрят»: у скольких тайтлов истории загружены списки похожих Shikimori и сколько тайтлов в истории всего. Без списков варианты `co_watch`
+             *     и `full_co*` совпадают с популярностью и боевым порядком.
+             */
+            co_watch_titles: number;
+            /**
+             * Format: int64
              * @description Сколько франшиз истории оценено.
              */
             folds: number;
             /** @description Разбор каждой убранной франшизы, самые неудачные первыми. */
             franchises: components["schemas"]["FranchiseReport"][];
+            /** Format: int64 */
+            history_titles: number;
             /**
              * Format: int64
              * @description Медианное число двойников по франшизам.
@@ -3801,6 +3852,71 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_co_watch_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoWatchStatus"];
+                };
+            };
+            /** @description Нужна админская сессия сайта */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_co_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoWatchStatus"];
+                };
+            };
+            /** @description Нужна админская сессия сайта */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Загрузка уже идёт или Shikimori выключен */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
