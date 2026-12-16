@@ -1320,16 +1320,26 @@ export interface components {
             user_lists: boolean;
         };
         CoWatchStatus: {
+            /** Format: int64 */
+            failed: number;
             /**
              * Format: int64
              * @description Из них списки загружены (не старше 30 дней).
              */
             fetched: number;
+            last_error?: string | null;
             /**
              * Format: int64
              * @description Связей «тайтл → похожий тайтл каталога» у тайтлов дневника.
              */
             links: number;
+            /** Format: int64 */
+            processed: number;
+            /**
+             * Format: int64
+             * @description Текущая или последняя загрузка (с запуска API): тайтлов в очереди, обработано (с ошибкой или без) и ошибок; текст последней ошибки.
+             */
+            queued: number;
             /** @description Идёт ли загрузка сейчас. */
             running: boolean;
             /**

@@ -2,9 +2,12 @@
 //! целиком: у разных сезонов разные списки. Списки свежее `REFRESH_DAYS` не перезапрашиваются; запрос идёт классом воркера через общий лимитер источника.
 //! Хранятся только тайтлы, которые есть в нашем каталоге, с исходным местом в списке Shikimori.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
 use serde::Serialize;
@@ -19,8 +22,39 @@ use crate::{
 /// Через сколько дней список считается устаревшим и запрашивается заново.
 const REFRESH_DAYS: i32 = 30;
 
+/// Сколько раз повторяем тайтл при временном сбое (лимитер занят, источник ответил 429 или 5xx), прежде чем пропустить его до следующего запуска.
+const ATTEMPTS: u32 = 3;
+/// Пауза перед повтором, если источник не сказал, сколько ждать.
+const PAUSE: Duration = Duration::from_secs(10);
+
 /// Идёт ли загрузка: одна на процесс, второй запуск получает конфликт.
 static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Ход текущей (или последней) загрузки в этом процессе: сколько в очереди, сколько обработано, ошибок и текст последней.
+#[derive(Debug, Default, Clone)]
+struct Progress {
+    queued: i64,
+    processed: i64,
+    failed: i64,
+    last_error: Option<String>,
+}
+
+static PROGRESS: Mutex<Progress> = Mutex::new(Progress {
+    queued: 0,
+    processed: 0,
+    failed: 0,
+    last_error: None,
+});
+
+fn progress() -> Progress {
+    PROGRESS.lock().map(|p| p.clone()).unwrap_or_default()
+}
+
+fn update(f: impl FnOnce(&mut Progress)) {
+    if let Ok(mut p) = PROGRESS.lock() {
+        f(&mut p);
+    }
+}
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CoWatchStatus {
@@ -34,6 +68,11 @@ pub struct CoWatchStatus {
     pub links: i64,
     /// Идёт ли загрузка сейчас.
     pub running: bool,
+    /// Текущая или последняя загрузка (с запуска API): тайтлов в очереди, обработано (с ошибкой или без) и ошибок; текст последней ошибки.
+    pub queued: i64,
+    pub processed: i64,
+    pub failed: i64,
+    pub last_error: Option<String>,
 }
 
 /// Тайтлы дневника `owner` и все тайтлы франшиз дневника с id Shikimori; видимые (18+ не трогаем).
@@ -69,12 +108,17 @@ pub async fn status(db: &PgPool, owner: i64) -> Result<CoWatchStatus, ApiError> 
     .bind(REFRESH_DAYS)
     .fetch_one(db)
     .await?;
+    let p = progress();
     Ok(CoWatchStatus {
         titles,
         fetched,
         with_list,
         links,
         running: RUNNING.load(Ordering::SeqCst),
+        queued: p.queued,
+        processed: p.processed,
+        failed: p.failed,
+        last_error: p.last_error,
     })
 }
 
@@ -108,6 +152,12 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
             return Err(e.into());
         }
     };
+    update(|p| {
+        *p = Progress {
+            queued: i64::try_from(pending.len()).unwrap_or(i64::MAX),
+            ..Progress::default()
+        }
+    });
     let db2 = db.clone();
     tokio::spawn(async move {
         let done = fetch_all(&db2, shiki, pending).await;
@@ -117,24 +167,55 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
     status(db, owner).await
 }
 
-/// Загружает списки по очереди; сбой одного тайтла пишется в журнал и не останавливает остальные. Возвращает число сохранённых.
+/// Загружает списки по очереди; временный сбой (лимитер занят, 429, 5xx) повторяется до `ATTEMPTS` раз, остальные ошибки пишутся в ход загрузки и журнал
+/// и не останавливают её. Возвращает число сохранённых.
 async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, String)>) -> usize {
     let mut done = 0;
     for (title_id, external) in titles {
-        let ids = match shiki.similar(Call::worker(), &external).await {
-            Ok(ids) => ids,
-            Err(ProviderError::NotFound) => Vec::new(),
-            Err(e) => {
-                tracing::warn!(title = title_id, error = %e, "co-watch list unavailable");
-                continue;
-            }
+        let result = match fetch_one(shiki.as_ref(), &external).await {
+            Ok(ids) => store(db, title_id, &ids).await.map_err(|e| e.to_string()),
+            Err(e) => Err(e.to_string()),
         };
-        match store(db, title_id, &ids).await {
-            Ok(()) => done += 1,
-            Err(e) => tracing::warn!(title = title_id, error = %e, "cannot store a co-watch list"),
+        match result {
+            Ok(()) => {
+                done += 1;
+                update(|p| p.processed += 1);
+            }
+            Err(e) => {
+                tracing::warn!(title = title_id, error = %e, "co-watch list not loaded");
+                update(|p| {
+                    p.processed += 1;
+                    p.failed += 1;
+                    p.last_error = Some(e);
+                });
+            }
         }
     }
     done
+}
+
+/// Список одного тайтла с повтором временных сбоев; тайтла нет у источника — пустой список.
+async fn fetch_one(shiki: &dyn Provider, external: &str) -> Result<Vec<String>, ProviderError> {
+    let mut attempt = 0;
+    loop {
+        match shiki.similar(Call::worker(), external).await {
+            Ok(ids) => return Ok(ids),
+            Err(ProviderError::NotFound) => return Ok(Vec::new()),
+            Err(e) if e.is_transient() && attempt + 1 < ATTEMPTS => {
+                let pause = match &e {
+                    ProviderError::RateLimited(d) | ProviderError::BreakerOpen(d) => {
+                        (*d).min(Duration::from_secs(120))
+                    }
+                    // занятый лимитер уже ждал слот: повторяем сразу
+                    ProviderError::Busy(_) => Duration::ZERO,
+                    _ => PAUSE,
+                };
+                tokio::time::sleep(pause).await;
+                attempt += 1;
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// Сохраняет список: внешние id переводятся в тайтлы каталога с исходным местом, прежний список заменяется целиком.

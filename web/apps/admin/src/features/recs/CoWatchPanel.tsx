@@ -23,8 +23,12 @@ export function CoWatchPanel() {
           <Stat compact label={t('recs.coWatch.fetched')} value={number(s.fetched)} />
           <Stat compact label={t('recs.coWatch.withList')} value={number(s.with_list)} />
           <Stat compact label={t('recs.coWatch.links')} value={number(s.links)} />
+          {s.queued > 0 && (
+            <Stat compact label={t('recs.coWatch.progress')} value={`${number(s.processed)} / ${number(s.queued)}`} hint={t('recs.coWatch.failedN', { count: s.failed })} />
+          )}
         </Tiles>
       )}
+      {s?.last_error && <p className={styles.hint} role="status">{t('recs.coWatch.lastError', { error: s.last_error })}</p>}
       <div className={styles.controls}>
         <Button loading={start.isPending || s?.running} disabled={!s || s.running || s.fetched >= s.titles} onClick={() => start.mutate()}>
           {s?.running ? t('recs.coWatch.running') : t('recs.coWatch.start')}
