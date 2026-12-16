@@ -58,16 +58,8 @@ async fn the_arena_is_admin_session_only_and_needs_two_models(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn without_two_configured_models_the_arena_is_not_ready(pool: PgPool) {
-    let (app, _tg) = app_with_telegram_and(
-        pool,
-        "creator",
-        &[
-            ("ANTHROPIC_API_KEY", "k"),
-            ("ARENA_ANTHROPIC_MODELS", SONNET),
-        ],
-    )
-    .await;
+async fn without_models_the_arena_is_not_ready(pool: PgPool) {
+    let (app, _tg) = app_with_telegram_and(pool, "creator", &[]).await;
     let cookie = {
         let site = app.site_sign_in(ADMIN_TG).await;
         app.elevate(&site).await
@@ -78,7 +70,7 @@ async fn without_two_configured_models_the_arena_is_not_ready(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
         (r.body["ready"].clone(), r.body["models"].clone()),
-        (json!(false), json!(1))
+        (json!(false), json!(0))
     );
     let r = app
         .send(
@@ -88,6 +80,67 @@ async fn without_two_configured_models_the_arena_is_not_ready(pool: PgPool) {
         )
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+}
+
+/// Одна модель (например, только DeepSeek): диалог одиночный — отвечает одна сторона, модель и расходы видны сразу, оценка «хорошо» или «плохо»,
+/// а оценки сравнения к нему не подходят; в сводке одиночные «хорошо» и «плохо» считаются отдельно от побед.
+#[sqlx::test]
+async fn with_one_model_the_arena_runs_solo_and_is_rated_good_or_bad(pool: PgPool) {
+    let rig = rig(pool, &[("GEMINI_API_KEY", "")]).await;
+    let status = rig.get("/v1/admin/arena").await;
+    assert_eq!(
+        (
+            status.body["ready"].clone(),
+            status.body["solo"].clone(),
+            status.body["models"].clone()
+        ),
+        (json!(true), json!(true), json!(1)),
+        "{:?}",
+        status.body
+    );
+    rig.llm.on(
+        "POST /v1/messages",
+        vec![anthropic("ответ Claude", USAGE())],
+    );
+    let b = rig.start("посоветуй что-то вроде Врат Штейна").await;
+    let id = b["id"].as_i64().unwrap();
+    assert_eq!(b["solo"], true, "{b}");
+    let turn = &b["turns"][0];
+    assert_eq!(turn["a"]["text"], "ответ Claude", "{turn}");
+    assert!(
+        turn["b"]["text"].is_null() && turn["b"]["error"].is_null(),
+        "{turn}"
+    );
+    assert_eq!(
+        b["reveal"]["model_a"], SONNET,
+        "сравнивать не с чем: модель видна сразу"
+    );
+    assert!(b["reveal"]["model_b"].is_null());
+    assert!(turn["cost_a"]["usage"].is_object(), "{turn}");
+    assert_eq!(b["can_continue"], true);
+
+    let url = format!("/v1/admin/arena/battles/{id}/vote");
+    let wrong = rig.post(&url, json!({"vote": "a"})).await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST, "{:?}", wrong.body);
+    let r = rig.post(&url, json!({"vote": "good"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["vote"], "good");
+    assert_eq!(r.body["can_continue"], false);
+
+    let list = rig.get("/v1/admin/arena/battles").await;
+    assert_eq!(list.body["items"][0]["model_a"], SONNET, "{:?}", list.body);
+    let stats = rig.get("/v1/admin/arena/stats").await;
+    let row = &stats.body["models"][0];
+    assert_eq!(
+        (
+            row["model"].clone(),
+            row["battles"].clone(),
+            row["good"].clone(),
+            row["wins"].clone()
+        ),
+        (json!(SONNET), json!(1), json!(1), json!(0)),
+        "{row}"
+    );
 }
 
 #[sqlx::test]

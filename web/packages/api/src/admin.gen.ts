@@ -1124,8 +1124,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             reveal?: components["schemas"]["ArenaReveal"] | null;
+            /** @description Одиночный диалог: подключена одна модель, отвечает только сторона «A», оценка — `good` или `bad`. */
+            solo: boolean;
             turns: components["schemas"]["ArenaTurn"][];
-            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет. */
+            /** @description Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`; `null` — оценки ещё нет. */
             vote?: string | null;
         };
         ArenaBattleList: {
@@ -1163,7 +1165,7 @@ export interface components {
             avg_output_tokens?: number | null;
             /**
              * Format: int64
-             * @description Диалоги, где обе модели плохи.
+             * @description Диалоги, где обе модели плохи (у одиночного диалога — ответ плохой).
              */
             bad: number;
             /**
@@ -1183,6 +1185,11 @@ export interface components {
              * @description Ходов, где модель не ответила (ошибка поставщика).
              */
             errors: number;
+            /**
+             * Format: int64
+             * @description Одиночные диалоги, оценённые «хорошо».
+             */
+            good: number;
             /** Format: int64 */
             losses: number;
             model: string;
@@ -1193,13 +1200,14 @@ export interface components {
             /** Format: int64 */
             wins: number;
         };
-        /** @description Названия моделей: только после оценки. */
+        /** @description Названия моделей: после оценки, а у одиночного диалога сразу (сравнивать не с чем). */
         ArenaReveal: {
             /** @description Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки). */
             effort_a?: string | null;
             effort_b?: string | null;
             model_a: string;
-            model_b: string;
+            /** @description `null` у одиночного диалога. */
+            model_b?: string | null;
         };
         ArenaSettings: {
             models: components["schemas"]["ArenaModelSetting"][];
@@ -1230,8 +1238,10 @@ export interface components {
             max_turns_per_battle: number;
             /** @description Сколько моделей подключено (названия не раскрываются: это ломает слепой тест). */
             models: number;
-            /** @description Хватает ли моделей для сравнения (нужно две). */
+            /** @description Подключена ли хоть одна модель. */
             ready: boolean;
+            /** @description Модель одна: диалоги одиночные (отвечает одна модель, оценка «хорошо»/«плохо»), сравнения нет. */
+            solo: boolean;
             /**
              * Format: int64
              * @description Сколько ходов осталось на сегодня.
@@ -1254,7 +1264,7 @@ export interface components {
             prompt: string;
         };
         ArenaVoteBody: {
-            /** @description `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие). */
+            /** @description Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`. */
             vote: string;
         };
         BatchPreview: {

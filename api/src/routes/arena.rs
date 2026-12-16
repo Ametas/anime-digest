@@ -44,7 +44,7 @@ pub struct ArenaTextBody {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ArenaVoteBody {
-    /// `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие).
+    /// Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
     pub vote: String,
 }
 

@@ -40,11 +40,12 @@ pub struct ArenaTurn {
     pub created_at: DateTime<Utc>,
 }
 
-/// Названия моделей: только после оценки.
+/// Названия моделей: после оценки, а у одиночного диалога сразу (сравнивать не с чем).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ArenaReveal {
     pub model_a: String,
-    pub model_b: String,
+    /// `null` у одиночного диалога.
+    pub model_b: Option<String>,
     /// Усилие Claude у сторон (`null` — умолчание модели или у модели нет такой настройки).
     pub effort_a: Option<String>,
     pub effort_b: Option<String>,
@@ -55,7 +56,9 @@ pub struct ArenaBattle {
     pub id: i64,
     pub created_at: DateTime<Utc>,
     pub turns: Vec<ArenaTurn>,
-    /// `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); `null` — оценки ещё нет.
+    /// Одиночный диалог: подключена одна модель, отвечает только сторона «A», оценка — `good` или `bad`.
+    pub solo: bool,
+    /// Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`; `null` — оценки ещё нет.
     pub vote: Option<String>,
     pub reveal: Option<ArenaReveal>,
     /// Диалог можно продолжить: оценки нет и лимит ходов не исчерпан.
@@ -82,7 +85,8 @@ pub struct ArenaBattleList {
 struct BattleRow {
     id: i64,
     model_a: String,
-    model_b: String,
+    /// `None` — одиночный диалог.
+    model_b: Option<String>,
     effort_a: Option<String>,
     effort_b: Option<String>,
     system_text: String,
@@ -138,7 +142,8 @@ pub async fn turns_left_today(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<i
 pub async fn status(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<ArenaStatus, ApiError> {
     let models = llm.config().models.len();
     Ok(ArenaStatus {
-        ready: models >= 2,
+        ready: models >= 1,
+        solo: models == 1,
         models,
         turns_left_today: turns_left_today(db, llm, owner_id).await?,
         max_turns_per_battle: MAX_TURNS,
@@ -215,7 +220,7 @@ async fn run_side(
         .map_err(|e: LlmError| e.to_string())
 }
 
-/// Один ход: оба запроса идут параллельно, результат (или ошибка) каждой стороны сохраняется.
+/// Один ход: оба запроса идут параллельно, результат (или ошибка) каждой стороны сохраняется. У одиночного диалога — только сторона «A».
 async fn play_turn(
     db: &PgPool,
     llm: &Llm,
@@ -224,10 +229,11 @@ async fn play_turn(
     prompt: &str,
 ) -> Result<(), ApiError> {
     let cfg = llm.config();
-    let (Some(ma), Some(mb)) = (cfg.model(&battle.model_a), cfg.model(&battle.model_b)) else {
-        return Err(ApiError::Conflict(
-            "a model of this battle is no longer configured".into(),
-        ));
+    let gone = || ApiError::Conflict("a model of this battle is no longer configured".into());
+    let ma = cfg.model(&battle.model_a).ok_or_else(gone)?;
+    let mb = match &battle.model_b {
+        Some(id) => Some(cfg.model(id).ok_or_else(gone)?),
+        None => None,
     };
     // Системная часть хранится одним текстом; блоки (роль, профиль) кэшируются у поставщика по отдельности.
     let blocks: Vec<String> = battle
@@ -243,13 +249,21 @@ async fn play_turn(
             battle.effort_a.as_deref(),
             history(past, true, prompt)
         ),
-        run_side(
-            llm,
-            mb,
-            &blocks,
-            battle.effort_b.as_deref(),
-            history(past, false, prompt)
-        ),
+        async {
+            match mb {
+                Some(mb) => Some(
+                    run_side(
+                        llm,
+                        mb,
+                        &blocks,
+                        battle.effort_b.as_deref(),
+                        history(past, false, prompt),
+                    )
+                    .await,
+                ),
+                None => None,
+            }
+        },
     );
     let part = |r: &Result<Reply, String>, model: &ModelSpec| match r {
         Ok(reply) => (
@@ -262,7 +276,11 @@ async fn play_turn(
         Err(e) => (None, Some(e.clone()), None, None, None),
     };
     let (ta, ea, ua, la, ca) = part(&ra, ma);
-    let (tb, eb, ub, lb, cb) = part(&rb, mb);
+    // у одиночного диалога стороны «B» нет: ни ответа, ни ошибки
+    let (tb, eb, ub, lb, cb) = match (&rb, mb) {
+        (Some(rb), Some(mb)) => part(rb, mb),
+        _ => (None, None, None, None, None),
+    };
     sqlx::query(
         "insert into arena.turns (battle_id, idx, prompt, reply_a, reply_b, error_a, error_b, usage_a, usage_b, latency_a_ms, latency_b_ms, cost_a, cost_b)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::float8::numeric, $13::float8::numeric)",
@@ -306,7 +324,9 @@ async fn load_turns(db: &PgPool, battle_id: i64) -> Result<Vec<TurnRow>, ApiErro
 }
 
 fn view(b: &BattleRow, turns: Vec<TurnRow>) -> ArenaBattle {
-    let revealed = b.vote.is_some();
+    let solo = b.model_b.is_none();
+    // одиночный диалог не слепой: модель и расходы видны сразу
+    let revealed = b.vote.is_some() || solo;
     let cost = |usage: &Option<Json<Usage>>, latency: Option<i32>, cost: Option<f64>| {
         revealed.then(|| ArenaSideCost {
             usage: usage.as_ref().map(|u| u.0),
@@ -314,10 +334,11 @@ fn view(b: &BattleRow, turns: Vec<TurnRow>) -> ArenaBattle {
             cost,
         })
     };
-    let can_continue = !revealed && (turns.len() as i64) < MAX_TURNS;
+    let can_continue = b.vote.is_none() && (turns.len() as i64) < MAX_TURNS;
     ArenaBattle {
         id: b.id,
         created_at: b.created_at,
+        solo,
         vote: b.vote.clone(),
         reveal: revealed.then(|| ArenaReveal {
             model_a: b.model_a.clone(),
@@ -356,7 +377,7 @@ async fn ensure_budget(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<(), ApiE
     Ok(())
 }
 
-/// Новый диалог: пара моделей, контекст из дневника владельца, первый ход.
+/// Новый диалог: пара моделей (или одна, если другой нет — одиночный диалог), контекст из дневника владельца, первый ход.
 pub async fn start(
     db: &PgPool,
     llm: &Llm,
@@ -364,10 +385,20 @@ pub async fn start(
     text: &str,
 ) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
-    let Some((a, b)) = pick_pair(&llm.config().models, random_u64()?, random_u64()?) else {
-        return Err(ApiError::Conflict(
-            "the arena needs two configured models: set the API keys in .env".into(),
-        ));
+    let models = &llm.config().models;
+    let (a, b) = match models.as_slice() {
+        [] => {
+            return Err(ApiError::Conflict(
+                "the arena needs a configured model: set the API keys in .env".into(),
+            ));
+        }
+        // одна модель — одиночный диалог без сравнения
+        [only] => (only, None),
+        _ => {
+            let (a, b) = pick_pair(models, random_u64()?, random_u64()?)
+                .ok_or_else(|| ApiError::internal(anyhow::anyhow!("no model pair")))?;
+            (a, Some(b))
+        }
     };
     ensure_budget(db, llm, owner_id).await?;
     let system = context::build(db, owner_id)
@@ -379,15 +410,14 @@ pub async fn start(
     } else {
         None
     };
-    let effort_b = if b.provider.supports_effort() {
-        settings::effort_of(db, &b.id).await?
-    } else {
-        None
+    let effort_b = match b {
+        Some(b) if b.provider.supports_effort() => settings::effort_of(db, &b.id).await?,
+        _ => None,
     };
     let id: i64 = sqlx::query_scalar("insert into arena.battles (owner_id, model_a, model_b, effort_a, effort_b, system_text, prompt_version) values ($1, $2, $3, $4, $5, $6, $7) returning id")
         .bind(owner_id)
         .bind(&a.id)
-        .bind(&b.id)
+        .bind(b.map(|b| &b.id))
         .bind(effort_a)
         .bind(effort_b)
         .bind(&system)
@@ -423,15 +453,25 @@ pub async fn continue_battle(
     get(db, owner_id, id).await
 }
 
-/// Оценка диалога: раскрывает модели и закрывает диалог.
+/// Оценка диалога: раскрывает модели и закрывает диалог. Сравнение оценивается `a`, `b`, `tie` или `bad`, одиночный диалог — `good` или `bad`.
 pub async fn vote(
     db: &PgPool,
     owner_id: i64,
     id: i64,
     vote: &str,
 ) -> Result<ArenaBattle, ApiError> {
-    if !["a", "b", "tie", "bad"].contains(&vote) {
-        return Err(ApiError::invalid("vote must be a, b, tie or bad"));
+    let solo = load_battle(db, owner_id, id).await?.model_b.is_none();
+    let allowed: &[&str] = if solo {
+        &["good", "bad"]
+    } else {
+        &["a", "b", "tie", "bad"]
+    };
+    if !allowed.contains(&vote) {
+        return Err(ApiError::invalid(if solo {
+            "a solo battle is rated good or bad"
+        } else {
+            "vote must be a, b, tie or bad"
+        }));
     }
     let done = sqlx::query("update arena.battles set vote = $3, voted_at = now() where id = $1 and owner_id = $2 and vote is null")
         .bind(id)
@@ -463,7 +503,7 @@ pub async fn list(db: &PgPool, owner_id: i64) -> Result<ArenaBattleList, ApiErro
         turns: i64,
         vote: Option<String>,
         model_a: String,
-        model_b: String,
+        model_b: Option<String>,
     }
     let rows: Vec<Row> = sqlx::query_as(
         "select b.id, b.created_at, b.vote, b.model_a, b.model_b,
@@ -478,14 +518,14 @@ pub async fn list(db: &PgPool, owner_id: i64) -> Result<ArenaBattleList, ApiErro
         items: rows
             .into_iter()
             .map(|r| {
-                let rated = r.vote.is_some();
+                let rated = r.vote.is_some() || r.model_b.is_none();
                 ArenaBattleListItem {
                     id: r.id,
                     created_at: r.created_at,
                     first_prompt: r.first_prompt,
                     turns: r.turns,
                     model_a: rated.then_some(r.model_a),
-                    model_b: rated.then_some(r.model_b),
+                    model_b: if rated { r.model_b } else { None },
                     vote: r.vote,
                 }
             })
