@@ -1,10 +1,11 @@
-//! Загрузка списков «с этим смотрят» из Shikimori для тайтлов дневника пользователя (пилот: история владельца, сотни запросов). Тайтлы франшиз дневника берутся
-//! целиком: у разных сезонов разные списки. Списки свежее `REFRESH_DAYS` не перезапрашиваются; запрос идёт классом воркера через общий лимитер источника.
-//! Хранятся только тайтлы, которые есть в нашем каталоге, с исходным местом в списке Shikimori.
+//! Загрузка списков «с этим смотрят» из Shikimori. Воркер понемногу грузит списки для тайтлов всех дневников ([`refresh`]), админка может загрузить
+//! их сразу для своего дневника ([`start`]). Тайтлы франшиз дневника берутся целиком: у разных сезонов разные списки. Списки свежее `REFRESH_DAYS`
+//! не перезапрашиваются; запрос идёт классом воркера через общий лимитер источника. Хранятся только тайтлы, которые есть в нашем каталоге,
+//! с исходным местом в списке Shikimori.
 
 use std::{
     sync::{
-        Arc, Mutex,
+        Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -80,27 +81,38 @@ pub struct CoWatchStatus {
     pub stopped: bool,
 }
 
-/// Тайтлы дневника `owner` и все тайтлы франшиз дневника с id Shikimori; видимые (18+ не трогаем).
+/// Тайтлы дневников (условие на записи `e` — `$who`: один пользователь или все) и все тайтлы франшиз из них с id Shikimori; видимые (18+ не трогаем).
 macro_rules! scope_sql {
-    () => {
+    ($who:literal) => {
         concat!(
             "select t.id, x.external_id from catalog.titles t
              join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'shikimori' and x.media_type = 'anime'
              where ",
             visible!("t"),
-            " and (t.id in (select e.title_id from diary.entries e where e.user_id = $1)
+            " and (t.id in (select e.title_id from diary.entries e where ",
+            $who,
+            ")
                    or t.id in (select m.title_id from diary.entries e
                                join catalog.franchise_titles f on f.title_id = e.title_id
                                join catalog.franchise_titles m on m.franchise_id = f.franchise_id
-                               where e.user_id = $1))"
+                               where ",
+            $who,
+            "))"
         )
+    };
+}
+
+/// Тайтлы дневника одного пользователя `$1`.
+macro_rules! owner_scope {
+    () => {
+        scope_sql!("e.user_id = $1")
     };
 }
 
 pub async fn status(db: &PgPool, owner: i64) -> Result<CoWatchStatus, ApiError> {
     let (titles, fetched, with_list, links): (i64, i64, i64, i64) = sqlx::query_as(concat!(
         "with scope as (",
-        scope_sql!(),
+        owner_scope!(),
         ")
          select (select count(*) from scope),
                 (select count(*) from scope s join catalog.title_similar_state st on st.title_id = s.id
@@ -140,7 +152,7 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
     }
     let pending: Vec<(i64, String)> = match sqlx::query_as(concat!(
         "with scope as (",
-        scope_sql!(),
+        owner_scope!(),
         ")
          select s.id, s.external_id from scope s
          where not exists (select 1 from catalog.title_similar_state st
@@ -166,20 +178,61 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
     });
     let db2 = db.clone();
     tokio::spawn(async move {
-        let done = fetch_all(&db2, shiki, pending).await;
+        let done = fetch_all(&db2, shiki.as_ref(), pending, |r| {
+            update(|p| {
+                p.processed += 1;
+                if let Err(e) = r {
+                    p.failed += 1;
+                    p.last_error = Some(e.error.clone());
+                    p.stopped = e.stop;
+                }
+            })
+        })
+        .await;
         tracing::info!(titles = done, "co-watch lists loaded");
         RUNNING.store(false, Ordering::SeqCst);
     });
     status(db, owner).await
 }
 
-/// Загружает списки по очереди; временный сбой (лимитер занят, 429, 5xx) повторяется до `ATTEMPTS` раз, остальные ошибки пишутся в ход загрузки и журнал
+/// Один прогон воркера: до `limit` тайтлов всех дневников без свежего списка — сначала никогда не загруженные, затем самые старые (среди равных — в случайном
+/// порядке, чтобы тайтл, на котором источник ошибается, не занимал прогон за прогоном). Возвращает, сколько списков сохранено. Без Shikimori — ничего.
+pub async fn refresh(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, ApiError> {
+    let Some(shiki) = reg.get("shikimori").filter(|_| reg.is_enabled("shikimori")) else {
+        return Ok(0);
+    };
+    let due: Vec<(i64, String)> = sqlx::query_as(concat!(
+        "with scope as (",
+        scope_sql!("true"),
+        ")
+         select s.id, s.external_id from scope s
+         left join catalog.title_similar_state st on st.title_id = s.id
+         where st.fetched_at is null or st.fetched_at <= now() - make_interval(days => $1)
+         order by st.fetched_at nulls first, random()
+         limit $2"
+    ))
+    .bind(REFRESH_DAYS)
+    .bind(limit.clamp(1, 500))
+    .fetch_all(db)
+    .await?;
+    if due.is_empty() {
+        return Ok(0);
+    }
+    Ok(fetch_all(db, shiki.as_ref(), due, |_| {}).await)
+}
+
+/// Загружает списки по очереди и сообщает `report` о каждом тайтле; временный сбой (лимитер занят, 429, 5xx) повторяется до `ATTEMPTS` раз, остальные ошибки пишутся в ход загрузки и журнал
 /// и не останавливают её. Возвращает число сохранённых.
-async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, String)>) -> usize {
+async fn fetch_all(
+    db: &PgPool,
+    shiki: &dyn Provider,
+    titles: Vec<(i64, String)>,
+    mut report: impl FnMut(Result<(), &Failure>),
+) -> usize {
     let mut done = 0;
     let mut in_row = 0;
     for (title_id, external) in titles {
-        let result = match fetch_one(shiki.as_ref(), &external).await {
+        let result = match fetch_one(shiki, &external).await {
             Ok(ids) => store(db, title_id, &ids).await.map_err(|e| e.to_string()),
             Err(e) => Err(e.to_string()),
         };
@@ -187,18 +240,13 @@ async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, Stri
             Ok(()) => {
                 done += 1;
                 in_row = 0;
-                update(|p| p.processed += 1);
+                report(Ok(()));
             }
-            Err(e) => {
-                tracing::warn!(title = title_id, error = %e, "co-watch list not loaded");
+            Err(error) => {
+                tracing::warn!(title = title_id, error = %error, "co-watch list not loaded");
                 in_row += 1;
                 let stop = in_row >= MAX_FAILS_IN_ROW;
-                update(|p| {
-                    p.processed += 1;
-                    p.failed += 1;
-                    p.last_error = Some(e);
-                    p.stopped = stop;
-                });
+                report(Err(&Failure { error, stop }));
                 if stop {
                     tracing::warn!(
                         failures = in_row,
@@ -210,6 +258,12 @@ async fn fetch_all(db: &PgPool, shiki: Arc<dyn Provider>, titles: Vec<(i64, Stri
         }
     }
     done
+}
+
+/// Тайтл не загрузился: текст ошибки и остановлена ли из-за неё загрузка (несколько ошибок подряд).
+struct Failure {
+    error: String,
+    stop: bool,
 }
 
 /// Список одного тайтла с повтором временных сбоев; тайтла нет у источника — пустой список.

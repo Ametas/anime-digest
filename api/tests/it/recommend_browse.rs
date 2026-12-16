@@ -786,3 +786,81 @@ async fn a_neighbouring_level_is_closer_to_your_history_than_a_distant_one(pool:
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(ids(&r.body), [near, far], "{:?}", r.body);
 }
+
+/// «С этим смотрят» в выдаче: кандидат из списка похожих Shikimori любимого тайтла поднимается над таким же по признакам и объясняется этим тайтлом.
+/// Без списков (воркер ещё не загрузил, Shikimori недоступен) выдача та же, что раньше: источник при подборе не нужен.
+#[sqlx::test]
+async fn titles_watched_with_your_favourite_rise_and_say_so(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    let loved = seed(&app, show(10, "Loved", &[DRAMA]), "tv", "2018-04-01").await;
+    watch(&app, loved, "completed", Some(10)).await;
+    for (i, name) in ["Bad one", "Bad two"].iter().enumerate() {
+        let bad = seed(
+            &app,
+            show(14 + i as i64, name, &[COMEDY]),
+            "tv",
+            "2017-04-01",
+        )
+        .await;
+        watch(&app, bad, "completed", Some(3)).await;
+    }
+    // два одинаковых по признакам кандидата; первый по id выше при равенстве, второй называет список похожих любимого тайтла
+    let plain = seed(
+        &app,
+        show(20, "Plain comedy", &[COMEDY]),
+        "tv",
+        "2019-04-01",
+    )
+    .await;
+    let co = seed(
+        &app,
+        show(21, "Watched together", &[COMEDY]),
+        "tv",
+        "2019-04-01",
+    )
+    .await;
+    let position = |body: &Value, id: i64| ids(body).iter().position(|x| *x == id).unwrap();
+
+    let before = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
+    assert!(
+        before.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["watched_with"].is_null()),
+        "без списков объяснения нет: {:?}",
+        before.body
+    );
+
+    sqlx::query(
+        "insert into catalog.title_similar (title_id, similar_id, rank) values ($1, $2, 0)",
+    )
+    .bind(loved)
+    .bind(co)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let after = app.get(PATH, TOK_DIARY, USER).await;
+    assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
+    assert!(
+        position(&after.body, co) < position(&after.body, plain),
+        "смотрят вместе с любимым — выше такого же без сигнала: {:?}",
+        ids(&after.body)
+    );
+    let item = after.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"]["id"] == co)
+        .unwrap();
+    assert_eq!(item["watched_with"], "Loved", "{item}");
+    let other = after.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"]["id"] == plain)
+        .unwrap();
+    assert!(other["watched_with"].is_null(), "{other}");
+}

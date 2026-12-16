@@ -2,14 +2,45 @@
 //! франшиз истории: чем выше в списке, тем больше, и чем сильнее интерес к франшизе истории, тем весомее. Тег-сходство такого не видит: Шангри-Ла и Мастера Меча
 //! Онлайн мало похожи по разметке, но их смотрят одни и те же люди.
 //!
-//! Пилот: сигнал считается в офлайн-оценке рядом с боевым порядком (варианты `co_watch`, `full_co*`), в выдачу пока не входит.
+//! Сигнал входит в выдачу с весом [`WEIGHT`] (выбран офлайн-оценкой 16.12.2026, варианты `full_co*`): добавка [`bonus`] к боевому порядку. Списки грузит
+//! воркер для тайтлов всех дневников (`co_watch_sync`); у тайтла без списка добавки нет, и подбор работает как без сигнала — источник в момент выдачи
+//! не нужен.
 
 use std::collections::HashMap;
 
 use sqlx::PgPool;
 
-use super::{similar::franchise_activity, taste::TitleSignal};
+use super::{order::NICHE_PENALTY, similar::franchise_activity, taste::TitleSignal};
 use anime_core::error::ApiError;
+
+/// Вес сигнала в боевом порядке: лучший в обеих половинах офлайн-оценки (0,3 — меньше выигрыш, 1,0 — хуже «отчёт» и сильнее тянет к хитам).
+pub const WEIGHT: f64 = 0.6;
+
+/// Очки кандидата и тайтл истории, давший самый большой вклад (им выдача объясняет карточку).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal {
+    pub score: f64,
+    pub from: String,
+}
+
+/// Сигналы кандидатов `keys`, нормированные на максимум среди них (0…1): вес смеси не зависит от длины истории и числа списков.
+pub fn normalized(raw: &HashMap<i64, Signal>, keys: &[i64]) -> Vec<f64> {
+    let signal: Vec<f64> = keys
+        .iter()
+        .map(|k| raw.get(k).map_or(0.0, |s| s.score))
+        .collect();
+    let top = signal.iter().copied().fold(0.0, f64::max);
+    signal
+        .into_iter()
+        .map(|v| if top > 0.0 { v / top } else { 0.0 })
+        .collect()
+}
+
+/// Добавка к порядку кандидата с нормированным сигналом `signal` и штрафом ниши `below_niche`. Сигнал снимает штраф ниши пропорционально себе: франшиза
+/// вне тег-кластеров истории, которую смотрят вместе с вашими, — не ниша, а именно то, чего не видят теги; иначе штраф (до двух единиц) перебивает сигнал.
+pub fn bonus(signal: f64, below_niche: f64, weight: f64) -> f64 {
+    weight * signal + NICHE_PENALTY * below_niche * signal
+}
 
 /// Насколько быстро убывает вклад с местом в списке: на месте `RANK_SCALE` — половина вклада первого места.
 const RANK_SCALE: f64 = 10.0;
@@ -59,9 +90,18 @@ impl CoWatch {
             .count()
     }
 
-    /// Очки ключей франшиз-кандидатов по истории `titles`. Франшиза истории даёт кандидату вклад лучшего места среди списков её тайтлов (длинная франшиза
-    /// не перевешивает числом сезонов), умноженный на силу интереса к ней; вклады франшиз истории складываются. Сама франшиза истории себе очков не даёт.
+    /// Очки ключей франшиз-кандидатов по истории `titles` (без источника вклада).
     pub fn scores(&self, titles: &[TitleSignal]) -> HashMap<i64, f64> {
+        self.signals(titles)
+            .into_iter()
+            .map(|(k, s)| (k, s.score))
+            .collect()
+    }
+
+    /// Очки ключей франшиз-кандидатов по истории `titles` и тайтл истории с самым большим вкладом. Франшиза истории даёт кандидату вклад лучшего места среди
+    /// списков её тайтлов (длинная франшиза не перевешивает числом сезонов), умноженный на силу интереса к ней; вклады франшиз истории складываются.
+    /// Сама франшиза истории себе очков не даёт.
+    pub fn signals(&self, titles: &[TitleSignal]) -> HashMap<i64, Signal> {
         let mut groups: HashMap<i64, Vec<&TitleSignal>> = HashMap::new();
         for t in titles {
             groups
@@ -69,27 +109,43 @@ impl CoWatch {
                 .or_default()
                 .push(t);
         }
-        let mut out: HashMap<i64, f64> = HashMap::new();
+        let mut out: HashMap<i64, (f64, f64, &str)> = HashMap::new();
         for (own, ts) in &groups {
-            let mut best: HashMap<i64, f64> = HashMap::new();
+            let mut best: HashMap<i64, (f64, &str)> = HashMap::new();
             for t in ts {
                 for (key, rank) in self.lists.get(&t.title_id).into_iter().flatten() {
                     if key == own {
                         continue;
                     }
-                    let v = best.entry(*key).or_default();
-                    *v = v.max(decay(*rank));
+                    let v = best.entry(*key).or_insert((0.0, t.name.as_str()));
+                    if decay(*rank) > v.0 {
+                        *v = (decay(*rank), t.name.as_str());
+                    }
                 }
             }
             if best.is_empty() {
                 continue;
             }
             let weight = franchise_activity(ts);
-            for (key, v) in best {
-                *out.entry(key).or_default() += weight * v;
+            for (key, (v, name)) in best {
+                let e = out.entry(key).or_insert((0.0, 0.0, name));
+                e.0 += weight * v;
+                if weight * v > e.1 {
+                    (e.1, e.2) = (weight * v, name);
+                }
             }
         }
-        out
+        out.into_iter()
+            .map(|(k, (score, _, from))| {
+                (
+                    k,
+                    Signal {
+                        score,
+                        from: from.to_string(),
+                    },
+                )
+            })
+            .collect()
     }
 }
 
@@ -141,6 +197,32 @@ mod tests {
         let weak = franchise_activity(&[&titles[2]]);
         assert!((s[&20] - (strong * decay(9) + weak)).abs() < 1e-9, "{s:?}");
         assert_eq!(cw.covered(&titles), 3);
+    }
+
+    /// Источник вклада — тайтл истории с самым большим вкладом; нормировка — на лучший кандидат; добавка снимает штраф ниши пропорционально сигналу.
+    #[test]
+    fn the_strongest_title_explains_the_signal_and_the_bonus_lifts_the_niche_penalty() {
+        let cw = CoWatch::from_lists(HashMap::from([(101, vec![(20, 9)]), (201, vec![(20, 0)])]));
+        let titles = [
+            title(101, Some(1), Status::Completed),
+            title(201, Some(2), Status::Completed),
+        ];
+        let s = cw.signals(&titles);
+        assert_eq!(s[&20].from, "t201", "место 0 весит больше места 9");
+        let norm = normalized(&s, &[20, 30]);
+        assert_eq!(norm, vec![1.0, 0.0], "у кандидата без списков сигнала нет");
+        assert!((bonus(1.0, 0.0, WEIGHT) - WEIGHT).abs() < 1e-12);
+        assert!((bonus(0.5, 1.0, WEIGHT) - (0.5 * WEIGHT + NICHE_PENALTY * 0.5)).abs() < 1e-12);
+        assert_eq!(
+            bonus(0.0, 1.0, WEIGHT),
+            0.0,
+            "без сигнала штраф ниши остаётся"
+        );
+        assert!(
+            normalized(&HashMap::new(), &[1, 2])
+                .iter()
+                .all(|v| *v == 0.0)
+        );
     }
 
     #[test]

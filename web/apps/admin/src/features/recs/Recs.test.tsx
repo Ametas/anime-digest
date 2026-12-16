@@ -33,7 +33,7 @@ describe('оценка подбора в админке', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Запустить оценку' }));
     const table = await screen.findByRole('table', { name: 'Оценка подбора' });
     expect(calls.some((c) => c.path === '/v1/admin/recommendations/evaluation')).toBe(true);
-    for (const name of ['Случайно', 'По популярности', 'По оценке каталога', 'Только сходство, 40 соседей', 'Сходство (40) + популярность 0,30', 'Подбор целиком (боевой']) {
+    for (const name of ['Случайно', 'По популярности', 'По оценке каталога', 'Только сходство, 40 соседей', 'Сходство (40) + популярность 0,30', 'Подбор целиком без «с этим смотрят»']) {
       expect(table).toHaveTextContent(name);
     }
     expect(table).toHaveTextContent('0,92');
