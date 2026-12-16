@@ -269,7 +269,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 
 **Тесты.** `make test` гоняет интеграционные тесты на настоящих Postgres и Redis (источники замоканы локальным HTTP-сервером; реальной сети в тестах нет):
 `api/tests/{catalog,catalog_admin,ingest,providers,import_sources,diary,diary_stats,diary_import}.rs`, юнит-тесты правил и экранов, тесты бота на заглушках. Замер производительности на ~100 тыс. записей —
-`cargo test --features db-tests --test diary_perf -- --ignored --nocapture`.
+`cargo test --features db-tests --test it diary_perf:: -- --ignored --nocapture`.
 
 ## Источники метаданных каталога
 
@@ -405,6 +405,15 @@ docker compose up -d --build api bot-reminders
 части нашего крейта. Кеш сбрасывает `docker builder prune` — тогда одна сборка снова полная. Тесты (`api/tests`)
 в контекст сборки не входят. Профиль задаёт `API_CARGO_PROFILE` в `.env`: `release` (по умолчанию) или `fast`
 (наш крейт с `opt-level = 1`, для частых выкладок).
+
+## Тесты Rust
+
+Интеграционные тесты — один бинарник `it` (`api/tests/it/`, модуль на файл): библиотека линкуется один раз, а не по разу
+на файл, а тесты разных файлов идут в общем пуле потоков. Часть тестов: `cargo test --features db-tests --test it friends::`.
+`make test` и `make test-db` поднимают одноразовый Postgres и сначала применяют миграции к его `template1`
+(`api/tests/template_db.rs`, только при `TEST_DB_TEMPLATE=1`): база каждого `#[sqlx::test]` копируется из шаблона
+за ~0,1 с вместо прогона всех миграций. Тесты в основном ждут Postgres, поэтому потоков не меньше восьми
+(`RUST_TEST_THREADS`). У зависимостей в тестовой сборке нет отладочной информации, у нашего крейта — только номера строк.
 
 ## Бэкапы
 

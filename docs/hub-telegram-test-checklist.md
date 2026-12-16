@@ -65,7 +65,7 @@ Telegram может прислать `successful_payment` повторно (по
       Telegram доставит апдейт заново (long polling не подтверждён). Ожидание: **одна** запись в `payments`, одна подписка, один
       `payment.recorded` в стриме; бот повторно пишет то же подтверждение.
 - [ ] Если повторной доставки добиться не получилось, повторите проверку «руками»: отправьте в API тот же `telegram_payment_charge_id`
-      (см. тест `parallel_duplicate_deliveries_create_one_payment_and_one_subscription` в `api/tests/hub_payments.rs`) и убедитесь, что ответ `duplicate: true`. Запишите, что доставки в
+      (см. тест `parallel_duplicate_deliveries_create_one_payment_and_one_subscription` в `api/tests/it/hub_payments.rs`) и убедитесь, что ответ `duplicate: true`. Запишите, что доставки в
       тестовой среде повторить не удалось.
 - [ ] API недоступен: `docker compose stop api`, оплатите, `docker compose start api`. Бот пишет «платёж активируется в ближайшие минуты»,
       затем (до 30 секунд после старта API) тариф активируется и приходит подтверждение. В Redis очередь `pending` пуста.

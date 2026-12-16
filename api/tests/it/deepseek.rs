@@ -1,0 +1,141 @@
+//! Клиент DeepSeek (OpenAI-совместимый протокол) против сервера-заглушки: адрес, заголовок ключа, тело запроса, разбор ответа, ошибки.
+//! База данных не нужна.
+
+use crate::common;
+
+use anime_api::services::llm::{ChatRequest, Llm, LlmConfig, LlmError, Role, Turn};
+use common::mock::{Mock, Reply};
+
+fn llm(mock: &Mock) -> (Llm, anime_api::services::llm::ModelSpec) {
+    let vars = [
+        ("DEEPSEEK_API_KEY", "sk-test-deepseek"),
+        ("DEEPSEEK_MODEL", "deepseek-v4.1-flash-1214-uncensored"),
+        ("DEEPSEEK_BASE_URL", &format!("{}/v1", mock.url)),
+        ("DEEPSEEK_PRICE_IN", "0.1"),
+        ("DEEPSEEK_PRICE_OUT", "0.4"),
+        ("DEEPSEEK_RETRY_MS", "1"),
+    ];
+    let cfg = LlmConfig::from_vars(&|k| {
+        vars.iter()
+            .find(|(key, _)| *key == k)
+            .map(|(_, v)| v.to_string())
+    })
+    .unwrap();
+    let model = cfg
+        .model("deepseek:deepseek-v4.1-flash-1214-uncensored")
+        .unwrap()
+        .clone();
+    (Llm::new(cfg), model)
+}
+
+fn request() -> ChatRequest {
+    ChatRequest {
+        system: vec!["Ты друг-знаток аниме.".into()],
+        turns: vec![Turn {
+            role: Role::User,
+            text: "Посоветуй что-нибудь".into(),
+        }],
+        max_tokens: 300,
+        effort: None,
+    }
+}
+
+#[tokio::test]
+async fn the_request_goes_to_chat_completions_with_the_bearer_key_and_the_answer_is_priced() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![Reply::json(
+            r#"{"choices":[{"message":{"content":"Фрирен.","reasoning_content":"думаю"},"finish_reason":"stop"}],
+                "usage":{"prompt_tokens":2000,"completion_tokens":100,"prompt_cache_hit_tokens":1500}}"#,
+        )],
+    );
+    let (llm, model) = llm(&mock);
+    let reply = llm.chat(&model, &request()).await.unwrap();
+    assert_eq!(reply.text, "Фрирен.");
+    assert_eq!(reply.usage.cache_read, 1500);
+    assert_eq!(reply.usage.input, 500);
+    // 500·0,1 + 100·0,4 + 1500·0,1 (кэш по цене входа) на миллион токенов
+    let cost = reply.usage.cost(model.price).unwrap();
+    assert!((cost - 0.00024).abs() < 1e-9, "{cost}");
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 1);
+    let auth = seen[0]
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+        .map(|(_, v)| v.as_str());
+    assert_eq!(auth, Some("Bearer sk-test-deepseek"));
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["model"], "deepseek-v4.1-flash-1214-uncensored");
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert_eq!(body["messages"][1]["content"], "Посоветуй что-нибудь");
+}
+
+#[tokio::test]
+async fn a_wrong_key_or_model_is_an_api_error_with_the_status_and_no_key_in_the_text() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![Reply {
+            status: 403,
+            ..Reply::json(r#"{"error":{"code":"model_not_allowed"}}"#)
+        }],
+    );
+    let (llm, model) = llm(&mock);
+    let err = llm.chat(&model, &request()).await.unwrap_err();
+    assert!(matches!(err, LlmError::Api { status: 403, .. }), "{err}");
+    assert!(!err.to_string().contains("sk-test-deepseek"));
+}
+
+fn ok_reply() -> Reply {
+    Reply::json(
+        r#"{"choices":[{"message":{"content":"ок"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":1}}"#,
+    )
+}
+
+#[tokio::test]
+async fn overload_answers_are_retried_until_the_service_recovers() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![
+            Reply::status(429),
+            Reply {
+                status: 503,
+                ..Reply::json(r#"{"error":"The server is temporarily busy.","retry_after":0}"#)
+            },
+            ok_reply(),
+        ],
+    );
+    let (llm, model) = llm(&mock);
+    let reply = llm.chat(&model, &request()).await.unwrap();
+    assert_eq!(reply.text, "ок");
+    assert_eq!(
+        mock.count("POST /v1/chat/completions"),
+        3,
+        "две перегрузки и успех"
+    );
+}
+
+#[tokio::test]
+async fn a_service_that_never_recovers_gives_a_transient_error_after_the_attempts_and_a_wrong_key_is_not_retried()
+ {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![Reply::status(503)]);
+    let (llm, model) = llm(&mock);
+    let err = llm.chat(&model, &request()).await.unwrap_err();
+    assert!(err.is_transient(), "{err}");
+    assert_eq!(mock.count("POST /v1/chat/completions"), 8);
+
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![Reply::status(401)]);
+    let (llm, model) = self::llm(&mock);
+    let err = llm.chat(&model, &request()).await.unwrap_err();
+    assert!(!err.is_transient(), "{err}");
+    assert_eq!(
+        mock.count("POST /v1/chat/completions"),
+        1,
+        "неверный ключ повтором не лечится"
+    );
+}

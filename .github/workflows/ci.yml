@@ -56,8 +56,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: api
+      - name: "Шаблон тестовых баз: миграции один раз в template1 одноразового Postgres"
+        working-directory: api
+        env:
+          TEST_DB_TEMPLATE: "1"
+        run: cargo test --features db-tests --test template_db
       - name: "Тесты схемы, API, платежей и worker на настоящих Postgres и Redis"
         working-directory: api
+        # тесты в основном ждут Postgres и заглушки: потоков больше, чем ядер у раннера
+        env:
+          RUST_TEST_THREADS: "8"
         run: cargo test --features db-tests
       - uses: actions/cache@v4
         id: sqlx-cli

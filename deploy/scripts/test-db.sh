@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Интеграционные тесты с настоящими Postgres и Redis.
-#   `make test-db` — схема БД (api/tests/db.rs);
+#   `make test-db` — схема БД (api/tests/it/db.rs);
 #   `make test`    — TEST_MODE=all: все тесты Rust (в том числе API и worker) и Go (redisconsumer с настоящим Redis).
 # Если заданы DATABASE_URL / TEST_REDIS_URL — используем их (так в CI). Иначе поднимаем временные контейнеры
 # на случайных локальных портах и убираем их по выходу. Образы: PG_IMAGE (как в compose), REDIS_IMAGE.
@@ -27,6 +27,8 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 
   port="$(docker port "$name" 5432/tcp | head -n1 | sed 's/.*://')"
   export DATABASE_URL="postgres://postgres:test@127.0.0.1:${port}/postgres"
+  # Postgres одноразовый: миграции один раз в template1, базы тестов копируются из него (api/tests/template_db.rs)
+  export TEST_DB_TEMPLATE=1
   echo "Postgres: $image на 127.0.0.1:${port}"
 fi
 
@@ -44,8 +46,12 @@ if [[ "$mode" == "all" && -z "${TEST_REDIS_URL:-}" ]]; then
   echo "Redis: $rimage на 127.0.0.1:${rport}"
 fi
 
+# Тесты в основном ждут Postgres и заглушки, а не процессор: потоков не меньше восьми даже на четырёх ядрах (на 4 ядрах 105 → 79 с)
+threads=$(nproc 2>/dev/null || echo 4); (( threads < 8 )) && threads=8
+export RUST_TEST_THREADS="${RUST_TEST_THREADS:-$threads}"
+(cd api && cargo test --features db-tests --test template_db)
 if [[ "$mode" == "db" ]]; then
-  (cd api && cargo test --features db-tests --test db "$@")
+  (cd api && cargo test --features db-tests --test it db:: "$@")
 else
   (cd api && cargo test --features db-tests "$@")
   for m in libs/go bots/*/; do
