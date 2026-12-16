@@ -870,6 +870,9 @@ type BatchPreview struct {
 	// EstimatedCost Оценка расхода, доллары; `null`, если цена модели неизвестна. Это прикидка, точный расход покажет прогон.
 	EstimatedCost *float64 `json:"estimated_cost"`
 
+	// GivenUp Сколько тайтлов выборки не размечено и в разметку больше не идут: они дважды закончились ошибкой разбора ответа (временные сбои не считаются).
+	GivenUp int64 `json:"given_up"`
+
 	// MaxTitles Потолок тайтлов за один запуск.
 	MaxTitles int64 `json:"max_titles"`
 

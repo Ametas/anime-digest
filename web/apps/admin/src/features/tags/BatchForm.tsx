@@ -53,7 +53,10 @@ export function BatchForm() {
         <Button type="button" variant="ghost" loading={preview.isFetching} disabled={!chosen} onClick={() => setAsked(key)}>{t('tags.batch.estimate')}</Button>
         {p && (
           <>
-            <p className={styles.hint}>{t('tags.batch.summary', { titles: p.titles, total: p.pending_total, cost: p.estimated_cost == null ? '—' : money(p.estimated_cost) })}</p>
+            <>
+              <p className={styles.hint}>{t('tags.batch.summary', { titles: p.titles, total: p.pending_total, cost: p.estimated_cost == null ? '—' : money(p.estimated_cost) })}</p>
+              {p.given_up > 0 && <p className={styles.hint}>{t('tags.batch.givenUp', { count: p.given_up })}</p>}
+            </>
             <Button
               type="button"
               loading={start.isPending}

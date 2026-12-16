@@ -1247,6 +1247,11 @@ export interface components {
             estimated_cost?: number | null;
             /**
              * Format: int64
+             * @description Сколько тайтлов выборки не размечено и в разметку больше не идут: они дважды закончились ошибкой разбора ответа (временные сбои не считаются).
+             */
+            given_up: number;
+            /**
+             * Format: int64
              * @description Потолок тайтлов за один запуск.
              */
             max_titles: number;

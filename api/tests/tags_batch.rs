@@ -246,6 +246,16 @@ async fn a_failed_title_gets_one_more_try_and_is_then_left_alone(pool: PgPool) {
         )
         .await;
     assert_eq!(none.status, StatusCode::CONFLICT, "{:?}", none.body);
+    // предпросмотр прямо говорит, сколько тайтлов выпало из выборки после двух неудач
+    let p = rig
+        .get(&format!("/v1/admin/tags/batch/preview?model={SONNET}"))
+        .await;
+    assert_eq!(
+        (p.body["titles"].as_i64(), p.body["given_up"].as_i64()),
+        (Some(0), Some(1)),
+        "{:?}",
+        p.body
+    );
 
     let wrong = rig.get("/v1/admin/tags/batch/preview?model=nope").await;
     assert_eq!(wrong.status, StatusCode::NOT_FOUND, "{:?}", wrong.body);
@@ -383,6 +393,52 @@ async fn portions_are_cut_by_the_configured_group_size(pool: PgPool) {
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     finished(&rig, r.body["id"].as_i64().unwrap()).await;
     assert_eq!(rig.requests("generateContent").len(), 3);
+}
+
+/// Ошибки перегрузки, записанные до метки `transient:`, миграция 0049 помечает задним числом, и тайтл не выпадает из выборки после двух таких сбоев.
+#[sqlx::test]
+async fn legacy_overload_errors_are_relabelled_and_do_not_count_as_attempts(pool: PgPool) {
+    let rig = common::admin_rig::rig(pool, &[]).await;
+    let id = rig.catalog_title(8501, 300).await;
+    for n in 0..2 {
+        let run: i64 = sqlx::query_scalar(
+            "insert into catalog.tag_runs (model, vocab_version, mode, planned, status) values ('deepseek:m', 'v2', 'batch', 1, 'done') returning id",
+        )
+        .fetch_one(&rig.app.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into catalog.tag_run_titles (run_id, title_id, error) values ($1, $2, $3)",
+        )
+        .bind(run)
+        .bind(id)
+        .bind(if n == 0 {
+            "deepseek answered 429: <html>"
+        } else {
+            "deepseek answered 503: {}"
+        })
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    }
+    let url = format!("/v1/admin/tags/batch/preview?model={SONNET}");
+    let preview = || rig.get(&url);
+    assert_eq!(
+        preview().await.body["given_up"],
+        1,
+        "до миграции два сбоя вычёркивают тайтл"
+    );
+    sqlx::raw_sql(include_str!("../migrations/0049_tag_errors_transient.sql"))
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    let p = preview().await;
+    assert_eq!(
+        (p.body["titles"].clone(), p.body["given_up"].clone()),
+        (json!(1), json!(0)),
+        "{:?}",
+        p.body
+    );
 }
 
 /// Перегрузка поставщика не должна навсегда вычёркивать тайтл: временные сбои помечаются и не считаются попытками, а настоящие (не разобранный ответ) считаются.
