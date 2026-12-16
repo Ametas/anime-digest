@@ -11,7 +11,7 @@ use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, cli
 
 const NAME: &str = "deepseek";
 
-pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
+pub fn body(cfg: &LlmConfig, model: &ModelSpec, req: &ChatRequest) -> Value {
     let mut messages = Vec::with_capacity(req.turns.len() + 1);
     // стабильная часть одним системным сообщением: так её принимают все OpenAI-совместимые серверы, а префикс остаётся неизменным для кэша
     if !req.system.is_empty() {
@@ -23,7 +23,15 @@ pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
             "content": t.text,
         })
     }));
-    json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false })
+    let mut body = json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false });
+    // по умолчанию у DeepSeek размышления включены с глубиной high: ответ занимает секунды и сотни токенов сверху; настройки из `.env` их выключают или ограничивают
+    if let Some(on) = cfg.deepseek_thinking {
+        body["thinking"] = json!({ "type": if on { "enabled" } else { "disabled" } });
+    }
+    if let Some(effort) = &cfg.deepseek_reasoning_effort {
+        body["reasoning_effort"] = json!(effort);
+    }
+    body
 }
 
 /// Текст сообщения: строка, а у части серверов — список частей с `text`.
@@ -78,7 +86,7 @@ pub async fn chat(
     let resp = http
         .post(format!("{}/chat/completions", cfg.deepseek_url))
         .bearer_auth(key)
-        .json(&body(model, req))
+        .json(&body(cfg, model, req))
         .send()
         .await
         .map_err(|e| LlmError::Transport {
@@ -109,6 +117,16 @@ mod tests {
     use super::*;
     use crate::services::llm::{Provider, Turn};
 
+    fn config(pairs: &[(&str, &str)]) -> LlmConfig {
+        LlmConfig::from_vars(&|k| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == k)
+                .map(|(_, v)| v.to_string())
+        })
+        .unwrap()
+    }
+
     fn spec() -> ModelSpec {
         ModelSpec {
             id: "deepseek:m".into(),
@@ -121,6 +139,7 @@ mod tests {
     #[test]
     fn the_body_joins_the_system_blocks_and_maps_roles() {
         let b = body(
+            &config(&[]),
             &spec(),
             &ChatRequest {
                 system: vec!["роль".into(), "профиль".into()],
@@ -152,8 +171,38 @@ mod tests {
             (json!(70), json!(false))
         );
         assert!(
-            b.get("reasoning_effort").is_none(),
-            "усилие модели не задаётся"
+            b.get("reasoning_effort").is_none() && b.get("thinking").is_none(),
+            "по умолчанию настроек размышлений нет"
+        );
+    }
+
+    #[test]
+    fn thinking_settings_from_the_env_go_into_the_body() {
+        let req = ChatRequest {
+            system: vec![],
+            turns: vec![Turn {
+                role: Role::User,
+                text: "а".into(),
+            }],
+            max_tokens: 10,
+            effort: None,
+        };
+        let off = body(&config(&[("DEEPSEEK_THINKING", "disabled")]), &spec(), &req);
+        assert_eq!(off["thinking"]["type"], "disabled");
+        let max = body(
+            &config(&[
+                ("DEEPSEEK_THINKING", "enabled"),
+                ("DEEPSEEK_REASONING_EFFORT", "max"),
+            ]),
+            &spec(),
+            &req,
+        );
+        assert_eq!(
+            (
+                max["thinking"]["type"].clone(),
+                max["reasoning_effort"].clone()
+            ),
+            (json!("enabled"), json!("max"))
         );
     }
 
