@@ -36,6 +36,8 @@ dependencies = [
 name = "anime-api"
 version = "0.1.0"
 dependencies = [
+ "anime-llm",
+ "anime-providers",
  "anyhow",
  "async-trait",
  "axum",
@@ -62,6 +64,40 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "anime-llm"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
+name = "anime-providers"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "http",
+ "redis",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
  "url",
  "utoipa",
  "uuid",

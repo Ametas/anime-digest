@@ -1,0 +1,23 @@
+[package]
+name = "anime-providers"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Источники метаданных каталога (Shikimori, AniList, MAL, AniLiberty, Annict, Kitsu, YummyAnime): клиенты, разбор записей, общий лимитер
+# и выключатель в Redis, настройки из окружения. Без базы: то, что пишет в неё (выключатели в админке), живёт в приложении.
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+http = { workspace = true }
+redis = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }

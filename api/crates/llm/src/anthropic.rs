@@ -140,7 +140,7 @@ pub async fn chat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::llm::{Provider, Turn};
+    use crate::{Provider, Turn};
 
     fn spec() -> ModelSpec {
         ModelSpec {

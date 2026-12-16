@@ -13,12 +13,8 @@ use sqlx::PgConnection;
 
 use crate::error::ApiError;
 
-/// Жанры 18+: Hentai 12/59, Doujinshi 61, Erotica 539/540, Yaoi 33/65, Yuri 34/75.
-pub const ADULT_GENRE_IDS: [i64; 9] = [12, 59, 61, 539, 540, 33, 65, 34, 75];
-
-pub fn is_adult_genre(shikimori_genre_id: i64) -> bool {
-    ADULT_GENRE_IDS.contains(&shikimori_genre_id)
-}
+// Жанры 18+ по id Shikimori: список живёт рядом с разбором записей источника (крейт провайдеров его использует), здесь — тот же список.
+pub use anime_providers::adult::{ADULT_GENRE_IDS, is_adult_genre};
 
 /// Тайтл исключён флагами 18+ или скрыт — Rust-вариант SQL-условия `excluded!` (флаги прочитаны вместе с записью источника).
 /// Единственное место этой проверки: «проверен ли тайтл воркером» (`synced_at`) каждое место решает отдельно.

@@ -569,11 +569,9 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
                 .collect()
         })
         .unwrap_or_default();
-    let adult_genre = genres.iter().any(|g| {
-        g.key
-            .parse::<i64>()
-            .is_ok_and(crate::services::catalog::visibility::is_adult_genre)
-    });
+    let adult_genre = genres
+        .iter()
+        .any(|g| g.key.parse::<i64>().is_ok_and(crate::adult::is_adult_genre));
     // Голос Shikimori: цензурируемый тайтл, рейтинг rx или жанр из списка 18+. `r_plus` здесь не голос: его учитывает слияние по настройке.
     let adult = Some(censored == Some(true) || rating == Some("rx") || adult_genre);
 

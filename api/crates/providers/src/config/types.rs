@@ -1,4 +1,4 @@
-use crate::services::providers::gate::GateConfig;
+use crate::gate::GateConfig;
 use std::{
     collections::HashMap,
     fmt,
