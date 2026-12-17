@@ -15,3 +15,8 @@
     padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
   }
 }
+
+/* открытый экран у гостя: без капсулы навигации, поэтому без отступа под неё */
+.guest { position: relative; z-index: 1; min-width: 0; padding-block: 16px 72px; padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px)); }
+
+.guestHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1240px; margin: 0 auto 20px; }

@@ -15,6 +15,7 @@ pub mod franchise_link;
 pub mod ingest;
 pub mod merge;
 pub mod personal;
+pub mod public;
 pub mod side_flags;
 pub mod similar;
 pub mod slug;

@@ -4,6 +4,7 @@ import { Button, SkeletonRows } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { EntryPanel, FactTiles, TitleCover, useEntry, useEntryPreview, useOpenTitle } from '../diary';
 import { useAddToDiary } from '../search';
+import { LOGIN_PAGE } from '../session';
 import styles from './TitleScreen.module.css';
 
 type Card = components['schemas']['TitleCard'];
@@ -27,8 +28,19 @@ function DiaryActions({ id }: { id: number }) {
   return <EntryPanel entry={shown} saving={saving} />;
 }
 
-/** Верх страницы тайтла: хлебные крошки, обложка, название и оригинал, плитки фактов и запись дневника. */
-export function TitleHero({ card }: { card: Card }) {
+/** У гостя вместо записи дневника — вход: дневник, оценки и подбор только с аккаунтом. */
+function GuestActions() {
+  const { t } = useTranslation('site');
+  return (
+    <div className={styles.add}>
+      <Button variant="fill" onClick={() => window.location.assign(LOGIN_PAGE)}>{t('guest.addToDiary')}</Button>
+      <span className={styles.hint}>{t('guest.why')}</span>
+    </div>
+  );
+}
+
+/** Верх страницы тайтла: хлебные крошки, обложка, название и оригинал, плитки фактов и запись дневника (у гостя — вход). */
+export function TitleHero({ card, guest }: { card: Card; guest: boolean }) {
   const { t } = useTranslation('site');
   const { openFranchise } = useOpenTitle();
   const { title } = card;
@@ -38,7 +50,7 @@ export function TitleHero({ card }: { card: Card }) {
       <nav aria-label={t('titlePage.crumbs')}>
         <ol className={styles.crumbs}>
           <li><Link to="/search">{t('nav.search')}</Link></li>
-          {title.franchise_id != null && (
+          {title.franchise_id != null && !guest && (
             <li><Button variant="link" size="sm" onClick={() => openFranchise(title.franchise_id!)}>{t('titlePage.franchiseCrumb')}</Button></li>
           )}
           <li aria-current="page">{kind ?? title.name}</li>
@@ -52,7 +64,7 @@ export function TitleHero({ card }: { card: Card }) {
             {title.name_orig !== title.name && <p className={styles.alt}>{title.name_orig}</p>}
           </div>
           <FactTiles card={card} />
-          <DiaryActions id={title.id} />
+          {guest ? <GuestActions /> : <DiaryActions id={title.id} />}
         </div>
       </div>
     </header>

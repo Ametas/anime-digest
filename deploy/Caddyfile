@@ -75,7 +75,7 @@
 	handle_path /api/* {
 		# Вход через Telegram, выход, состояние админского доступа и открытие админской сессии (passkey) — для обычной сессии сайта.
 		# `/v1/auth/admin/logout` — выход из админской сессии; `/v1/auth/admin/verify` (проверка шлюза) наружу не выставляем.
-		@public path /v1/me /v1/me/* /v1/catalog/* /v1/achievements/art/* /v1/plans /v1/site/appearance /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
+		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/site/appearance /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
 		handle @public {
 			reverse_proxy api:8080 {
 				# Служебные заголовки ботов из браузера не принимаем вообще: сайт ходит только по сессии (cookie).
@@ -100,6 +100,41 @@
 		handle {
 			respond "not found" 404
 		}
+	}
+
+	# Поисковикам: открыты только страницы тайтлов и статика сайта, остальное — за входом. Карта сайта — от API (адреса из Host).
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<TXT
+			User-agent: *
+			Allow: /anime/
+			Allow: /assets/
+			Disallow: /
+			Sitemap: https://{host}/sitemap.xml
+			TXT 200
+	}
+
+	handle /sitemap.xml {
+		rewrite * /v1/public/sitemap.xml
+		reverse_proxy api:8080 {
+			header_up -X-Service-Token
+			header_up -X-On-Behalf-Of
+			header_up -X-Admin-Id
+		}
+	}
+
+	# Страница тайтла `/anime/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
+	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/anime/{id}`. В подзапрос
+	# идёт только id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
+	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»).
+	@anime path_regexp anime ^/anime/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
+	handle @anime {
+		import app_csp
+		header Cache-Control "no-cache"
+		root * /srv/site
+		rewrite * /anime.html
+		templates
+		file_server
 	}
 
 	# Страница возврата из Telegram: полная загрузка отдельной точки входа.
@@ -150,5 +185,17 @@
 		root * /srv/site
 		try_files {path} /index.html
 		file_server
+	}
+
+	# Тайтла нет (`httpError 404` в шаблоне страницы тайтла): обычная оболочка сайта с кодом 404, экран сам скажет «Такого тайтла нет».
+	handle_errors 404 {
+		@anime_missing path /anime/*
+		handle @anime_missing {
+			import app_csp
+			header Cache-Control "no-cache"
+			root * /srv/site
+			rewrite * /index.html
+			file_server
+		}
 	}
 }

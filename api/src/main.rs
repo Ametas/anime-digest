@@ -63,6 +63,7 @@ async fn main() -> Result<()> {
         limiter,
         providers,
         llm,
+        public_cache: Default::default(),
     };
     {
         let (db, providers) = (state.db.clone(), state.providers.clone());

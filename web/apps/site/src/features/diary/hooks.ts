@@ -242,21 +242,35 @@ export function useEntry(titleId: number | null) {
   });
 }
 
-/** Карточка тайтла каталога (с записью дневника, если она есть): для тайтлов, которых в дневнике ещё нет, например из расписания. */
-export function useTitleCard(id: number | null) {
+/** Карточка тайтла каталога (с записью дневника, если она есть): для тайтлов, которых в дневнике ещё нет, например из расписания.
+ * `guest` — без входа: публичная ручка, без записи дневника и личных настроек. */
+export function useTitleCard(id: number | null, guest = false) {
   return useQuery({
-    queryKey: [...KEY, 'card', id],
+    queryKey: [...KEY, 'card', id, guest],
     enabled: id != null,
-    queryFn: async () => (await createSiteClient().GET('/v1/catalog/titles/{id}', { params: { path: { id: id! } } })).data!,
+    queryFn: async ({ signal }) => {
+      const client = createSiteClient();
+      const res = guest
+        ? await client.GET('/v1/public/titles/{id}', { signal, params: { path: { id: id! } } })
+        : await client.GET('/v1/catalog/titles/{id}', { signal, params: { path: { id: id! } } });
+      return res.data!;
+    },
   });
 }
 
-/** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. `mainOnly` — только основная история (по умолчанию как в настройках). */
-export function useFranchise(id: number | null | undefined, mainOnly?: boolean) {
+/** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. `mainOnly` — только основная история
+ * (по умолчанию как в настройках); `guest` — без входа: публичная ручка, без отметок дневника. */
+export function useFranchise(id: number | null | undefined, mainOnly?: boolean, guest = false) {
   return useQuery({
-    queryKey: [...KEY, 'franchise', id, mainOnly ?? null],
+    queryKey: [...KEY, 'franchise', id, mainOnly ?? null, guest],
     enabled: id != null,
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises/{id}', { params: { path: { id: id! }, query: { main_only: mainOnly } } })).data!,
+    queryFn: async ({ signal }) => {
+      const client = createSiteClient();
+      const res = guest
+        ? await client.GET('/v1/public/franchises/{id}', { signal, params: { path: { id: id! }, query: { main_only: mainOnly } } })
+        : await client.GET('/v1/me/diary/franchises/{id}', { signal, params: { path: { id: id! }, query: { main_only: mainOnly } } });
+      return res.data!;
+    },
   });
 }
 

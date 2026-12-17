@@ -4676,6 +4676,12 @@ type GetScheduleParams struct {
 	Kind *ScheduleKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// GetPublicFranchiseParams defines parameters for GetPublicFranchise.
+type GetPublicFranchiseParams struct {
+	// MainOnly Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.
+	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
+}
+
 // SiteNewsParams defines parameters for SiteNews.
 type SiteNewsParams struct {
 	// Limit 1..=50, по умолчанию 20.
@@ -6590,6 +6596,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicFranchise Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
+	//
+	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
+	GetPublicFranchise(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+	//
+	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
+	//
+	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
+	GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
+	//
+	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
+	GetPublicTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitleSimilar «С этим смотрят» без входа.
+	//
+	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
+	GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Get Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -10640,6 +10672,82 @@ func (c *Client) Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http
 // Corresponds with GET /v1/plans (the `ListPlans` operationId).
 func (c *Client) ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicFranchise Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
+//
+// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
+func (c *Client) GetPublicFranchise(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicFranchiseRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+//
+// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
+func (c *Client) GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitlePageRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
+//
+// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
+func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicSitemapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
+//
+// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
+func (c *Client) GetPublicTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitleSimilar «С этим смотрят» без входа.
+//
+// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
+func (c *Client) GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleSimilarRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -18656,6 +18764,196 @@ func NewListPlansRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicFranchiseRequest constructs an http.Request for the GetPublicFranchise method
+func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFranchiseParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/franchises/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MainOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "main_only", *params.MainOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
+func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/pages/anime/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicSitemapRequest constructs an http.Request for the GetPublicSitemap method
+func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/sitemap.xml"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicTitleRequest constructs an http.Request for the GetPublicTitle method
+func NewGetPublicTitleRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicTitleSimilarRequest constructs an http.Request for the GetPublicTitleSimilar method
+func NewGetPublicTitleSimilarRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/" + pathParam0 + "/similar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetRequest constructs an http.Request for the Get method
 func NewGetRequest(server string) (*http.Request, error) {
 	var err error
@@ -20701,6 +20999,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPlansResponse, error)
+
+	// GetPublicFranchiseWithResponse Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
+	GetPublicFranchiseWithResponse(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*GetPublicFranchiseResponse, error)
+
+	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
+
+	// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
+	GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error)
+
+	// GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
+	GetPublicTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error)
+
+	// GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
+	GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error)
 
 	// GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -30687,6 +31021,253 @@ func (r ListPlansResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicFranchiseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FranchiseView
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicFranchiseResponse) GetJSON200() *FranchiseView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicFranchiseResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicFranchiseResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicFranchiseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicFranchiseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicFranchiseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicFranchiseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicTitlePageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicTitlePageResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicTitlePageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicTitlePageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicTitlePageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicTitlePageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicSitemapResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPublicSitemapResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicSitemapResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicSitemapResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicSitemapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicSitemapResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicSitemapResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicTitleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleCard
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicTitleResponse) GetJSON200() *TitleCard {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicTitleResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicTitleResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicTitleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicTitleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicTitleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicTitleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicTitleSimilarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SimilarTitles
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicTitleSimilarResponse) GetJSON200() *SimilarTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicTitleSimilarResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicTitleSimilarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicTitleSimilarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicTitleSimilarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicTitleSimilarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -34202,6 +34783,72 @@ func (c *ClientWithResponses) ListPlansWithResponse(ctx context.Context, reqEdit
 		return nil, err
 	}
 	return ParseListPlansResponse(rsp)
+}
+
+// GetPublicFranchiseWithResponse Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
+func (c *ClientWithResponses) GetPublicFranchiseWithResponse(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*GetPublicFranchiseResponse, error) {
+	rsp, err := c.GetPublicFranchise(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicFranchiseResponse(rsp)
+}
+
+// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
+func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
+	rsp, err := c.GetPublicTitlePage(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicTitlePageResponse(rsp)
+}
+
+// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
+func (c *ClientWithResponses) GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error) {
+	rsp, err := c.GetPublicSitemap(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicSitemapResponse(rsp)
+}
+
+// GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
+func (c *ClientWithResponses) GetPublicTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error) {
+	rsp, err := c.GetPublicTitle(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicTitleResponse(rsp)
+}
+
+// GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
+func (c *ClientWithResponses) GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error) {
+	rsp, err := c.GetPublicTitleSimilar(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicTitleSimilarResponse(rsp)
 }
 
 // GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
@@ -41443,6 +42090,178 @@ func ParseListPlansResponse(rsp *http.Response) (*ListPlansResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicFranchiseResponse parses an HTTP response from a GetPublicFranchiseWithResponse call
+func ParseGetPublicFranchiseResponse(rsp *http.Response) (*GetPublicFranchiseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicFranchiseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FranchiseView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicTitlePageResponse parses an HTTP response from a GetPublicTitlePageWithResponse call
+func ParseGetPublicTitlePageResponse(rsp *http.Response) (*GetPublicTitlePageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicTitlePageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicSitemapResponse parses an HTTP response from a GetPublicSitemapWithResponse call
+func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicSitemapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicTitleResponse parses an HTTP response from a GetPublicTitleWithResponse call
+func ParseGetPublicTitleResponse(rsp *http.Response) (*GetPublicTitleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicTitleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicTitleSimilarResponse parses an HTTP response from a GetPublicTitleSimilarWithResponse call
+func ParseGetPublicTitleSimilarResponse(rsp *http.Response) (*GetPublicTitleSimilarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicTitleSimilarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SimilarTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

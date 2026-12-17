@@ -16,6 +16,7 @@ pub mod notify;
 pub mod passkey;
 pub mod payments;
 pub mod profile;
+pub mod public;
 pub mod recommend;
 pub mod recommend_ai;
 pub mod schedule;
@@ -460,11 +461,19 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout-all", post(auth::logout_all))
         .route("/auth/dev-login", post(auth::dev_login));
 
+    // Публичные страницы тайтлов: без входа, только чтение каталога (лимит по IP и кеш в памяти — в самих маршрутах).
+    let public_routes = Router::new()
+        .route("/public/titles/{id}", get(public::title))
+        .route("/public/titles/{id}/similar", get(public::similar))
+        .route("/public/franchises/{id}", get(public::franchise))
+        .route("/public/pages/anime/{id}", get(public::page))
+        .route("/public/sitemap.xml", get(public::sitemap));
+
     Router::new()
         .route("/health", get(system::health))
         .route("/ready", get(system::ready))
         .route("/openapi.json", get(system::openapi_json))
-        .nest("/v1", v1.merge(auth_routes))
+        .nest("/v1", v1.merge(auth_routes).merge(public_routes))
         .fallback(not_found)
         .layer(
             TraceLayer::new_for_http()

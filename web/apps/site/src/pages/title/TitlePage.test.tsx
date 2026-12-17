@@ -26,7 +26,7 @@ const franchise = (mainOnly: boolean) => ({
   ],
 });
 
-function fakeApi(inDiary: boolean) {
+function fakeApi(inDiary: boolean, guest = false) {
   const calls: { method: string; path: string; query: string }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -35,6 +35,14 @@ function fakeApi(inDiary: boolean) {
     calls.push({ method: req.method, path, query: url.search });
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     const missing = () => new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
+    const unauthorized = () => new Response(JSON.stringify({ status: 401, title: 'Unauthorized', type: 'x', code: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
+    if (guest) {
+      if (path === '/v1/me') return unauthorized();
+      if (path === '/v1/public/titles/5') return ok(card);
+      if (path === '/v1/public/titles/5/similar') return ok({ items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
+      if (path === '/v1/public/franchises/7') return ok(franchise(url.searchParams.get('main_only') !== 'false'));
+      return unauthorized();
+    }
     if (path === '/v1/catalog/titles/5') return ok(card);
     if (path === '/v1/catalog/titles/5/similar') return ok({ items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
     if (path === '/v1/me/diary/franchises/7') return ok(franchise(url.searchParams.get('main_only') === 'true'));
@@ -112,5 +120,16 @@ describe('страница тайтла', () => {
     fakeApi(false);
     await renderAt('/anime/steins-gate');
     expect(await screen.findByText('Такого тайтла нет')).toBeInTheDocument();
+  });
+
+  it('гость: данные из публичных ручек, вместо дневника — вход, личных запросов нет', async () => {
+    const calls = fakeApi(false, true);
+    await renderAt('/anime/5-steins-gate');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Добавить в дневник' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Монстр' })).toHaveAttribute('href', '/anime/11-monster');
+    const paths = calls.map((c) => c.path);
+    expect(paths).toContain('/v1/public/titles/5');
+    expect(paths.some((p) => p.startsWith('/v1/catalog/') || p.startsWith('/v1/me/'))).toBe(false);
   });
 });

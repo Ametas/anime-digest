@@ -1,14 +1,18 @@
 import { resetRise, useEnterAnimation } from '@anime-hub/ui';
 import { useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { matchPath, Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
 import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
 import styles from './Layout.module.css';
+import { GuestLayout } from './GuestLayout';
 import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
 
-/** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. */
+/** Экраны, открытые без входа: гость видит их в упрощённом каркасе (`GuestLayout`), а не уходит на страницу входа. */
+const OPEN_PATHS = ['/anime/:ref'];
+
+/** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. Открытые экраны гость видит без них. */
 export function Layout() {
   const path = useLocation().pathname;
   const [seen, setSeen] = useState<string | null>(null);
@@ -18,8 +22,9 @@ export function Layout() {
     resetRise();
   }
   useEnterAnimation(path);
+  const open = OPEN_PATHS.some((p) => matchPath(p, path));
   return (
-    <SessionGate>
+    <SessionGate guest={open ? <GuestLayout /> : undefined}>
       <LookEffects />
       <Rail />
       <TitleSheetHost />

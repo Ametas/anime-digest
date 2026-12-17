@@ -1,0 +1,176 @@
+//! Публичные страницы тайтлов без входа (W22): только каталог и только из базы, HTML для оболочки сайта, карта сайта, лимит по IP.
+//! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+use crate::common;
+
+use anime_api::services::catalog::franchise_link;
+use axum::{
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
+use common::{TestApp, shiki::Fixture};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+/// Запрос без сессии и токена; ответ — статус, `Cache-Control` и тело как текст.
+async fn get(app: &TestApp, path: &str, ip: &str) -> (StatusCode, String, String) {
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(path)
+        .header("host", "anime.example.com")
+        .header("x-forwarded-for", ip)
+        .body(Body::empty())
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let cache = res
+        .headers()
+        .get("cache-control")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, cache, String::from_utf8_lossy(&bytes).to_string())
+}
+
+#[sqlx::test]
+async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let main = app
+        .seed(&Fixture::new(
+            9253,
+            "Steins;Gate",
+            "Врата Штейна",
+            "released",
+        ))
+        .await;
+    let zero = app
+        .seed(&Fixture::new(
+            30484,
+            "Steins;Gate 0",
+            "Врата Штейна 0",
+            "released",
+        ))
+        .await;
+    let hidden = app
+        .seed(&Fixture::new(77, "Hidden One", "Скрытый", "released").genre(12, "Hentai", "Хентай"))
+        .await;
+    sqlx::query("update catalog.titles set description = $2 where id = $1")
+        .bind(main)
+        .bind("Окабэ <b>учёный</b> и {{ httpInclude \"/v1/me\" }} микроволновка.")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mut tx = app.pool.begin().await.unwrap();
+    let fid = franchise_link::link(&mut tx, "shikimori", "sg", &[main, zero])
+        .await
+        .unwrap()
+        .expect("франшиза");
+    tx.commit().await.unwrap();
+
+    // карточка: без входа, без записи дневника, общие кеши могут хранить
+    let (status, cache, body) =
+        get(&app, &format!("/v1/public/titles/{main}"), "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(cache.contains("public"), "{cache}");
+    let card: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(card["title"]["slug"], "steins-gate");
+    assert!(card["entry"].is_null());
+    // хентай не открывается и публично
+    assert_eq!(
+        get(&app, &format!("/v1/public/titles/{hidden}"), "198.51.100.1")
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // франшиза без отметок дневника
+    let (status, _, body) = get(
+        &app,
+        &format!("/v1/public/franchises/{fid}?main_only=false"),
+        "198.51.100.1",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let f: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(f["titles"].as_array().unwrap().len(), 2);
+
+    // HTML для оболочки: заголовок, канонический адрес, экранированное описание (и фигурные скобки — не шаблон Caddy), ссылки на франшизу
+    let (status, _, html) = get(
+        &app,
+        &format!("/v1/public/pages/anime/{main}"),
+        "198.51.100.1",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (head, body) = html.split_once("<!--body-->").expect("две части");
+    assert!(
+        head.contains("<title>Врата Штейна")
+            && head.contains(r#"<link rel="canonical" href="/anime/"#),
+        "{head}"
+    );
+    assert!(body.contains("<h1>Врата Штейна</h1>"), "{body}");
+    assert!(
+        body.contains("&lt;b&gt;учёный&lt;/b&gt;")
+            && !body.contains("{{")
+            && body.contains("&#123;&#123;"),
+        "{body}"
+    );
+    assert!(
+        body.contains(&format!(r#"<a href="/anime/{zero}-steins-gate-0">"#)),
+        "{body}"
+    );
+    // нет тайтла — пустой ответ (Caddy отдаст 404)
+    let (status, _, empty) = get(
+        &app,
+        &format!("/v1/public/pages/anime/{hidden}"),
+        "198.51.100.1",
+    )
+    .await;
+    assert_eq!((status, empty.as_str()), (StatusCode::OK, ""));
+
+    // карта сайта: абсолютные адреса видимых тайтлов
+    let (status, _, xml) = get(&app, "/v1/public/sitemap.xml", "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{xml}");
+    assert!(
+        xml.contains(&format!(
+            "<loc>https://anime.example.com/anime/{main}-steins-gate</loc>"
+        )),
+        "{xml}"
+    );
+    assert!(
+        !xml.contains(&format!("/anime/{hidden}")),
+        "хентай не попадает в карту"
+    );
+
+    // личные ручки без входа по-прежнему закрыты
+    assert_eq!(
+        get(&app, &format!("/v1/catalog/titles/{main}"), "198.51.100.1")
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[sqlx::test]
+async fn one_address_is_rate_limited_and_others_are_not(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RATE_LIMIT_PUBLIC_PER_MIN", "3")]).await;
+    let id = app
+        .seed(&Fixture::new(1, "Monster", "Монстр", "released"))
+        .await;
+    let path = format!("/v1/public/titles/{id}");
+    for _ in 0..3 {
+        assert_eq!(get(&app, &path, "203.0.113.9").await.0, StatusCode::OK);
+    }
+    assert_eq!(
+        get(&app, &path, "203.0.113.9").await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        get(&app, &path, "203.0.113.10").await.0,
+        StatusCode::OK,
+        "соседний адрес не страдает"
+    );
+}

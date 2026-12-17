@@ -49,6 +49,8 @@ pub struct RateConfig {
     /// Запросов в минуту на пользователя через сайт: у сайта свой счётчик и свой, более высокий потолок (экран дневника шлёт несколько запросов
     /// на одно нажатие), он не делится с ботами.
     pub web_per_min: u32,
+    /// Запросов в минуту с одного IP к публичным страницам тайтлов (без входа).
+    pub public_per_min: u32,
     /// Префикс ключей Redis (в тестах свой на каждый тест).
     pub prefix: String,
 }
@@ -198,6 +200,7 @@ impl Config {
                 token_per_min: parse("RATE_LIMIT_TOKEN_PER_MIN", 6000)? as u32,
                 user_per_min: parse("RATE_LIMIT_USER_PER_MIN", 120)? as u32,
                 web_per_min: parse("RATE_LIMIT_WEB_PER_MIN", 900)? as u32,
+                public_per_min: parse("RATE_LIMIT_PUBLIC_PER_MIN", 300)? as u32,
                 prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
             },
             web: WebConfig {

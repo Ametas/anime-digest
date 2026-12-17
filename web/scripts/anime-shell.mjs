@@ -1,0 +1,36 @@
+// Оболочка страницы тайтла для Caddy (`/anime/*`, директива `templates`): копия `index.html` сборки сайта, в которую Caddy подставляет
+// HTML от API (`/v1/public/pages/anime/{id}`): часть для `<head>` (заголовок, описание, канонический адрес, Open Graph) и тело внутрь
+// `<div id="root">` (React рисует страницу поверх). Нет тайтла — пустой ответ API, шаблон отвечает 404.
+// Запуск после сборки: node scripts/anime-shell.mjs [каталог сборки сайта]; пишет `anime.html` рядом с `index.html`.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+/** Разделитель частей ответа API (тот же, что `PAGE_SPLIT` в `services::catalog::public::page`). */
+export const SPLIT = '<!--body-->';
+
+/** id тайтла Caddy берёт из совпадения пути (`@anime` в Caddyfile), а не из адреса целиком: подзапрос не уйдёт по чужому пути. */
+const INCLUDE = `{{$p := splitList "${SPLIT}" (httpInclude (printf "/api/v1/public/pages/anime/%s" (placeholder "http.regexp.anime.1")))}}{{if lt (len $p) 2}}{{httpError 404}}{{end}}`;
+
+/** Оболочка из `index.html`: свой `<title>` убирается (его даёт API), в конец `<head>` — подзапрос и `<head>`-часть, в корень — тело. */
+export function animeShell(index) {
+  if (index.includes('{{')) throw new Error('в index.html уже есть «{{»: Caddy принял бы это за шаблон');
+  if (!index.includes('<div id="root"></div>')) throw new Error('в index.html нет пустого <div id="root"></div>');
+  if (!index.includes('</head>')) throw new Error('в index.html нет </head>');
+  return index
+    .replace(/<title>[^<]*<\/title>\s*/, '')
+    .replace('</head>', `${INCLUDE}{{index $p 0}}</head>`)
+    .replace('<div id="root"></div>', '<div id="root">{{index $p 1}}</div>');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dist = process.argv[2] ?? join(here, '../apps/site/dist');
+  const index = join(dist, 'index.html');
+  if (!existsSync(index)) {
+    console.error(`anime-shell: нет ${index}`);
+    process.exit(1);
+  }
+  writeFileSync(join(dist, 'anime.html'), animeShell(readFileSync(index, 'utf8')));
+}
