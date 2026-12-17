@@ -337,7 +337,10 @@
         "plus10": "+10",
         "episode": "Серия {{n}}: {{name}}"
       },
-      "addedAll": "Добавлено: {{added}}, уже было: {{existing}}."
+      "addedAll": "Добавлено: {{added}}, уже было: {{existing}}.",
+      "panel": "Запись в дневнике",
+      "episodes": "Серии",
+      "pickOpen": "{{ratio}}: выбрать серию"
     },
     "strip": {
       "label": "Тайтлы франшизы {{name}}",
