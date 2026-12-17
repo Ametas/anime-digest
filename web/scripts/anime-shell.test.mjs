@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { animeShell } from './anime-shell.mjs';
+
+const index = '<!doctype html><html><head><meta charset="utf-8" />\n    <title>Anime Hub</title>\n<script type="module" src="/assets/index-A.js"></script></head><body><div id="root"></div></body></html>';
+
+test('оболочка: без своего заголовка, подзапрос в head, тело в корне, скрипты сборки на месте', () => {
+  const shell = animeShell(index);
+  assert.ok(!shell.includes('<title>'));
+  assert.ok(shell.includes('placeholder "http.regexp.anime.1"'));
+  assert.ok(shell.includes('{{httpError 404}}'));
+  assert.ok(shell.includes('{{index $p 0}}</head>'));
+  assert.ok(shell.includes('<div id="root">{{index $p 1}}</div>'));
+  assert.ok(shell.includes('<script type="module" src="/assets/index-A.js"></script>'));
+});
+
+test('сборка с «{{» или без пустого корня — ошибка, а не тихо сломанная страница', () => {
+  assert.throws(() => animeShell(index.replace('Anime Hub', '{{x}}')));
+  assert.throws(() => animeShell(index.replace('<div id="root"></div>', '<div id="root">x</div>')));
+});
