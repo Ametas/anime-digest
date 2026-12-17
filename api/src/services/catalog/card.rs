@@ -20,6 +20,8 @@ pub struct TitleDetails {
     pub id: i64,
     pub name: String,
     pub name_orig: String,
+    /// Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
+    pub slug: String,
     pub kind: Option<String>,
     pub year: Option<i32>,
     pub release_status: String,
@@ -170,6 +172,7 @@ pub async fn card(
         title: TitleDetails {
             id: r.id,
             name: r.name,
+            slug: super::slug::slug(&r.name_orig),
             name_orig: r.name_orig,
             kind: r.kind,
             year: r.year,

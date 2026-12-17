@@ -17,7 +17,7 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        catalog::{brief::TitleBrief, personal},
+        catalog::{brief::TitleBrief, personal, slug::slug},
         providers::ProvidersConfig,
     },
 };
@@ -65,9 +65,12 @@ pub struct GroupedPage {
 pub struct FranchiseTitle {
     pub id: i64,
     pub name: String,
+    /// Часть адреса страницы тайтла после id.
+    pub slug: String,
     pub kind: Option<String>,
     pub year: Option<i32>,
     pub episodes_total: Option<i32>,
+    pub poster_url: Option<String>,
     /// Статус записи пользователя; `null`, если тайтла нет в дневнике.
     pub status: Option<Status>,
     pub progress: Option<i32>,
@@ -333,9 +336,11 @@ pub fn primary_rank(kind: Option<&str>) -> u8 {
 struct TitleRow {
     id: i64,
     name: String,
+    name_orig: String,
     kind: Option<String>,
     year: Option<i32>,
     episodes_total: Option<i32>,
+    poster_url: Option<String>,
     status: Option<Status>,
     progress: Option<i32>,
 }
@@ -387,8 +392,8 @@ pub async fn view(
     franchise_id: i64,
 ) -> Result<FranchiseView, ApiError> {
     let rows: Vec<TitleRow> = sqlx::query_as(concat!(
-        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.kind, extract(year from t.aired_on)::int as year,
-                t.episodes_total, e.status, e.progress
+        "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind, extract(year from t.aired_on)::int as year,
+                t.episodes_total, t.poster_url, e.status, e.progress
          from catalog.franchise_titles ft
          join catalog.titles t on t.id = ft.title_id
          left join diary.entries e on e.user_id = $2 and e.title_id = t.id
@@ -428,9 +433,11 @@ pub async fn view(
         .map(|(r, b)| FranchiseTitle {
             id: r.id,
             name: b.name,
+            slug: slug(&r.name_orig),
             kind: r.kind,
             year: r.year,
             episodes_total: r.episodes_total,
+            poster_url: r.poster_url,
             status: r.status,
             progress: r.progress,
             side: None,

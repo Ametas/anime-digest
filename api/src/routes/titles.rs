@@ -11,6 +11,7 @@ use crate::{
     services::catalog::{
         self, SearchPage, TitleCard,
         franchise::{self, FranchisePage},
+        similar::SimilarTitles,
         source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
     },
@@ -76,6 +77,29 @@ pub async fn title(
 ) -> Result<Json<TitleCard>, ApiError> {
     Ok(Json(
         catalog::card(&state.db, state.providers.config(), ctx.user_id, id).await?,
+    ))
+}
+
+/// «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/titles/{id}/similar",
+    operation_id = "get_title_similar",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    responses(
+        (status = 200, body = SimilarTitles),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn similar(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<SimilarTitles>, ApiError> {
+    Ok(Json(
+        catalog::similar::of_title(&state.db, state.providers.config(), ctx.user_id, id).await?,
     ))
 }
 

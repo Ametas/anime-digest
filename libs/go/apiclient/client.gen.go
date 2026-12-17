@@ -1786,9 +1786,13 @@ type FranchiseTitle struct {
 	Id            int64   `json:"id"`
 	Kind          *string `json:"kind"`
 	Name          string  `json:"name"`
+	PosterUrl     *string `json:"poster_url"`
 	Progress      *int32  `json:"progress"`
-	Status        *Status `json:"status"`
-	Year          *int32  `json:"year"`
+
+	// Slug Часть адреса страницы тайтла после id.
+	Slug   string  `json:"slug"`
+	Status *Status `json:"status"`
+	Year   *int32  `json:"year"`
 }
 
 // FranchiseView Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя.
@@ -3321,6 +3325,11 @@ type ShelfItem struct {
 	UnlockedAt *time.Time `json:"unlocked_at"`
 }
 
+// SimilarTitles defines model for SimilarTitles.
+type SimilarTitles struct {
+	Items []TitleBrief `json:"items"`
+}
+
 // SiteReview Итог проверки сайта.
 type SiteReview struct {
 	// Changed `true` — вердикт принят сейчас; `false` — по сайту уже решено (первый вердикт не перезаписывается), в `status` действующее решение.
@@ -4021,6 +4030,9 @@ type TitleBrief struct {
 	ReleaseStatus string   `json:"release_status"`
 	Score         *float64 `json:"score"`
 
+	// Slug Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
+	Slug string `json:"slug"`
+
 	// Sources Допущенные источники, давшие данные тайтла (заполняется при выдаче).
 	Sources []TitleSource `json:"sources"`
 	Year    *int32        `json:"year"`
@@ -4073,6 +4085,9 @@ type TitleDetails struct {
 	PosterUrl     *string    `json:"poster_url"`
 	ReleaseStatus string     `json:"release_status"`
 	Score         *float64   `json:"score"`
+
+	// Slug Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
+	Slug string `json:"slug"`
 
 	// Sources Допущенные источники, давшие данные тайтла (в порядке приоритета).
 	Sources []TitleSource `json:"sources"`
@@ -5704,6 +5719,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
 	GetTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTitleSimilar «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.
+	//
+	// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
+	GetTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -8389,6 +8409,21 @@ func (c *Client) ListSearchSources(ctx context.Context, reqEditors ...RequestEdi
 // Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
 func (c *Client) GetTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetTitleRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTitleSimilar «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.
+//
+// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
+func (c *Client) GetTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTitleSimilarRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -14363,6 +14398,40 @@ func NewGetTitleRequest(server string, id int64) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetTitleSimilarRequest constructs an http.Request for the GetTitleSimilar method
+func NewGetTitleSimilarRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/titles/" + pathParam0 + "/similar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTestEventRequest calls the generic TestEvent builder with application/json body
 func NewTestEventRequest(server string, body TestEventJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -19627,6 +19696,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/titles/{id} (the `GetTitle` operationId).
 	GetTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleResponse, error)
+
+	// GetTitleSimilarWithResponse «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
+	GetTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleSimilarResponse, error)
 
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -25296,6 +25372,54 @@ func (r GetTitleResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetTitleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTitleSimilarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SimilarTitles
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTitleSimilarResponse) GetJSON200() *SimilarTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetTitleSimilarResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTitleSimilarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTitleSimilarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTitleSimilarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTitleSimilarResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32259,6 +32383,19 @@ func (c *ClientWithResponses) GetTitleWithResponse(ctx context.Context, id int64
 	return ParseGetTitleResponse(rsp)
 }
 
+// GetTitleSimilarWithResponse «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
+func (c *ClientWithResponses) GetTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleSimilarResponse, error) {
+	rsp, err := c.GetTitleSimilar(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTitleSimilarResponse(rsp)
+}
+
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -37506,6 +37643,39 @@ func ParseGetTitleResponse(rsp *http.Response) (*GetTitleResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTitleSimilarResponse parses an HTTP response from a GetTitleSimilarWithResponse call
+func ParseGetTitleSimilarResponse(rsp *http.Response) (*GetTitleSimilarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTitleSimilarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SimilarTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 

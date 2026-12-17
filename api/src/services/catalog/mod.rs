@@ -16,6 +16,8 @@ pub mod ingest;
 pub mod merge;
 pub mod personal;
 pub mod side_flags;
+pub mod similar;
+pub mod slug;
 pub mod source_add;
 pub mod source_search;
 pub mod title_source;
