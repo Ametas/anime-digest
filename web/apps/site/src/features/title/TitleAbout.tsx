@@ -51,7 +51,7 @@ function Details({ card }: { card: Card }) {
 }
 
 /** Середина страницы: слева описание, жанры и темы, уровни; справа подробности и друзья. */
-export function TitleAbout({ card }: { card: Card }) {
+export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
   const { t } = useTranslation('site');
   const { title } = card;
   return (
@@ -74,7 +74,7 @@ export function TitleAbout({ card }: { card: Card }) {
       </div>
       <aside className={styles.side}>
         <Details card={card} />
-        <TitleFriends titleId={title.id} />
+        {!guest && <TitleFriends titleId={title.id} />}
       </aside>
     </div>
   );

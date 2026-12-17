@@ -3,6 +3,7 @@ import { EmptyState, SkeletonRows } from '@anime-hub/ui';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { titlePath, useTitleCard } from '../diary';
+import { useViewer } from '../session';
 import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
 import { FranchiseRail, SimilarRail } from './TitleRails';
@@ -24,7 +25,15 @@ function useDocumentTitle(text: string | null) {
  */
 export function TitleScreen({ id }: { id: number }) {
   const { t } = useTranslation('site');
-  const card = useTitleCard(id);
+  // гость (без входа) видит каталог из публичных ручек: без дневника, друзей и шторок; пока не ясно, кто смотрит, ничего не запрашиваем
+  const viewer = useViewer();
+  if (viewer === 'pending') return <SkeletonRows rows={6} aria-label={t('titlePage.loading')} />;
+  return <TitleView id={id} guest={viewer === 'guest'} />;
+}
+
+function TitleView({ id, guest }: { id: number; guest: boolean }) {
+  const { t } = useTranslation('site');
+  const card = useTitleCard(id, guest);
   const navigate = useNavigate();
   const location = useLocation();
   const title = card.data?.title;
@@ -38,10 +47,10 @@ export function TitleScreen({ id }: { id: number }) {
   if (!card.data) return <SkeletonRows rows={6} aria-label={t('titlePage.loading')} />;
   return (
     <article className={styles.page}>
-      <TitleHero card={card.data} />
-      <TitleAbout card={card.data} />
-      {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} />}
-      <SimilarRail id={id} />
+      <TitleHero card={card.data} guest={guest} />
+      <TitleAbout card={card.data} guest={guest} />
+      {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} guest={guest} />}
+      <SimilarRail id={id} guest={guest} />
     </article>
   );
 }

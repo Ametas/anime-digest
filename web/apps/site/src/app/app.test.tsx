@@ -74,6 +74,22 @@ describe('вход и выход', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'Расписание' })).toBeNull();
   });
 
+  it('страница тайтла открыта гостю: без сессии свой каркас с «Войти», на вход не уводит', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
+    const card = { title: { id: 5, name: 'Врата Штейна', slug: 'steins-gate', name_orig: 'Steins;Gate', release_status: 'released', episodes_aired: 24, genres: [], links: [], upcoming: [], sources: [] }, entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [], levels: [] };
+    await renderAt('/anime/5-steins-gate', (input) => {
+      const path = new URL((input as Request).url).pathname;
+      if (path.endsWith('/v1/public/titles/5')) return json(200, card);
+      if (path.endsWith('/v1/public/titles/5/similar')) return json(200, { items: [] });
+      return json(401, { status: 401, title: 'Unauthorized' });
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: /Разделы/ })).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('сбой API (не 401) — сообщение, а не редирект', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });

@@ -1086,5 +1086,10 @@
       "myanimelist": "MyAnimeList",
       "anilist": "AniList"
     }
+  },
+  "guest": {
+    "login": "Войти через Telegram",
+    "addToDiary": "Добавить в дневник",
+    "why": "Вход через Telegram — дневник, оценки и подбор по вкусу"
   }
 }

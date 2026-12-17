@@ -7,10 +7,10 @@ import { useSimilar } from './hooks';
 import styles from './TitleScreen.module.css';
 
 /** Франшиза по порядку выхода, текущий тайтл отмечен; переключатель «Только основная история» прячет побочные (по признаку из каталога). */
-export function FranchiseRail({ franchiseId, currentId }: { franchiseId: number; currentId: number }) {
+export function FranchiseRail({ franchiseId, currentId, guest }: { franchiseId: number; currentId: number; guest: boolean }) {
   const { t } = useTranslation('site');
   const [mainOnly, setMainOnly] = useState(true);
-  const franchise = useFranchise(franchiseId, mainOnly);
+  const franchise = useFranchise(franchiseId, mainOnly, guest);
   const switchId = useId();
   const titles = franchise.data?.titles ?? [];
   // одному тайтлу лента не нужна, если и скрытых побочных нет
@@ -34,9 +34,9 @@ export function FranchiseRail({ franchiseId, currentId }: { franchiseId: number;
 }
 
 /** «С этим смотрят»: похожие по спискам Shikimori. Пока список не загружен или он пуст — блока нет. */
-export function SimilarRail({ id }: { id: number }) {
+export function SimilarRail({ id, guest }: { id: number; guest: boolean }) {
   const { t } = useTranslation('site');
-  const similar = useSimilar(id);
+  const similar = useSimilar(id, guest);
   const items = similar.data?.items ?? [];
   if (items.length === 0) return null;
   return (

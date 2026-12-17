@@ -28,6 +28,8 @@
 
 .add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
+.hint { color: var(--muted); font-size: 0.8125rem; }
+
 .grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); }
 
 .main, .side { display: flex; flex-direction: column; min-width: 0; }
