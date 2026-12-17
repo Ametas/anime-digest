@@ -6,13 +6,10 @@ import styles from './TitleSheet.module.css';
 
 type Card = components['schemas']['TitleCard'];
 
-/**
- * Факты тайтла в шторке: плитки (оценка каталога, вид, год, серии), наши теги и уровни 0–3. Уровни — наша разметка, а не данные источника:
- * блок подписан и не показывается у неразмеченного тайтла. Один для шторки записи дневника и карточки каталога.
- */
-export function TitleFacts({ card, style }: { card: Card; style?: CSSProperties }) {
+/** Плитки фактов: оценка каталога, вид, год, серии. Нет ни одного факта — ничего. */
+export function FactTiles({ card }: { card: Card }) {
   const { t, i18n } = useTranslation('site');
-  const { title, tags, levels } = card;
+  const { title } = card;
   const num = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   const tiles = [
     title.score != null ? { key: 'score', value: num.format(title.score), label: t('diary.facts.score') } : null,
@@ -20,24 +17,51 @@ export function TitleFacts({ card, style }: { card: Card; style?: CSSProperties 
     title.year != null ? { key: 'year', value: String(title.year), label: t('diary.facts.year') } : null,
     title.episodes_total != null ? { key: 'eps', value: String(title.episodes_total), label: t('diary.facts.episodes') } : null,
   ].filter((x) => x !== null);
+  if (tiles.length === 0) return null;
+  return (
+    <div className={styles.tiles}>
+      {tiles.map((x) => <Stat key={x.key} compact tone="deep" label={x.label} value={x.value} />)}
+    </div>
+  );
+}
+
+/** Наши теги тайтла бейджами; у неразмеченного тайтла — ничего. */
+export function TagBadges({ card }: { card: Card }) {
+  if (card.tags.length === 0) return null;
+  return <div className={styles.badges}>{card.tags.map((g) => <Badge key={g.key}>{g.ru}</Badge>)}</div>;
+}
+
+/** Уровни 0–3 нашей разметки с подписью, что это наша разметка, а не данные источника; у неразмеченного тайтла — ничего. */
+export function LevelBars({ card }: { card: Card }) {
+  const { t } = useTranslation('site');
+  if (card.levels.length === 0) return null;
+  return (
+    <>
+      <Bars aria-label={t('diary.facts.levels')} max={3} items={card.levels.map((l) => ({ key: l.key, label: l.ru, value: l.level ?? 0, valueLabel: t('diary.facts.level', { level: l.level ?? 0 }) }))} />
+      <p className={styles.pc}>{t('diary.facts.ours')}</p>
+    </>
+  );
+}
+
+/**
+ * Факты тайтла в шторке: плитки, наши теги и уровни 0–3 подряд. Один для шторки записи дневника и карточки каталога;
+ * страница тайтла раскладывает те же части по своим местам.
+ */
+export function TitleFacts({ card, style }: { card: Card; style?: CSSProperties }) {
+  const { t } = useTranslation('site');
   return (
     <div className={styles.facts} style={style}>
-      {tiles.length > 0 && (
-        <div className={styles.tiles}>
-          {tiles.map((x) => <Stat key={x.key} compact tone="deep" label={x.label} value={x.value} />)}
-        </div>
-      )}
-      {tags.length > 0 && (
+      <FactTiles card={card} />
+      {card.tags.length > 0 && (
         <section>
           <h4>{t('diary.facts.tags')}</h4>
-          <div className={styles.badges}>{tags.map((g) => <Badge key={g.key}>{g.ru}</Badge>)}</div>
+          <TagBadges card={card} />
         </section>
       )}
-      {levels.length > 0 && (
+      {card.levels.length > 0 && (
         <section>
           <h4>{t('diary.facts.levels')}</h4>
-          <Bars aria-label={t('diary.facts.levels')} max={3} items={levels.map((l) => ({ key: l.key, label: l.ru, value: l.level ?? 0, valueLabel: t('diary.facts.level', { level: l.level ?? 0 }) }))} />
-          <p className={styles.pc}>{t('diary.facts.ours')}</p>
+          <LevelBars card={card} />
         </section>
       )}
     </div>
