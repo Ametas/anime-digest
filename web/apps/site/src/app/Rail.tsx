@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { BrandMark, DiaryIcon, FriendsIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
+import { BrandMark, DiaryIcon, FriendsIcon, HeartIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
 import { useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
 import { Link, NavLink } from 'react-router';
@@ -7,6 +7,7 @@ import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useIdentifyStatus } from '../features/identify';
 import { useEntitlements } from '../features/plan';
+import { useRecFacets } from '../features/recommendations';
 import { useSettingsSheet } from '../features/settings';
 import { preloadPage } from './pages';
 import { preloadSettings } from './settingsContent';
@@ -20,7 +21,7 @@ const GROUPS = [
     { to: '/schedule', key: 'schedule', icon: <ScheduleIcon /> },
     { to: '/search', key: 'search', icon: <SearchIcon /> },
     { to: '/identify', key: 'identify', icon: <SparkIcon /> },
-    { to: '/recommendations', key: 'recommendations', icon: <SparkIcon /> },
+    { to: '/recommendations', key: 'recommendations', icon: <HeartIcon /> },
     { to: '/stats', key: 'stats', icon: <StatsIcon /> },
     { to: '/friends', key: 'friends', icon: <FriendsIcon /> },
     { to: '/profile', key: 'profile', icon: <ProfileIcon /> },
@@ -34,13 +35,13 @@ export function Rail() {
   const { fest } = useLookState();
   const nav = useRef<HTMLElement>(null);
   useSlider(nav, "[aria-current='page']:not([data-logo])", null);
-  // «Рекомендации» заморожены (решение владельца 13.12.2026, `docs/recommendations-state.md`): пункта в меню нет, экран по прямой ссылке остаётся за флагом API
-  // «Что за аниме» появляется в меню, только когда функция включена (API отвечает 404, пока она выключена)
+  // «Что за аниме» и «Рекомендации» появляются в меню, только когда функция включена (API отвечает 404, пока она выключена)
   const hasIdentify = useIdentifyStatus().isSuccess;
-  const groups = GROUPS.map((g) => g.filter((item) => item.key !== 'recommendations' && (item.key !== 'identify' || hasIdentify)));
+  const hasRecommendations = useRecFacets().isSuccess;
+  const groups = GROUPS.map((g) => g.filter((item) => (item.key !== 'identify' || hasIdentify) && (item.key !== 'recommendations' || hasRecommendations)));
   const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
     if (path === '/settings') preloadSettings();
-    else if (path !== '/recommendations') preloadPage(path);
+    else preloadPage(path);
   };
   const settings = useSettingsSheet();
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
