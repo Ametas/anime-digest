@@ -43,15 +43,12 @@ export function LevelBars({ card }: { card: Card }) {
   );
 }
 
-/**
- * Факты тайтла в шторке: плитки, наши теги и уровни 0–3 подряд. Один для шторки записи дневника и карточки каталога;
- * страница тайтла раскладывает те же части по своим местам.
- */
-export function TitleFacts({ card, style }: { card: Card; style?: CSSProperties }) {
+/** Наша разметка в шторке: теги и уровни 0–3 с заголовками. У неразмеченного тайтла — ничего. Плитки фактов — отдельно (`FactTiles`), выше записи дневника. */
+export function TitleMarkup({ card, style }: { card: Card; style?: CSSProperties }) {
   const { t } = useTranslation('site');
+  if (card.tags.length === 0 && card.levels.length === 0) return null;
   return (
     <div className={styles.facts} style={style}>
-      <FactTiles card={card} />
       {card.tags.length > 0 && (
         <section>
           <h4>{t('diary.facts.tags')}</h4>

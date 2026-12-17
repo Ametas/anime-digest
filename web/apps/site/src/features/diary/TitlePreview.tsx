@@ -15,19 +15,24 @@ export interface TitlePreviewProps {
   description?: string | null;
   /** Действия под описанием (кнопки). */
   children?: ReactNode;
+  /** Что положить под обложку (в широкой шторке — левая колонка), например «Открыть страницу». */
+  below?: ReactNode;
 }
 
 /** Карточка тайтла вне дневника: обложка с названием, строка с типом и годом, жанры, описание и действия. Одна для карточки каталога и для карточки источника. */
-export function TitlePreview({ seed, name, original, poster, meta, genres = [], description, children }: TitlePreviewProps) {
+export function TitlePreview({ seed, name, original, poster, meta, genres = [], description, children, below }: TitlePreviewProps) {
   const orig = original && original !== name ? original : null;
   return (
     <div className={styles.sheet}>
-      <div className={styles.hero}>
-        <Cover fill className={styles.heroCover} src={poster} seed={seed} glyph={glyphOf(name)} meta={meta} />
-        <div className={styles.heroBot} aria-hidden="true">
-          <span className={styles.heroTitle}>{name}</span>
-          {orig && <span className={styles.heroOrig}>{orig}</span>}
+      <div className={styles.aside}>
+        <div className={styles.hero}>
+          <Cover fill className={styles.heroCover} src={poster} seed={seed} glyph={glyphOf(name)} meta={meta} />
+          <div className={styles.heroBot} aria-hidden="true">
+            <span className={styles.heroTitle}>{name}</span>
+            {orig && <span className={styles.heroOrig}>{orig}</span>}
+          </div>
         </div>
+        {below}
       </div>
       <p className={styles.pc}>{meta}</p>
       {genres.length > 0 && <p className={styles.src}>{genres.join(' · ')}</p>}
