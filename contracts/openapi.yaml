@@ -6140,6 +6140,145 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/public/franchises/{id}:
+    get:
+      tags:
+      - public
+      summary: 'Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.'
+      operationId: get_public_franchise
+      parameters:
+      - name: id
+        in: path
+        description: идентификатор франшизы каталога
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: main_only
+        in: query
+        description: 'Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.'
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FranchiseView'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/pages/anime/{id}:
+    get:
+      tags:
+      - public
+      summary: |-
+        HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+        (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+      operationId: get_public_title_page
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: HTML-фрагмент или пустая строка
+          content:
+            text/html: {}
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/sitemap.xml:
+    get:
+      tags:
+      - public
+      summary: 'Карта сайта: страницы всех видимых тайтлов.'
+      operationId: get_public_sitemap
+      responses:
+        '200':
+          description: XML карты сайта
+          content:
+            application/xml: {}
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/titles/{id}:
+    get:
+      tags:
+      - public
+      summary: 'Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).'
+      operationId: get_public_title
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleCard'
+        '404':
+          description: Нет такого тайтла (или он скрыт, или 18+)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/titles/{id}/similar:
+    get:
+      tags:
+      - public
+      summary: «С этим смотрят» без входа.
+      operationId: get_public_title_similar
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarTitles'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/site/appearance:
     get:
       tags:

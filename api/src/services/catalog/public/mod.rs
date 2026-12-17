@@ -1,0 +1,165 @@
+//! Публичные страницы тайтлов (W22): данные каталога без входа — для гостей сайта и поисковиков.
+//!
+//! Чего боимся — нагрузки, поэтому:
+//! * только база: никаких запросов к источникам (ни добора признака «побочная история», ни поиска у источника) — гость не может
+//!   израсходовать наши лимиты у Shikimori и прочих;
+//! * готовые ответы лежат в кеше в памяти процесса с жёстким потолком в байтах (`CACHE_BYTES`) и сроком жизни (`TTL`), а не в Redis:
+//!   Redis у нас без `maxmemory`, в нём сессии, и перебор адресов не должен забивать его память. Ключи — только id тайтлов и франшиз
+//!   из каталога (несуществующие не кешируются), значит, их число ограничено каталогом, а объём — потолком;
+//! * одновременные запросы одного ключа считаются один раз (`try_get_with`), остальные ждут готовый ответ;
+//! * лимит запросов по IP — в маршрутах (`routes::public`).
+
+pub mod page;
+pub mod sitemap;
+
+use std::{future::Future, sync::Arc, time::Duration};
+
+use moka::future::Cache;
+
+use super::{card, similar};
+use crate::{error::ApiError, services::diary::groups, state::AppState};
+
+/// Публичные ответы строятся «ни для кого»: такого пользователя нет, поэтому нет ни записи дневника, ни личного выбора источника.
+pub const VIEWER: i64 = 0;
+/// Потолок кеша публичных ответов в памяти процесса.
+const CACHE_BYTES: u64 = 32 * 1024 * 1024;
+/// Сколько живёт готовый ответ: правки каталога видны гостям не позже чем через столько.
+const TTL: Duration = Duration::from_secs(600);
+
+/// Почему ответа нет: тайтла нет (скрыт, 18+, не существует) или сбой.
+#[derive(Debug, Clone)]
+enum Miss {
+    NotFound,
+    Failed(String),
+}
+
+impl From<ApiError> for Miss {
+    fn from(e: ApiError) -> Self {
+        match e {
+            ApiError::NotFound(_) => Miss::NotFound,
+            other => Miss::Failed(format!("{other:?}")),
+        }
+    }
+}
+
+/// Кеш готовых публичных ответов (JSON или HTML-фрагмент) с потолком по размеру.
+#[derive(Clone)]
+pub struct PublicCache(Cache<String, Arc<str>>);
+
+impl Default for PublicCache {
+    fn default() -> Self {
+        Self(
+            Cache::builder()
+                .weigher(|k: &String, v: &Arc<str>| {
+                    u32::try_from(k.len() + v.len()).unwrap_or(u32::MAX)
+                })
+                .max_capacity(CACHE_BYTES)
+                .time_to_live(TTL)
+                .build(),
+        )
+    }
+}
+
+impl PublicCache {
+    async fn get_or<F>(&self, key: String, make: F) -> Result<Arc<str>, ApiError>
+    where
+        F: Future<Output = Result<String, Miss>>,
+    {
+        match self
+            .0
+            .try_get_with(key, async { make.await.map(Arc::from) })
+            .await
+        {
+            Ok(v) => Ok(v),
+            Err(e) => match e.as_ref() {
+                Miss::NotFound => Err(ApiError::NotFound("title not found".into())),
+                Miss::Failed(msg) => Err(ApiError::Internal(anyhow::anyhow!("{msg}"))),
+            },
+        }
+    }
+}
+
+fn json<T: serde::Serialize>(v: &T) -> Result<String, Miss> {
+    serde_json::to_string(v).map_err(|e| Miss::Failed(e.to_string()))
+}
+
+/// Карточка тайтла без пользователя (JSON `TitleCard`).
+pub async fn card_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("card:{id}"), async {
+            json(&card::card(&state.db, state.providers.config(), VIEWER, id).await?)
+        })
+        .await
+}
+
+/// «С этим смотрят» без пользователя (JSON `SimilarTitles`).
+pub async fn similar_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("similar:{id}"), async {
+            json(&similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?)
+        })
+        .await
+}
+
+/// Состав франшизы без пользователя. «Только основная история» — по признаку из каталога; где признака нет, работает запасное правило по виду
+/// (`approximate`), источник не спрашиваем.
+pub async fn franchise_view(
+    state: &AppState,
+    id: i64,
+    main_only: bool,
+) -> Result<groups::FranchiseView, ApiError> {
+    let mut view = groups::view(&state.db, state.providers.config(), VIEWER, id).await?;
+    if main_only {
+        view.load_side_flags(&state.db).await?;
+        view.keep_main();
+    }
+    Ok(view)
+}
+
+/// Состав франшизы без пользователя (JSON `FranchiseView`).
+pub async fn franchise_json(
+    state: &AppState,
+    id: i64,
+    main_only: bool,
+) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("franchise:{id}:{main_only}"), async {
+            json(&franchise_view(state, id, main_only).await?)
+        })
+        .await
+}
+
+/// HTML-фрагмент страницы тайтла для оболочки сайта (`page::render`); тайтла нет — `None`.
+pub async fn page_html(state: &AppState, id: i64) -> Result<Option<Arc<str>>, ApiError> {
+    let made = state
+        .public_cache
+        .get_or(format!("page:{id}"), async {
+            let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
+            let franchise = match card.title.franchise_id {
+                Some(fid) => Some(franchise_view(state, fid, true).await?),
+                None => None,
+            };
+            let similar =
+                similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?;
+            Ok(page::render(&card, franchise.as_ref(), &similar))
+        })
+        .await;
+    match made {
+        Ok(v) => Ok(Some(v)),
+        Err(ApiError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Карта сайта для заданного адреса сайта (`https://host`).
+pub async fn sitemap_xml(state: &AppState, origin: &str) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("sitemap:{origin}"), async {
+            Ok(sitemap::render(&state.db, origin).await?)
+        })
+        .await
+}

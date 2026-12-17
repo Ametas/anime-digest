@@ -1,0 +1,224 @@
+//! Публичные страницы тайтлов (W22): чтение каталога без входа. Только база и кеш в памяти (`services::catalog::public`), лимит по IP.
+//! Ответы можно хранить общим кешам (CDN, прокси) несколько минут: в них нет ничего личного.
+
+use std::sync::Arc;
+
+use axum::{
+    extract::State,
+    http::{HeaderMap, HeaderValue, header},
+    response::{IntoResponse, Response},
+};
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use crate::{
+    auth::web,
+    error::{ApiError, Problem},
+    http::extract::{ApiPath, ApiQuery},
+    services::{
+        catalog::{TitleCard, public, similar::SimilarTitles},
+        diary::groups::FranchiseView,
+    },
+    state::AppState,
+};
+
+/// Сколько секунд общим кешам можно хранить публичный ответ.
+const SHARED_CACHE_SECS: u32 = 300;
+
+async fn limit(state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
+    state
+        .limiter
+        .check(
+            "public",
+            &web::client_ip(headers),
+            state.config.rate.public_per_min,
+        )
+        .await
+}
+
+fn respond(body: Arc<str>, content_type: &'static str) -> Response {
+    let cache =
+        HeaderValue::from_str(&format!("public, max-age={SHARED_CACHE_SECS}")).expect("ascii");
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
+            (header::CACHE_CONTROL, cache),
+        ],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/{id}",
+    operation_id = "get_public_title",
+    tag = "public",
+    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    responses(
+        (status = 200, body = TitleCard),
+        (status = 404, description = "Нет такого тайтла (или он скрыт, или 18+)", body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn title(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::card_json(&state, id).await?,
+        "application/json",
+    ))
+}
+
+/// «С этим смотрят» без входа.
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/{id}/similar",
+    operation_id = "get_public_title_similar",
+    tag = "public",
+    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    responses(
+        (status = 200, body = SimilarTitles),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn similar(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::similar_json(&state, id).await?,
+        "application/json",
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PublicFranchiseParams {
+    /// Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.
+    pub main_only: Option<bool>,
+}
+
+/// Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
+#[utoipa::path(
+    get,
+    path = "/v1/public/franchises/{id}",
+    operation_id = "get_public_franchise",
+    tag = "public",
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога"), PublicFranchiseParams),
+    responses(
+        (status = 200, body = FranchiseView),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn franchise(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(p): ApiQuery<PublicFranchiseParams>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::franchise_json(&state, id, p.main_only.unwrap_or(true)).await?,
+        "application/json",
+    ))
+}
+
+/// HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+/// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
+#[utoipa::path(
+    get,
+    path = "/v1/public/pages/anime/{id}",
+    operation_id = "get_public_title_page",
+    tag = "public",
+    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    responses(
+        (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let body = public::page_html(&state, id)
+        .await?
+        .unwrap_or_else(|| Arc::from(""));
+    Ok(respond(body, "text/html; charset=utf-8"))
+}
+
+/// Адрес сайта из заголовка `Host` (его передаёт Caddy): только буквы, цифры, точка, дефис и порт — иначе в карту не пустим.
+fn origin(headers: &HeaderMap) -> Option<String> {
+    let host = headers
+        .get(header::HOST)?
+        .to_str()
+        .ok()?
+        .to_ascii_lowercase();
+    let ok = !host.is_empty()
+        && host.len() <= 253
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'));
+    if !ok {
+        return None;
+    }
+    let local = host.starts_with("localhost") || host.starts_with("127.");
+    Some(format!("{}://{host}", if local { "http" } else { "https" }))
+}
+
+/// Карта сайта: страницы всех видимых тайтлов.
+#[utoipa::path(
+    get,
+    path = "/v1/public/sitemap.xml",
+    operation_id = "get_public_sitemap",
+    tag = "public",
+    responses(
+        (status = 200, description = "XML карты сайта", content_type = "application/xml"),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn sitemap(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let origin = origin(&headers).ok_or_else(|| ApiError::invalid("bad host"))?;
+    Ok(respond(
+        public::sitemap_xml(&state, &origin).await?,
+        "application/xml; charset=utf-8",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{HeaderMap, HeaderValue, header};
+
+    fn with_host(h: &str) -> HeaderMap {
+        let mut m = HeaderMap::new();
+        m.insert(header::HOST, HeaderValue::from_str(h).unwrap());
+        m
+    }
+
+    #[test]
+    fn the_sitemap_origin_comes_only_from_a_plain_host() {
+        assert_eq!(
+            super::origin(&with_host("Anime.Example.com")).as_deref(),
+            Some("https://anime.example.com")
+        );
+        assert_eq!(
+            super::origin(&with_host("localhost:8080")).as_deref(),
+            Some("http://localhost:8080")
+        );
+        assert_eq!(super::origin(&with_host("evil.com/<x>")), None);
+    }
+}
