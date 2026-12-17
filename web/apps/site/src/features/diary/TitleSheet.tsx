@@ -12,7 +12,7 @@ import { UpcomingEpisodes } from './UpcomingEpisodes';
 import { useEntry, useEntryPreview, useFranchise, useRemoveEntry, useTitleCard } from './hooks';
 import type { Entry } from './model';
 import { TitleCover } from './TitleCover';
-import { TitleFacts } from './TitleFacts';
+import { FactTiles, TitleMarkup } from './TitleFacts';
 import { OpenPageLink } from './OpenPageLink';
 import { useOpenTitle } from './useOpenTitle';
 import styles from './TitleSheet.module.css';
@@ -53,12 +53,13 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
             {orig && <span className={styles.heroOrig}>{orig}</span>}
           </div>
         </div>
+        <OpenPageLink id={id} slug={entry.title.slug} />
         <UpcomingEpisodes items={card.data?.title.upcoming ?? []} />
       </div>
-      {card.data && <TitleFacts card={card.data} {...at(1)} />}
-      <OpenPageLink id={id} slug={entry.title.slug} />
-      <EntryPanel entry={entry} saving={saving} {...at(1)} />
-      <WatchLinkSection titleId={id} {...at(4)} />
+      {card.data && <div {...at(1)}><FactTiles card={card.data} /></div>}
+      <EntryPanel entry={entry} saving={saving} {...at(2)} />
+      <WatchLinkSection titleId={id} {...at(3)} />
+      {card.data && <TitleMarkup card={card.data} {...at(4)} />}
       <section {...at(5)}>
         <h4>{t('diary.sheet.sources')}</h4>
         {sources && <p className={styles.src}>{sources}</p>}

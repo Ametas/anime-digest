@@ -7,7 +7,7 @@ import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
 import { COMMON_SOURCE } from './SourcePicker';
 import { OpenPageLink } from './OpenPageLink';
-import { TitleFacts } from './TitleFacts';
+import { FactTiles, TitleMarkup } from './TitleFacts';
 import { TitlePreview } from './TitlePreview';
 import { UpcomingEpisodes } from './UpcomingEpisodes';
 
@@ -25,10 +25,8 @@ export function CatalogPreview({ id }: { id: number }) {
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [kind, title.year, title.episodes_total != null ? t('diary.preview.episodes', { count: title.episodes_total }) : null].filter(Boolean).join(' · ');
   return (
-    <TitlePreview seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
-      <UpcomingEpisodes items={title.upcoming} />
-      <TitleFacts card={card.data} />
-      <OpenPageLink id={title.id} slug={title.slug} />
+    <TitlePreview below={<OpenPageLink id={title.id} slug={title.slug} />} seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
+      <FactTiles card={card.data} />
       {sources.length > 0 && (
         <Select
           label={t('diary.source.label')}
@@ -40,6 +38,8 @@ export function CatalogPreview({ id }: { id: number }) {
       {/* источник данных выбирается при добавлении: сначала запись, затем выбор источника для неё */}
       <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id }, { onSuccess: () => { if (pick !== COMMON_SOURCE) putSource.mutate({ titleId: id, source: pick }); } })}>{t('diary.preview.add')}</Button>
       {add.isError && <p role="alert">{t('diary.error')}</p>}
+      <TitleMarkup card={card.data} />
+      <UpcomingEpisodes items={title.upcoming} />
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />
       <TitleFriends titleId={id} />
     </TitlePreview>

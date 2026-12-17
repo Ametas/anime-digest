@@ -110,9 +110,9 @@
 
 .facts { display: flex; flex-direction: column; gap: 18px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: 8px; }
 
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* «Открыть страницу» — короткая кнопка по своей ширине, а не во всю колонку */
-.openPage { align-self: flex-start; }
+/* «Открыть страницу» под обложкой — короткая кнопка по своей ширине, а не во всю колонку */
+.openPage { align-self: flex-start; justify-self: start; }
