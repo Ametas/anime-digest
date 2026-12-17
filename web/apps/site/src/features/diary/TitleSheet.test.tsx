@@ -179,7 +179,9 @@ describe('шторка карточки тайтла', () => {
     const calls = fakeApi();
     await renderAt('/?title=1');
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Серия 9: Данданн' }));
+    // быстрый выбор раскрывается по нажатию на «N / M»
+    await userEvent.click(await within(dialog).findByRole('button', { name: /: выбрать серию$/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Серия 9: Данданн' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'С нуля' }));
     // вышло 9 из 12: невышедшие серии не нажимаются, «все» — это все вышедшие
     expect(within(dialog).getByRole('button', { name: 'Серия 10: Данданн (ещё не вышла)' })).toBeDisabled();

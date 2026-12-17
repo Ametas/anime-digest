@@ -34,15 +34,6 @@
 
 @keyframes wipe { from { clip-path: inset(0 0 0 100%); } }
 
-.step { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
-
-/* быстрый выбор серии отделён от полосы прогресса */
-.pick { margin-top: 16px; }
-
-.step b { min-width: 7rem; text-align: center; font-family: var(--display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.06em; }
-
-.round { width: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; }
-
 .pc { margin: 8px 0 0; color: var(--muted); font-size: 0.75rem; }
 
 .src { margin: 0; font-size: 0.75rem; }
