@@ -1,0 +1,63 @@
+/* чат маскота: одна колонка по центру, как в привычных ИИ-чатах; ширина резиновая до удобной для чтения */
+.chat { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 64rem; min-height: 60vh; margin-inline: auto; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+.about { flex: 1 1 14rem; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
+
+.left { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+.feed { display: flex; flex: 1; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.hello { color: var(--muted); line-height: 1.45; }
+
+.mine, .bot { display: flex; flex-direction: column; gap: 6px; max-width: min(78ch, 100%); padding: 10px 14px; border-radius: var(--r-lg); animation: appear var(--dur) var(--out) backwards; }
+
+.mine { align-self: flex-end; border-bottom-right-radius: var(--r-sm); background: var(--fill); color: var(--on-fill); }
+
+.bot { align-self: flex-start; width: 100%; border-bottom-left-radius: var(--r-sm); background: var(--card2); }
+
+.who { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+
+.text { margin: 0; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+
+/* карточка тайтла открывается целиком: `Button variant="row"` растянут на неё */
+.pick { position: relative; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--bd2); border-radius: var(--r-md); background: var(--card); animation: appear var(--dur) var(--out) backwards; animation-delay: calc(var(--i, 0) * 90ms); }
+
+.pickCover { width: 100%; }
+
+.pickBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.pickName { font-size: 0.875rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+
+.pickMeta { color: var(--muted); font-size: 0.75rem; }
+
+.thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+.dots { display: inline-flex; gap: 4px; }
+
+.dots i { width: 7px; height: 7px; border-radius: var(--r-round); background: var(--accent); animation: bounce 1s var(--out) infinite; }
+
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes bounce { 50% { opacity: 0.35; transform: translateY(-4px); } }
+
+.error { color: var(--bad); font-size: 0.875rem; }
+
+/* поле ввода прижато к низу экрана, пока лента прокручивается */
+.composer { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 8px; padding-block: 10px; background: var(--bg); }
+
+.input { flex: 1; }
+
+/* на узком экране меню приложения (Rail) лежит внизу поверх страницы: поле ввода держим над ним (отступ меню + его высота) */
+@media (max-width: 45rem) {
+  .composer { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 4.25rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots i, .mine, .bot, .pick { animation: none; }
+}

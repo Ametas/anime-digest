@@ -33,7 +33,7 @@ use crate::{
     state::AppState,
 };
 
-fn ensure_enabled(state: &AppState) -> Result<(), ApiError> {
+pub(super) fn ensure_enabled(state: &AppState) -> Result<(), ApiError> {
     if state.providers.config().recommendations.get() {
         Ok(())
     } else {

@@ -1,2 +1,2 @@
 export { useRecFacets } from './hooks';
-export { RecommendationsScreen } from './RecommendationsScreen';
+export { RecommendationsScreen, useRecMode } from './RecommendationsScreen';

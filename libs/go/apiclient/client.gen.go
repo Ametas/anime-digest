@@ -128,6 +128,24 @@ func (e AckAction) Valid() bool {
 	}
 }
 
+// Defines values for AiRole.
+const (
+	Assistant AiRole = "assistant"
+	User      AiRole = "user"
+)
+
+// Valid indicates whether the value is a known member of the AiRole enum.
+func (e AiRole) Valid() bool {
+	switch e {
+	case Assistant:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotEvent.
 const (
 	BotEventBlocked   BotEvent = "blocked"
@@ -751,6 +769,57 @@ type AdminUserView struct {
 	Username      *string            `json:"username"`
 }
 
+// AiAsk defines model for AiAsk.
+type AiAsk struct {
+	// History Последние ходы разговора (не больше 12 сообщений), старые первыми.
+	History *[]AiTurn `json:"history,omitempty"`
+	Persona *Persona  `json:"persona"`
+
+	// Text Вопрос пользователя, до 1000 знаков.
+	Text string `json:"text"`
+}
+
+// AiReply defines model for AiReply.
+type AiReply struct {
+	LatencyMs int64 `json:"latency_ms"`
+
+	// Picks Названные тайтлы, найденные в каталоге, в порядке ответа.
+	Picks []TitleBrief `json:"picks"`
+
+	// Remaining Сколько ходов осталось сегодня; `null` — без ограничения.
+	Remaining *int64 `json:"remaining"`
+
+	// Text Ответ маскота без служебной строки с названиями.
+	Text string `json:"text"`
+}
+
+// AiRole defines model for AiRole.
+type AiRole string
+
+// AiStatus defines model for AiStatus.
+type AiStatus struct {
+	// Available Можно ли спрашивать: есть подключённая модель и фича тарифа включена.
+	Available bool   `json:"available"`
+	Limit     *int64 `json:"limit"`
+
+	// MaxHistory Сколько последних сообщений разговора принимает вопрос (`history`).
+	MaxHistory int `json:"max_history"`
+
+	// MaxTextChars Предел длины вопроса в знаках.
+	MaxTextChars int       `json:"max_text_chars"`
+	Personas     []Persona `json:"personas"`
+
+	// Reason Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно.
+	Reason    *string `json:"reason"`
+	Remaining *int64  `json:"remaining"`
+}
+
+// AiTurn Прошлый ход разговора.
+type AiTurn struct {
+	Role AiRole `json:"role"`
+	Text string `json:"text"`
+}
+
 // Appearance defines model for Appearance.
 type Appearance struct {
 	// Fx Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю.
@@ -854,6 +923,9 @@ type ArenaReveal struct {
 // ArenaSettings defines model for ArenaSettings.
 type ArenaSettings struct {
 	Models []ArenaModelSetting `json:"models"`
+
+	// SiteModel Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет.
+	SiteModel *string `json:"site_model"`
 }
 
 // ArenaSide Ответ одной стороны.
@@ -2786,6 +2858,12 @@ type PutSettings struct {
 	QuietTo              *string `json:"quiet_to"`
 }
 
+// PutSiteModel defines model for PutSiteModel.
+type PutSiteModel struct {
+	// Model Id подключённой модели (как в `models` настроек арены).
+	Model string `json:"model"`
+}
+
 // PutStory defines model for PutStory.
 type PutStory struct {
 	InNews bool `json:"in_news"`
@@ -4612,6 +4690,9 @@ type ArenaBattleVoteJSONRequestBody = ArenaVoteBody
 // ArenaPutSettingJSONRequestBody defines body for ArenaPutSetting for application/json ContentType.
 type ArenaPutSettingJSONRequestBody = PutArenaSetting
 
+// ArenaPutSiteModelJSONRequestBody defines body for ArenaPutSiteModel for application/json ContentType.
+type ArenaPutSiteModelJSONRequestBody = PutSiteModel
+
 // FranchiseDetachJSONRequestBody defines body for FranchiseDetach for application/json ContentType.
 type FranchiseDetachJSONRequestBody = DetachBody
 
@@ -4746,6 +4827,9 @@ type SubscribeTitleNotifyJSONRequestBody = PutSubscription
 
 // PutProfileSettingsJSONRequestBody defines body for PutProfileSettings for application/json ContentType.
 type PutProfileSettingsJSONRequestBody = PutProfileSettings
+
+// AskAiChatJSONRequestBody defines body for AskAiChat for application/json ContentType.
+type AskAiChatJSONRequestBody = AiAsk
 
 // PutSettingsJSONRequestBody defines body for PutSettings for application/json ContentType.
 type PutSettingsJSONRequestBody = PutSettings
@@ -5068,6 +5152,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 	ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSiteModelWithBody Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+	ArenaPutSiteModelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSiteModel Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+	ArenaPutSiteModel(ctx context.Context, body ArenaPutSiteModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaStats Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
 	//
@@ -6261,6 +6359,27 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
 	GetRecommendations(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAiChat Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня.
+	//
+	// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
+	GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+	// если модель не ответила, ход возвращается.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+	AskAiChatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+	// если модель не ответила, ход возвращается.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+	AskAiChat(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 	//
@@ -6818,6 +6937,40 @@ func (c *Client) ArenaPutSettingWithBody(ctx context.Context, contentType string
 // Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 func (c *Client) ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArenaPutSettingRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSiteModelWithBody Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+func (c *Client) ArenaPutSiteModelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSiteModelRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSiteModel Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+func (c *Client) ArenaPutSiteModel(ctx context.Context, body ArenaPutSiteModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSiteModelRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9920,6 +10073,57 @@ func (c *Client) GetRecommendations(ctx context.Context, params *GetRecommendati
 	return c.Client.Do(req)
 }
 
+// GetAiChat Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня.
+//
+// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
+func (c *Client) GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAiChatRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+// если модель не ответила, ход возвращается.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+func (c *Client) AskAiChatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskAiChatRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+// если модель не ответила, ход возвращается.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+func (c *Client) AskAiChat(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskAiChatRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 // являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 //
@@ -11112,6 +11316,46 @@ func NewArenaPutSettingRequestWithBody(server string, contentType string, body i
 	}
 
 	operationPath := "/v1/admin/arena/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaPutSiteModelRequest calls the generic ArenaPutSiteModel builder with application/json body
+func NewArenaPutSiteModelRequest(server string, body ArenaPutSiteModelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaPutSiteModelRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewArenaPutSiteModelRequestWithBody constructs an http.Request for the ArenaPutSiteModel method, with any body, and a specified content type
+func NewArenaPutSiteModelRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/site-model"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17438,6 +17682,73 @@ func NewGetRecommendationsRequest(server string, params *GetRecommendationsParam
 	return req, nil
 }
 
+// NewGetAiChatRequest constructs an http.Request for the GetAiChat method
+func NewGetAiChatRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/ai"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAskAiChatRequest calls the generic AskAiChat builder with application/json body
+func NewAskAiChatRequest(server string, body AskAiChatJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAskAiChatRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAskAiChatRequestWithBody constructs an http.Request for the AskAiChat method, with any body, and a specified content type
+func NewAskAiChatRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/ai"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetContinuationsRequest constructs an http.Request for the GetContinuations method
 func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (*http.Request, error) {
 	var err error
@@ -18668,6 +18979,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 	ArenaPutSettingWithResponse(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error)
+
+	// ArenaPutSiteModelWithBodyWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+	ArenaPutSiteModelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSiteModelResponse, error)
+
+	// ArenaPutSiteModelWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+	ArenaPutSiteModelWithResponse(ctx context.Context, body ArenaPutSiteModelJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSiteModelResponse, error)
 
 	// ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
 	//
@@ -20059,6 +20384,29 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/recommendations (the `GetRecommendations` operationId).
 	GetRecommendationsWithResponse(ctx context.Context, params *GetRecommendationsParams, reqEditors ...RequestEditorFn) (*GetRecommendationsResponse, error)
 
+	// GetAiChatWithResponse Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
+	GetAiChatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAiChatResponse, error)
+
+	// AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+	// если модель не ответила, ход возвращается.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+	AskAiChatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error)
+
+	// AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+	// если модель не ответила, ход возвращается.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+	AskAiChatWithResponse(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error)
+
 	// GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 	//
@@ -21174,6 +21522,61 @@ func (r ArenaPutSettingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArenaPutSettingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaPutSiteModelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArenaSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaPutSiteModelResponse) GetJSON200() *ArenaSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ArenaPutSiteModelResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaPutSiteModelResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaPutSiteModelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaPutSiteModelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaPutSiteModelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaPutSiteModelResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -28812,6 +29215,137 @@ func (r GetRecommendationsResponse) ContentType() string {
 	return ""
 }
 
+type GetAiChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AiStatus
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAiChatResponse) GetJSON200() *AiStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAiChatResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAiChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAiChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAiChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAiChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AskAiChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AiReply
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AskAiChatResponse) GetJSON200() *AiReply {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AskAiChatResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r AskAiChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AskAiChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AskAiChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AskAiChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetContinuationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30535,6 +31069,32 @@ func (c *ClientWithResponses) ArenaPutSettingWithResponse(ctx context.Context, b
 		return nil, err
 	}
 	return ParseArenaPutSettingResponse(rsp)
+}
+
+// ArenaPutSiteModelWithBodyWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+func (c *ClientWithResponses) ArenaPutSiteModelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSiteModelResponse, error) {
+	rsp, err := c.ArenaPutSiteModelWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSiteModelResponse(rsp)
+}
+
+// ArenaPutSiteModelWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/site-model (the `ArenaPutSiteModel` operationId).
+func (c *ClientWithResponses) ArenaPutSiteModelWithResponse(ctx context.Context, body ArenaPutSiteModelJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSiteModelResponse, error) {
+	rsp, err := c.ArenaPutSiteModel(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSiteModelResponse(rsp)
 }
 
 // ArenaStatsWithResponse Сводка по моделям: исходы оценённых диалогов, стоимость, задержка, доля кэша.
@@ -33067,6 +33627,47 @@ func (c *ClientWithResponses) GetRecommendationsWithResponse(ctx context.Context
 	return ParseGetRecommendationsResponse(rsp)
 }
 
+// GetAiChatWithResponse Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
+func (c *ClientWithResponses) GetAiChatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAiChatResponse, error) {
+	rsp, err := c.GetAiChat(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAiChatResponse(rsp)
+}
+
+// AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+// если модель не ответила, ход возвращается.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+func (c *ClientWithResponses) AskAiChatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error) {
+	rsp, err := c.AskAiChatWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskAiChatResponse(rsp)
+}
+
+// AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+// если модель не ответила, ход возвращается.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
+func (c *ClientWithResponses) AskAiChatWithResponse(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error) {
+	rsp, err := c.AskAiChat(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskAiChatResponse(rsp)
+}
+
 // GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 // являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
 //
@@ -34133,6 +34734,46 @@ func ParseArenaPutSettingResponse(rsp *http.Response) (*ArenaPutSettingResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaPutSiteModelResponse parses an HTTP response from a ArenaPutSiteModelWithResponse call
+func ParseArenaPutSiteModelResponse(rsp *http.Response) (*ArenaPutSiteModelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaPutSiteModelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArenaSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 
@@ -39638,6 +40279,107 @@ func ParseGetRecommendationsResponse(rsp *http.Response) (*GetRecommendationsRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAiChatResponse parses an HTTP response from a GetAiChatWithResponse call
+func ParseGetAiChatResponse(rsp *http.Response) (*GetAiChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAiChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AiStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAskAiChatResponse parses an HTTP response from a AskAiChatWithResponse call
+func ParseAskAiChatResponse(rsp *http.Response) (*AskAiChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AskAiChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AiReply
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

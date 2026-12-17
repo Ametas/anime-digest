@@ -19,10 +19,12 @@ const rated = battle({
 function api(over: { status?: object; battleView?: object; voteView?: object; startError?: boolean } = {}) {
   let view: object = over.battleView ?? battle();
   let effort: string | null = null;
-  const settings = () => ({ models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
+  let site = 'claude-sonnet-5-5';
+  const settings = () => ({ site_model: site, models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
   return stubApi((c) => {
     if (c.path === '/v1/admin/arena/settings' && c.method === 'GET') return { body: settings() };
     if (c.path === '/v1/admin/arena/settings' && c.method === 'PUT') { effort = (c.body as { effort: string | null }).effort; return { body: settings() }; }
+    if (c.path === '/v1/admin/arena/site-model') { site = (c.body as { model: string }).model; return { body: settings() }; }
     if (c.path === '/v1/admin/arena') return { body: over.status ?? STATUS };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'GET') return { body: { items: [{ id: 7, created_at: '2026-12-11T10:00:00Z', first_prompt: 'что-то вроде Врат Штейна', turns: 1, vote: null, model_a: null, model_b: null }] } };
     if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v3-mascot', effort: 'low', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, good: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
@@ -161,5 +163,16 @@ describe('арена моделей', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Усилие claude-sonnet-5-5' }));
     await userEvent.click(await screen.findByRole('option', { name: 'По умолчанию' }));
     await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ model: 'claude-sonnet-5-5', effort: null }));
+  });
+
+  it('модель маскота на сайте выбирается в настройках из подключённых', async () => {
+    const calls = api();
+    await renderApp(<ArenaScreen />);
+    const select = await screen.findByRole('combobox', { name: 'Модель маскота на сайте' });
+    expect(select).toHaveTextContent('claude-sonnet-5-5');
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole('option', { name: 'gemini:g-test' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/site-model')?.body).toEqual({ model: 'gemini:g-test' }));
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Модель маскота на сайте' })).toHaveTextContent('gemini:g-test'));
   });
 });

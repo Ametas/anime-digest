@@ -38,6 +38,7 @@ mod notify_worker;
 mod personal_sources;
 mod provider_switches;
 mod providers;
+mod recommend_ai;
 mod recommend_browse;
 mod recommend_continuations;
 mod recommend_dismissals;

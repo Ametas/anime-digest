@@ -5,6 +5,24 @@ export type Facets = components['schemas']['Facets'];
 export type TagOption = components['schemas']['TagOption'];
 export type Taste = components['schemas']['TasteSummary'];
 export type Mood = components['schemas']['Mood'];
+export type AiStatus = components['schemas']['AiStatus'];
+export type AiAsk = components['schemas']['AiAsk'];
+export type Persona = components['schemas']['Persona'];
+export type TitleBrief = components['schemas']['TitleBrief'];
+
+/** Сообщение ленты чата: вопрос пользователя или ответ маскота с найденными в каталоге тайтлами. */
+export interface ChatMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  text: string;
+  picks?: TitleBrief[];
+  persona?: Persona;
+}
+
+/** История для вопроса: последние `max` сообщений ленты, без карточек. */
+export function chatHistory(messages: ChatMessage[], max: number): AiAsk['history'] {
+  return messages.slice(-max).map((m) => ({ role: m.role, text: m.text }));
+}
 
 /** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
 /** Положение шкалы тона «как обычно». */

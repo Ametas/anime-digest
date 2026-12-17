@@ -99,3 +99,12 @@ export function useSetEffort() {
     onSuccess: (data) => qc.setQueryData([...KEY, 'settings'], data),
   });
 }
+
+/** Модель ИИ-подбора на сайте: одна на всех пользователей. Ответ — обновлённые настройки. */
+export function useSetSiteModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (model: string) => ok(await adminApi.PUT('/v1/admin/arena/site-model', { body: { model } })),
+    onSuccess: (data) => qc.setQueryData([...KEY, 'settings'], data),
+  });
+}

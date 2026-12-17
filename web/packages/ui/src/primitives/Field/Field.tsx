@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import styles from './Field.module.css';
 
 interface Common {
@@ -11,11 +11,21 @@ interface Common {
 
 export type FieldProps =
   | (Common & Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & { multiline?: false })
-  | (Common & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & { multiline: true });
+  | (Common & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & { multiline: true; /** Высота идёт за текстом (до предела из стилей), ручного ресайза нет: поле ввода чата. */ autoGrow?: boolean });
 
 /** Поле ввода с подписью и ошибкой: строка или (`multiline`) многострочный текст. Единственное место, где в проекте есть `<input>` и `<textarea>`. */
 export function Field(props: FieldProps) {
-  const { label, hideLabel, error, className, multiline, ...rest } = props;
+  // `autoGrow` есть только у многострочного варианта; из пропсов разметки его убираем
+  const { label, hideLabel, error, className, multiline, autoGrow = false, ...rest } = props as FieldProps & { autoGrow?: boolean };
+  const area = useRef<HTMLTextAreaElement>(null);
+  const value = (rest as { value?: unknown }).value;
+  // высота по содержимому: сначала сбрасываем, потом берём прокручиваемую высоту; предел задаёт max-height в стилях
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!autoGrow || !el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [autoGrow, value]);
   const id = useId();
   const errId = `${id}-err`;
   const common = { id, 'aria-invalid': error ? (true as const) : undefined, 'aria-describedby': error ? errId : undefined };
@@ -23,7 +33,7 @@ export function Field(props: FieldProps) {
     <div className={clsx(styles.field, className)}>
       <label htmlFor={id} className={hideLabel ? styles.sr : styles.label}>{label}</label>
       {multiline
-        ? <textarea className={clsx(styles.input, styles.multiline)} {...common} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />
+        ? <textarea ref={area} className={clsx(styles.input, styles.multiline, autoGrow && styles.grow)} rows={autoGrow ? 1 : undefined} {...common} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />
         : <input className={styles.input} {...common} {...(rest as InputHTMLAttributes<HTMLInputElement>)} />}
       {error && <span id={errId} role="alert" className={styles.error}>{error}</span>}
     </div>

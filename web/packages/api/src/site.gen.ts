@@ -1463,6 +1463,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня. */
+        get: operations["get_ai_chat"];
+        put?: never;
+        /**
+         * Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+         *     если модель не ответила, ход возвращается.
+         */
+        post: operations["ask_ai_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/continuations": {
         parameters: {
             query?: never;
@@ -2064,6 +2085,48 @@ export interface components {
              * @description Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
              */
             passkeys: number;
+        };
+        AiAsk: {
+            /** @description Последние ходы разговора (не больше 12 сообщений), старые первыми. */
+            history?: components["schemas"]["AiTurn"][];
+            persona?: components["schemas"]["Persona"] | null;
+            /** @description Вопрос пользователя, до 1000 знаков. */
+            text: string;
+        };
+        AiReply: {
+            /** Format: int64 */
+            latency_ms: number;
+            /** @description Названные тайтлы, найденные в каталоге, в порядке ответа. */
+            picks: components["schemas"]["TitleBrief"][];
+            /**
+             * Format: int64
+             * @description Сколько ходов осталось сегодня; `null` — без ограничения.
+             */
+            remaining?: number | null;
+            /** @description Ответ маскота без служебной строки с названиями. */
+            text: string;
+        };
+        /** @enum {string} */
+        AiRole: "user" | "assistant";
+        AiStatus: {
+            /** @description Можно ли спрашивать: есть подключённая модель и фича тарифа включена. */
+            available: boolean;
+            /** Format: int64 */
+            limit?: number | null;
+            /** @description Сколько последних сообщений разговора принимает вопрос (`history`). */
+            max_history: number;
+            /** @description Предел длины вопроса в знаках. */
+            max_text_chars: number;
+            personas: components["schemas"]["Persona"][];
+            /** @description Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно. */
+            reason?: string | null;
+            /** Format: int64 */
+            remaining?: number | null;
+        };
+        /** @description Прошлый ход разговора. */
+        AiTurn: {
+            role: components["schemas"]["AiRole"];
+            text: string;
         };
         Appearance: {
             /** @description Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю. */
@@ -3059,6 +3122,11 @@ export interface components {
             stats?: components["schemas"]["ProfileStats"] | null;
             watching: components["schemas"]["ProfileWatching"][];
         };
+        /**
+         * @description Характер маскота.
+         * @enum {string}
+         */
+        Persona: "coquette" | "critic" | "caring" | "narrator" | "otaku" | "minimal";
         PlanFeature: {
             description?: string | null;
             enabled: boolean;
@@ -7741,6 +7809,110 @@ export interface operations {
             };
             /** @description Функция выключена */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatus"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiAsk"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReply"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет в тарифе */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Функция выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Не подключена ни одна модель */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Исчерпан дневной лимит */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Модель не ответила */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,6 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
+import { type AiAsk, type AiStatus, type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
 
 const KEY = ['recommendations'] as const;
 
@@ -102,5 +102,33 @@ export function useRestore() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] === 'dismissed' || q.queryKey[1] === 'list' }),
+  });
+}
+
+/** ИИ-маскот: доступен ли (тариф, подключённая модель), характеры и сколько вопросов осталось сегодня. */
+export function useAiStatus() {
+  return useQuery({
+    queryKey: [...KEY, 'ai'],
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/ai', { signal });
+      if (!data) throw error ?? new Error('ai status');
+      return data;
+    },
+  });
+}
+
+/** Вопрос маскоту. Вопросы идут одной очередью; остаток на сегодня берём из ответа, статус не перезапрашиваем. */
+export function useAiAsk() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [...KEY, 'ai', 'ask'],
+    scope: { id: 'recommendations-ai' },
+    mutationFn: async (body: AiAsk) => {
+      const { data, error } = await createSiteClient().POST('/v1/me/recommendations/ai', { body });
+      if (!data) throw error ?? new Error('ai ask');
+      return data;
+    },
+    onSuccess: (reply) => queryClient.setQueryData<AiStatus>([...KEY, 'ai'], (s) => (s ? { ...s, remaining: reply.remaining } : s)),
   });
 }

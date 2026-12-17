@@ -516,6 +516,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/site-model:
+    put:
+      tags:
+      - admin
+      summary: 'Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.'
+      operationId: arena_put_site_model
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSiteModel'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaSettings'
+        '400':
+          description: Такой модели нет в подключённых
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/stats:
     get:
       tags:
@@ -5300,6 +5331,84 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/recommendations/ai:
+    get:
+      tags:
+      - recommendations
+      summary: Доступен ли ИИ-подбор пользователю, какие характеры маскота есть и сколько ходов осталось сегодня.
+      operationId: get_ai_chat
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiStatus'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    post:
+      tags:
+      - recommendations
+      summary: |-
+        Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
+        если модель не ответила, ход возвращается.
+      operationId: ask_ai_chat
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiAsk'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiReply'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Нет в тарифе
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Функция выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Не подключена ни одна модель
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Исчерпан дневной лимит
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Модель не ответила
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/recommendations/continuations:
     get:
       tags:
@@ -6531,6 +6640,104 @@ components:
           type:
           - string
           - 'null'
+    AiAsk:
+      type: object
+      required:
+      - text
+      properties:
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiTurn'
+          description: Последние ходы разговора (не больше 12 сообщений), старые первыми.
+        persona:
+          oneOf:
+          - $ref: '#/components/schemas/Persona'
+            description: Характер маскота; не задан — первый из `personas` состояния.
+          - type: 'null'
+        text:
+          type: string
+          description: Вопрос пользователя, до 1000 знаков.
+      additionalProperties: false
+    AiReply:
+      type: object
+      required:
+      - text
+      - picks
+      - latency_ms
+      properties:
+        latency_ms:
+          type: integer
+          format: int64
+        picks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
+          description: Названные тайтлы, найденные в каталоге, в порядке ответа.
+        remaining:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сколько ходов осталось сегодня; `null` — без ограничения.
+        text:
+          type: string
+          description: Ответ маскота без служебной строки с названиями.
+    AiRole:
+      type: string
+      enum:
+      - user
+      - assistant
+    AiStatus:
+      type: object
+      required:
+      - available
+      - personas
+      - max_history
+      - max_text_chars
+      properties:
+        available:
+          type: boolean
+          description: 'Можно ли спрашивать: есть подключённая модель и фича тарифа включена.'
+        limit:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        max_history:
+          type: integer
+          description: Сколько последних сообщений разговора принимает вопрос (`history`).
+          minimum: 0
+        max_text_chars:
+          type: integer
+          description: Предел длины вопроса в знаках.
+          minimum: 0
+        personas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Persona'
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно.'
+        remaining:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    AiTurn:
+      type: object
+      description: Прошлый ход разговора.
+      required:
+      - role
+      - text
+      properties:
+        role:
+          $ref: '#/components/schemas/AiRole'
+        text:
+          type: string
+      additionalProperties: false
     Appearance:
       type: object
       required:
@@ -6745,6 +6952,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ArenaModelSetting'
+        site_model:
+          type:
+          - string
+          - 'null'
+          description: 'Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет.'
     ArenaSide:
       type: object
       description: Ответ одной стороны.
@@ -10411,6 +10623,15 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    PutSiteModel:
+      type: object
+      required:
+      - model
+      properties:
+        model:
+          type: string
+          description: Id подключённой модели (как в `models` настроек арены).
       additionalProperties: false
     PutStory:
       type: object
