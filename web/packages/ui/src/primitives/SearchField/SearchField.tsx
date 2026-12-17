@@ -17,15 +17,22 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
   shortcut?: string;
   /** Компактная строка для списков внутри панелей (по умолчанию — крупная, как на экране поиска). */
   compact?: boolean;
+  /** Поставить курсор в поле при появлении (экран, который открывают ради поиска). Вместо `autoFocus`: фокус ставится после монтирования, без прокрутки. */
+  focusOnMount?: boolean;
 }
 
 /** Крупная строка поиска: значок, рамка акцентом, «×» при введённом тексте, подсказка клавиши (`/`) и она же — быстрый переход в поле. */
-export function SearchField({ value, onValueChange, label, clearLabel, shortcut, typer, compact, className, ...rest }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, label, clearLabel, shortcut, typer, compact, focusOnMount, className, ...rest }: SearchFieldProps) {
   const rise = useRise();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const typed = useTyper(typer ?? [], Boolean(typer) && !focused && value === '');
+  useEffect(() => {
+    if (focusOnMount) input.current?.focus({ preventScroll: true });
+    // только при появлении поля
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!shortcut) return;
     const onKey = (e: KeyboardEvent) => {
