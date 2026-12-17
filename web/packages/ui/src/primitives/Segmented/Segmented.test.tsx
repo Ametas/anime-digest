@@ -23,4 +23,14 @@ describe('Segmented', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Pro' }));
     expect(onChange).toHaveBeenCalledWith('pro');
   });
+
+  it('компактный размер и растяжка на всю ширину — те же переключатели с классами вида', async () => {
+    const onChange = vi.fn();
+    render(<Segmented size="sm" block aria-label="Оценка" value="free" onValueChange={onChange} options={options} />);
+    const group = screen.getByRole('radiogroup', { name: 'Оценка' });
+    expect(group.className).toMatch(/sm/);
+    expect(group.className).toMatch(/block/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Pro' }));
+    expect(onChange).toHaveBeenCalledWith('pro');
+  });
 });

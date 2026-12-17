@@ -55,6 +55,20 @@
 
 .pills .item[data-state='on'] { border-color: var(--paper); }
 
+/* компактный размер */
+.sm .item { min-height: 36px; padding: 0 12px; }
+
+.pills.sm { gap: 6px; }
+
+.pills.sm .item { min-width: 34px; min-height: 34px; padding: 0 8px; border-radius: var(--r-sm); font-weight: 700; }
+
+.pills.sm .indicator { border-radius: var(--r-sm); }
+
+/* на всю ширину: кнопки поровну; если не помещаются — второй ряд (углы скруглены меньше, чтобы два ряда не выглядели «таблеткой») */
+.block { display: flex; flex-wrap: wrap; width: 100%; padding: 3px; border-radius: var(--r-lg); }
+
+.block .item { flex: 1 0 auto; padding-inline: 10px; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) {
   .root[data-ready] .indicator, .item, .item::before { transition: none; }
 }

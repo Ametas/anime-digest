@@ -17,11 +17,15 @@ export interface SegmentedProps<T extends string> {
   'aria-label': string;
   /** `pills`: отдельные кнопки с рамкой, ряд переносится на следующую строку (панели узкие); по умолчанию — капсула в одну строку. */
   variant?: 'capsule' | 'pills';
+  /** `sm`: компактные кнопки (плотные панели, ряд оценок 1–10). */
+  size?: 'md' | 'sm';
+  /** Капсула на всю ширину: кнопки делят её поровну, на узком месте переносятся на следующий ряд. */
+  block?: boolean;
   className?: string;
 }
 
 /** Сегментированный выбор «ровно один из». Radix сбрасывает значение повторным кликом, здесь это запрещено. */
-export function Segmented<T extends string>({ value, onValueChange, options, variant = 'capsule', className, ...rest }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, onValueChange, options, variant = 'capsule', size = 'md', block = false, className, ...rest }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement>(null);
   useSlider(ref, "[data-state='on']", value);
   return (
@@ -29,7 +33,7 @@ export function Segmented<T extends string>({ value, onValueChange, options, var
       type="single"
       value={value}
       onValueChange={(next) => { if (next) onValueChange(next as T); }}
-      className={clsx(styles.root, variant === 'pills' && styles.pills, className)}
+      className={clsx(styles.root, variant === 'pills' && styles.pills, size === 'sm' && styles.sm, block && styles.block, className)}
       aria-label={rest['aria-label']}
     >
       <span className={styles.indicator} aria-hidden="true" />
