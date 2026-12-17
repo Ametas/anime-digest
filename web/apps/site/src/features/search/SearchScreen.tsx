@@ -99,7 +99,9 @@ export function SearchScreen() {
 
   return (
     <div>
+      {/* экран поиска открывают, чтобы искать: курсор сразу в строке */}
       <SearchField
+        focusOnMount
         label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
         onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
       />

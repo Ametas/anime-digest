@@ -87,6 +87,8 @@
   .sheet > .hero, .aside .hero { aspect-ratio: 2 / 3; }
 
   .sheet:has(> .hero) > :not(.hero), .sheet:has(> .aside) > :not(.aside) { grid-column: 2; }
+  /* первый блок правой колонки стоит на одной высоте с плавающим крестиком шторки: место под крестик справа */
+  .sheet:has(> .hero) > .hero + *, .sheet:has(> .aside) > .aside + * { padding-inline-end: 3.5rem; }
 }
 
 /* ссылка «где смотрю»: кнопка-ссылка и правка в один ряд, форма с полем и двумя кнопками */

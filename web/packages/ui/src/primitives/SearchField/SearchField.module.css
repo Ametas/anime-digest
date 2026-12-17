@@ -29,6 +29,9 @@
 
 .hasTyper::placeholder { color: transparent; }
 
+/* в фокусе примеры не печатаются: видна обычная подсказка */
+.hasTyper:focus::placeholder { color: var(--faint); }
+
 @keyframes blink { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {

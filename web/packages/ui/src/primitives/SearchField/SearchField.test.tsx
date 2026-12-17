@@ -38,4 +38,9 @@ describe('SearchField', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Очистить' }));
     expect(input).toHaveValue('');
   });
+
+  it('focusOnMount ставит курсор в поле при появлении', () => {
+    render(<SearchField label="Поиск" clearLabel="Очистить" value="" onValueChange={() => {}} focusOnMount />);
+    expect(screen.getByRole('searchbox', { name: 'Поиск' })).toHaveFocus();
+  });
 });

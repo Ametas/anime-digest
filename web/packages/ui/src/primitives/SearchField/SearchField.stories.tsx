@@ -19,3 +19,11 @@ function Compact() {
 
 /** `compact` — компактная строка для списков внутри панелей (админка). */
 export const CompactSize: StoryObj = { render: () => <Compact /> };
+
+function Focused() {
+  const [value, setValue] = useState('');
+  return <SearchField label="Поиск аниме" clearLabel="Очистить" placeholder="Название тайтла" typer={['Врата Штейна', 'Ковбой Бибоп']} value={value} onValueChange={setValue} focusOnMount />;
+}
+
+/** `focusOnMount` — курсор сразу в поле (экран поиска); в фокусе вместо печатающихся примеров видна подсказка. */
+export const FocusOnMount: StoryObj = { render: () => <Focused /> };
