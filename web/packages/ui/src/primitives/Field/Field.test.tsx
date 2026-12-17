@@ -21,4 +21,11 @@ describe('Field', () => {
     expect(area).toHaveValue('раз\nдва');
     expect(area).toHaveAccessibleDescription('Слишком длинно');
   });
+
+  it('autoGrow: высота идёт за текстом, ручного ресайза нет', async () => {
+    render(<Field multiline autoGrow label="Сообщение" defaultValue="" />);
+    const area = screen.getByRole('textbox', { name: 'Сообщение' });
+    expect(area).toHaveAttribute('rows', '1');
+    expect(area.className).toMatch(/grow/);
+  });
 });
