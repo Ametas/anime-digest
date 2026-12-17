@@ -3,7 +3,7 @@ import { type Entry, glyphOf, maxProgress, percent, rowKey, shownEpisodes } from
 
 const entry = (progress: number, aired: number, total: number | null): Entry => ({
   status: 'watching', progress, updated_at: '2026-01-01T00:00:00Z', completed_now: false,
-  title: { id: 7, name: 'a', name_orig: 'a', release_status: 'ongoing', episodes_aired: aired, episodes_total: total, sources: [] },
+  title: { id: 7, name: 'a', slug: '', name_orig: 'a', release_status: 'ongoing', episodes_aired: aired, episodes_total: total, sources: [] },
 });
 
 describe('maxProgress', () => {

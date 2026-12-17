@@ -6,6 +6,7 @@ import { TitleFriends } from '../friends';
 import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
 import { COMMON_SOURCE } from './SourcePicker';
+import { OpenPageLink } from './OpenPageLink';
 import { TitleFacts } from './TitleFacts';
 import { TitlePreview } from './TitlePreview';
 import { UpcomingEpisodes } from './UpcomingEpisodes';
@@ -27,6 +28,7 @@ export function CatalogPreview({ id }: { id: number }) {
     <TitlePreview seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
       <UpcomingEpisodes items={title.upcoming} />
       <TitleFacts card={card.data} />
+      <OpenPageLink id={title.id} slug={title.slug} />
       {sources.length > 0 && (
         <Select
           label={t('diary.source.label')}

@@ -6,3 +6,7 @@ export { TitleSheetHost } from './TitleSheetHost';
 export { useOpenTitle } from './useOpenTitle';
 export { DiaryScreen } from './DiaryScreen';
 export { useDiarySettings, usePatchEntry, useSaveDiarySettings, useSummary, type SettingsPatch } from './hooks';
+export { EntryPanel } from './EntryPanel';
+export { FactTiles, LevelBars, TagBadges } from './TitleFacts';
+export { useEntry, useEntryPreview, useFranchise, useTitleCard } from './hooks';
+export { titleIdOf, titlePath } from './titlePath';
