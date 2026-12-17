@@ -1,0 +1,47 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { EmptyState, SkeletonRows } from '@anime-hub/ui';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { titlePath, useTitleCard } from '../diary';
+import { TitleAbout } from './TitleAbout';
+import { TitleHero } from './TitleHero';
+import { FranchiseRail, SimilarRail } from './TitleRails';
+import styles from './TitleScreen.module.css';
+
+/** Заголовок вкладки по тайтлу; при уходе со страницы возвращается прежний. */
+function useDocumentTitle(text: string | null) {
+  useEffect(() => {
+    if (!text) return;
+    const before = document.title;
+    document.title = text;
+    return () => { document.title = before; };
+  }, [text]);
+}
+
+/**
+ * Страница тайтла `/anime/{id}-{slug}`: всё, что знает каталог, и запись дневника. Тайтл ищется по id; адрес с другим словом
+ * заменяется каноническим (без новой записи в истории). Разметка — по прототипу страницы тайтла.
+ */
+export function TitleScreen({ id }: { id: number }) {
+  const { t } = useTranslation('site');
+  const card = useTitleCard(id);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const title = card.data?.title;
+  const canonical = title ? titlePath(title.id, title.slug) : null;
+  useEffect(() => {
+    if (canonical && location.pathname !== canonical) navigate({ pathname: canonical, search: location.search }, { replace: true });
+  }, [canonical, location.pathname, location.search, navigate]);
+  useDocumentTitle(title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : null);
+
+  if (card.isError) return <EmptyState title={t('titlePage.notFound.title')}>{t('titlePage.notFound.hint')}</EmptyState>;
+  if (!card.data) return <SkeletonRows rows={6} aria-label={t('titlePage.loading')} />;
+  return (
+    <article className={styles.page}>
+      <TitleHero card={card.data} />
+      <TitleAbout card={card.data} />
+      {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} />}
+      <SimilarRail id={id} />
+    </article>
+  );
+}

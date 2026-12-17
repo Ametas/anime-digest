@@ -1,0 +1,34 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { OverlayButton } from '@anime-hub/ui';
+import { Link } from 'react-router';
+import { TitleCover, titlePath } from '../diary';
+import styles from './TitleScreen.module.css';
+
+export interface CoverCardTitle {
+  id: number;
+  name: string;
+  slug: string;
+  kind?: string | null;
+  year?: number | null;
+  poster_url?: string | null;
+}
+
+/** Карточка тайтла в ленте страницы: обложка, название, вид и год; целиком — ссылка на страницу тайтла (по ней ходят и поисковики). */
+export function CoverCard({ title, current, order }: { title: CoverCardTitle; current?: boolean; order?: number }) {
+  const { t } = useTranslation('site');
+  const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
+  const meta = [kind, title.year].filter(Boolean).join(' · ');
+  return (
+    <li className={styles.card} data-current={current || undefined}>
+      <div className={styles.cardCover}>
+        <TitleCover title={title} bare compact />
+        {order != null && <span className={styles.order} aria-hidden="true">{order}</span>}
+      </div>
+      <p className={styles.cardName}>{title.name}</p>
+      {meta && <p className={styles.cardMeta}>{meta}</p>}
+      <OverlayButton asChild aria-label={title.name}>
+        <Link to={titlePath(title.id, title.slug)} aria-current={current ? 'page' : undefined} />
+      </OverlayButton>
+    </li>
+  );
+}

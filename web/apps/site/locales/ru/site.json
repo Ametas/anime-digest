@@ -340,7 +340,8 @@
       "addedAll": "Добавлено: {{added}}, уже было: {{existing}}.",
       "panel": "Запись в дневнике",
       "episodes": "Серии",
-      "pickOpen": "{{ratio}}: выбрать серию"
+      "pickOpen": "{{ratio}}: выбрать серию",
+      "openPage": "Открыть страницу"
     },
     "strip": {
       "label": "Тайтлы франшизы {{name}}",
@@ -1034,6 +1035,56 @@
       "title": "Что вы видите",
       "shows": "{{name}} показывает вам: {{level}}.",
       "note": "Заметки скрыты всегда. Что открыто, друг выбирает сам."
+    }
+  },
+  "titlePage": {
+    "loading": "Загрузка тайтла",
+    "docTitle": "{{name}} {{year}}",
+    "notFound": {
+      "title": "Такого тайтла нет",
+      "hint": "Он мог быть скрыт или удалён из каталога. Найдите его через поиск."
+    },
+    "crumbs": "Навигация",
+    "franchiseCrumb": "Франшиза",
+    "about": "О чём",
+    "more": "Читать полностью",
+    "less": "Свернуть",
+    "genres": "Жанры и темы",
+    "levels": "Насколько",
+    "franchise": "Франшиза по порядку",
+    "mainOnly": "Только основная история",
+    "similar": "С этим смотрят",
+    "details": {
+      "label": "Подробности",
+      "status": "Статус",
+      "aired": "Показ",
+      "duration": "Серия",
+      "minutes_one": "{{count}} минута",
+      "minutes_few": "{{count}} минуты",
+      "minutes_many": "{{count}} минут",
+      "minutes_other": "{{count}} минуты",
+      "age": "Возраст",
+      "sources": "Данные"
+    },
+    "status": {
+      "anons": "Анонс",
+      "ongoing": "Выходит",
+      "released": "Вышло"
+    },
+    "age": {
+      "g": "0+",
+      "pg": "6+",
+      "pg_13": "13+",
+      "r": "17+",
+      "r_plus": "18+"
+    },
+    "provider": {
+      "shikimori": "Shikimori",
+      "anilibria": "AniLiberty",
+      "annict": "Annict",
+      "kitsu": "Kitsu",
+      "myanimelist": "MyAnimeList",
+      "anilist": "AniList"
     }
   }
 }

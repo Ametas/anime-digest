@@ -12,6 +12,7 @@ export const routes: RouteObject[] = [
       { path: '/diary', lazy: pages['/diary'] },
       { path: '/schedule', lazy: pages['/schedule'] },
       { path: '/recommendations', lazy: pages['/recommendations'] },
+      { path: '/anime/:ref', lazy: pages['/anime/:ref'] },
       { path: '/search', lazy: pages['/search'] },
       { path: '/identify', lazy: pages['/identify'] },
       { path: '/stats', lazy: pages['/stats'] },

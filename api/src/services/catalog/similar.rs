@@ -1,0 +1,53 @@
+//! «С этим смотрят» на странице тайтла: списки похожих Shikimori (`catalog.title_similar`, R14), только видимые тайтлы каталога,
+//! в исходном порядке списка. Списки собирает воркер; пока список тайтла не загружен, ответ пустой.
+
+use serde::Serialize;
+use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use super::{
+    brief::{TitleBrief, TitleBriefRow},
+    personal,
+};
+use crate::{error::ApiError, services::providers::ProvidersConfig};
+
+/// Сколько похожих показываем на странице.
+pub const LIMIT: i64 = 12;
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SimilarTitles {
+    pub items: Vec<TitleBrief>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    #[sqlx(flatten)]
+    title: TitleBriefRow,
+}
+
+/// Похожие тайтлы в порядке списка Shikimori; названия — по предпочитаемому источнику пользователя.
+pub async fn of_title(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+    title_id: i64,
+) -> Result<SimilarTitles, ApiError> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "select ",
+        title_brief_cols!("t"),
+        " from catalog.title_similar s join catalog.titles t on t.id = s.similar_id
+         where s.title_id = $1 and ",
+        visible!("t"),
+        " order by s.rank limit $2"
+    ))
+    .bind(title_id)
+    .bind(LIMIT)
+    .fetch_all(db)
+    .await?;
+    let mut items: Vec<TitleBrief> = rows
+        .into_iter()
+        .map(|r| TitleBrief::from(r.title))
+        .collect();
+    personal::decorate_briefs(db, cfg, user_id, items.iter_mut().collect()).await?;
+    Ok(SimilarTitles { items })
+}

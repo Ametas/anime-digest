@@ -13,6 +13,7 @@ import { useEntry, useEntryPreview, useFranchise, useRemoveEntry, useTitleCard }
 import type { Entry } from './model';
 import { TitleCover } from './TitleCover';
 import { TitleFacts } from './TitleFacts';
+import { OpenPageLink } from './OpenPageLink';
 import { useOpenTitle } from './useOpenTitle';
 import styles from './TitleSheet.module.css';
 
@@ -55,6 +56,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
         <UpcomingEpisodes items={card.data?.title.upcoming ?? []} />
       </div>
       {card.data && <TitleFacts card={card.data} {...at(1)} />}
+      <OpenPageLink id={id} slug={entry.title.slug} />
       <EntryPanel entry={entry} saving={saving} {...at(1)} />
       <WatchLinkSection titleId={id} {...at(4)} />
       <section {...at(5)}>

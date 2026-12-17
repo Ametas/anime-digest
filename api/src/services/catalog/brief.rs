@@ -13,6 +13,8 @@ pub struct TitleBrief {
     pub id: i64,
     pub name: String,
     pub name_orig: String,
+    /// Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
+    pub slug: String,
     pub kind: Option<String>,
     pub year: Option<i32>,
     /// `anons`, `ongoing`, `released`.
@@ -34,6 +36,7 @@ impl TitleBrief {
             id,
             name,
             name_orig: String::new(),
+            slug: String::new(),
             kind: None,
             year: None,
             release_status: String::new(),
@@ -67,6 +70,7 @@ impl From<TitleBriefRow> for TitleBrief {
         Self {
             id: r.t_id,
             name: r.t_name,
+            slug: super::slug::slug(&r.t_name_orig),
             name_orig: r.t_name_orig,
             kind: r.t_kind,
             year: r.t_year,

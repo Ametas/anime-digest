@@ -1,0 +1,50 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Carousel, Switch } from '@anime-hub/ui';
+import { useId, useState } from 'react';
+import { useFranchise } from '../diary';
+import { CoverCard } from './CoverCard';
+import { useSimilar } from './hooks';
+import styles from './TitleScreen.module.css';
+
+/** Франшиза по порядку выхода, текущий тайтл отмечен; переключатель «Только основная история» прячет побочные (по признаку из каталога). */
+export function FranchiseRail({ franchiseId, currentId }: { franchiseId: number; currentId: number }) {
+  const { t } = useTranslation('site');
+  const [mainOnly, setMainOnly] = useState(true);
+  const franchise = useFranchise(franchiseId, mainOnly);
+  const switchId = useId();
+  const titles = franchise.data?.titles ?? [];
+  // одному тайтлу лента не нужна, если и скрытых побочных нет
+  if (franchise.isSuccess && titles.length < 2 && franchise.data.hidden === 0) return null;
+  return (
+    <section className={styles.rail} aria-labelledby={`${switchId}-h`}>
+      <header className={styles.railHead}>
+        <h2 id={`${switchId}-h`}>{t('titlePage.franchise')}</h2>
+        <label className={styles.toggle} htmlFor={switchId}>
+          <Switch id={switchId} checked={mainOnly} onCheckedChange={setMainOnly} />
+          {t('titlePage.mainOnly')}
+        </label>
+      </header>
+      {titles.length > 0 && (
+        <Carousel label={t('titlePage.franchise')} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
+          {titles.map((m, i) => <CoverCard key={m.id} title={m} order={i + 1} current={m.id === currentId} />)}
+        </Carousel>
+      )}
+    </section>
+  );
+}
+
+/** «С этим смотрят»: похожие по спискам Shikimori. Пока список не загружен или он пуст — блока нет. */
+export function SimilarRail({ id }: { id: number }) {
+  const { t } = useTranslation('site');
+  const similar = useSimilar(id);
+  const items = similar.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section className={styles.rail} aria-label={t('titlePage.similar')}>
+      <header className={styles.railHead}><h2>{t('titlePage.similar')}</h2></header>
+      <Carousel label={t('titlePage.similar')} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
+        {items.map((m) => <CoverCard key={m.id} title={m} />)}
+      </Carousel>
+    </section>
+  );
+}

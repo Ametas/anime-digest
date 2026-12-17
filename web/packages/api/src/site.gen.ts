@@ -351,6 +351,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/titles/{id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен. */
+        get: operations["get_title_similar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/test": {
         parameters: {
             query?: never;
@@ -2648,8 +2665,11 @@ export interface components {
             id: number;
             kind?: string | null;
             name: string;
+            poster_url?: string | null;
             /** Format: int32 */
             progress?: number | null;
+            /** @description Часть адреса страницы тайтла после id. */
+            slug: string;
             status?: components["schemas"]["Status"] | null;
             /** Format: int32 */
             year?: number | null;
@@ -3610,6 +3630,9 @@ export interface components {
             /** Format: date-time */
             unlocked_at?: string | null;
         };
+        SimilarTitles: {
+            items: components["schemas"]["TitleBrief"][];
+        };
         /** @description Итог проверки сайта. */
         SiteReview: {
             /** @description `true` — вердикт принят сейчас; `false` — по сайту уже решено (первый вердикт не перезаписывается), в `status` действующее решение. */
@@ -4082,6 +4105,8 @@ export interface components {
             release_status: string;
             /** Format: double */
             score?: number | null;
+            /** @description Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id. */
+            slug: string;
             /** @description Допущенные источники, давшие данные тайтла (заполняется при выдаче). */
             sources: components["schemas"]["TitleSource"][];
             /** Format: int32 */
@@ -4140,6 +4165,8 @@ export interface components {
             release_status: string;
             /** Format: double */
             score?: number | null;
+            /** @description Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id. */
+            slug: string;
             /** @description Допущенные источники, давшие данные тайтла (в порядке приоритета). */
             sources: components["schemas"]["TitleSource"][];
             /** @description Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет. */
@@ -5061,6 +5088,36 @@ export interface operations {
             };
             /** @description Нет такого тайтла (или он скрыт, или 18+) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_title_similar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarTitles"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

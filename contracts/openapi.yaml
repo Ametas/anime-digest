@@ -2835,6 +2835,34 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/catalog/titles/{id}/similar:
+    get:
+      tags:
+      - catalog
+      summary: '«С этим смотрят»: похожие тайтлы по спискам Shikimori, только видимые в каталоге, в порядке списка (до 12). Пусто, пока список не загружен.'
+      operationId: get_title_similar
+      parameters:
+      - name: id
+        in: path
+        description: id тайтла в каталоге
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarTitles'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/events/test:
     post:
       tags:
@@ -8544,6 +8572,7 @@ components:
       required:
       - id
       - name
+      - slug
       properties:
         episodes_total:
           type:
@@ -8559,11 +8588,18 @@ components:
           - 'null'
         name:
           type: string
+        poster_url:
+          type:
+          - string
+          - 'null'
         progress:
           type:
           - integer
           - 'null'
           format: int32
+        slug:
+          type: string
+          description: Часть адреса страницы тайтла после id.
         status:
           oneOf:
           - $ref: '#/components/schemas/Status'
@@ -11501,6 +11537,15 @@ components:
           - string
           - 'null'
           format: date-time
+    SimilarTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
     SiteReview:
       type: object
       description: Итог проверки сайта.
@@ -12894,6 +12939,7 @@ components:
       - id
       - name
       - name_orig
+      - slug
       - release_status
       - episodes_aired
       - sources
@@ -12935,6 +12981,9 @@ components:
           - number
           - 'null'
           format: double
+        slug:
+          type: string
+          description: Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
         sources:
           type: array
           items:
@@ -12982,6 +13031,7 @@ components:
       - id
       - name
       - name_orig
+      - slug
       - release_status
       - episodes_aired
       - upcoming
@@ -13067,6 +13117,9 @@ components:
           - number
           - 'null'
           format: double
+        slug:
+          type: string
+          description: Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
         sources:
           type: array
           items:

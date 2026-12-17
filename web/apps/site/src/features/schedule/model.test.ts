@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, canMark, isOut, type ScheduleItem, todayIn, weekDays, weekStart } from './model';
 
 const item = (extra: Partial<ScheduleItem> = {}): ScheduleItem => ({
-  title: { id: 1, name: 'T', name_orig: 'T', release_status: 'ongoing', episodes_aired: 3, sources: [] },
+  title: { id: 1, name: 'T', slug: '', name_orig: 'T', release_status: 'ongoing', episodes_aired: 3, sources: [] },
   kind: 'air_jp', episode: 4, at: '2026-12-04T10:00:00Z', precision: 'exact', status: 'watching', progress: 3, ...extra,
 });
 

@@ -1,0 +1,116 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { TitlePage } from '.';
+
+const brief = (id: number, name: string, slug: string, extra: object = {}) => ({ id, name, slug, name_orig: name, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2018, score: 8, sources: [], ...extra });
+const title = {
+  ...brief(5, 'Врата Штейна', 'steins-gate', { name_orig: 'Steins;Gate', year: 2011, episodes_total: 24, episodes_aired: 24, score: 9.1 }),
+  description: 'Окабэ Ринтаро собирает «телефонную микроволновку».', genres: ['Фантастика', 'Триллер'], links: [{ provider: 'shikimori', url: 'https://shikimori.io/animes/9253' }],
+  upcoming: [], franchise_id: 7, aired_on: '2011-04-06', duration_min: 24, age_rating: 'pg_13', sources: [{ code: 'shikimori', name: 'Shikimori' }],
+};
+const card = { title, entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [{ key: 'time', ru: 'путешествия во времени', level: null }], levels: [{ key: 'drama', ru: 'Драма', level: 3 }] };
+const entry = { title: brief(5, 'Врата Штейна', 'steins-gate'), status: 'watching', progress: 14, rating: null, updated_at: '2026-01-01T00:00:00Z', completed_now: false };
+const franchise = (mainOnly: boolean) => ({
+  approximate: false, entries: [], hidden: mainOnly ? 1 : 0, id: 7, main_only: mainOnly, name: 'Врата Штейна', titles_total: 2,
+  titles: [
+    { id: 5, name: 'Врата Штейна', slug: 'steins-gate', kind: 'tv', year: 2011 },
+    ...(mainOnly ? [] : [{ id: 8, name: 'Петля Полиомании', slug: 'oukoubakko', kind: 'ova', year: 2012 }]),
+    { id: 6, name: 'Врата Штейна 0', slug: 'steins-gate-0', kind: 'tv', year: 2018 },
+  ],
+});
+
+function fakeApi(inDiary: boolean) {
+  const calls: { method: string; path: string; query: string }[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    const url = new URL(req.url);
+    const path = url.pathname.replace('/api', '');
+    calls.push({ method: req.method, path, query: url.search });
+    const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    const missing = () => new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
+    if (path === '/v1/catalog/titles/5') return ok(card);
+    if (path === '/v1/catalog/titles/5/similar') return ok({ items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
+    if (path === '/v1/me/diary/franchises/7') return ok(franchise(url.searchParams.get('main_only') === 'true'));
+    if (path === '/v1/me/diary/entries/5') return inDiary ? ok(entry) : missing();
+    if (path === '/v1/me') return ok({ user_id: 1, timezone: 'UTC' });
+    return missing();
+  });
+  return calls;
+}
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+
+async function renderAt(path: string) {
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UiProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes><Route path="/anime/:ref" element={<TitlePage />} /></Routes>
+            <Where />
+          </MemoryRouter>
+        </UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('страница тайтла', () => {
+  it('показывает героя, описание, жанры, уровни и подробности; адрес с неверным словом заменяется каноническим', async () => {
+    fakeApi(false);
+    await renderAt('/anime/5-wrong-word');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' })).toBeInTheDocument();
+    expect(screen.getByText('Steins;Gate')).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/anime/5-steins-gate'));
+    expect(document.title).toBe('Врата Штейна 2011');
+    expect(screen.getByText('Окабэ Ринтаро собирает «телефонную микроволновку».')).toBeInTheDocument();
+    expect(screen.getByText('Фантастика')).toBeInTheDocument();
+    expect(screen.getByText('путешествия во времени')).toBeInTheDocument();
+    expect(screen.getByText('24 минуты')).toBeInTheDocument();
+    expect(screen.getByText('13+')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Shikimori' })).toHaveAttribute('href', 'https://shikimori.io/animes/9253');
+    // тайтла нет в дневнике — кнопка добавления
+    expect(await screen.findByRole('button', { name: 'В дневник' })).toBeInTheDocument();
+  });
+
+  it('у записи дневника — компактная панель: статус, серии и оценка', async () => {
+    fakeApi(true);
+    await renderAt('/anime/5-steins-gate');
+    const panel = await screen.findByRole('region', { name: 'Запись в дневнике' });
+    expect(within(panel).getByRole('radio', { name: 'Смотрю' })).toBeChecked();
+    expect(within(panel).getByRole('button', { name: /14 \/ 12: выбрать серию/ })).toBeInTheDocument();
+  });
+
+  it('франшиза по порядку: ссылки на страницы, текущий отмечен, переключатель показывает побочные; «С этим смотрят» — ссылки', async () => {
+    const calls = fakeApi(false);
+    await renderAt('/anime/5-steins-gate');
+    const rail = await screen.findByRole('group', { name: 'Франшиза по порядку' });
+    expect(within(rail).getByRole('link', { name: 'Врата Штейна 0' })).toHaveAttribute('href', '/anime/6-steins-gate-0');
+    expect(within(rail).getByRole('link', { name: 'Врата Штейна' })).toHaveAttribute('aria-current', 'page');
+    expect(within(rail).queryByRole('link', { name: 'Петля Полиомании' })).toBeNull();
+    await userEvent.click(screen.getByRole('switch', { name: 'Только основная история' }));
+    // лента перерисовывается с новым составом
+    expect(await screen.findByRole('link', { name: 'Петля Полиомании' })).toHaveAttribute('href', '/anime/8-oukoubakko');
+    expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7' && c.query.includes('main_only=false'))).toBe(true);
+    const similar = await screen.findByRole('group', { name: 'С этим смотрят' });
+    expect(within(similar).getByRole('link', { name: 'Монстр' })).toHaveAttribute('href', '/anime/11-monster');
+  });
+
+  it('не число вместо id — «Такого тайтла нет»', async () => {
+    fakeApi(false);
+    await renderAt('/anime/steins-gate');
+    expect(await screen.findByText('Такого тайтла нет')).toBeInTheDocument();
+  });
+});

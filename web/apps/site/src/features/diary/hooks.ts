@@ -251,12 +251,12 @@ export function useTitleCard(id: number | null) {
   });
 }
 
-/** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. */
-export function useFranchise(id: number | null | undefined) {
+/** Экран франшизы: тайтлы каталога в порядке выхода с отметками дневника и записи пользователя. `mainOnly` — только основная история (по умолчанию как в настройках). */
+export function useFranchise(id: number | null | undefined, mainOnly?: boolean) {
   return useQuery({
-    queryKey: [...KEY, 'franchise', id],
+    queryKey: [...KEY, 'franchise', id, mainOnly ?? null],
     enabled: id != null,
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises/{id}', { params: { path: { id: id! } } })).data!,
+    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/franchises/{id}', { params: { path: { id: id! }, query: { main_only: mainOnly } } })).data!,
   });
 }
 

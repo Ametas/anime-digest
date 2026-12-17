@@ -261,6 +261,7 @@ pub fn router(state: AppState) -> Router {
             get(titles::source_title),
         )
         .route("/catalog/titles/{id}", get(titles::title))
+        .route("/catalog/titles/{id}/similar", get(titles::similar))
         .route_layer(middleware::from_fn(require_user));
 
     // Платежи: только токен с scope payments (бот-хаб).
