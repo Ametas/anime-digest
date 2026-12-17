@@ -57,6 +57,13 @@ pub struct ArenaStartBody {
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PutSiteModel {
+    /// Id подключённой модели (как в `models` настроек арены).
+    pub model: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ArenaVoteBody {
     /// Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
     pub vote: String,
@@ -189,6 +196,25 @@ pub async fn settings(
     admin: Option<Extension<AdminUser>>,
 ) -> Result<Json<ArenaSettings>, ApiError> {
     owner(&state, admin).await?;
+    Ok(Json(arena::settings::get(&state.db, &state.llm).await?))
+}
+
+/// Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
+#[utoipa::path(put, path = "/v1/admin/arena/site-model", operation_id = "arena_put_site_model", tag = "admin", security(("service_token" = [])),
+    request_body = PutSiteModel,
+    responses(
+        (status = 200, body = ArenaSettings),
+        (status = 400, description = "Такой модели нет в подключённых", body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn put_site_model(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<PutSiteModel>,
+) -> Result<Json<ArenaSettings>, ApiError> {
+    let owner = owner(&state, admin).await?;
+    crate::services::recommend::ai_chat::set_site_model(&state.db, &state.llm, owner, &body.model)
+        .await?;
     Ok(Json(arena::settings::get(&state.db, &state.llm).await?))
 }
 

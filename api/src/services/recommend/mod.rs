@@ -3,6 +3,7 @@
 
 pub use anime_recommend::*;
 
+pub mod ai_chat;
 pub mod browse;
 pub mod continuations;
 pub mod dismissals;

@@ -17,6 +17,7 @@ pub mod passkey;
 pub mod payments;
 pub mod profile;
 pub mod recommend;
+pub mod recommend_ai;
 pub mod schedule;
 pub mod site;
 pub mod stories;
@@ -217,6 +218,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/recommendations", get(recommend::browse))
         .route("/me/recommendations/facets", get(recommend::facets))
+        .route(
+            "/me/recommendations/ai",
+            get(recommend_ai::status).post(recommend_ai::ask),
+        )
         .route("/me/recommendations/taste", get(recommend::taste))
         .route(
             "/me/recommendations/taste/export",
@@ -328,6 +333,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
+        .route("/admin/arena/site-model", put(arena::put_site_model))
         .route(
             "/admin/arena/settings",
             get(arena::settings).put(arena::put_setting),

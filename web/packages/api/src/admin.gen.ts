@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/site-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы. */
+        put: operations["arena_put_site_model"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/stats": {
         parameters: {
             query?: never;
@@ -1214,6 +1231,8 @@ export interface components {
         };
         ArenaSettings: {
             models: components["schemas"]["ArenaModelSetting"][];
+            /** @description Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет. */
+            site_model?: string | null;
         };
         /** @description Ответ одной стороны. */
         ArenaSide: {
@@ -2095,6 +2114,10 @@ export interface components {
             replies?: components["schemas"]["Replies"];
             /** @description Название (1..60 символов): видно после получения. */
             title: string;
+        };
+        PutSiteModel: {
+            /** @description Id подключённой модели (как в `models` настроек арены). */
+            model: string;
         };
         PutStory: {
             in_news: boolean;
@@ -3132,6 +3155,46 @@ export interface operations {
             };
             /** @description Такой модели нет в настройках */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    arena_put_site_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSiteModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSettings"];
+                };
+            };
+            /** @description Такой модели нет в подключённых */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

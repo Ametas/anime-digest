@@ -32,6 +32,8 @@ pub struct Rig {
     pub app: TestApp,
     pub llm: Mock,
     pub cookie: String,
+    /// Сессия сайта того же человека: ей сайт ходит в `/v1/me/*`.
+    pub site: String,
     pub owner: i64,
 }
 
@@ -63,6 +65,7 @@ pub async fn rig(pool: PgPool, extra: &[(&str, &str)]) -> Rig {
         app,
         llm,
         cookie,
+        site,
         owner,
     }
 }
