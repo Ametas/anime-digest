@@ -51,3 +51,5 @@
   .card { grid-template-columns: 5rem minmax(0, 1fr); gap: 12px; }
   .num { display: none; }
 }
+
+.mode { align-self: flex-start; }
