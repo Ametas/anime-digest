@@ -102,9 +102,27 @@
 		}
 	}
 
-	# Поисковикам: открыты только страницы тайтлов и статика сайта, остальное — за входом. Карта сайта — от API (адреса из Host).
+	# Индексация включается только на боевом домене: `SITE_INDEXING=true`. Иначе (временный хост, по умолчанию) поисковикам закрыто всё:
+	# `robots.txt` с `Disallow: /`, заголовок `X-Robots-Tag: noindex` на каждом ответе и нет карты сайта — страницы тайтлов не попадут
+	# в индекс на временном адресе и не станут дублями после переезда. Значение подставляется при чтении конфига.
+	@no_index expression `"{$SITE_INDEXING:false}" != "true"`
+	header @no_index X-Robots-Tag "noindex, nofollow"
+
+	# Сканеры уязвимостей ищут на любом найденном хосте `.env`, `.git`, `phpinfo.php`, админки WordPress и прочее. У нас этого нет;
+	# без этого правила такие адреса получали бы оболочку сайта с кодом 200. Отвечаем пустым 404 до всего остального.
+	@scanners path_regexp scanners (?i)(^|/)(\.env|\.git|\.svn|\.hg|\.ht|\.aws|\.ssh|\.ds_store|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|cgi-bin)|\.(php[0-9]?|phtml|asp|aspx|jsp|cgi|sql|bak|ini|env|log)$
+	handle @scanners {
+		respond 404
+	}
+
+	# Поисковикам при включённой индексации: открыты только страницы тайтлов и статика сайта, остальное — за входом.
+	# Карта сайта — от API (адреса из Host).
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"
+		respond @no_index <<TXT
+			User-agent: *
+			Disallow: /
+			TXT 200
 		respond <<TXT
 			User-agent: *
 			Allow: /anime/
@@ -115,6 +133,7 @@
 	}
 
 	handle /sitemap.xml {
+		respond @no_index 404
 		rewrite * /v1/public/sitemap.xml
 		reverse_proxy api:8080 {
 			header_up -X-Service-Token
