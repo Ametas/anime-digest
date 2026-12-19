@@ -143,9 +143,57 @@ impl TestApp {
             .await
     }
 
-    /// Повышение без ключей: cookie `__Host-admin=<токен>`.
+    /// Опасное действие сайта с подтверждением в боте хаба (S2): первый запрос — `428` с кодом, бот хаба от имени `tg_id` нажимает
+    /// «Подтвердить», повтор с `X-Confirmation` проходит. Возвращает ответ повтора.
+    pub async fn send_confirmed(&self, path: &str, cookie: &str, tg_id: i64) -> Resp {
+        let first = self.send(path, cookie, None).await;
+        assert_eq!(
+            first.status,
+            StatusCode::PRECONDITION_REQUIRED,
+            "{:?}",
+            first.body
+        );
+        assert_eq!(first.code(), "confirmation_required");
+        let id = first.body["extra"]["id"]
+            .as_str()
+            .expect("код подтверждения")
+            .to_string();
+        let decided = self
+            .post(
+                &format!("/v1/me/confirmations/{id}/decision"),
+                crate::common::TOK_HUB,
+                tg_id,
+                json!({ "approve": true }),
+            )
+            .await;
+        assert_eq!(decided.status, StatusCode::OK, "{:?}", decided.body);
+        let mut headers = marker().to_vec();
+        headers.push(("x-confirmation", &id));
+        self.session_call(Method::POST, path, Some(cookie), &headers, None)
+            .await
+    }
+
+    /// Telegram id владельца сессии сайта (по `/v1/me` и базе): бот подтверждает от его имени.
+    pub async fn telegram_of(&self, site: &str) -> i64 {
+        let me = self
+            .session_call(Method::GET, "/v1/me", Some(site), &[], None)
+            .await;
+        assert_eq!(me.status, StatusCode::OK, "{:?}", me.body);
+        sqlx::query_scalar(
+            "select external_id::bigint from hub.identities where user_id = $1 and provider = 'telegram'",
+        )
+            .bind(me.body["user_id"].as_i64().unwrap())
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Повышение без ключей, подтверждённое в боте хаба: cookie `__Host-admin=<токен>`.
     pub async fn elevate(&self, site: &str) -> String {
-        let r = self.send("/v1/auth/access/session", site, None).await;
+        let tg_id = self.telegram_of(site).await;
+        let r = self
+            .send_confirmed("/v1/auth/access/session", site, tg_id)
+            .await;
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
         format!(
             "__Host-admin={}",

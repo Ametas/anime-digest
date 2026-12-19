@@ -7,6 +7,8 @@ pub mod arena;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
+pub mod confirm;
+pub mod csp;
 pub mod diary;
 pub mod friends;
 pub mod identify;
@@ -161,6 +163,8 @@ pub fn router(state: AppState) -> Router {
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
+        .route("/me/confirmations/{id}", get(confirm::get))
+        .route("/me/confirmations/{id}/decision", post(confirm::decide))
         .route("/me/friends", get(friends::list))
         .route(
             "/me/friends/settings",
@@ -397,6 +401,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/passkeys/options", post(passkey::register_options))
         .route("/admin/passkeys/{id}", delete(passkey::remove))
         .route("/admin/system", get(admin_panel::system))
+        .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
             post(admin::grant),
@@ -473,7 +478,11 @@ pub fn router(state: AppState) -> Router {
         .route("/public/titles/{id}/similar", get(public::similar))
         .route("/public/franchises/{id}", get(public::franchise))
         .route("/public/pages/anime/{id}", get(public::page))
-        .route("/public/sitemap.xml", get(public::sitemap));
+        .route("/public/sitemap.xml", get(public::sitemap))
+        .route(
+            "/public/csp-report",
+            post(csp::report).layer(DefaultBodyLimit::max(crate::services::csp::MAX_BODY_BYTES)),
+        );
 
     Router::new()
         .route("/health", get(system::health))
