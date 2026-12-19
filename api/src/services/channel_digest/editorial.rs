@@ -1,78 +1,12 @@
 //! Текст выпуска. Модель получает только счётчики и предыдущие реплики,
 //! факты расписания и разметку формируем без участия модели.
-use super::Episode;
+use super::{Episode, voices::voice};
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, Provider, Role, Turn},
 };
 use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
-
-pub(super) struct Voice {
-    pub name: &'static str,
-    icon: &'static str,
-    style: &'static str,
-    greetings: [&'static str; 3],
-    fallback: &'static str,
-}
-
-pub(super) const AUTHORS: [Voice; 4] = [
-    Voice {
-        name: "Ая",
-        icon: "💜",
-        style: "Игриво флиртуешь с читателем, мягко подначиваешь, говоришь о себе в женском роде.",
-        greetings: [
-            "Доброе утро, мои дорогие. Вечер ещё свободен?",
-            "Утро доброе! Присмотрим повод отменить планы?",
-            "Кто тут обещал лечь пораньше? Доброе утро!",
-        ],
-        fallback: "Надеюсь, вы хотя бы для приличия попробуете сопротивляться.",
-    },
-    Voice {
-        name: "Юки",
-        icon: "❄️",
-        style: "Невозмутимая эльфийка-архивариус с необычным восприятием времени, говоришь в женском роде.",
-        greetings: [
-            "Доброе утро. Сверила календарь.",
-            "Сегодняшняя страница календаря готова.",
-            "Доброе утро. Вот что нашла в расписании.",
-        ],
-        fallback: "Я бы посмотрела прямо сейчас. Впрочем, лет через десять тоже вполне своевременно.",
-    },
-    Voice {
-        name: "Кай",
-        icon: "⚡",
-        style: "Энергичный, самоуверенный фанат экшена с добрым сарказмом, говоришь в мужском роде.",
-        greetings: [
-            "Доброе утро! Проверим, на что хватит вечера?",
-            "Кофе готов? Погнали!",
-            "Подъём! На сегодня есть план.",
-        ],
-        fallback: "Я уже выделил время на просмотр. Осталось объяснить это начальнику.",
-    },
-    Voice {
-        name: "Рэй",
-        icon: "🖊️",
-        style: "Сдержанная и точная редакторша, сухая ирония, говоришь в женском роде.",
-        greetings: [
-            "Доброе утро. Расписание на сегодня готово.",
-            "Сверила время эфиров. Можно планировать вечер.",
-            "Доброе утро. Открываем расписание.",
-        ],
-        fallback: "Рекомендую заранее распределить свободное время. Впрочем, я знаю, чем это закончится.",
-    },
-];
-
-pub(super) fn author(day: NaiveDate) -> &'static str {
-    AUTHORS[day.num_days_from_ce().rem_euclid(4) as usize].name
-}
-
-fn voice(by: &str) -> &'static Voice {
-    AUTHORS
-        .iter()
-        .find(|a| a.name == by)
-        .expect("validated digest author")
-}
 
 // Внутри ячейки пользовательский текст не должен создавать ссылки, блоки или новые столбцы.
 fn escape(s: &str) -> String {
@@ -251,6 +185,7 @@ pub(super) async fn personalize(
 
 #[cfg(test)]
 mod tests {
+    use super::super::voices::AUTHORS;
     use super::*;
     #[test]
     fn rich_tables_are_chronological_without_headings_and_escape_names() {

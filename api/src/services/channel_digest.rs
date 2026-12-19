@@ -2,13 +2,15 @@
 //! Не повторяем отправку вслепую при потере ответа Telegram.
 mod editorial;
 mod preparation;
+mod voices;
 use crate::{error::ApiError, services::events};
 use chrono::NaiveDate;
-use editorial::{AUTHORS, author, render};
+use editorial::render;
 pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
+use voices::{AUTHORS, author};
 
 #[derive(Deserialize, Serialize, ToSchema)]
 pub struct DigestSettings {
