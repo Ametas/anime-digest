@@ -1984,6 +1984,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/titles/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+         *     Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+         */
+        get: operations["search_public_titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/titles/{id}": {
         parameters: {
             query?: never;
@@ -2683,6 +2703,9 @@ export interface components {
              * @description Израсходовано в текущем периоде (только у лимитных).
              */
             used?: number | null;
+        };
+        FoundTitles: {
+            items: components["schemas"]["TitleBrief"][];
         };
         /** @description Франшиза в строке фильтра. */
         FranchiseChip: {
@@ -9181,6 +9204,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PopularTitles"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_public_titles: {
+        parameters: {
+            query: {
+                /** @description Строка поиска: 2..100 знаков. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundTitles"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             429: {

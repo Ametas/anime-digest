@@ -11,6 +11,7 @@
 
 pub mod page;
 pub mod popular;
+pub mod search;
 pub mod sitemap;
 
 use std::{future::Future, sync::Arc, time::Duration};
@@ -175,6 +176,16 @@ pub async fn popular_json(state: &AppState) -> Result<Arc<str>, ApiError> {
         .public_cache
         .get_or("popular".into(), async {
             json(&popular::list(&state.db, state.providers.config()).await?)
+        })
+        .await
+}
+
+/// Поиск по каталогу для гостя (JSON `FoundTitles`): кеш по нормализованной строке, как у остальных публичных ответов.
+pub async fn search_json(state: &AppState, norm: &str) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("search:{norm}"), async {
+            json(&search::search(&state.db, state.providers.config(), norm).await?)
         })
         .await
 }

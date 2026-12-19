@@ -163,6 +163,31 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
         "{plans}"
     );
 
+    // поиск без входа: по базе, со slug для ссылки на страницу, хентая нет; слишком короткий запрос — 400
+    let (status, _, body) = get(
+        &app,
+        "/v1/public/titles/search?q=%D0%B2%D1%80%D0%B0%D1%82%D0%B0",
+        "198.51.100.2",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let found: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let found = found["items"].as_array().unwrap();
+    assert!(
+        found
+            .iter()
+            .any(|i| i["id"] == main && i["slug"].as_str().is_some_and(|s| !s.is_empty())),
+        "{found:?}"
+    );
+    let (_, _, body) = get(&app, "/v1/public/titles/search?q=hidden", "198.51.100.2").await;
+    assert!(!body.contains(&format!("\"id\":{hidden}")), "{body}");
+    assert_eq!(
+        get(&app, "/v1/public/titles/search?q=a", "198.51.100.2")
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+
     // личные ручки без входа по-прежнему закрыты
     assert_eq!(
         get(&app, &format!("/v1/catalog/titles/{main}"), "198.51.100.1")

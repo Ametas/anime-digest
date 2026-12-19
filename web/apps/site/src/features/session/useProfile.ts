@@ -7,8 +7,8 @@ export const PROFILE_KEY = ['me'] as const;
 export function useProfile() {
   return useQuery({
     queryKey: PROFILE_KEY,
-    queryFn: async () => {
-      const { data } = await createSiteClient().GET('/v1/me');
+    queryFn: async ({ signal }) => {
+      const { data } = await createSiteClient().GET('/v1/me', { signal });
       if (!data) throw new Error('profile is empty');
       return data;
     },
@@ -16,11 +16,17 @@ export function useProfile() {
     // экран внутри шлюза (открытая страница тайтла у гостя) тоже читает профиль: повтор при его монтировании сбросил бы 401 в «загрузку»,
     // шлюз спрятал бы экран, и так по кругу
     retryOnMount: false,
+    // У гостя (401) данных нет, и любой перезапрос на миг возвращает профиль в «загрузку»: шлюз прячет страницу и монтирует её заново —
+    // при возврате на вкладку лендинг и страница тайтла начинались сначала. Гостя по фокусу и сети не перепроверяем: вход меняет страницу.
+    refetchOnWindowFocus: (query) => !isUnauthorized(query.state.error),
+    refetchOnReconnect: (query) => !isUnauthorized(query.state.error),
     staleTime: 60_000,
   });
 }
 
-export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
 
 /** Кто смотрит открытый экран: `pending` — проверка входа идёт (данные ещё не грузим), `guest` — сессии нет (401, данные из `/v1/public/*`),
  * `user` — вошёл (или профиль не загрузился по другой причине: тогда личные ручки сами скажут об ошибке). */
