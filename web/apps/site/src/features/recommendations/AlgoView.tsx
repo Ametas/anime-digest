@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, Chip, EmptyState, Segmented, Select, SkeletonRows } from '@anime-hub/ui';
+import { Button, Chip, EmptyState, Segmented, Select, Skeleton, SkeletonGroup, SkeletonList } from '@anime-hub/ui';
 import { useState } from 'react';
 import { ContinuationsBlock, OnHoldBlock, useDiarySettings } from '../diary';
 import { useRecFacets, useRecommendations } from './hooks';
@@ -28,7 +28,18 @@ export function AlgoView() {
   const list = useRecommendations(filters, side ?? false, facets.isSuccess && side !== null);
 
   if (facets.isError) return <EmptyState title={t('recommendations.off.title')}>{t('recommendations.off.hint')}</EmptyState>;
-  if (!facets.data) return <SkeletonRows rows={5} aria-label={t('recommendations.loading')} />;
+  if (!facets.data) {
+    // фильтры и список на своих местах: два поля, ряд фишек, строки рекомендаций
+    return (
+      <SkeletonGroup className={styles.screen} aria-label={t('recommendations.loading')}>
+        <div className={styles.panel}>
+          <div className={styles.filters}><Skeleton width="11rem" height="40px" /><Skeleton width="11rem" height="40px" /></div>
+          <Skeleton width="min(36rem, 100%)" height="34px" />
+        </div>
+        <SkeletonList rows={5} thumb="cover" trailing />
+      </SkeletonGroup>
+    );
+  }
 
   const pages = list.data?.pages ?? [];
   const items = pages.flatMap((p) => p.items);
@@ -93,7 +104,7 @@ export function AlgoView() {
       {list.isError ? (
         <EmptyState title={t('recommendations.error')} action={<Button onClick={() => list.refetch()}>{t('recommendations.retry')}</Button>} />
       ) : !head ? (
-        <SkeletonRows rows={4} aria-label={t('recommendations.loading')} />
+        <SkeletonList rows={5} thumb="cover" trailing aria-label={t('recommendations.loading')} />
       ) : (
         <>
           <p className={styles.pool} aria-live="polite">{t('recommendations.pool', { formatted: number(head.pool) })}</p>

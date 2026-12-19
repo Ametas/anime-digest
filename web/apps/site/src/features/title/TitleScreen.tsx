@@ -1,11 +1,12 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { EmptyState, SkeletonRows } from '@anime-hub/ui';
+import { EmptyState } from '@anime-hub/ui';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { titlePath, useTitleCard } from '../diary';
 import { useViewer } from '../session';
 import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
+import { TitleSkeleton } from './TitleSkeleton';
 import { FranchiseRail, SimilarRail } from './TitleRails';
 import styles from './TitleScreen.module.css';
 
@@ -24,10 +25,9 @@ function useDocumentTitle(text: string | null) {
  * заменяется каноническим (без новой записи в истории). Разметка — по прототипу страницы тайтла.
  */
 export function TitleScreen({ id }: { id: number }) {
-  const { t } = useTranslation('site');
   // гость (без входа) видит каталог из публичных ручек: без дневника, друзей и шторок; пока не ясно, кто смотрит, ничего не запрашиваем
   const viewer = useViewer();
-  if (viewer === 'pending') return <SkeletonRows rows={6} aria-label={t('titlePage.loading')} />;
+  if (viewer === 'pending') return <TitleSkeleton />;
   return <TitleView id={id} guest={viewer === 'guest'} />;
 }
 
@@ -44,7 +44,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
   useDocumentTitle(title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : null);
 
   if (card.isError) return <EmptyState title={t('titlePage.notFound.title')}>{t('titlePage.notFound.hint')}</EmptyState>;
-  if (!card.data) return <SkeletonRows rows={6} aria-label={t('titlePage.loading')} />;
+  if (!card.data) return <TitleSkeleton />;
   return (
     <article className={styles.page}>
       <TitleHero card={card.data} guest={guest} />

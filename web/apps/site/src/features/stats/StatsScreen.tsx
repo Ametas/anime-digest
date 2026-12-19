@@ -1,9 +1,10 @@
 import { Achievements } from '../achievements';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Bars, Columns, CountUp, Donut, Heatmap, Panel, Ring, Segmented, SkeletonRows, Stat } from '@anime-hub/ui';
+import { Bars, Columns, CountUp, Donut, Heatmap, Panel, Ring, Segmented, Stat } from '@anime-hub/ui';
 import { type Period, PERIODS, useActivity, useStats } from './hooks';
 import { monthColumns, splitMinutes } from './model';
 import styles from './StatsScreen.module.css';
+import { StatsSkeleton } from './StatsSkeleton';
 
 const STATUS_ORDER = ['watching', 'planned', 'completed', 'on_hold', 'dropped'] as const;
 
@@ -19,7 +20,7 @@ export function StatsScreen({ period }: { period: Period }) {
   const stats = useStats(period);
   const activity = useActivity();
   const { number, monthYear, dayMonth, weekday: weekdayShort } = useFormat();
-  if (stats.isPending) return <SkeletonRows rows={5} aria-label={t('stats.loading')} />;
+  if (stats.isPending) return <StatsSkeleton />;
   if (stats.isError) return <p role="alert">{t('stats.error')}</p>;
   const s = stats.data;
   const time = splitMinutes(s.minutes);

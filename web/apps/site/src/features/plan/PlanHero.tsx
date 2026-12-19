@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Panel, SkeletonRows } from '@anime-hub/ui';
+import { Panel, Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { useEntitlements } from './hooks';
 import styles from './Plan.module.css';
 
@@ -8,7 +8,22 @@ export function PlanHero() {
   const { t } = useTranslation('site');
   const { dateLong } = useFormat();
   const ent = useEntitlements();
-  if (ent.isPending) return <SkeletonRows rows={5} aria-label={t('plan.loading')} />;
+  if (ent.isPending) {
+    // та же панель и та же раскладка: метка, огромное название тарифа, срок
+    return (
+      <SkeletonGroup aria-label={t('plan.loading')}>
+        <Panel tone="deep">
+          <div className={styles.hero}>
+            <div className={styles.skStack}>
+              <Skeleton width="7rem" height="10px" />
+              <Skeleton width="min(22rem, 60vw)" height="clamp(3rem, 1.5rem + 6vw, 6.5rem)" />
+              <Skeleton width="16rem" height="12px" />
+            </div>
+          </div>
+        </Panel>
+      </SkeletonGroup>
+    );
+  }
   if (ent.isError) return <p role="alert">{t('plan.error')}</p>;
   const { plan } = ent.data;
   const ends = plan.ends_at ? dateLong(plan.ends_at) : null;

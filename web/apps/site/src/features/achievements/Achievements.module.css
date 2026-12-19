@@ -46,3 +46,6 @@
 }
 
 @keyframes leave { to { opacity: 0; transform: translateY(5px); } }
+
+/* заглушка медали: квадрат той же клетки */
+.skAward { aspect-ratio: 1; border-radius: var(--r-lg); }

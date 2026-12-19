@@ -45,3 +45,7 @@
   .card { transition: none; }
   .card:hover { translate: none; }
 }
+
+/* заглушка шапки тарифа */
+.skStack { display: flex; flex-direction: column; gap: 14px; }
+.skAction { margin-top: auto; border-radius: var(--r-pill); }

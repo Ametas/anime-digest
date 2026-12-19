@@ -1,10 +1,11 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Select, SkeletonRows } from '@anime-hub/ui';
+import { Button, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useAddToDiary, useSources } from '../search';
 import { TitleFriends } from '../friends';
 import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
+import { TitleSheetSkeleton } from './SheetSkeleton';
 import { COMMON_SOURCE } from './SourcePicker';
 import { OpenPageLink } from './OpenPageLink';
 import { FactTiles, TitleMarkup } from './TitleFacts';
@@ -19,7 +20,7 @@ export function CatalogPreview({ id }: { id: number }) {
   const putSource = usePutTitleSource();
   const sources = useSources().data?.sources ?? [];
   const [pick, setPick] = useState(COMMON_SOURCE);
-  if (card.isPending) return <SkeletonRows rows={5} aria-label={t('diary.loading')} />;
+  if (card.isPending) return <TitleSheetSkeleton />;
   if (card.isError) return <p role="alert">{t('diary.error')}</p>;
   const title = card.data.title;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
