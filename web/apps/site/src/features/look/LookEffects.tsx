@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { useEntitlements } from '../plan';
 import { Festive, Garland, SeasonFx } from './lazy';
+import { MascotLayer } from './MascotLayer';
 import { prefersReducedMotion } from './hooks';
 import { usePrefs } from './prefs';
 import { useLookState } from './useLookState';
 
 /**
  * Применяет вид к странице: `data-look` (тема), `data-season` (оттенки сезона), `data-fest` (праздничное оформление ui) и `data-pro` у `<html>`,
- * рисует сезонные эффекты и гирлянду. Выбор администратора берётся из API, личный — с устройства. Смена темы идёт плавным переходом (0.6 с).
+ * рисует маскота на фоне, сезонные эффекты и гирлянду. Выбор администратора берётся из API, личный — с устройства. Смена темы идёт плавным переходом (0.6 с).
  */
 export function LookEffects({ guest = false }: { /** Страница входа: сессии нет, тариф не запрашиваем. */ guest?: boolean }) {
   const state = useLookState();
@@ -28,10 +29,13 @@ export function LookEffects({ guest = false }: { /** Страница входа
     return () => window.clearTimeout(timer);
   }, [prefs.look, state.season]);
   return (
-    <Festive>
-      {state.fx && <SeasonFx season={state.season} light={state.look === 'light'} on />}
-      {state.fest && <Garland />}
-    </Festive>
+    <>
+      {prefs.mascotOn && !guest && <MascotLayer choice={prefs.mascot} />}
+      <Festive>
+        {state.fx && <SeasonFx season={state.season} light={state.look === 'light'} on />}
+        {state.fest && <Garland />}
+      </Festive>
+    </>
   );
 }
 

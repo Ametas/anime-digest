@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
+import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // Порт dev-сервера свой у каждого приложения; `/api` в dev идёт в локальный api, как это делает Caddy в проде.
@@ -12,6 +13,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8080', rewrite: (path) => path.replace(/^\/api/, '') } },
+    // контуры маскотов лежат в общей библиотеке вне `web/` (их же берёт бот дайджеста): dev-серверу разрешаем читать только её
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), resolve(import.meta.dirname, '../../../libs/go/mascots')] },
   },
   build: {
     sourcemap: false,

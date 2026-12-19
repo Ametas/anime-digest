@@ -1,0 +1,27 @@
+/* Маскот на фоне: контур как маска на слое цвета акцента, едва заметный. Под содержимым (у него z-index: 1), рядом с сезонными эффектами. */
+.layer {
+  position: fixed;
+  right: max(0px, env(safe-area-inset-right, 0px));
+  bottom: 0;
+  z-index: 0;
+  height: min(96vh, 150vw);
+  aspect-ratio: 2 / 3;
+  background: var(--accent);
+  opacity: 0.1;
+  pointer-events: none;
+  mask: var(--mascot) center / contain no-repeat;
+  animation: in 0.8s var(--out) backwards;
+}
+
+/* на узком экране фигура уходит за правый край, чтобы не лечь под весь текст */
+@media (max-width: 720px) {
+  .layer { right: -22vw; opacity: 0.07; }
+}
+
+@keyframes in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer { animation: none; }
+}

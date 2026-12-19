@@ -93,6 +93,22 @@ describe('настройки вида', () => {
     expect(screen.getByText('Скоро')).toBeInTheDocument();
   });
 
+  it('маскот на фоне: по умолчанию маскот дня, выбор и выключение запоминаются на устройстве', async () => {
+    stub(appearance());
+    const { container } = await renderUi(<><LookEffects /><LookSettings /></>);
+    const layer = () => container.querySelector<HTMLElement>('[data-mascot]');
+    expect(layer()).not.toBeNull();
+    expect(layer()).toHaveAttribute('aria-hidden', 'true');
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Какой маскот' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Рэй' }));
+    expect(layer()?.dataset.mascot).toBe('rei');
+    expect(JSON.parse(localStorage.getItem('look-prefs')!).mascot).toBe('rei');
+    await userEvent.click(screen.getByRole('switch', { name: 'Маскот на фоне' }));
+    expect(layer()).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Какой маскот' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('look-prefs')!).mascotOn).toBe(false);
+  });
+
   it('выключенное оформление не рисует праздник', async () => {
     stub(appearance());
     await renderUi(<><LookEffects /><LookSettings /></>);

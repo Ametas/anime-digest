@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isMascotChoice } from './mascots';
 import { DEFAULT_PREFS, LOOKS, type Look, type Prefs, SEASONS, type Season } from './model';
 
 const KEY = 'look-prefs';
@@ -14,6 +15,9 @@ export function parsePrefs(raw: string | null): Prefs {
       season: v.season === 'auto' ? 'auto' : (SEASONS.find((s) => s === v.season) ?? DEFAULT_PREFS.season),
       fx: typeof v.fx === 'boolean' ? v.fx : DEFAULT_PREFS.fx,
       fest: typeof v.fest === 'boolean' ? v.fest : DEFAULT_PREFS.fest,
+      mascotOn: typeof v.mascotOn === 'boolean' ? v.mascotOn : DEFAULT_PREFS.mascotOn,
+      // маскота могли убрать из библиотеки — тогда снова «каждый день новый»
+      mascot: isMascotChoice(v.mascot) ? v.mascot : DEFAULT_PREFS.mascot,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -32,7 +36,7 @@ function read(): Prefs {
   return current;
 }
 
-/** Личные настройки вида на этом устройстве (тема, свой сезон, свои эффекты, праздничное оформление): удобство, не данные пользователя. */
+/** Личные настройки вида на этом устройстве (тема, свой сезон, свои эффекты, праздничное оформление, маскот на фоне): удобство, не данные пользователя. */
 export function setPrefs(patch: Partial<Prefs>): void {
   current = { ...read(), ...patch };
   try {
