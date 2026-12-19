@@ -7,6 +7,7 @@ pub mod arena;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
+pub mod channel_digest;
 pub mod csp;
 pub mod diary;
 pub mod friends;
@@ -68,6 +69,7 @@ pub fn router(state: AppState) -> Router {
     // Только боты (scope bot): служебные вызовы и привязка пользователя к боту. Сессии сайта сюда не пускаем.
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
+        .route("/channel/digest", post(channel_digest::exchange))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
         .route("/bots", get(catalog::list_bots))
@@ -398,6 +400,11 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/passkeys/options", post(passkey::register_options))
         .route("/admin/passkeys/{id}", delete(passkey::remove))
         .route("/admin/system", get(admin_panel::system))
+        .route(
+            "/admin/channel/digest",
+            get(channel_digest::get).put(channel_digest::save),
+        )
+        .route("/admin/channel/digest/test", post(channel_digest::test))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",

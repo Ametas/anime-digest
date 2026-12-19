@@ -48,7 +48,11 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
 		log: rt.Log,
 	}
-	return &botrun.App{Options: b.options, Events: b.handleEvent}, nil
+	app := &botrun.App{Options: b.options, Events: b.handleEvent}
+	if err := attachDigest(rt, app); err != nil {
+		return nil, err
+	}
+	return app, nil
 }
 
 // Bot — обработчики команд. Бизнес-логику нового бота добавляем сюда.

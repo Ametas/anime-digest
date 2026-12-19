@@ -1855,3 +1855,126 @@ async fn external_id_origin_accepts_diary_add_and_rejects_unknown_values(pool: P
     .await;
     assert!(ok.is_ok(), "diary_add допустим");
 }
+
+#[sqlx::test]
+async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool) {
+    use anime_api::services::channel_digest::{
+        DigestRequest, DigestTest, enqueue, exchange, status,
+    };
+    let title = new_title(&pool, 987654).await;
+    sqlx::query("update catalog.titles set synced_at=now() where id=$1")
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into catalog.schedule_events(title_id,provider,kind,episode,at) values
+    ($1,'shikimori','air_jp',1,'2020-03-01 21:00Z'),
+    ($1,'anilibria','dub_ru',1,'2020-03-02 01:00Z'),
+    ($1,'shikimori','air_jp',2,'2020-03-02 05:00Z'),
+    ($1,'shikimori','air_jp',3,'2020-03-02 21:00Z')",
+    )
+    .bind(title)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let test = DigestTest {
+        day: Some("2020-03-02".parse().unwrap()),
+        author: Some("Рэй".into()),
+    };
+    enqueue(&pool, "test", test).await.unwrap();
+    let req = |action: &str, id| DigestRequest {
+        action: action.into(),
+        channel: -123,
+        id,
+        message_id: 7,
+    };
+    let task = exchange(&pool, req("poll", 0)).await.unwrap().task.unwrap();
+    assert_eq!(task.state, "testing");
+    assert_eq!(task.caption.matches("Title 987654").count(), 2);
+    assert!(task.caption.contains("• Title 987654 — 1"));
+    assert!(task.caption.contains("08:00 Title 987654 — 2"));
+    assert!(
+        !exchange(&pool, req("approve", task.id))
+            .await
+            .unwrap()
+            .accepted
+    );
+    assert!(
+        exchange(&pool, req("poll", 0))
+            .await
+            .unwrap()
+            .task
+            .is_none()
+    );
+    assert!(
+        exchange(&pool, req("testing", task.id))
+            .await
+            .unwrap()
+            .accepted
+    );
+    assert_eq!(
+        status(&pool).await.unwrap().test_state.as_deref(),
+        Some("tested")
+    );
+}
+
+#[sqlx::test]
+async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool) {
+    use anime_api::services::channel_digest::{DigestRequest, DigestSettings, exchange_at, save};
+    let title = new_title(&pool, 987654).await;
+    sqlx::query("update catalog.titles set synced_at=now() where id=$1")
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into catalog.schedule_events(title_id,provider,kind,episode,at) values
+    ($1,'shikimori','air_jp',1,'2020-03-02 05:00Z')",
+    )
+    .bind(title)
+    .execute(&pool)
+    .await
+    .unwrap();
+    exec(&pool,"insert into hub.channel_digest(day,channel,state,message_id,author,caption) values('2020-03-01',-123,'published',31,'Ая','вчера')").await;
+    save(&pool, "test", DigestSettings { enabled: true })
+        .await
+        .unwrap();
+    let run = |action: &str, id, clock: &str| {
+        exchange_at(
+            &pool,
+            DigestRequest {
+                action: action.into(),
+                channel: -123,
+                id,
+                message_id: 42,
+            },
+            format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),
+        )
+    };
+    assert!(run("poll", 0, "08:39").await.unwrap().task.is_none());
+    let review = run("poll", 0, "08:40").await.unwrap().task.unwrap();
+    assert_eq!(review.state, "reviewing");
+    let id = review.id;
+    assert!(run("reviewing", id, "08:40").await.unwrap().accepted);
+    assert!(run("poll", 0, "09:00").await.unwrap().task.is_none());
+    assert!(run("approve", id, "09:01").await.unwrap().accepted);
+    assert!(!run("reject", id, "09:01").await.unwrap().accepted);
+    for (action, message) in [("publishing", 0), ("pinning", 42), ("unpinning", 31)] {
+        let task = run("poll", 0, "09:02").await.unwrap().task.unwrap();
+        assert_eq!(task.state, action);
+        assert_eq!(task.message_id, message);
+        assert!(run("poll", 0, "09:02").await.unwrap().task.is_none());
+        assert!(run(action, id, "09:02").await.unwrap().accepted);
+    }
+    sqlx::query("update hub.channel_digest set checked_at=now()-interval '16 minutes' where id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("insert into catalog.schedule_events(title_id,provider,kind,episode,at) values ($1,'anilibria','dub_ru',1,'2020-03-02 06:00Z')").bind(title).execute(&pool).await.unwrap();
+    let edit = run("poll", 0, "10:15").await.unwrap().task.unwrap();
+    assert_eq!(edit.state, "editing");
+    assert_eq!(edit.message_id, 42);
+    assert_ne!(edit.caption, review.caption);
+}

@@ -261,3 +261,12 @@ func (h *Hub) SetAutoRenew(ctx context.Context, autoRenew bool, reason string) (
 	}
 	return decode[SubscriptionInfo](r.Body, r.StatusCode())
 }
+
+// DigestExchange получает задание или подтверждает результат операции announcer.
+func (h *Hub) DigestExchange(ctx context.Context, body DigestRequest) (*DigestReply, error) {
+	r, err := h.c.DigestExchangeWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	return decode[DigestReply](r.Body, r.StatusCode())
+}
