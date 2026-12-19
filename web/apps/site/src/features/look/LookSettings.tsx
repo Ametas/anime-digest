@@ -54,6 +54,11 @@ export function LookSettings() {
           />
         </SettingRow>
       )}
+      {prefs.mascotOn && (
+        <SettingRow title={t('look.mascot.eyes.title')} hint={t('look.mascot.eyes.hint')}>
+          <Switch aria-label={t('look.mascot.eyes.title')} checked={prefs.eyesTheme} onCheckedChange={(eyesTheme) => setPrefs({ eyesTheme })} />
+        </SettingRow>
+      )}
       <SettingRow title={t('look.season.title')} hint={t('look.season.hint')}>
         <Segmented aria-label={t('look.season.title')} value={prefs.season} onValueChange={(season) => setPrefs({ season })} options={(['auto', ...SEASONS] as const).map((s) => ({ value: s, label: t(`look.season.${s}`) }))} />
       </SettingRow>

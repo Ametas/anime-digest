@@ -1,21 +1,36 @@
-/* Маскот на фоне: контур как маска на слое цвета акцента, едва заметный. Под содержимым (у него z-index: 1), рядом с сезонными эффектами. */
-.layer {
+/* Маскот на фоне: рамка 2:3 под содержимым (у него z-index: 1), рядом с сезонными эффектами. Внутри — контур-маска и SVG глаз в тех же координатах. */
+.frame {
   position: fixed;
   right: max(0px, env(safe-area-inset-right, 0px));
   bottom: 0;
   z-index: 0;
   height: min(96vh, 150vw);
   aspect-ratio: 2 / 3;
-  background: var(--accent);
-  opacity: 0.1;
   pointer-events: none;
-  mask: var(--mascot) center / contain no-repeat;
   animation: in 0.8s var(--out) backwards;
 }
 
+/* контур едва заметен: 10 % цвета акцента */
+.contour {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0.1;
+  mask: var(--mascot) center / contain no-repeat;
+}
+
+.frame svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+.frame :global(.pupil) { fill: var(--bg); }
+
+/* светлые кольца радужки в любой теме */
+.frame :global(.ring) { fill: none; stroke: var(--snow); stroke-opacity: 0.75; stroke-width: 0.08; }
+
 /* на узком экране фигура уходит за правый край, чтобы не лечь под весь текст */
 @media (max-width: 720px) {
-  .layer { right: -22vw; opacity: 0.07; }
+  .frame { right: -22vw; }
+
+  .contour { opacity: 0.07; }
 }
 
 @keyframes in {
@@ -23,5 +38,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer { animation: none; }
+  .frame { animation: none; }
 }

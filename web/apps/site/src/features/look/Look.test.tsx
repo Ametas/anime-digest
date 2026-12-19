@@ -109,6 +109,31 @@ describe('настройки вида', () => {
     expect(JSON.parse(localStorage.getItem('look-prefs')!).mascotOn).toBe(false);
   });
 
+  it('глаза светятся у маскота с разметкой, пока включены эффекты; в цвет темы — по переключателю', async () => {
+    stub(appearance());
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'rei' }));
+    const { container } = await renderUi(<><LookEffects /><LookSettings /></>);
+    const iris = () => container.querySelector('[data-mascot] svg circle[r="0.94"]');
+    expect(iris()).toHaveAttribute('fill', '#ff692d');
+    // у Макимы круглый зрачок и два кольца
+    expect(container.querySelectorAll('[data-mascot] svg .ring')).toHaveLength(4);
+    document.documentElement.style.setProperty('--accent', '#a78bfa');
+    await userEvent.click(await screen.findByRole('switch', { name: 'Глаза в цвет темы' }));
+    expect(iris()).toHaveAttribute('fill', '#a78bfa');
+    document.documentElement.style.removeProperty('--accent');
+    await userEvent.click(screen.getByRole('switch', { name: 'Сезонные эффекты' }));
+    expect(iris()).toBeNull();
+    expect(container.querySelector('[data-mascot]')).not.toBeNull();
+  });
+
+  it('у маскота без разметки глаз — только контур', async () => {
+    stub(appearance());
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'kai' }));
+    const { container } = await renderUi(<LookEffects />);
+    expect(container.querySelector('[data-mascot="kai"]')).not.toBeNull();
+    expect(container.querySelector('[data-mascot] svg')).toBeNull();
+  });
+
   it('выключенное оформление не рисует праздник', async () => {
     stub(appearance());
     await renderUi(<><LookEffects /><LookSettings /></>);
