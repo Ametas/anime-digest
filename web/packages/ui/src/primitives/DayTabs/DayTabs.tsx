@@ -1,5 +1,6 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 import type { ReactNode } from 'react';
+import { Skeleton } from '../Skeleton';
 import styles from './DayTabs.module.css';
 
 export interface DayTab {
@@ -39,5 +40,20 @@ export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTa
       </RadixTabs.List>
       <RadixTabs.Content value={value}>{children}</RadixTabs.Content>
     </RadixTabs.Root>
+  );
+}
+
+/** Заглушка недели, пока дни ещё не известны: те же семь карточек-дней (сетка и рамки `DayTabs`), внутри — полоски вместо текста. */
+export function DayTabsSkeleton() {
+  return (
+    <div className={styles.week} aria-hidden="true">
+      {Array.from({ length: 7 }, (_, i) => (
+        <span key={i} className={`${styles.day} ${styles.skDay}`}>
+          <Skeleton width="40%" height="10px" />
+          <Skeleton width="55%" height="22px" />
+          <Skeleton width="70%" height="9px" />
+        </span>
+      ))}
+    </div>
   );
 }
