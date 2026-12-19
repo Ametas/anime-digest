@@ -218,45 +218,6 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
-// Defines values for ConfirmAction.
-const (
-	AdminSession ConfirmAction = "admin_session"
-	LogoutAll    ConfirmAction = "logout_all"
-)
-
-// Valid indicates whether the value is a known member of the ConfirmAction enum.
-func (e ConfirmAction) Valid() bool {
-	switch e {
-	case AdminSession:
-		return true
-	case LogoutAll:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ConfirmDecision.
-const (
-	Approved ConfirmDecision = "approved"
-	Denied   ConfirmDecision = "denied"
-	Pending  ConfirmDecision = "pending"
-)
-
-// Valid indicates whether the value is a known member of the ConfirmDecision enum.
-func (e ConfirmDecision) Valid() bool {
-	switch e {
-	case Approved:
-		return true
-	case Denied:
-		return true
-	case Pending:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for Level.
 const (
 	LevelHistory Level = "history"
@@ -1199,32 +1160,6 @@ type CodeBody struct {
 	Code string `json:"code"`
 }
 
-// ConfirmAction Действие, которое нужно подтвердить.
-type ConfirmAction string
-
-// ConfirmDecision Решение по запросу.
-type ConfirmDecision string
-
-// Confirmation Запрос подтверждения так, как его видят сайт и бот.
-type Confirmation struct {
-	// Action Действие, которое нужно подтвердить.
-	Action    ConfirmAction `json:"action"`
-	CreatedAt time.Time     `json:"created_at"`
-
-	// Decision Решение по запросу.
-	Decision ConfirmDecision `json:"decision"`
-
-	// Device Браузер и система по `User-Agent` («Chrome, Windows»).
-	Device string `json:"device"`
-
-	// ExpiresIn Секунд до истечения.
-	ExpiresIn int64  `json:"expires_in"`
-	Id        string `json:"id"`
-
-	// Ip IP, с которого пришёл запрос.
-	Ip string `json:"ip"`
-}
-
 // Continuation Продолжение тайтла из дневника.
 type Continuation struct {
 	// After Тайтл дневника, продолжением которого он является.
@@ -1320,11 +1255,6 @@ type DayCount struct {
 
 	// Stars Сумма Stars за день (для платежей); у регистраций ноль.
 	Stars int64 `json:"stars"`
-}
-
-// DecideConfirmation Решение бота хаба.
-type DecideConfirmation struct {
-	Approve bool `json:"approve"`
 }
 
 // DetachBody defines model for DetachBody.
@@ -2687,11 +2617,11 @@ type PrefLevel string
 // Problem Тело ошибки.
 type Problem struct {
 	// Code Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-	// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `confirmation_required`, `internal`.
+	// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
 	Code   string `json:"code"`
 	Detail string `json:"detail"`
 
-	// Extra Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`; для `confirmation_required` — `id`, `bot_url`, `expires_in`.
+	// Extra Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.
 	Extra     any     `json:"extra,omitempty"`
 	RequestId *string `json:"request_id"`
 	Status    int32   `json:"status"`
@@ -4905,9 +4835,6 @@ type PatchMeJSONRequestBody = PatchProfile
 // BotStateJSONRequestBody defines body for BotState for application/json ContentType.
 type BotStateJSONRequestBody = BotStateRequest
 
-// DecideConfirmationJSONRequestBody defines body for DecideConfirmation for application/json ContentType.
-type DecideConfirmationJSONRequestBody = DecideConfirmation
-
 // CreateDiaryEntryJSONRequestBody defines body for CreateDiaryEntry for application/json ContentType.
 type CreateDiaryEntryJSONRequestBody = CreateEntry
 
@@ -5765,8 +5692,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
 	AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminSession Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-	// этот способ не закрывает.
+	// AdminSession Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 	//
 	// Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
 	AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5932,27 +5858,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetConfirmation Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`.
-	//
-	// Corresponds with GET /v1/me/confirmations/{id} (the `GetConfirmation` operationId).
-	GetConfirmation(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// DecideConfirmationWithBody Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-	// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-	DecideConfirmationWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// DecideConfirmation Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-	// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-	DecideConfirmation(ctx context.Context, id string, body DecideConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DiaryActivity Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
 	// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
@@ -8415,8 +8320,7 @@ func (c *Client) AdminPasskeyLoginVerify(ctx context.Context, body AdminPasskeyL
 	return c.Client.Do(req)
 }
 
-// AdminSession Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-// этот способ не закрывает.
+// AdminSession Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 //
 // Corresponds with POST /v1/auth/access/session (the `AdminSession` operationId).
 func (c *Client) AdminSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8843,57 +8747,6 @@ func (c *Client) BotStateWithBody(ctx context.Context, contentType string, body 
 // Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 func (c *Client) BotState(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBotStateRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetConfirmation Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`.
-//
-// Corresponds with GET /v1/me/confirmations/{id} (the `GetConfirmation` operationId).
-func (c *Client) GetConfirmation(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetConfirmationRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// DecideConfirmationWithBody Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-func (c *Client) DecideConfirmationWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDecideConfirmationRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// DecideConfirmation Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-func (c *Client) DecideConfirmation(ctx context.Context, id string, body DecideConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDecideConfirmationRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15190,87 +15043,6 @@ func NewBotStateRequestWithBody(server string, contentType string, body io.Reade
 	return req, nil
 }
 
-// NewGetConfirmationRequest constructs an http.Request for the GetConfirmation method
-func NewGetConfirmationRequest(server string, id string) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/v1/me/confirmations/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewDecideConfirmationRequest calls the generic DecideConfirmation builder with application/json body
-func NewDecideConfirmationRequest(server string, id string, body DecideConfirmationJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewDecideConfirmationRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewDecideConfirmationRequestWithBody constructs an http.Request for the DecideConfirmation method, with any body, and a specified content type
-func NewDecideConfirmationRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/v1/me/confirmations/" + pathParam0 + "/decision"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewDiaryActivityRequest constructs an http.Request for the DiaryActivity method
 func NewDiaryActivityRequest(server string, params *DiaryActivityParams) (*http.Request, error) {
 	var err error
@@ -20498,8 +20270,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/access/passkey/verify (the `AdminPasskeyLoginVerify` operationId).
 	AdminPasskeyLoginVerifyWithResponse(ctx context.Context, body AdminPasskeyLoginVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminPasskeyLoginVerifyResponse, error)
 
-	// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-	// этот способ не закрывает.
+	// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20699,29 +20470,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/bot-state (the `BotState` operationId).
 	BotStateWithResponse(ctx context.Context, body BotStateJSONRequestBody, reqEditors ...RequestEditorFn) (*BotStateResponse, error)
-
-	// GetConfirmationWithResponse Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/me/confirmations/{id} (the `GetConfirmation` operationId).
-	GetConfirmationWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetConfirmationResponse, error)
-
-	// DecideConfirmationWithBodyWithResponse Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-	// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-	DecideConfirmationWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideConfirmationResponse, error)
-
-	// DecideConfirmationWithResponse Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-	// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-	DecideConfirmationWithResponse(ctx context.Context, id string, body DecideConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideConfirmationResponse, error)
 
 	// DiaryActivityWithResponse Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
 	// импорт списка действием не считается. Все дни окна присутствуют, в том числе пустые.
@@ -25692,8 +25440,6 @@ type AdminSessionResponse struct {
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
-	ApplicationproblemJSON428 *Problem
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *Problem
 }
@@ -25706,11 +25452,6 @@ func (r AdminSessionResponse) GetApplicationproblemJSON403() *Problem {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AdminSessionResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
-func (r AdminSessionResponse) GetApplicationproblemJSON428() *Problem {
-	return r.ApplicationproblemJSON428
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -25925,10 +25666,6 @@ type LogoutAllResponse struct {
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
-	ApplicationproblemJSON428 *Problem
-	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *Problem
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
@@ -25939,16 +25676,6 @@ func (r LogoutAllResponse) GetApplicationproblemJSON401() *Problem {
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
 func (r LogoutAllResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
-func (r LogoutAllResponse) GetApplicationproblemJSON428() *Problem {
-	return r.ApplicationproblemJSON428
-}
-
-// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r LogoutAllResponse) GetApplicationproblemJSON429() *Problem {
-	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
@@ -26903,123 +26630,6 @@ func (r BotStateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BotStateResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetConfirmationResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Confirmation
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetConfirmationResponse) GetJSON200() *Confirmation {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r GetConfirmationResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetConfirmationResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetBody returns the raw response body bytes
-func (r GetConfirmationResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetConfirmationResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetConfirmationResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetConfirmationResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type DecideConfirmationResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Confirmation
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r DecideConfirmationResponse) GetJSON200() *Confirmation {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r DecideConfirmationResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r DecideConfirmationResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r DecideConfirmationResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetBody returns the raw response body bytes
-func (r DecideConfirmationResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r DecideConfirmationResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r DecideConfirmationResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r DecideConfirmationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -33884,8 +33494,7 @@ func (c *ClientWithResponses) AdminPasskeyLoginVerifyWithResponse(ctx context.Co
 	return ParseAdminPasskeyLoginVerifyResponse(rsp)
 }
 
-// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-// этот способ не закрывает.
+// AdminSessionWithResponse Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -34246,47 +33855,6 @@ func (c *ClientWithResponses) BotStateWithResponse(ctx context.Context, body Bot
 		return nil, err
 	}
 	return ParseBotStateResponse(rsp)
-}
-
-// GetConfirmationWithResponse Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/me/confirmations/{id} (the `GetConfirmation` operationId).
-func (c *ClientWithResponses) GetConfirmationWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetConfirmationResponse, error) {
-	rsp, err := c.GetConfirmation(ctx, id, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetConfirmationResponse(rsp)
-}
-
-// DecideConfirmationWithBodyWithResponse Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-func (c *ClientWithResponses) DecideConfirmationWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideConfirmationResponse, error) {
-	rsp, err := c.DecideConfirmationWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDecideConfirmationResponse(rsp)
-}
-
-// DecideConfirmationWithResponse Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-// себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/me/confirmations/{id}/decision (the `DecideConfirmation` operationId).
-func (c *ClientWithResponses) DecideConfirmationWithResponse(ctx context.Context, id string, body DecideConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideConfirmationResponse, error) {
-	rsp, err := c.DecideConfirmation(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDecideConfirmationResponse(rsp)
 }
 
 // DiaryActivityWithResponse Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
@@ -39038,13 +38606,6 @@ func ParseAdminSessionResponse(rsp *http.Response) (*AdminSessionResponse, error
 		}
 		response.ApplicationproblemJSON404 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON428 = &dest
-
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -39207,20 +38768,6 @@ func ParseLogoutAllResponse(rsp *http.Response) (*LogoutAllResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON428 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON429 = &dest
 
 	}
 
@@ -39913,93 +39460,6 @@ func ParseBotStateResponse(rsp *http.Response) (*BotStateResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetConfirmationResponse parses an HTTP response from a GetConfirmationWithResponse call
-func ParseGetConfirmationResponse(rsp *http.Response) (*GetConfirmationResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetConfirmationResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Confirmation
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseDecideConfirmationResponse parses an HTTP response from a DecideConfirmationWithResponse call
-func ParseDecideConfirmationResponse(rsp *http.Response) (*DecideConfirmationResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &DecideConfirmationResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Confirmation
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
 
 	}
 

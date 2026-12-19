@@ -7,7 +7,6 @@ pub mod arena;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
-pub mod confirm;
 pub mod csp;
 pub mod diary;
 pub mod friends;
@@ -163,8 +162,6 @@ pub fn router(state: AppState) -> Router {
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )
-        .route("/me/confirmations/{id}", get(confirm::get))
-        .route("/me/confirmations/{id}/decision", post(confirm::decide))
         .route("/me/friends", get(friends::list))
         .route(
             "/me/friends/settings",

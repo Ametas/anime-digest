@@ -2367,9 +2367,7 @@ paths:
     post:
       tags:
       - auth
-      summary: |-
-        Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-        этот способ не закрывает.
+      summary: 'Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.'
       operationId: admin_session
       responses:
         '204':
@@ -2382,12 +2380,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Не вошёл, не администратор или вход в админку не настроен
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '428':
-          description: 'Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`)'
           content:
             application/problem+json:
               schema:
@@ -2482,17 +2474,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '428':
-          description: 'Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`)'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '429':
           content:
             application/problem+json:
               schema:
@@ -3102,83 +3083,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-      security:
-      - on_behalf_of: []
-        service_token: []
-  /v1/me/confirmations/{id}:
-    get:
-      tags:
-      - me
-      summary: 'Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`.'
-      operationId: get_confirmation
-      parameters:
-      - name: id
-        in: path
-        description: Код подтверждения
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Confirmation'
-        '401':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '404':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-      security:
-      - on_behalf_of: []
-        service_token: []
-  /v1/me/confirmations/{id}/decision:
-    post:
-      tags:
-      - me
-      summary: |-
-        Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-        себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-      operationId: decide_confirmation
-      parameters:
-      - name: id
-        in: path
-        description: Код подтверждения
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DecideConfirmation'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Confirmation'
-        '400':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '404':
           content:
             application/problem+json:
               schema:
@@ -7771,50 +7675,6 @@ components:
         code:
           type: string
       additionalProperties: false
-    ConfirmAction:
-      type: string
-      description: Действие, которое нужно подтвердить.
-      enum:
-      - logout_all
-      - admin_session
-    ConfirmDecision:
-      type: string
-      description: Решение по запросу.
-      enum:
-      - pending
-      - approved
-      - denied
-    Confirmation:
-      type: object
-      description: Запрос подтверждения так, как его видят сайт и бот.
-      required:
-      - id
-      - action
-      - decision
-      - ip
-      - device
-      - created_at
-      - expires_in
-      properties:
-        action:
-          $ref: '#/components/schemas/ConfirmAction'
-        created_at:
-          type: string
-          format: date-time
-        decision:
-          $ref: '#/components/schemas/ConfirmDecision'
-        device:
-          type: string
-          description: Браузер и система по `User-Agent` («Chrome, Windows»).
-        expires_in:
-          type: integer
-          format: int64
-          description: Секунд до истечения.
-        id:
-          type: string
-        ip:
-          type: string
-          description: IP, с которого пришёл запрос.
     Continuation:
       type: object
       description: Продолжение тайтла из дневника.
@@ -7995,15 +7855,6 @@ components:
           type: integer
           format: int64
           description: Сумма Stars за день (для платежей); у регистраций ноль.
-    DecideConfirmation:
-      type: object
-      description: Решение бота хаба.
-      required:
-      - approve
-      properties:
-        approve:
-          type: boolean
-      additionalProperties: false
     DetachBody:
       type: object
       required:
@@ -10622,11 +10473,11 @@ components:
           type: string
           description: |-
             Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-            `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `confirmation_required`, `internal`.
+            `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
         detail:
           type: string
         extra:
-          description: 'Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`; для `confirmation_required` — `id`, `bot_url`, `expires_in`.'
+          description: 'Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.'
         request_id:
           type:
           - string

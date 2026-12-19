@@ -21,9 +21,6 @@ func TestParsePayload(t *testing.T) {
 		{"inv_ABCDEFGHIJKLMNOP", StartParams{}}, // регистр и алфавит строгие
 		{"inv_abcdefghijklmno1", StartParams{}}, // 1 вне алфавита base32
 		{"inv_ab-from_diary", StartParams{From: "diary"}},
-		{"cf_abcdefghijklmnopqrstuvwx", StartParams{Confirm: "abcdefghijklmnopqrstuvwx"}},
-		{"cf_abcdefghijklmnopqrstuvw", StartParams{}},  // код подтверждения другой длины
-		{"cf_abcdefghijklmnopqrstuv01", StartParams{}}, // 0 и 1 вне алфавита base32
 		// мусор отбрасывается, а не ломает разбор
 		{"ref_short", StartParams{}},
 		{"ref_ABCDEF0123", StartParams{}},

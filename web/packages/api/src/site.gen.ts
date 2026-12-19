@@ -99,10 +99,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-         *     этот способ не закрывает.
-         */
+        /** Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает. */
         post: operations["admin_session"];
         delete?: never;
         options?: never;
@@ -434,43 +431,6 @@ export interface paths {
         put?: never;
         /** Бот сообщает факт про пользователя: старт, активность, блокировка, разблокировка. Нужно для рассылок («кому можно писать»). */
         post: operations["bot_state"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/confirmations/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Запрос подтверждения: действие, IP и устройство, решение и сколько осталось. Чужой, истёкший и использованный — `404`. */
-        get: operations["get_confirmation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/confirmations/{id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Решение по запросу: «Подтвердить» или «Отклонить». Только бот хаба от имени владельца запроса: сайт (и скрипт в его странице) сам
-         *     себе подтвердить не может — `403`. Решённый запрос не меняется, повтор возвращает принятое решение.
-         */
-        post: operations["decide_confirmation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2421,33 +2381,6 @@ export interface components {
         CodeBody: {
             code: string;
         };
-        /**
-         * @description Действие, которое нужно подтвердить.
-         * @enum {string}
-         */
-        ConfirmAction: "logout_all" | "admin_session";
-        /**
-         * @description Решение по запросу.
-         * @enum {string}
-         */
-        ConfirmDecision: "pending" | "approved" | "denied";
-        /** @description Запрос подтверждения так, как его видят сайт и бот. */
-        Confirmation: {
-            action: components["schemas"]["ConfirmAction"];
-            /** Format: date-time */
-            created_at: string;
-            decision: components["schemas"]["ConfirmDecision"];
-            /** @description Браузер и система по `User-Agent` («Chrome, Windows»). */
-            device: string;
-            /**
-             * Format: int64
-             * @description Секунд до истечения.
-             */
-            expires_in: number;
-            id: string;
-            /** @description IP, с которого пришёл запрос. */
-            ip: string;
-        };
         /** @description Продолжение тайтла из дневника. */
         Continuation: {
             /** @description Тайтл дневника, продолжением которого он является. */
@@ -2494,10 +2427,6 @@ export interface components {
             /** @description `false`, если запись по этому тайтлу уже была (возвращена существующая без изменений). */
             created: boolean;
             entry: components["schemas"]["Entry"];
-        };
-        /** @description Решение бота хаба. */
-        DecideConfirmation: {
-            approve: boolean;
         };
         DiaryFacets: {
             /** @description Самые частые жанры среди записей пользователя (18+ жанры и скрытые тайтлы не считаются); выбранный жанр присутствует всегда. */
@@ -3448,11 +3377,11 @@ export interface components {
         Problem: {
             /**
              * @description Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-             *     `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `confirmation_required`, `internal`.
+             *     `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
              */
             code: string;
             detail: string;
-            /** @description Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`; для `confirmation_required` — `id`, `bot_url`, `expires_in`. */
+            /** @description Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`. */
             extra?: unknown;
             request_id?: string | null;
             /** Format: int32 */
@@ -4763,15 +4692,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`) */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4862,23 +4782,6 @@ export interface operations {
                 };
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`) */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5577,94 +5480,6 @@ export interface operations {
                 };
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_confirmation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Код подтверждения */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Confirmation"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    decide_confirmation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Код подтверждения */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideConfirmation"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Confirmation"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

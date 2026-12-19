@@ -21,8 +21,6 @@ type Config struct {
 	TermsURL string // HUB_TERMS_URL
 	// RichMessages — экраны Rich Messages (Bot API 10.1+); false — обычные текстовые сообщения.
 	RichMessages bool // HUB_RICH_MESSAGES (по умолчанию true)
-	// EventsStreamHub — доменный стрим хаба: запросы подтверждения действий сайта (`hub.confirm_request`).
-	EventsStreamHub string // HUB_EVENTS_STREAM (по умолчанию events.hub)
 }
 
 func loadConfig() (Config, error) {
@@ -36,11 +34,10 @@ func loadConfig() (Config, error) {
 // configFrom дополняет общие переменные ботов настройками хаба.
 func configFrom(common botrun.Common) (Config, error) {
 	cfg := Config{
-		Common:          common,
-		SupportContact:  config.Get("HUB_SUPPORT_CONTACT", ""),
-		TermsURL:        config.Get("HUB_TERMS_URL", ""),
-		RichMessages:    config.Get("HUB_RICH_MESSAGES", "true") != "false",
-		EventsStreamHub: config.Get("HUB_EVENTS_STREAM", "events.hub"),
+		Common:         common,
+		SupportContact: config.Get("HUB_SUPPORT_CONTACT", ""),
+		TermsURL:       config.Get("HUB_TERMS_URL", ""),
+		RichMessages:   config.Get("HUB_RICH_MESSAGES", "true") != "false",
 	}
 	ids, err := parseIDs(config.Get("HUB_ADMIN_IDS", ""))
 	cfg.AdminIDs = ids
