@@ -1,4 +1,4 @@
-package main
+package digestcover
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 
 func TestCovers(t *testing.T) {
 	for name, p := range portraits {
-		b, err := cover(name, "21.12.2026")
+		b, err := Render(name, "21.12.2026")
 		if err != nil {
 			t.Fatal(err)
 		}

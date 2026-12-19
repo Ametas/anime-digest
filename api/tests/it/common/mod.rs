@@ -404,3 +404,14 @@ pub struct Flags {
     pub renewal: bool,
     pub expiration: Option<i64>,
 }
+
+pub const COVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/common/digest-cover");
+
+pub async fn prepare_digest(pool: &sqlx::PgPool) {
+    use anime_api::services::{
+        channel_digest::prepare_one,
+        llm::{Llm, LlmConfig},
+    };
+    let client = Llm::new(LlmConfig::from_vars(&|_| None).unwrap());
+    assert!(prepare_one(pool, &client, COVER).await.unwrap());
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/config"
+	"github.com/ametas/anime-digest/libs/go/digestcover"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -87,6 +89,14 @@ func (d digestTransport) drain(ctx context.Context, tg *bot.Bot) error {
 	return ctx.Err()
 }
 
+func digestImage(t apiclient.DigestTask) ([]byte, error) {
+	if t.CoverBase64 == nil {
+		// Только для выпусков, одобренных до миграции 0058.
+		return digestcover.Render(t.Author, t.DateLabel)
+	}
+	return base64.StdEncoding.DecodeString(*t.CoverBase64)
+}
+
 func richDigest(t apiclient.DigestTask, data []byte) models.InputRichMessage {
 	return models.InputRichMessage{
 		Markdown: *t.Markdown, SkipEntityDetection: true,
@@ -137,7 +147,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 			if t.Markdown == nil {
 				return 0, errors.New("missing rich message")
 			}
-			data, err := cover(t.Author, t.DateLabel)
+			data, err := digestImage(t)
 			if err != nil {
 				return 0, err
 			}
@@ -149,7 +159,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 	default:
 		return 0, errors.New("unknown digest state")
 	}
-	data, err := cover(t.Author, t.DateLabel)
+	data, err := digestImage(t)
 	if err != nil {
 		return 0, err
 	}

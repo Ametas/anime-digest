@@ -1540,6 +1540,8 @@ export interface components {
             enabled: boolean;
             preview?: string | null;
             test_generated: boolean;
+            /** Format: int32 */
+            test_seconds?: number | null;
             test_state?: string | null;
         };
         DigestTest: {

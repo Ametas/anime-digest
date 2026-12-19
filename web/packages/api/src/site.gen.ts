@@ -2545,6 +2545,7 @@ export interface components {
         DigestTask: {
             author: string;
             caption: string;
+            cover_base64?: string | null;
             date_label: string;
             /** Format: int64 */
             id: number;

@@ -8171,6 +8171,11 @@ components:
           - 'null'
         test_generated:
           type: boolean
+        test_seconds:
+          type:
+          - integer
+          - 'null'
+          format: int32
         test_state:
           type:
           - string
@@ -8189,6 +8194,10 @@ components:
           type: string
         caption:
           type: string
+        cover_base64:
+          type:
+          - string
+          - 'null'
         date_label:
           type: string
         id:

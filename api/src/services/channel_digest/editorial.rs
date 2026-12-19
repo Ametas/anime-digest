@@ -1,6 +1,6 @@
 //! Текст выпуска. Модель получает только счётчики и предыдущие реплики,
 //! факты расписания и разметку формируем без участия модели.
-use super::{DigestTask, Episode};
+use super::Episode;
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, Provider, Role, Turn},
@@ -189,32 +189,26 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
 pub(super) async fn personalize(
     db: &PgPool,
     llm: &Llm,
-    task: &mut DigestTask,
-) -> Result<(), ApiError> {
-    if !matches!(task.state.as_str(), "testing" | "reviewing") || task.markdown.is_none() {
-        return Ok(());
-    }
+    id: i64,
+    by: &str,
+    rows: &[Episode],
+) -> Result<Option<String>, ApiError> {
     let Some(model) = llm
         .config()
         .models
         .iter()
         .find(|m| m.provider == Provider::Deepseek)
     else {
-        return Ok(());
+        return Ok(None);
     };
-    let v = voice(&task.author);
-    let (day, sqlx::types::Json(rows), recent): (
-        NaiveDate,
-        sqlx::types::Json<Vec<Episode>>,
-        Vec<String>,
-    ) = sqlx::query_as(
-        "select day,draft_rows,array(select remark from hub.channel_digest
-            where author=$2 and remark is not null and id<$1 order by id desc limit 3)
-         from hub.channel_digest where id=$1",
+    let v = voice(by);
+    let recent: Vec<String> = sqlx::query_scalar(
+        "select remark from hub.channel_digest
+            where author=$2 and remark is not null and id<$1 order by id desc limit 3",
     )
-    .bind(task.id)
-    .bind(&task.author)
-    .fetch_one(db)
+    .bind(id)
+    .bind(by)
+    .fetch_all(db)
     .await?;
     let prompt = format!(
         "Серий в расписании: {}. Финалов: {}. Премьер: {}. Не повторяй эти прошлые реплики: {:?}",
@@ -235,12 +229,14 @@ pub(super) async fn personalize(
         max_tokens: 256,
         effort: None,
     };
-    // HTTP-клиент бота ждёт 10 секунд. Транзакция выдачи уже закрыта.
-    let Ok(Ok(reply)) =
-        tokio::time::timeout(std::time::Duration::from_secs(6), llm.chat(model, &request)).await
+    let Ok(Ok(reply)) = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        llm.chat(model, &request),
+    )
+    .await
     else {
-        tracing::warn!(id = task.id, "digest: DeepSeek unavailable, using template");
-        return Ok(());
+        tracing::warn!(id, "digest: DeepSeek unavailable, using template");
+        return Ok(None);
     };
     let text = reply.text.split_whitespace().collect::<Vec<_>>().join(" ");
     if !(8..=220).contains(&text.chars().count())
@@ -248,22 +244,9 @@ pub(super) async fn personalize(
         || text.contains("://")
         || text.contains(char::is_numeric)
     {
-        return Ok(());
+        return Ok(None);
     }
-    let edition = render(day, &task.author, &rows, Some(&text));
-    task.caption = edition.plain;
-    task.markdown = Some(edition.markdown);
-    sqlx::query(
-        "update hub.channel_digest set caption=$2,markdown=$3,remark=$4 where id=$1 and state=$5",
-    )
-    .bind(task.id)
-    .bind(&task.caption)
-    .bind(&task.markdown)
-    .bind(text)
-    .bind(&task.state)
-    .execute(db)
-    .await?;
-    Ok(())
+    Ok(Some(text))
 }
 
 #[cfg(test)]

@@ -63,7 +63,7 @@ func TestDigestTopics(t *testing.T) {
 	for _, state := range []string{"testing", "testing", "reviewing"} {
 		key := fmt.Sprintf("announcer:topic:%d:morning:%s", d.chat, state)
 		defer cache.Del(t.Context(), key)
-		id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md})
+		id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
 		if err != nil || id != 42 {
 			t.Fatal(id, err)
 		}
@@ -95,8 +95,19 @@ func TestDigestEditsSameRichMessage(t *testing.T) {
 	}
 	d := digestTransport{chat: -100, channel: -101}
 	md := "![](tg://photo?id=cover)\n\nТест"
-	id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: "editing", MessageId: 27, Author: "Юки", DateLabel: "01.03.2026", Markdown: &md})
+	id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: "editing", MessageId: 27, Author: "Юки", DateLabel: "01.03.2026", Markdown: &md, CoverBase64: new("anBlZw==")})
 	if err != nil || id != 27 {
 		t.Fatal(id, err)
+	}
+}
+
+func TestDigestUsesPreparedCover(t *testing.T) {
+	// Без имени и даты локальный рендер невозможен.
+	data, err := digestImage(apiclient.DigestTask{CoverBase64: new("anBlZw==")})
+	if err != nil || string(data) != "jpeg" {
+		t.Fatalf("prepared cover: %q, %v", data, err)
+	}
+	if _, err := digestImage(apiclient.DigestTask{CoverBase64: new("!")}); err == nil {
+		t.Fatal("corrupt cover accepted")
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package digestcover
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ var portraits = map[string]struct {
 }
 
 // Маска задаёт только альфу (общая библиотека контуров `libs/go/mascots`, её же берёт сайт). Цвет линий и фона зависит от автора.
-func cover(author, date string) ([]byte, error) {
+func Render(author, date string) ([]byte, error) {
 	p, ok := portraits[author]
 	if !ok {
 		return nil, fmt.Errorf("unknown digest author %q", author)
