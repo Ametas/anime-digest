@@ -71,6 +71,18 @@ describe('гостевая главная', () => {
     expect(more).toBeDisabled();
   });
 
+  it('пример дневника: быстрые клики вниз до нуля и обратно не размножают счётчик', async () => {
+    await renderHome();
+    const less = screen.getByRole('button', { name: 'Серией меньше' });
+    const more = screen.getByRole('button', { name: 'Серией больше' });
+    for (let i = 0; i < 6; i++) await userEvent.click(less);
+    expect(screen.getByText('0 / 12')).toBeInTheDocument();
+    // раньше ключ счётчика (номер серии) совпадал с ключом искр (число кликов), и React оставлял лишние копии
+    for (let i = 0; i < 4; i++) await userEvent.click(more);
+    expect(screen.getAllByText(/^\d+ \/ 12$/)).toHaveLength(1);
+    expect(screen.getByText('4 / 12')).toBeInTheDocument();
+  });
+
   it('вкладки возможностей: подбор меняет порядок по тону, маскот отвечает выбранным характером', async () => {
     await renderHome();
     await userEvent.click(screen.getByRole('tab', { name: 'Подбор' }));
