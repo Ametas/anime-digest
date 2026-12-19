@@ -178,8 +178,12 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
     assert!(done.unwrap());
     let task = exchange(&pool, poll()).await.unwrap().task.unwrap();
     let md = task.markdown.unwrap();
-    assert!(md.contains("| ❄️ Юки |"));
-    assert!(md.contains("| Планы на вечер? Вспомню через век. |"));
+    // реплика — отдельным абзацем сразу после приветствия, подпись маскота — шапкой таблицы в самом низу
+    assert!(
+        md.contains("\n\nПланы на вечер? Вспомню через век.\n\n---"),
+        "{md}"
+    );
+    assert!(md.ends_with("\n\n| ❄️ Юки |\n|:---|"), "{md}");
     assert_eq!(status(&pool).await.unwrap().preview.unwrap(), task.caption);
     assert!(exchange(&pool, poll()).await.unwrap().task.is_none());
     assert_eq!(mock.count("POST /v1/chat/completions"), 1);
