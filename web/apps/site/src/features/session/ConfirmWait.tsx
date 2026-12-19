@@ -7,10 +7,10 @@ export function ConfirmWait({ pending }: { pending: PendingConfirmation }) {
   const { t } = useTranslation('site');
   return (
     <span role="status">
-      {' '}{t('settings.admin.confirm.wait')}
+      {' '}{t('session.confirm.wait')}
       {pending.botUrl && (
         <>
-          {' '}<ExternalLink href={pending.botUrl}>{t('settings.admin.confirm.openBot')}</ExternalLink>
+          {' '}<ExternalLink href={pending.botUrl}>{t('session.confirm.openBot')}</ExternalLink>
         </>
       )}
     </span>
