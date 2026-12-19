@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { DayTabs } from './DayTabs';
+import { DayTabs, DayTabsSkeleton } from './DayTabs';
 
 const days = [
   { value: '2026-12-03', weekday: 'чт', number: '3', note: '0 серий' },
@@ -24,5 +24,11 @@ describe('DayTabs', () => {
     render(<DayTabs aria-label="Неделя" days={days} value="2026-12-04" onValueChange={onChange}>день</DayTabs>);
     await userEvent.click(screen.getByRole('tab', { name: /чт/ }));
     expect(onChange).toHaveBeenCalledWith('2026-12-03');
+  });
+
+  it('заглушка недели — семь карточек, скрыта от скринридера', () => {
+    const { container } = render(<DayTabsSkeleton />);
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(container.firstElementChild!.children).toHaveLength(7);
   });
 });

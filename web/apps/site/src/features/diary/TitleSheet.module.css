@@ -116,3 +116,8 @@
 
 /* «Открыть страницу» под обложкой — короткая кнопка по своей ширине, а не во всю колонку */
 .openPage { align-self: flex-start; justify-self: start; }
+
+/* заглушки шторок */
+.skGap { margin-top: 12px; }
+
+.skPill { border-radius: var(--r-pill); }

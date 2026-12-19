@@ -27,3 +27,6 @@
 @media (max-width: 60rem) {
   .grid > * { grid-column: 1 / -1; }
 }
+
+/* заглушка: блоки той же формы, что панели */
+.skBlock { border-radius: var(--r-lg); }

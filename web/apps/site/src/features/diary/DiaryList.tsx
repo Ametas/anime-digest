@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, EmptyState, Skeleton, SkeletonRows } from '@anime-hub/ui';
+import { Button, EmptyState, Skeleton, SkeletonList } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { DiaryItems } from './DiaryItems';
 import cards from './cards.module.css';
@@ -22,10 +22,10 @@ function Empty() {
 }
 
 /** Заглушка списка: те же обложки (или строки), что будут после загрузки, чтобы страница не прыгала. */
-function ListSkeleton({ mode, label }: { mode: ViewMode; label: string }) {
-  if (mode === 'list') return <SkeletonRows rows={6} aria-label={label} />;
+export function ListSkeleton({ mode, label }: { mode: ViewMode; label?: string }) {
+  if (mode === 'list') return <SkeletonList rows={6} thumb="cover" trailing aria-label={label} />;
   return (
-    <ul className={cards.grid} role="status" aria-label={label}>
+    <ul className={cards.grid} role={label ? 'status' : undefined} aria-label={label}>
       {Array.from({ length: 8 }, (_, i) => (
         <li key={i} className={cards.card}>
           <Skeleton shape="cover" />

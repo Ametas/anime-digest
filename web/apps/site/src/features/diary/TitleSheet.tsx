@@ -1,10 +1,11 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, SkeletonRows } from '@anime-hub/ui';
+import { Button } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
 import { EntryPanel } from './EntryPanel';
 import { FranchiseNav } from './FranchiseNav';
+import { TitleSheetSkeleton } from './SheetSkeleton';
 import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
 import { FranchiseBlock } from './FranchiseBlock';
@@ -74,9 +75,8 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
 
 /** Загружает запись по id; пока её нет (или тайтла нет в дневнике) — короткое сообщение вместо тела. */
 export function TitleSheetContent({ id }: { id: number }) {
-  const { t } = useTranslation('site');
   const entry = useEntry(id);
-  if (entry.isPending) return <SkeletonRows rows={5} aria-label={t('diary.loading')} />;
+  if (entry.isPending) return <TitleSheetSkeleton />;
   // тайтла нет в дневнике (запись не найдена): показываем его карточку из каталога
   if (entry.isError) return <CatalogPreview id={id} />;
   return <TitleSheetBody entry={entry.data} />;

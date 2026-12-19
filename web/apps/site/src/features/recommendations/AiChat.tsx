@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, EmptyState, Field, Select, SkeletonRows } from '@anime-hub/ui';
+import { Button, EmptyState, Field, Select, Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { AiMessage, Thinking } from './AiMessage';
 import { useAiAsk, useAiStatus } from './hooks';
@@ -34,7 +34,17 @@ export function AiChat() {
   }, [messages.length, ask.isPending]);
 
   if (status.isError) return <EmptyState title={t('recommendations.off.title')}>{t('recommendations.off.hint')}</EmptyState>;
-  if (!status.data) return <SkeletonRows rows={3} aria-label={t('recommendations.loading')} />;
+  if (!status.data) {
+    // чат на своём месте: выбор характера, пара реплик, поле ввода
+    return (
+      <SkeletonGroup className={styles.chat} aria-label={t('recommendations.loading')}>
+        <Skeleton width="14rem" height="40px" />
+        <Skeleton width="min(28rem, 80%)" height="3.5rem" className={styles.skMine} />
+        <Skeleton width="min(36rem, 90%)" height="6rem" />
+        <Skeleton width="100%" height="5rem" className={styles.skInput} />
+      </SkeletonGroup>
+    );
+  }
   const s = status.data;
   if (!s.available) return <Unavailable reason={s.reason} />;
   const current = persona ?? s.personas[0] ?? 'coquette';

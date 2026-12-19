@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Panel, Segmented, SkeletonRows } from '@anime-hub/ui';
+import { Button, Panel, Segmented, Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { useState } from 'react';
 import type { MascotVoice } from './mascot';
 import { Award, type Item } from './Award';
@@ -36,7 +36,11 @@ export function Achievements({ voice = 'witty' }: { voice?: MascotVoice }) {
   const visible = expanded ? matches[filter] : showcase(items);
   return (
     <Panel title={t('awards.title')} className={styles.panel} aside={t('awards.lifetime')} flow>
-      {query.isPending ? <SkeletonRows rows={2} aria-label={t('awards.loading')} /> : query.isError ? (
+      {query.isPending ? (
+        <SkeletonGroup aria-label={t('awards.loading')}>
+          <ul className={styles.grid}>{Array.from({ length: 6 }, (_, i) => <li key={i}><Skeleton width="100%" height="auto" className={styles.skAward} /></li>)}</ul>
+        </SkeletonGroup>
+      ) : query.isError ? (
         <Button onClick={() => void query.refetch()}>{t('awards.error')} · {t('retry')}</Button>
       ) : (
         <>
