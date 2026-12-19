@@ -921,6 +921,54 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/catalog/vibix:
+    get:
+      tags:
+      - admin
+      summary: Текущие параметры синхронизации каталога видео.
+      operationId: admin_vibix_settings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VibixSettings'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      summary: Изменить частоту и размер страниц без перезапуска воркера.
+      operationId: admin_save_vibix_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VibixSettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VibixSettings'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/features:
     get:
       tags:
@@ -7798,6 +7846,21 @@ components:
           type: string
           format: date-time
           description: Когда менялась последняя из записей, подходящих под фильтр списка.
+    DiaryPlayer:
+      type: object
+      required:
+      - title_id
+      - season
+      - iframe_url
+      properties:
+        iframe_url:
+          type: string
+        season:
+          type: integer
+          format: int32
+        title_id:
+          type: integer
+          format: int64
     DiarySettings:
       type: object
       required:
@@ -13666,6 +13729,26 @@ components:
       enum:
       - approve
       - reject
+    VibixSettings:
+      type: object
+      required:
+      - enabled
+      - page_size
+      - interval_secs
+      properties:
+        enabled:
+          type: boolean
+        interval_secs:
+          type: integer
+          format: int32
+          maximum: 86400
+          minimum: 30
+        page_size:
+          type: integer
+          format: int32
+          maximum: 100
+          minimum: 1
+      additionalProperties: false
     VocabEntry:
       type: object
       required:
@@ -13708,6 +13791,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TitleWatchLink'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiaryPlayer'
+          description: Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают.
   securitySchemes:
     on_behalf_of:
       type: apiKey

@@ -30,6 +30,16 @@ describe('Sheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('при смене размера окна сохраняет содержимое диалога', () => {
+    const props = { open: true, onOpenChange: vi.fn(), title: 'Плеер', closeLabel: 'Закрыть' };
+    const { rerender } = render(<Sheet {...props} variant="popup" size="cinema">Видео</Sheet>);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toMatch(/cinema/);
+    rerender(<Sheet {...props} variant="popup" size="viewport">Видео</Sheet>);
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(dialog.className).toMatch(/viewport/);
+  });
+
   it('size="narrow" узкая шторка: класс ширины ставится только по просьбе', () => {
     const { rerender } = render(<Sheet open onOpenChange={() => {}} title="Настройки" closeLabel="Закрыть" size="narrow">тело</Sheet>);
     expect(screen.getByRole('dialog', { name: 'Настройки' }).className).toMatch(/narrow/);

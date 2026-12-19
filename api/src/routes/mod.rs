@@ -403,6 +403,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/subscriptions/{id}", delete(admin::revoke))
         .route("/admin/catalog/providers", get(admin::catalog_providers))
+        .route(
+            "/admin/catalog/vibix",
+            get(admin::vibix_settings).put(admin::save_vibix_settings),
+        )
         .route("/admin/features", get(admin::features))
         .route("/admin/features/{key}", put(admin::feature_switch))
         .route(

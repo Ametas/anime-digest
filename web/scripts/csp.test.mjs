@@ -51,11 +51,20 @@ test('COOP у страниц — same-origin: вход через Telegram ид�
   assert.doesNotMatch(snippet('secure_headers'), /Cross-Origin-Opener-Policy/);
 });
 
-test('сторонних скриптов и фреймов нет: ни виджета Telegram, ни отдельной политики для страницы входа', () => {
+test('сторонних скриптов нет, iframe только для настроенного плеера: ни виджета Telegram, ни отдельной политики для страницы входа', () => {
   assert.doesNotMatch(caddyfile, /telegram\.org/);
   assert.doesNotMatch(caddyfile, /\(login_csp\)/);
   assert.match(snippet('app_csp'), /script-src 'self';/);
-  assert.doesNotMatch(snippet('app_csp'), /frame-src/);
+  assert.deepEqual(snippet('app_csp').match(/frame-src [^;]+/g), ["frame-src {$VIBIX_FRAME_ORIGIN:'none'}"]);
+});
+
+test('дневник встраивает ровно один изолированный iframe из ответа API', () => {
+  const player = readFileSync(join(here, '../apps/site/src/features/diary/VibixPlayer.tsx'), 'utf8');
+  assert.equal(player.match(/<iframe\b/g)?.length, 1);
+  assert.match(player, /src=\{player\.iframe_url\}/);
+  assert.match(player, /sandbox="allow-scripts allow-same-origin allow-presentation"/);
+  assert.match(player, /referrerPolicy="strict-origin"/);
+  assert.doesNotMatch(player, /srcDoc|embed_code/);
 });
 
 test('админка и её API идут только через шлюз admin_gate', () => {
@@ -96,7 +105,7 @@ test('политика приложения закрывает фреймы, б�
   assert.deepEqual(appPolicy['base-uri'], ["'none'"]);
   assert.deepEqual(appPolicy['form-action'], ["'self'"]);
   assert.deepEqual(appPolicy['connect-src'], ["'self'"]);
-  // object-src и frame-src в политике не заданы и берутся из default-src 'self': чужих плагинов и фреймов нет
+  // object-src наследует default-src, iframe ограничен отдельной директивой.
   assert.deepEqual(appPolicy['default-src'], ["'self'"]);
   assert.equal(appPolicy['object-src'], undefined);
 });

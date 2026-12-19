@@ -5,6 +5,7 @@ import { renderApp, stubApi } from '../../test-utils';
 import { CoveragePanel } from './CoveragePanel';
 import { FeaturesPanel } from './FeaturesPanel';
 import { ProvidersPanel } from './ProvidersPanel';
+import { VibixPanel } from './VibixPanel';
 import { QuarantinePanel } from './QuarantinePanel';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -113,4 +114,32 @@ describe('каталог в админке', () => {
     expect(screen.getByText(/Франшиз с неизвестным признаком: 12/)).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'shikimori' })).toBeInTheDocument();
   });
+});
+
+it('редактирует параметры Vibix одним запросом и предупреждает о сбросе страницы', async () => {
+  const calls = stubApi((c) => c.path === '/v1/admin/catalog/vibix'
+    ? { body: c.method === 'GET' ? { enabled: true, page_size: 100, interval_secs: 60 } : c.body }
+    : undefined);
+  await renderApp(<VibixPanel />);
+  const toggle = await screen.findByRole('switch', { name: 'Синхронизировать каталог' });
+  const size = screen.getByRole('spinbutton', { name: 'Записей на странице' });
+  const interval = screen.getByRole('spinbutton', { name: 'Интервал запросов, с' });
+  const save = screen.getByRole('button', { name: 'Сохранить настройки Vibix' });
+  expect(save).toBeDisabled();
+  expect(size).toHaveValue(100);
+  expect(interval).toHaveValue(60);
+  await userEvent.click(toggle);
+  await userEvent.clear(size);
+  await userEvent.type(size, '50');
+  expect(screen.getByText(/обход начнётся заново/)).toBeInTheDocument();
+  await userEvent.clear(interval);
+  await userEvent.type(interval, '20');
+  await userEvent.click(save);
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  await userEvent.clear(interval);
+  await userEvent.type(interval, '120');
+  await userEvent.click(save);
+  await vi.waitFor(() => expect(save).toBeDisabled());
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ enabled: false, page_size: 50, interval_secs: 120 }]);
+  expect(toggle).not.toBeChecked();
 });

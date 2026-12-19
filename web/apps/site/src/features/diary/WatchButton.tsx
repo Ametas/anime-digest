@@ -1,9 +1,11 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, ExternalLink } from '@anime-hub/ui';
 import type { ComponentProps } from 'react';
+import { VibixPlayer } from './VibixPlayer';
 import { useWatchLinkOf } from './hooks';
 
 interface Props {
+  playback?: boolean;
   titleId: number;
   name: string;
   variant?: ComponentProps<typeof Button>['variant'];
@@ -11,10 +13,11 @@ interface Props {
   className?: string;
 }
 
-/** «Смотреть» по ссылке записи («где смотрю»): открывает сайт в новой вкладке. Нет ссылки — ничего не рисуем. Ссылки приходят одним запросом на весь список. */
-export function WatchButton({ titleId, name, variant = 'fill', className }: Props) {
+/** Для «Смотрю» приоритет у плеера. Личная ссылка всегда доступна в шторке. Ссылки приходят одним запросом на весь список. */
+export function WatchButton({ playback, titleId, name, variant = 'fill', className }: Props) {
   const { t } = useTranslation('site');
-  const link = useWatchLinkOf(titleId).data;
+  const { link, player } = useWatchLinkOf(titleId).data ?? {};
+  if (playback && player) return <span className={className}><VibixPlayer player={player} name={name} /></span>;
   if (!link) return null;
   const button = (
     <Button asChild variant={variant} size="sm">

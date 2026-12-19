@@ -79,6 +79,10 @@
 .popup .body { overflow: visible; padding: 10px 12px; }
 .popup .float { top: 0; }
 .popup .closeFloat { top: 0; right: 0; background: transparent; border-color: transparent; }
+.popup.cinema { width: min(76rem, 100%, calc((100dvh - 7rem) * 16 / 9)); }
+.popup.viewport { position: fixed; inset: 0; width: 100%; height: 100dvh; }
+.popup:is(.cinema, .viewport) .body { padding: 0; }
+.popup:is(.cinema, .viewport) .closeFloat { right: 10px; top: 10px; background: var(--deep); }
 .popup .closeFloat:hover { border-color: currentColor; }
 
 @media (prefers-reduced-motion: no-preference) {

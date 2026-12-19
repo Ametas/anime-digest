@@ -20,12 +20,12 @@ function SheetDemo() {
 
 export const Basic: StoryObj = { render: () => <SheetDemo /> };
 
-function HeroDemo({ variant = 'hero' }: { variant?: 'hero' | 'popup' }) {
+function HeroDemo({ variant = 'hero', size = 'default' }: { variant?: 'hero' | 'popup'; size?: 'cinema' | 'default' }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Открыть карточку</Button>
-      <Sheet open={open} onOpenChange={setOpen} title="Данданн" closeLabel="Закрыть" variant={variant}>
+      <Sheet open={open} onOpenChange={setOpen} title="Данданн" closeLabel="Закрыть" variant={variant} size={size}>
         <p>Обложка и содержимое карточки</p>
       </Sheet>
     </>
@@ -33,6 +33,8 @@ function HeroDemo({ variant = 'hero' }: { variant?: 'hero' | 'popup' }) {
 }
 
 export const Hero: StoryObj = { render: () => <HeroDemo /> };
+
+export const Cinema: StoryObj = { render: () => <HeroDemo variant="popup" size="cinema" /> };
 
 export const Popup: StoryObj = { render: () => <HeroDemo variant="popup" /> };
 

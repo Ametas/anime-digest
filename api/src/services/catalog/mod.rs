@@ -23,6 +23,7 @@ pub mod source_add;
 pub mod source_search;
 pub mod title_source;
 pub mod upcoming;
+pub mod vibix;
 pub mod visibility;
 
 pub use card::{TitleCard, TitleDetails, TitleLink, card};

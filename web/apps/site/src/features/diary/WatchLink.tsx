@@ -2,7 +2,8 @@ import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, ExternalLink, Field } from '@anime-hub/ui';
 import { type CSSProperties, type FormEvent, useState } from 'react';
-import { usePutWatchLink, useRemoveWatchLink, useWatchLink } from './hooks';
+import { VibixPlayer } from './VibixPlayer';
+import { useWatchLinkOf, usePutWatchLink, useRemoveWatchLink, useWatchLink } from './hooks';
 import styles from './TitleSheet.module.css';
 
 /** Что сказать человеку об отказе API: «не похоже на ссылку» (400), «сайт не прошёл проверку» (409), остальное — общая ошибка. */
@@ -16,15 +17,16 @@ function errorKey(error: unknown): string {
  * Ссылка «где смотрю» у записи (как в боте): «Смотреть» открывает сайт в новой вкладке, «Изменить» и «Удалить» правят её.
  * Сохраняется сразу; сайт, которого ещё не видели, проверяют модераторы, но ссылка уже работает. Адрес проверяет API.
  */
-export function WatchLinkSection({ titleId, style }: { titleId: number; style?: CSSProperties }) {
+export function WatchLinkSection({ titleId, name, style }: { titleId: number; name: string; style?: CSSProperties }) {
   const { t } = useTranslation('site');
+  const player = useWatchLinkOf(titleId).data?.player;
   const link = useWatchLink(titleId);
   const put = usePutWatchLink(titleId);
   const remove = useRemoveWatchLink(titleId);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   // сбой загрузки ссылки не должен ломать шторку: без данных раздела просто нет
-  if (link.isPending || link.isError) return null;
+  if (!player && (link.isPending || link.isError)) return null;
   const current = link.data;
   const open = (value: string) => { put.reset(); setText(value); setEditing(true); };
   const submit = (e: FormEvent) => {
@@ -34,7 +36,11 @@ export function WatchLinkSection({ titleId, style }: { titleId: number; style?: 
   return (
     <section style={style}>
       <h4>{t('diary.link.title')}</h4>
-      {editing ? (
+      <div className={styles.linkActs}>
+        {player && <VibixPlayer key={titleId} player={player} name={name} />}
+        {!current && !editing && link.isSuccess && <Button size="sm" onClick={() => open('')}>{t('diary.link.add')}</Button>}
+      </div>
+      {link.isPending || link.isError ? null : editing ? (
         <form className={styles.linkForm} onSubmit={submit}>
           <Field label={t('diary.link.label')} placeholder="https://" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} error={put.isError ? t(errorKey(put.error)) : undefined} />
           <p className={styles.pc}>{t('diary.link.hint')}</p>
@@ -50,9 +56,7 @@ export function WatchLinkSection({ titleId, style }: { titleId: number; style?: 
           <Button size="sm" variant="linkDanger" loading={remove.isPending} onClick={() => remove.mutate()}>{t('diary.link.remove')}</Button>
           <p className={styles.pc}>{t(current.status === 'approved' ? 'diary.link.approved' : 'diary.link.pending')}</p>
         </div>
-      ) : (
-        <Button size="sm" onClick={() => open('')}>{t('diary.link.add')}</Button>
-      )}
+      ) : null}
     </section>
   );
 }

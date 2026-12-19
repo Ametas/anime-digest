@@ -14,7 +14,7 @@ export interface SheetProps {
   /** `hero`: без шапки, заголовок читает скринридер, а вид задаёт содержимое (обложка с названием поверх); кнопка закрытия плавает над ним. */
   variant?: 'plain' | 'hero' | 'popup';
   /** `narrow`: узкая шторка для форм и настроек (до 40rem), а не широкая под карточку тайтла. */
-  size?: 'default' | 'narrow';
+  size?: 'default' | 'narrow' | 'cinema' | 'viewport';
   children: ReactNode;
 }
 
@@ -27,7 +27,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
   const dialog = (
     <Dialog.Content
       ref={content}
-      className={clsx(styles.content, hero && styles.hero, popup && styles.popup, size === 'narrow' && styles.narrow)}
+      className={clsx(styles.content, hero && styles.hero, popup && styles.popup, size === 'narrow' && styles.narrow, size === 'cinema' && styles.cinema, size === 'viewport' && styles.viewport)}
       // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
       onOpenAutoFocus={hero ? (e) => {
         e.preventDefault();

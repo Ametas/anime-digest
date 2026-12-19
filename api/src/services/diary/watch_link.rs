@@ -91,6 +91,9 @@ pub struct TitleWatchLink {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WatchLinks {
+    /// Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub players: Vec<DiaryPlayer>,
     pub items: Vec<TitleWatchLink>,
 }
 
@@ -124,7 +127,11 @@ pub async fn list(db: &PgPool, user_id: i64) -> Result<WatchLinks, ApiError> {
     .bind(user_id)
     .fetch_all(db)
     .await?;
-    Ok(WatchLinks { items })
+    let players = match std::env::var("VIBIX_FRAME_ORIGIN") {
+        Ok(origin) if !origin.is_empty() => players(db, user_id, &origin).await?,
+        _ => Vec::new(),
+    };
+    Ok(WatchLinks { items, players })
 }
 
 /// Ответ на ссылку на сайт, отклонённый модерацией. Бот переводит его в понятное пользователю сообщение.
@@ -318,5 +325,58 @@ mod tests {
         ] {
             assert!(parse(raw).is_err(), "{raw} должен быть отклонён");
         }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct DiaryPlayer {
+    pub title_id: i64,
+    pub season: i32,
+    pub iframe_url: String,
+}
+
+fn allowed_frame(raw: &str, origin: &str) -> bool {
+    Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.origin().ascii_serialization() == origin
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none()
+            && url
+                .domain()
+                .is_some_and(|host| host.contains('.') && !host.contains('*'))
+            && url.path() != "/"
+            && !raw.contains(char::is_whitespace)
+    })
+}
+
+async fn players(db: &PgPool, user_id: i64, origin: &str) -> Result<Vec<DiaryPlayer>, ApiError> {
+    let mut rows = sqlx::query_as::<_, DiaryPlayer>(concat!(
+        "select m.title_id,m.season,v.iframe_url from diary.entries e
+         join catalog.titles t on t.id=e.title_id
+         join catalog.vibix_matches m on m.title_id=e.title_id
+         join catalog.vibix_videos v on v.video_id=m.video_id
+         where e.user_id=$1 and v.iframe_url is not null and ",
+        visible!("t")
+    ))
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    rows.retain(|p| allowed_frame(&p.iframe_url, origin));
+    Ok(rows)
+}
+
+#[test]
+fn frame_requires_exact_https_origin() {
+    let origin = "https://player.example";
+    assert!(allowed_frame("https://player.example/embed/1", origin));
+    for url in [
+        "https://player.example.evil.org/embed",
+        "https://user@player.example/embed",
+        "http://player.example/embed",
+        "javascript:alert(1)",
+        "https://player.example:8443/embed",
+    ] {
+        assert!(!allowed_frame(url, origin));
     }
 }

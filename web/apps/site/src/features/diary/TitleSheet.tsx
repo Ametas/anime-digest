@@ -58,7 +58,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
       </div>
       {card.data && <div {...at(1)}><FactTiles card={card.data} /></div>}
       <EntryPanel entry={entry} saving={saving} {...at(2)} />
-      <WatchLinkSection titleId={id} {...at(3)} />
+      <WatchLinkSection name={entry.title.name} titleId={id} {...at(3)} />
       {card.data && <TitleMarkup card={card.data} {...at(4)} />}
       <section {...at(5)}>
         <h4>{t('diary.sheet.sources')}</h4>
