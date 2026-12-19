@@ -1331,6 +1331,49 @@ type DiarySettings struct {
 	UpdatedAt       *time.Time `json:"updated_at"`
 }
 
+// DigestReply defines model for DigestReply.
+type DigestReply struct {
+	Accepted bool        `json:"accepted"`
+	Task     *DigestTask `json:"task"`
+}
+
+// DigestRequest defines model for DigestRequest.
+type DigestRequest struct {
+	Action    string `json:"action"`
+	Channel   int64  `json:"channel"`
+	Id        int64  `json:"id"`
+	MessageId int32  `json:"message_id"`
+}
+
+// DigestSettings defines model for DigestSettings.
+type DigestSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
+// DigestStatus defines model for DigestStatus.
+type DigestStatus struct {
+	DailyState *string `json:"daily_state"`
+	Enabled    bool    `json:"enabled"`
+	Preview    *string `json:"preview"`
+	TestState  *string `json:"test_state"`
+}
+
+// DigestTask defines model for DigestTask.
+type DigestTask struct {
+	Author    string `json:"author"`
+	Caption   string `json:"caption"`
+	DateLabel string `json:"date_label"`
+	Id        int64  `json:"id"`
+	MessageId int32  `json:"message_id"`
+	State     string `json:"state"`
+}
+
+// DigestTest defines model for DigestTest.
+type DigestTest struct {
+	Author *string             `json:"author"`
+	Day    *openapi_types.Date `json:"day"`
+}
+
 // Dismissed Скрытый тайтл в списке «Скрытое».
 type Dismissed struct {
 	DismissedAt time.Time `json:"dismissed_at"`
@@ -4792,6 +4835,12 @@ type CatalogUnlinkJSONRequestBody = UnlinkBody
 // AdminSaveVibixSettingsJSONRequestBody defines body for AdminSaveVibixSettings for application/json ContentType.
 type AdminSaveVibixSettingsJSONRequestBody = VibixSettings
 
+// AdminSaveDigestJSONRequestBody defines body for AdminSaveDigest for application/json ContentType.
+type AdminSaveDigestJSONRequestBody = DigestSettings
+
+// AdminTestDigestJSONRequestBody defines body for AdminTestDigest for application/json ContentType.
+type AdminTestDigestJSONRequestBody = DigestTest
+
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
 
@@ -4836,6 +4885,9 @@ type LoginJSONRequestBody = TelegramLoginBody
 
 // RegisterSelfJSONRequestBody defines body for RegisterSelf for application/json ContentType.
 type RegisterSelfJSONRequestBody = RegisterSelf
+
+// DigestExchangeJSONRequestBody defines body for DigestExchange for application/json ContentType.
+type DigestExchangeJSONRequestBody = DigestRequest
 
 // TestEventJSONRequestBody defines body for TestEvent for application/json ContentType.
 type TestEventJSONRequestBody = TestEventRequest
@@ -5377,6 +5429,25 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
 	AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminDigest performs a GET /v1/admin/channel/digest (the `AdminDigest` operationId) request.
+	AdminDigest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveDigestWithBody performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request,
+	// with any type of body and a specified content type.
+	AdminSaveDigestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveDigest performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminSaveDigest(ctx context.Context, body AdminSaveDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminTestDigestWithBody performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request,
+	// with any type of body and a specified content type.
+	AdminTestDigestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminTestDigest performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminTestDigest(ctx context.Context, body AdminTestDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminCspReports Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
 	//
 	// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
@@ -5817,6 +5888,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
 	GetTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DigestExchangeWithBody performs a POST /v1/channel/digest (the `DigestExchange` operationId) request,
+	// with any type of body and a specified content type.
+	DigestExchangeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DigestExchange performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
+	// Takes a body of the `application/json` content type.
+	DigestExchange(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -7471,6 +7550,75 @@ func (c *Client) AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibix
 	return c.Client.Do(req)
 }
 
+// AdminDigest performs a GET /v1/admin/channel/digest (the `AdminDigest` operationId) request.
+func (c *Client) AdminDigest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminDigestRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveDigestWithBody performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminSaveDigestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveDigestRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveDigest performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminSaveDigest(ctx context.Context, body AdminSaveDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveDigestRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminTestDigestWithBody performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminTestDigestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminTestDigestRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminTestDigest performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminTestDigest(ctx context.Context, body AdminTestDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminTestDigestRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AdminCspReports Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
 //
 // Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
@@ -8632,6 +8780,34 @@ func (c *Client) GetTitle(ctx context.Context, id int64, reqEditors ...RequestEd
 // Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
 func (c *Client) GetTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetTitleSimilarRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DigestExchangeWithBody performs a POST /v1/channel/digest (the `DigestExchange` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) DigestExchangeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDigestExchangeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DigestExchange performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) DigestExchange(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDigestExchangeRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12301,6 +12477,113 @@ func NewAdminSaveVibixSettingsRequestWithBody(server string, contentType string,
 	return req, nil
 }
 
+// NewAdminDigestRequest constructs an http.Request for the AdminDigest method
+func NewAdminDigestRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/channel/digest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminSaveDigestRequest calls the generic AdminSaveDigest builder with application/json body
+func NewAdminSaveDigestRequest(server string, body AdminSaveDigestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminSaveDigestRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminSaveDigestRequestWithBody constructs an http.Request for the AdminSaveDigest method, with any body, and a specified content type
+func NewAdminSaveDigestRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/channel/digest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminTestDigestRequest calls the generic AdminTestDigest builder with application/json body
+func NewAdminTestDigestRequest(server string, body AdminTestDigestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminTestDigestRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminTestDigestRequestWithBody constructs an http.Request for the AdminTestDigest method, with any body, and a specified content type
+func NewAdminTestDigestRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/channel/digest/test"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAdminCspReportsRequest constructs an http.Request for the AdminCspReports method
 func NewAdminCspReportsRequest(server string) (*http.Request, error) {
 	var err error
@@ -14871,6 +15154,46 @@ func NewGetTitleSimilarRequest(server string, id int64) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDigestExchangeRequest calls the generic DigestExchange builder with application/json body
+func NewDigestExchangeRequest(server string, body DigestExchangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDigestExchangeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewDigestExchangeRequestWithBody constructs an http.Request for the DigestExchange method, with any body, and a specified content type
+func NewDigestExchangeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/channel/digest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -19971,6 +20294,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
 	AdminSaveVibixSettingsWithResponse(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error)
 
+	// AdminDigestWithResponse performs a GET /v1/admin/channel/digest (the `AdminDigest` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminDigestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminDigestResponse, error)
+
+	// AdminSaveDigestWithBodyWithResponse performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminSaveDigestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveDigestResponse, error)
+
+	// AdminSaveDigestWithResponse performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminSaveDigestWithResponse(ctx context.Context, body AdminSaveDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveDigestResponse, error)
+
+	// AdminTestDigestWithBodyWithResponse performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminTestDigestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminTestDigestResponse, error)
+
+	// AdminTestDigestWithResponse performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminTestDigestWithResponse(ctx context.Context, body AdminTestDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminTestDigestResponse, error)
+
 	// AdminCspReportsWithResponse Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -20497,6 +20845,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/titles/{id}/similar (the `GetTitleSimilar` operationId).
 	GetTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetTitleSimilarResponse, error)
+
+	// DigestExchangeWithBodyWithResponse performs a POST /v1/channel/digest (the `DigestExchange` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DigestExchangeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DigestExchangeResponse, error)
+
+	// DigestExchangeWithResponse performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	DigestExchangeWithResponse(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*DigestExchangeResponse, error)
 
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -23263,6 +23621,157 @@ func (r AdminSaveVibixSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminSaveVibixSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminDigestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DigestStatus
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminDigestResponse) GetJSON200() *DigestStatus {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminDigestResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminDigestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminDigestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminDigestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminDigestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminSaveDigestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DigestStatus
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminSaveDigestResponse) GetJSON200() *DigestStatus {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminSaveDigestResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminSaveDigestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminSaveDigestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminSaveDigestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminSaveDigestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminTestDigestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DigestStatus
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminTestDigestResponse) GetJSON200() *DigestStatus {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminTestDigestResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminTestDigestResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminTestDigestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminTestDigestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminTestDigestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminTestDigestResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26432,6 +26941,61 @@ func (r GetTitleSimilarResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetTitleSimilarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DigestExchangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DigestReply
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DigestExchangeResponse) GetJSON200() *DigestReply {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DigestExchangeResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DigestExchangeResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r DigestExchangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DigestExchangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DigestExchangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DigestExchangeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32934,6 +33498,61 @@ func (c *ClientWithResponses) AdminSaveVibixSettingsWithResponse(ctx context.Con
 	return ParseAdminSaveVibixSettingsResponse(rsp)
 }
 
+// AdminDigestWithResponse performs a GET /v1/admin/channel/digest (the `AdminDigest` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminDigestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminDigestResponse, error) {
+	rsp, err := c.AdminDigest(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminDigestResponse(rsp)
+}
+
+// AdminSaveDigestWithBodyWithResponse performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminSaveDigestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveDigestResponse, error) {
+	rsp, err := c.AdminSaveDigestWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveDigestResponse(rsp)
+}
+
+// AdminSaveDigestWithResponse performs a PUT /v1/admin/channel/digest (the `AdminSaveDigest` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminSaveDigestWithResponse(ctx context.Context, body AdminSaveDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveDigestResponse, error) {
+	rsp, err := c.AdminSaveDigest(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveDigestResponse(rsp)
+}
+
+// AdminTestDigestWithBodyWithResponse performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminTestDigestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminTestDigestResponse, error) {
+	rsp, err := c.AdminTestDigestWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminTestDigestResponse(rsp)
+}
+
+// AdminTestDigestWithResponse performs a POST /v1/admin/channel/digest/test (the `AdminTestDigest` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminTestDigestWithResponse(ctx context.Context, body AdminTestDigestJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminTestDigestResponse, error) {
+	rsp, err := c.AdminTestDigest(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminTestDigestResponse(rsp)
+}
+
 // AdminCspReportsWithResponse Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -33897,6 +34516,28 @@ func (c *ClientWithResponses) GetTitleSimilarWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseGetTitleSimilarResponse(rsp)
+}
+
+// DigestExchangeWithBodyWithResponse performs a POST /v1/channel/digest (the `DigestExchange` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DigestExchangeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DigestExchangeResponse, error) {
+	rsp, err := c.DigestExchangeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDigestExchangeResponse(rsp)
+}
+
+// DigestExchangeWithResponse performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DigestExchangeWithResponse(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*DigestExchangeResponse, error) {
+	rsp, err := c.DigestExchange(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDigestExchangeResponse(rsp)
 }
 
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
@@ -37089,6 +37730,112 @@ func ParseAdminSaveVibixSettingsResponse(rsp *http.Response) (*AdminSaveVibixSet
 	return response, nil
 }
 
+// ParseAdminDigestResponse parses an HTTP response from a AdminDigestWithResponse call
+func ParseAdminDigestResponse(rsp *http.Response) (*AdminDigestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminDigestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DigestStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminSaveDigestResponse parses an HTTP response from a AdminSaveDigestWithResponse call
+func ParseAdminSaveDigestResponse(rsp *http.Response) (*AdminSaveDigestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminSaveDigestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DigestStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminTestDigestResponse parses an HTTP response from a AdminTestDigestWithResponse call
+func ParseAdminTestDigestResponse(rsp *http.Response) (*AdminTestDigestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminTestDigestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DigestStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAdminCspReportsResponse parses an HTTP response from a AdminCspReportsWithResponse call
 func ParseAdminCspReportsResponse(rsp *http.Response) (*AdminCspReportsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -39406,6 +40153,46 @@ func ParseGetTitleSimilarResponse(rsp *http.Response) (*GetTitleSimilarResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDigestExchangeResponse parses an HTTP response from a DigestExchangeWithResponse call
+func ParseDigestExchangeResponse(rsp *http.Response) (*DigestExchangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DigestExchangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DigestReply
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

@@ -1,5 +1,5 @@
-import { SystemScreen } from '../../features/system';
+import { DigestPanel, SystemScreen } from '../../features/system';
 
 export function SystemPage() {
-  return <SystemScreen />;
+  return <><DigestPanel /><SystemScreen /></>;
 }

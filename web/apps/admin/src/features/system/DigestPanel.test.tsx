@@ -1,0 +1,22 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { renderApp, stubApi } from '../../test-utils';
+import { DigestPanel } from './DigestPanel';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('позволяет собрать тест при выключенном канале и не меняет расписание', async () => {
+  const calls = stubApi((c) => ({ body: c.method === 'POST'
+    ? { enabled: false, test_state: 'queued', preview: 'Новый выпуск' }
+    : { enabled: false } }));
+  await renderApp(<DigestPanel />);
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Автор' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Ая' }));
+  await userEvent.click(screen.getByRole('button', { name: /Собрать и отправить/ }));
+  expect(await screen.findByText('Новый выпуск')).toBeVisible();
+  expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+    path: '/v1/admin/channel/digest/test', body: { author: 'Ая', day: null },
+  });
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+});

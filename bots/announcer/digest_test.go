@@ -1,0 +1,70 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-telegram/bot"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/ametas/anime-digest/libs/go/apiclient"
+)
+
+func TestDigestTopics(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("нужен TEST_REDIS_URL")
+	}
+	opts, err := redis.ParseURL(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := redis.NewClient(opts)
+	defer cache.Close()
+	d := digestTransport{chat: -time.Now().UnixNano(), channel: -101, cache: cache}
+	var topics, photos atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(1 << 20)
+		if r.FormValue("chat_id") != fmt.Sprint(d.chat) {
+			t.Error("wrong chat")
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/createForumTopic"):
+			fmt.Fprintf(w, `{"ok":true,"result":{"message_thread_id":%d}}`, 10+topics.Add(1))
+		case strings.HasSuffix(r.URL.Path, "/sendPhoto"):
+			n := photos.Add(1)
+			review := n == 3
+			if (r.FormValue("reply_markup") != "") != review {
+				t.Error("wrong approval controls")
+			}
+			if (!review && r.FormValue("message_thread_id") != "11") || (review && r.FormValue("message_thread_id") != "12") {
+				t.Error("wrong topic")
+			}
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":42}}`)
+		default:
+			t.Errorf("unexpected Telegram request %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	tg, err := bot.New(testToken, bot.WithSkipGetMe(), bot.WithServerURL(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"testing", "testing", "reviewing"} {
+		key := fmt.Sprintf("announcer:topic:%d:morning:%s", d.chat, state)
+		defer cache.Del(t.Context(), key)
+		id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест"})
+		if err != nil || id != 42 {
+			t.Fatal(id, err)
+		}
+	}
+	if topics.Load() != 2 || photos.Load() != 3 {
+		t.Fatal("topics not reused")
+	}
+}
