@@ -463,6 +463,8 @@ pub fn router(state: AppState) -> Router {
 
     // Публичные страницы тайтлов: без входа, только чтение каталога (лимит по IP и кеш в памяти — в самих маршрутах).
     let public_routes = Router::new()
+        .route("/public/titles/popular", get(public::popular))
+        .route("/public/plans", get(public::plans))
         .route("/public/titles/{id}", get(public::title))
         .route("/public/titles/{id}/similar", get(public::similar))
         .route("/public/franchises/{id}", get(public::franchise))

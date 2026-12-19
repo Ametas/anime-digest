@@ -16,7 +16,8 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiPath, ApiQuery},
     services::{
-        catalog::{TitleCard, public, similar::SimilarTitles},
+        billing::PlanInfo,
+        catalog::{TitleCard, public, public::popular::PopularTitles, similar::SimilarTitles},
         diary::groups::FranchiseView,
     },
     state::AppState,
@@ -154,6 +155,50 @@ pub async fn page(
         .await?
         .unwrap_or_else(|| Arc::from(""));
     Ok(respond(body, "text/html; charset=utf-8"))
+}
+
+/// Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/popular",
+    operation_id = "get_public_popular",
+    tag = "public",
+    responses(
+        (status = 200, body = PopularTitles),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn popular(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::popular_json(&state).await?,
+        "application/json",
+    ))
+}
+
+/// Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+#[utoipa::path(
+    get,
+    path = "/v1/public/plans",
+    operation_id = "get_public_plans",
+    tag = "public",
+    responses(
+        (status = 200, body = Vec<PlanInfo>),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn plans(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::plans_json(&state).await?,
+        "application/json",
+    ))
 }
 
 /// Адрес сайта из заголовка `Host` (его передаёт Caddy): только буквы, цифры, точка, дефис и порт — иначе в карту не пустим.

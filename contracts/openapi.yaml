@@ -6202,6 +6202,25 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/plans:
+    get:
+      tags:
+      - public
+      summary: 'Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).'
+      operationId: get_public_plans
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlanInfo'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/sitemap.xml:
     get:
       tags:
@@ -6218,6 +6237,23 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/titles/popular:
+    get:
+      tags:
+      - public
+      summary: Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+      operationId: get_public_popular
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PopularTitles'
         '429':
           content:
             application/problem+json:
@@ -10216,6 +10252,15 @@ components:
         service:
           type: string
           description: Имя сервиса по `X-Service-Token`.
+    PopularTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
     PreCheckoutDecision:
       type: object
       required:

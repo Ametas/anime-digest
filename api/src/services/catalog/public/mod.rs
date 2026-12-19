@@ -10,6 +10,7 @@
 //! * лимит запросов по IP — в маршрутах (`routes::public`).
 
 pub mod page;
+pub mod popular;
 pub mod sitemap;
 
 use std::{future::Future, sync::Arc, time::Duration};
@@ -17,7 +18,11 @@ use std::{future::Future, sync::Arc, time::Duration};
 use moka::future::Cache;
 
 use super::{card, similar};
-use crate::{error::ApiError, services::diary::groups, state::AppState};
+use crate::{
+    error::ApiError,
+    services::{billing, diary::groups},
+    state::AppState,
+};
 
 /// Публичные ответы строятся «ни для кого»: такого пользователя нет, поэтому нет ни записи дневника, ни личного выбора источника.
 pub const VIEWER: i64 = 0;
@@ -160,6 +165,26 @@ pub async fn sitemap_xml(state: &AppState, origin: &str) -> Result<Arc<str>, Api
         .public_cache
         .get_or(format!("sitemap:{origin}"), async {
             Ok(sitemap::render(&state.db, origin).await?)
+        })
+        .await
+}
+
+/// Популярные тайтлы каталога для гостевой главной (JSON `PopularTitles`).
+pub async fn popular_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or("popular".into(), async {
+            json(&popular::list(&state.db, state.providers.config()).await?)
+        })
+        .await
+}
+
+/// Тарифы витрины для гостя (JSON `[PlanInfo]`): цены и значения фич из базы, как у `/v1/plans`.
+pub async fn plans_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or("plans".into(), async {
+            json(&billing::list_plans(&state.db).await?)
         })
         .await
 }
