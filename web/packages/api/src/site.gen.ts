@@ -2414,6 +2414,13 @@ export interface components {
              */
             updated_at: string;
         };
+        DiaryPlayer: {
+            iframe_url: string;
+            /** Format: int32 */
+            season: number;
+            /** Format: int64 */
+            title_id: number;
+        };
         DiarySettings: {
             /** @description Группировать сезоны одной франшизы в списке дневника (по умолчанию да). */
             group_franchises: boolean;
@@ -4388,6 +4395,8 @@ export interface components {
         };
         WatchLinks: {
             items: components["schemas"]["TitleWatchLink"][];
+            /** @description Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают. */
+            players?: components["schemas"]["DiaryPlayer"][];
         };
     };
     responses: never;

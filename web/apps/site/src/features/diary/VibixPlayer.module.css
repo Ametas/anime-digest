@@ -1,0 +1,22 @@
+.player { display: flex; flex-direction: column; overflow: hidden; background: var(--s1); color: var(--fg); border-radius: var(--r-sm); }
+.bar { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 64px 0 18px; border-bottom: 1px solid var(--bd); }
+.bar strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar > span { color: var(--accent); }
+.frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: var(--deep); }
+.player[data-wide='true'] { height: 100dvh; border-radius: 0; }
+.player[data-wide='true'] .frame { flex: 1; min-height: 0; }
+.player[data-wide='true'] .bar { background: color-mix(in srgb, var(--s1) 84%, var(--deep)); }
+
+@media (max-width: 479px) {
+  .bar > span { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .player { animation: enter 280ms var(--out) backwards; }
+  .bar > * { animation: enter 210ms 90ms var(--out) backwards; }
+  .frame { animation: enter 260ms 60ms var(--out) backwards; }
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+}

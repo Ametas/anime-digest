@@ -83,6 +83,13 @@ export default tseslint.config(
       }],
     },
   },
+  // Единственное исключение — изолированный iframe видеоплеера дневника.
+  {
+    files: ['apps/site/src/features/diary/VibixPlayer.tsx'],
+    rules: {
+      'react/forbid-elements': ['error', { forbid: [...RAW_ELEMENTS, ...forbidInjection.filter(({ element }) => element !== 'iframe')] }],
+    },
+  },
   // Сайт не видит админских типов и приложений друг друга.
   {
     files: ['apps/site/**/*.{ts,tsx}'],

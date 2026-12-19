@@ -1,3 +1,4 @@
+import type { components } from '@anime-hub/api/admin';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api';
 
@@ -58,5 +59,23 @@ export function useSwitchFeature() {
   return useMutation({
     mutationFn: async ({ key, enabled }: { key: string; enabled: boolean | null }) => (await adminApi.PUT('/v1/admin/features/{key}', { params: { path: { key } }, body: { enabled } })).data!,
     onSuccess: (data) => qc.setQueryData(['admin', 'features'], data),
+  });
+}
+
+const vibixKey = ['admin', 'catalog', 'vibix'] as const;
+
+export function useVibixSettings() {
+  return useQuery({
+    queryKey: vibixKey,
+    queryFn: async () => (await adminApi.GET('/v1/admin/catalog/vibix')).data!,
+  });
+}
+
+export function useSaveVibixSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components['schemas']['VibixSettings']) =>
+      (await adminApi.PUT('/v1/admin/catalog/vibix', { body })).data!,
+    onSuccess: (data) => qc.setQueryData(vibixKey, data),
   });
 }

@@ -24,7 +24,7 @@ export const EntryCard = memo(function EntryCard({ saving, entry }: { saving: bo
         <TitleCover title={entry.title} bare />
         {watching && <div className={styles.ctl}><EntryStepper saving={saving} entry={entry} /></div>}
         <RatingBadge value={entry.rating} className={styles.rating} />
-        <WatchButton titleId={entry.title.id} name={entry.title.name} className={styles.watch} />
+        <WatchButton playback={watching} titleId={entry.title.id} name={entry.title.name} className={styles.watch} />
       </div>
       <p className={styles.name} title={entry.title.name}>{entry.title.name}</p>
       <OverlayButton aria-label={entry.title.name} {...sheetIntent} onClick={() => openTitle(entry.title.id)} />

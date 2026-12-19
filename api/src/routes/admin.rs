@@ -18,6 +18,7 @@ use crate::{
             },
             admin_coverage::{self, FranchiseCoverage},
             franchise_link::{DetachResult, DissolveResult},
+            vibix::{self, VibixSettings},
         },
     },
     state::AppState,
@@ -426,4 +427,27 @@ pub async fn catalog_purge(
     Ok(Json(
         catalog_admin::purge(&state.db, &state.providers, &principal.name, &code, &body).await?,
     ))
+}
+
+/// Текущие параметры синхронизации каталога видео.
+#[utoipa::path(get, path="/v1/admin/catalog/vibix", operation_id="admin_vibix_settings",
+    tag="admin", security(("service_token"=[])),
+    responses((status=200,body=VibixSettings),(status=403,body=Problem,content_type="application/problem+json")))]
+pub async fn vibix_settings(
+    State(state): State<AppState>,
+) -> Result<Json<VibixSettings>, ApiError> {
+    Ok(Json(vibix::settings(&state.db).await?))
+}
+
+/// Изменить частоту и размер страниц без перезапуска воркера.
+#[utoipa::path(put, path="/v1/admin/catalog/vibix", operation_id="admin_save_vibix_settings",
+    tag="admin", security(("service_token"=[])), request_body=VibixSettings,
+    responses((status=200,body=VibixSettings),(status=400,body=Problem,content_type="application/problem+json"),
+    (status=403,body=Problem,content_type="application/problem+json")))]
+pub async fn save_vibix_settings(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    ApiJson(body): ApiJson<VibixSettings>,
+) -> Result<Json<VibixSettings>, ApiError> {
+    Ok(Json(vibix::save(&state.db, &principal.name, body).await?))
 }
