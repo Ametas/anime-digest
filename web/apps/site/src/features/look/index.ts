@@ -1,4 +1,4 @@
-export { Festive, FestStrip, fireConfetti, LogoDeco } from './lazy';
+export { Festive, FestStrip, fireConfetti, LogoDeco, SeasonFx } from './lazy';
 export { LookEffects } from './LookEffects';
 export { LookSettings } from './LookSettings';
 export { useAppearance } from './hooks';

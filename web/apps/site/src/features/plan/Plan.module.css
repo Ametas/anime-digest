@@ -21,3 +21,27 @@
 .sub { margin: 24px 0 6px; color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 
 .flags li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
+
+/* тарифы карточками (гостевая главная): одинаковой высоты, кнопка внизу */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+
+.cardItem { display: flex; min-width: 0; }
+
+.card { display: flex; flex: 1; flex-direction: column; gap: 14px; transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
+
+.card:hover { translate: 0 -4px; border-color: var(--accent); }
+
+.cardPrice { margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; }
+
+.cardFeatures { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+
+.cardFeatures li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+
+.cardFeatures li[data-off] { color: var(--muted); }
+
+.cardAction { display: grid; margin-top: auto; padding-top: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .card:hover { translate: none; }
+}
