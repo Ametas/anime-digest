@@ -78,7 +78,14 @@ func errHas(err error, parts ...string) bool {
 // по сайту один, на второе нажатие бот ответит итогом.
 func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) error {
 	env, err := events.FromFields(ev.Fields)
-	if err != nil || env.Topic != topicSiteReview {
+	if err != nil {
+		return nil
+	}
+	switch env.Topic {
+	case topicSiteReview:
+	case topicCSPViolation:
+		return b.handleCSPViolation(ctx, ev, env)
+	default:
 		return nil
 	}
 	var d siteReview
@@ -89,11 +96,11 @@ func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) err
 	if b.chatID == 0 {
 		return errors.New("MODERATION_CHAT_ID не задан: проверка сайта ждёт настройки чата")
 	}
-	return b.sendReview(ctx, d)
+	return b.sendToTopic(ctx, reviewText(d), reviewKeyboard(d.SiteID))
 }
 
-// sendReview присылает сообщение проверки в топик. Топик удалили — создаём новый; закрыли — открываем.
-func (b *Bot) sendReview(ctx context.Context, d siteReview) error {
+// sendToTopic присылает сообщение в топик модерации. Топик удалили — создаём новый; закрыли — открываем. markup — кнопки или nil.
+func (b *Bot) sendToTopic(ctx context.Context, text string, markup models.ReplyMarkup) error {
 	var lastErr error
 	for range 2 {
 		thread, err := b.topicID(ctx)
@@ -103,8 +110,8 @@ func (b *Bot) sendReview(ctx context.Context, d siteReview) error {
 		_, err = b.tg.SendMessage(ctx, &bot.SendMessageParams{
 			ChatID:             b.chatID,
 			MessageThreadID:    thread,
-			Text:               reviewText(d),
-			ReplyMarkup:        reviewKeyboard(d.SiteID),
+			Text:               text,
+			ReplyMarkup:        markup,
 			LinkPreviewOptions: noPreview(),
 		})
 		if err == nil {

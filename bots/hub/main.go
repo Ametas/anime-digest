@@ -36,6 +36,8 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		Attached:   func(tg *bot.Bot) { h.tg = tg },
 		OnUsername: h.setUsername,
 		Background: []func(context.Context, *bot.Bot){func(ctx context.Context, _ *bot.Bot) { h.runPending(ctx, 30*time.Second) }},
-		StartInfo:  []any{"admins", len(cfg.AdminIDs)},
+		// доменный стрим хаба: запросы подтверждения действий сайта (адресные, один экземпляр бота на событие)
+		Extra:     []botrun.Consumer{{Stream: cfg.EventsStreamHub, Handler: h.handleDomainEvent}},
+		StartInfo: []any{"admins", len(cfg.AdminIDs)},
 	}, nil
 }
