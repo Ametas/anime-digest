@@ -1,5 +1,5 @@
-//! Текст выпуска. Раскладка: обложка, затем таблица с единственной шапкой — подписью маскота — и строками приветствия и реплики,
-//! черта, расписание. Модель пишет только реплику: получает образ автора, сводку дня (счётчики, без названий) и свои прошлые реплики;
+//! Текст выпуска. Раскладка: обложка, приветствие, реплика отдельным абзацем, черта, расписание и в самом низу подпись маскота —
+//! таблица из одной шапки с эмодзи и именем. Модель пишет только реплику: получает образ автора, сводку дня (счётчики, без названий) и свои прошлые реплики;
 //! факты расписания и разметку формируем без участия модели.
 use super::{
     Episode,
@@ -38,18 +38,13 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
     let v = voice(by);
     let greeting = greeting(day, v);
     let reply = remark.unwrap_or(v.fallback);
-    // приветствие и реплика — одна таблица с подписью маскота в шапке, после черты — расписание
+    // под обложкой приветствие и реплика отдельными абзацами, после черты — расписание, в самом низу — подпись маскота
     let mut markdown = format!(
-        "![](tg://photo?id=cover)\n\n| {} {by} |\n|:---|\n| {} |\n| {} |\n\n---",
-        v.icon,
+        "![](tg://photo?id=cover)\n\n{}\n\n{}\n\n---",
         escape(greeting),
         escape(reply)
     );
-    let mut plain = format!(
-        "{} {by}\n{greeting}\n{reply}\n\n{}",
-        v.icon,
-        day.format("%d.%m.%Y")
-    );
+    let mut plain = format!("{greeting}\n{reply}\n\n{}", day.format("%d.%m.%Y"));
     let mut shown = 0;
     for (group, title) in [
         "🎙 Уже с русской озвучкой",
@@ -130,6 +125,9 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
         markdown.push_str(&format!("\n\n{note}"));
         plain.push_str(&format!("\n\n{note}"))
     }
+    // подпись — таблица из одной шапки с эмодзи и именем автора, без строк
+    markdown.push_str(&format!("\n\n| {} {by} |\n|:---|", v.icon));
+    plain.push_str(&format!("\n\n{} {by}", v.icon));
     Edition { plain, markdown }
 }
 
@@ -256,14 +254,16 @@ mod tests {
         ];
         for v in AUTHORS {
             let md = render(day, v.name, &rows, Some("Тестовая реплика")).markdown;
-            // сразу под обложкой — одна таблица с подписью маскота: приветствие, реплика; потом черта и расписание
+            // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
-                "![](tg://photo?id=cover)\n\n| {} {} |\n|:---|\n| {} |\n| Тестовая реплика |\n\n---\n\n**",
-                v.icon,
-                v.name,
+                "![](tg://photo?id=cover)\n\n{}\n\nТестовая реплика\n\n---\n\n**",
                 escape(greeting(day, &v))
             );
             assert!(md.starts_with(&head), "{md}");
+            assert!(
+                md.ends_with(&format!("\n\n| {} {} |\n|:---|", v.icon, v.name)),
+                "{md}"
+            );
             assert_eq!(md.matches(&format!("| {} {} |", v.icon, v.name)).count(), 1);
             assert!(!md.lines().any(|line| line.starts_with('#')));
             assert!(md.contains(r"Тайтл \| \*ссылка\* \# тест"));
