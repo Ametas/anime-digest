@@ -81,6 +81,8 @@ pub struct Achievements {
     pub year: Option<i32>,
     pub timezone: String,
     pub items: Vec<Achievement>,
+    /// Маскот дня: его голосом звучат реплики наград (тот же, что ведёт утренний выпуск в канале).
+    pub mascot: anime_mascots::Mascot,
 }
 
 pub(crate) struct Rule {
@@ -318,6 +320,7 @@ pub(crate) async fn collection(
         year: q.year,
         timezone,
         items,
+        mascot: anime_mascots::Mascot::today(chrono::Utc::now()),
     })
 }
 

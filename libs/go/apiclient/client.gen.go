@@ -242,6 +242,30 @@ func (e Level) Valid() bool {
 	}
 }
 
+// Defines values for Mascot.
+const (
+	Aya  Mascot = "aya"
+	Kai  Mascot = "kai"
+	Rei  Mascot = "rei"
+	Yuki Mascot = "yuki"
+)
+
+// Valid indicates whether the value is a known member of the Mascot enum.
+func (e Mascot) Valid() bool {
+	switch e {
+	case Aya:
+		return true
+	case Kai:
+		return true
+	case Rei:
+		return true
+	case Yuki:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Mood.
 const (
 	Action  Mood = "action"
@@ -284,36 +308,6 @@ func (e Period) Valid() bool {
 	case Month:
 		return true
 	case Year:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for Persona.
-const (
-	Caring   Persona = "caring"
-	Coquette Persona = "coquette"
-	Critic   Persona = "critic"
-	Minimal  Persona = "minimal"
-	Narrator Persona = "narrator"
-	Otaku    Persona = "otaku"
-)
-
-// Valid indicates whether the value is a known member of the Persona enum.
-func (e Persona) Valid() bool {
-	switch e {
-	case Caring:
-		return true
-	case Coquette:
-		return true
-	case Critic:
-		return true
-	case Minimal:
-		return true
-	case Narrator:
-		return true
-	case Otaku:
 		return true
 	default:
 		return false
@@ -623,9 +617,12 @@ type AchievementRarity string
 
 // Achievements defines model for Achievements.
 type Achievements struct {
-	Items    []Achievement `json:"items"`
-	Timezone string        `json:"timezone"`
-	Year     *int32        `json:"year"`
+	Items []Achievement `json:"items"`
+
+	// Mascot Маскот дня: его голосом звучат реплики наград (тот же, что ведёт утренний выпуск в канале).
+	Mascot   Mascot `json:"mascot"`
+	Timezone string `json:"timezone"`
+	Year     *int32 `json:"year"`
 }
 
 // AckAction defines model for AckAction.
@@ -773,7 +770,7 @@ type AdminUserView struct {
 type AiAsk struct {
 	// History Последние ходы разговора (не больше 12 сообщений), старые первыми.
 	History *[]AiTurn `json:"history,omitempty"`
-	Persona *Persona  `json:"persona"`
+	Persona *Mascot   `json:"persona"`
 
 	// Text Вопрос пользователя, до 1000 знаков.
 	Text string `json:"text"`
@@ -806,8 +803,8 @@ type AiStatus struct {
 	MaxHistory int `json:"max_history"`
 
 	// MaxTextChars Предел длины вопроса в знаках.
-	MaxTextChars int       `json:"max_text_chars"`
-	Personas     []Persona `json:"personas"`
+	MaxTextChars int      `json:"max_text_chars"`
+	Personas     []Mascot `json:"personas"`
 
 	// Reason Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно.
 	Reason    *string `json:"reason"`
@@ -948,7 +945,7 @@ type ArenaStartBody struct {
 	// Models Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
 	// случайная пара из них вслепую.
 	Models  *[]string `json:"models,omitempty"`
-	Persona *Persona  `json:"persona"`
+	Persona *Mascot   `json:"persona"`
 
 	// Text Запрос владельца, до 4000 знаков.
 	Text string `json:"text"`
@@ -967,7 +964,7 @@ type ArenaStatus struct {
 	Models int `json:"models"`
 
 	// Personas Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента.
-	Personas []Persona `json:"personas"`
+	Personas []Mascot `json:"personas"`
 
 	// Ready Подключена ли хоть одна модель.
 	Ready bool `json:"ready"`
@@ -2281,6 +2278,9 @@ type ManualInstructions struct {
 	Text string `json:"text"`
 }
 
+// Mascot Маскот.
+type Mascot string
+
 // MatchedTag Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
 type MatchedTag struct {
 	Bucket *string `json:"bucket"`
@@ -2555,9 +2555,6 @@ type PersonProfile struct {
 	Stats    *ProfileStats     `json:"stats"`
 	Watching []ProfileWatching `json:"watching"`
 }
-
-// Persona Характер маскота.
-type Persona string
 
 // PickerItem defines model for PickerItem.
 type PickerItem struct {
@@ -3192,11 +3189,13 @@ type RegisterSelf struct {
 	Username string `json:"username"`
 }
 
-// Replies Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.
+// Replies Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
+// общая реплика по редкости. До миграции 0059 ключи были голосами `witty`/`warm`/`dramatic`.
 type Replies struct {
-	Dramatic *string `json:"dramatic"`
-	Warm     *string `json:"warm"`
-	Witty    *string `json:"witty"`
+	Aya  *string `json:"aya"`
+	Kai  *string `json:"kai"`
+	Rei  *string `json:"rei"`
+	Yuki *string `json:"yuki"`
 }
 
 // RevokeResult defines model for RevokeResult.
@@ -3387,6 +3386,9 @@ type ShareAcceptResult struct {
 type Shelf struct {
 	// Items До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие.
 	Items []ShelfItem `json:"items"`
+
+	// Mascot Маскот дня: его голосом звучат реплики наград.
+	Mascot Mascot `json:"mascot"`
 
 	// Total Сколько наград есть всего за всё время (закрытые секреты входят в счёт, но не раскрываются).
 	Total int64 `json:"total"`

@@ -1,13 +1,14 @@
 //! Текст выпуска. Раскладка: обложка, приветствие, реплика отдельным абзацем, черта, расписание и в самом низу подпись маскота —
 //! таблица из одной шапки с эмодзи и именем. Модель пишет только реплику: получает образ автора, сводку дня (счётчики, без названий) и свои прошлые реплики;
 //! факты расписания и разметку формируем без участия модели.
-use super::{
-    Episode,
-    voices::{Voice, voice},
-};
+use super::Episode;
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, Provider, Role, Turn},
+};
+use anime_mascots::{
+    Mascot,
+    digest::{Voice, voice},
 };
 use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
@@ -24,6 +25,11 @@ fn escape(s: &str) -> String {
     out
 }
 
+/// Автор выпуска по имени (в базе хранится имя): проверено при постановке в очередь.
+fn mascot(by: &str) -> Mascot {
+    Mascot::from_name(by).expect("validated digest author")
+}
+
 /// Приветствие дня: у автора три, по кругу (автор сменяется каждый день, его приветствие — раз в четыре дня).
 fn greeting(day: NaiveDate, v: &Voice) -> &'static str {
     v.greetings[day.num_days_from_ce().div_euclid(4).rem_euclid(3) as usize]
@@ -35,7 +41,8 @@ pub(super) struct Edition {
 }
 
 pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<&str>) -> Edition {
-    let v = voice(by);
+    let m = mascot(by);
+    let v = voice(m);
     let greeting = greeting(day, v);
     let reply = remark.unwrap_or(v.fallback);
     // под обложкой приветствие и реплика отдельными абзацами, после черты — расписание, в самом низу — подпись маскота
@@ -126,8 +133,8 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
         plain.push_str(&format!("\n\n{note}"))
     }
     // подпись — таблица из одной шапки с эмодзи и именем автора, без строк
-    markdown.push_str(&format!("\n\n| {} {by} |\n|:---|", v.icon));
-    plain.push_str(&format!("\n\n{} {by}", v.icon));
+    markdown.push_str(&format!("\n\n| {} {by} |\n|:---|", m.icon()));
+    plain.push_str(&format!("\n\n{} {by}", m.icon()));
     Edition { plain, markdown }
 }
 
@@ -210,7 +217,7 @@ pub(super) async fn personalize(
     .bind(by)
     .fetch_all(db)
     .await?;
-    let request = remark_request(day, voice(by), rows, &recent);
+    let request = remark_request(day, voice(mascot(by)), rows, &recent);
     let Ok(Ok(reply)) = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         llm.chat(model, &request),
@@ -233,7 +240,6 @@ pub(super) async fn personalize(
 
 #[cfg(test)]
 mod tests {
-    use super::super::voices::AUTHORS;
     use super::*;
     #[test]
     fn rich_tables_are_chronological_without_headings_and_escape_names() {
@@ -252,19 +258,24 @@ mod tests {
             episode(false, false, "17:25"),
             episode(false, false, "18:55"),
         ];
-        for v in AUTHORS {
-            let md = render(day, v.name, &rows, Some("Тестовая реплика")).markdown;
+        for m in Mascot::ALL {
+            let v = voice(m);
+            let md = render(day, m.name(), &rows, Some("Тестовая реплика")).markdown;
             // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
                 "![](tg://photo?id=cover)\n\n{}\n\nТестовая реплика\n\n---\n\n**",
-                escape(greeting(day, &v))
+                escape(greeting(day, v))
             );
             assert!(md.starts_with(&head), "{md}");
             assert!(
-                md.ends_with(&format!("\n\n| {} {} |\n|:---|", v.icon, v.name)),
+                md.ends_with(&format!("\n\n| {} {} |\n|:---|", m.icon(), m.name())),
                 "{md}"
             );
-            assert_eq!(md.matches(&format!("| {} {} |", v.icon, v.name)).count(), 1);
+            assert_eq!(
+                md.matches(&format!("| {} {} |", m.icon(), m.name()))
+                    .count(),
+                1
+            );
             assert!(!md.lines().any(|line| line.starts_with('#')));
             assert!(md.contains(r"Тайтл \| \*ссылка\* \# тест"));
             assert!(md.find("17:25").unwrap() < md.find("18:55").unwrap());
@@ -288,13 +299,13 @@ mod tests {
             ep(false, true, false, 3.),
             ep(false, false, false, 1.),
         ];
-        for v in AUTHORS {
-            let req = remark_request(day, &v, &rows, &["Старая реплика".into()]);
+        for m in Mascot::ALL {
+            let v = voice(m);
+            let req = remark_request(day, v, &rows, &["Старая реплика".into()]);
             assert_eq!(req.system, vec![v.persona.to_owned(), RULES.to_owned()]);
-            assert!(v.persona.contains(v.name), "{}", v.name);
             let text = &req.turns[0].text;
             assert!(text.contains("Сегодня суббота"), "{text}");
-            assert!(text.contains(greeting(day, &v)));
+            assert!(text.contains(greeting(day, v)));
             assert!(text.contains("всего серий 3; с русской озвучкой 1; уже вышли в Японии 1; ещё ожидаются 1; финалов 1; премьер 1"), "{text}");
             assert!(text.contains("— Старая реплика"));
             // названия модели не передаём: она бы начала выдумывать о них

@@ -2169,6 +2169,8 @@ export interface components {
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
             items: components["schemas"]["Achievement"][];
+            /** @description Маскот дня: его голосом звучат реплики наград (тот же, что ведёт утренний выпуск в канале). */
+            mascot: components["schemas"]["Mascot"];
             timezone: string;
             /** Format: int32 */
             year?: number | null;
@@ -2285,7 +2287,7 @@ export interface components {
         AiAsk: {
             /** @description Последние ходы разговора (не больше 12 сообщений), старые первыми. */
             history?: components["schemas"]["AiTurn"][];
-            persona?: components["schemas"]["Persona"] | null;
+            persona?: components["schemas"]["Mascot"] | null;
             /** @description Вопрос пользователя, до 1000 знаков. */
             text: string;
         };
@@ -2313,7 +2315,7 @@ export interface components {
             max_history: number;
             /** @description Предел длины вопроса в знаках. */
             max_text_chars: number;
-            personas: components["schemas"]["Persona"][];
+            personas: components["schemas"]["Mascot"][];
             /** @description Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно. */
             reason?: string | null;
             /** Format: int64 */
@@ -3211,6 +3213,11 @@ export interface components {
             /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
             tracked?: boolean;
         };
+        /**
+         * @description Маскот.
+         * @enum {string}
+         */
+        Mascot: "aya" | "rei" | "yuki" | "kai";
         /** @description Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам. */
         MatchedTag: {
             bucket?: string | null;
@@ -3356,11 +3363,6 @@ export interface components {
             stats?: components["schemas"]["ProfileStats"] | null;
             watching: components["schemas"]["ProfileWatching"][];
         };
-        /**
-         * @description Характер маскота.
-         * @enum {string}
-         */
-        Persona: "coquette" | "critic" | "caring" | "narrator" | "otaku" | "minimal";
         PlanFeature: {
             description?: string | null;
             enabled: boolean;
@@ -3685,11 +3687,15 @@ export interface components {
             /** @description Telegram username бота без @ (результат getMe). */
             username: string;
         };
-        /** @description Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости. */
+        /**
+         * @description Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
+         *     общая реплика по редкости. До миграции 0059 ключи были голосами `witty`/`warm`/`dramatic`.
+         */
         Replies: {
-            dramatic?: string | null;
-            warm?: string | null;
-            witty?: string | null;
+            aya?: string | null;
+            kai?: string | null;
+            rei?: string | null;
+            yuki?: string | null;
         };
         RewardInfo: {
             /** Format: int64 */
@@ -3818,6 +3824,8 @@ export interface components {
         Shelf: {
             /** @description До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие. */
             items: components["schemas"]["ShelfItem"][];
+            /** @description Маскот дня: его голосом звучат реплики наград. */
+            mascot: components["schemas"]["Mascot"];
             /**
              * Format: int64
              * @description Сколько наград есть всего за всё время (закрытые секреты входят в счёт, но не раскрываются).

@@ -262,10 +262,7 @@ fn check(code: &str, b: &PutRule) -> Result<(), ApiError> {
         !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
     };
     let reply_ok = |r: &Option<String>| r.as_deref().is_none_or(|t| text(t, 300));
-    if !b.hint.as_deref().is_none_or(|h| text(h, 120))
-        || !reply_ok(&b.replies.witty)
-        || !reply_ok(&b.replies.warm)
-        || !reply_ok(&b.replies.dramatic)
+    if !b.hint.as_deref().is_none_or(|h| text(h, 120)) || !b.replies.all().into_iter().all(reply_ok)
     {
         return Err(ApiError::invalid(
             "hint: 1..120 chars, replies: 1..300 chars each, plain text",

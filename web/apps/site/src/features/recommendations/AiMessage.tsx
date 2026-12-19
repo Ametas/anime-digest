@@ -28,7 +28,7 @@ export function AiMessage({ message }: { message: ChatMessage }) {
   const mine = message.role === 'user';
   return (
     <li className={mine ? styles.mine : styles.bot}>
-      {!mine && message.persona && <span className={styles.who}>{t(`recommendations.ai.persona.${message.persona}.name`)}</span>}
+      {!mine && message.persona && <span className={styles.who}>{t(`mascots.${message.persona}.name`, { ns: 'common' })}</span>}
       <p className={styles.text}>{message.text}</p>
       {message.picks && message.picks.length > 0 && (
         <ul className={styles.picks} aria-label={t('recommendations.ai.picks')}>

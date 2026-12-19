@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api';
 import type { components } from '@anime-hub/api/admin';
 
-/** Характер маскота ИИ-подбора. */
-export type Persona = components['schemas']['Persona'];
+/** Маскот, чьим голосом отвечает ИИ-подбор (общий список маскотов сервиса). */
+export type Persona = components['schemas']['Mascot'];
 
 const KEY = ['admin', 'arena'] as const;
 

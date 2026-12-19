@@ -47,7 +47,7 @@ export function AiChat() {
   }
   const s = status.data;
   if (!s.available) return <Unavailable reason={s.reason} />;
-  const current = persona ?? s.personas[0] ?? 'coquette';
+  const current = persona ?? s.personas[0] ?? 'aya';
   const out = s.remaining === 0;
 
   const send = () => {
@@ -74,11 +74,11 @@ export function AiChat() {
         <Select
           label={t('recommendations.ai.personaLabel')}
           hideLabel
-          options={s.personas.map((p) => ({ value: p, label: t(`recommendations.ai.persona.${p}.name`) }))}
+          options={s.personas.map((p) => ({ value: p, label: t(`mascots.${p}.name`, { ns: 'common' }) }))}
           value={current}
           onValueChange={(v) => setPersona(v as Persona)}
         />
-        <span className={styles.about}>{t(`recommendations.ai.persona.${current}.about`)}</span>
+        <span className={styles.about}>{t(`mascots.${current}.about`, { ns: 'common' })}</span>
         {s.limit != null && s.remaining != null && <span className={styles.left}>{t('recommendations.ai.remaining', { count: s.remaining, limit: s.limit })}</span>}
       </header>
       <ol className={styles.feed} role="log" aria-label={t('recommendations.ai.feed')}>

@@ -1159,6 +1159,8 @@ export interface components {
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
             items: components["schemas"]["Achievement"][];
+            /** @description Маскот дня: его голосом звучат реплики наград (тот же, что ведёт утренний выпуск в канале). */
+            mascot: components["schemas"]["Mascot"];
             timezone: string;
             /** Format: int32 */
             year?: number | null;
@@ -1324,7 +1326,7 @@ export interface components {
              *     случайная пара из них вслепую.
              */
             models?: string[];
-            persona?: components["schemas"]["Persona"] | null;
+            persona?: components["schemas"]["Mascot"] | null;
             /** @description Запрос владельца, до 4000 знаков. */
             text: string;
         };
@@ -1338,7 +1340,7 @@ export interface components {
             /** @description Сколько моделей подключено (названия не раскрываются: это ломает слепой тест). */
             models: number;
             /** @description Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента. */
-            personas: components["schemas"]["Persona"][];
+            personas: components["schemas"]["Mascot"][];
             /** @description Подключена ли хоть одна модель. */
             ready: boolean;
             /** @description Модель одна: диалоги одиночные (отвечает одна модель, оценка «хорошо»/«плохо»), сравнения нет. */
@@ -1874,6 +1876,11 @@ export interface components {
             /** @description Текст, который вставляется в чат один раз перед первой порцией: системные правила разметки и словарь, плюс формат ответа для порции. */
             text: string;
         };
+        /**
+         * @description Маскот.
+         * @enum {string}
+         */
+        Mascot: "aya" | "rei" | "yuki" | "kai";
         MissingNote: {
             missing: string;
             title: string;
@@ -2031,11 +2038,6 @@ export interface components {
              */
             refunded_stars: number;
         };
-        /**
-         * @description Характер маскота.
-         * @enum {string}
-         */
-        Persona: "coquette" | "critic" | "caring" | "narrator" | "otaku" | "minimal";
         PickerItem: {
             /**
              * Format: int64
@@ -2309,11 +2311,15 @@ export interface components {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
         };
-        /** @description Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости. */
+        /**
+         * @description Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
+         *     общая реплика по редкости. До миграции 0059 ключи были голосами `witty`/`warm`/`dramatic`.
+         */
         Replies: {
-            dramatic?: string | null;
-            warm?: string | null;
-            witty?: string | null;
+            aya?: string | null;
+            kai?: string | null;
+            rei?: string | null;
+            yuki?: string | null;
         };
         RevokeResult: {
             subscription: components["schemas"]["SubscriptionInfo"];

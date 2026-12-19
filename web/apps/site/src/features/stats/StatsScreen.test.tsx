@@ -36,7 +36,7 @@ function stub(calls: string[], empty = false) {
     if (url.pathname.endsWith("/achievements")) return json({ items: [
       { code: "habit", rarity: "uncommon", unlocked: true, goal: 7, progress: 9, metric: "best_streak" },
       { code: "secret_2", rarity: "epic", unlocked: false, hidden: true, secret: true, metric: "hidden", goal: 0, progress: 0 },
-    ] });
+    ], mascot: 'kai' });
     calls.push(url.searchParams.get('period') ?? '');
     const body = stats(url.searchParams.get('period') ?? 'all', url.searchParams.get('period') === 'year' ? 7 : 30);
     return json(empty ? { ...body, avg_rating: null, top_genres: [] } : body);
@@ -127,7 +127,9 @@ it('открывает реплику маскота с клавиатуры и 
   await vi.waitFor(() => expect(first).toHaveFocus());
   await userEvent.click(screen.getByRole('button', { name: 'Секретное достижение · Эпическая' }));
   const secret = await screen.findByRole('dialog', { name: 'Секретное достижение' });
-  expect(secret).toHaveTextContent('Я умею хранить секреты');
+  // реплика маскота дня из ответа API (Кай)
+  expect(secret).toHaveTextContent('Кай');
+  expect(secret).toHaveTextContent('Люблю сражаться вслепую');
   expect(within(secret).queryByRole('progressbar')).toBeNull();
   expect(within(secret).getByText('?')).toBeInTheDocument();
 });

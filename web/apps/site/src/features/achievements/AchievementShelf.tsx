@@ -3,7 +3,6 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Panel } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { Award, type Item } from './Award';
-import type { MascotVoice } from './mascot';
 import styles from './Achievements.module.css';
 
 export type Shelf = components['schemas']['Shelf'];
@@ -23,12 +22,12 @@ export function asAward(item: ShelfItem): Item {
  * Полка достижений в профиле: только полученное, самое редкое сверху. Своя и чужая одним компонентом; полная коллекция с закрытыми
  * и прогрессом — на странице статистики (`Achievements`), ссылка на неё только у владельца.
  */
-export function AchievementShelf({ shelf, self, voice = 'witty' }: { shelf: Shelf; self?: boolean; voice?: MascotVoice }) {
+export function AchievementShelf({ shelf, self }: { shelf: Shelf; self?: boolean }) {
   const { t } = useTranslation('common');
   return (
     <Panel className={styles.shelf} title={t('awards.title')} aside={t('awards.shelfCount', { earned: shelf.unlocked, total: shelf.total })} flow>
       {shelf.items.length > 0 ? (
-        <ul className={styles.grid}>{shelf.items.map((item) => <Award key={item.code} item={asAward(item)} voice={voice} />)}</ul>
+        <ul className={styles.grid}>{shelf.items.map((item) => <Award key={item.code} item={asAward(item)} mascot={shelf.mascot} />)}</ul>
       ) : (
         <p>{t(self ? 'awards.shelfEmptySelf' : 'awards.shelfEmpty')}</p>
       )}

@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, Persona, context, settings};
+use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, Mascot, context, settings};
 use crate::{
     error::ApiError,
     services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Reply, Role, Turn, Usage},
@@ -147,7 +147,7 @@ pub async fn status(db: &PgPool, llm: &Llm, owner_id: i64) -> Result<ArenaStatus
         models,
         turns_left_today: turns_left_today(db, llm, owner_id).await?,
         max_turns_per_battle: MAX_TURNS,
-        personas: Persona::ALL.to_vec(),
+        personas: Mascot::ALL.to_vec(),
     })
 }
 
@@ -423,7 +423,7 @@ pub async fn start(
     llm: &Llm,
     owner_id: i64,
     text: &str,
-    persona: Persona,
+    persona: Mascot,
     chosen: &[String],
 ) -> Result<ArenaBattle, ApiError> {
     let prompt = check_prompt(text)?;
@@ -449,7 +449,7 @@ pub async fn start(
         .bind(effort_a)
         .bind(effort_b)
         .bind(&system)
-        .bind(persona.version())
+        .bind(anime_mascots::chat::version(persona))
         .fetch_one(db)
         .await?;
     let battle = load_battle(db, owner_id, id).await?;

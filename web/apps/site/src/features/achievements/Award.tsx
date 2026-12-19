@@ -2,7 +2,7 @@ import type { components } from '@anime-hub/api/site';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Medallion, OverlayButton, Progress, Sheet } from '@anime-hub/ui';
 import { useRef, useState } from 'react';
-import { customReply, reactionKey, type MascotVoice } from './mascot';
+import { customReply, type Mascot, reactionKey } from './mascot';
 import styles from './Achievements.module.css';
 
 export type Item = components['schemas']['Achievement'];
@@ -10,8 +10,8 @@ export type Item = components['schemas']['Achievement'];
 /** Картинка награды с загруженной иконкой нужного разрешения (128, 256, 512 или 1024); у встроенных иконок ссылки нет. */
 const sized = (item: Item, size: number) => (item.artwork_url ? `${item.artwork_url}?size=${size}` : null);
 
-/** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота. */
-export function Award({ item, voice }: { item: Item; voice: MascotVoice }) {
+/** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота дня. */
+export function Award({ item, mascot }: { item: Item; mascot: Mascot }) {
   const { t, i18n } = useTranslation('common');
   const { number } = useFormat();
   const origin = useRef<HTMLSpanElement>(null);
@@ -42,8 +42,8 @@ export function Award({ item, voice }: { item: Item; voice: MascotVoice }) {
           <span>{condition}{item.unlocked && !item.secret && ` · ${number(item.goal)}`}</span>
           {status}
           <div className={styles.reply}>
-            <b>{t('awards.mascot')}</b>
-            <p>{customReply(item, voice) ?? t(reactionKey(item, voice))}</p>
+            <b>{t(`mascots.${mascot}.name`)}</b>
+            <p>{customReply(item, mascot) ?? t(reactionKey(item, mascot))}</p>
           </div>
         </div>
       </Sheet>

@@ -126,18 +126,24 @@ impl Kind {
     }
 }
 
-/// Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.
+/// Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
+/// общая реплика по редкости. До миграции 0059 ключи были голосами `witty`/`warm`/`dramatic`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Replies {
-    pub witty: Option<String>,
-    pub warm: Option<String>,
-    pub dramatic: Option<String>,
+    pub aya: Option<String>,
+    pub rei: Option<String>,
+    pub yuki: Option<String>,
+    pub kai: Option<String>,
 }
 
 impl Replies {
+    pub fn all(&self) -> [&Option<String>; 4] {
+        [&self.aya, &self.rei, &self.yuki, &self.kai]
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.witty.is_none() && self.warm.is_none() && self.dramatic.is_none()
+        self.all().iter().all(|r| r.is_none())
     }
 }
 
