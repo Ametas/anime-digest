@@ -1,6 +1,8 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { getPasskey, isPasskeySupported } from '@anime-hub/shell';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { ConfirmFailure, type PendingConfirmation, withConfirmation } from './confirm';
 
 /** Куда ведёт открытая админская сессия: админка живёт на этом же хосте под своим путём. */
 export const ADMIN_PAGE = '/admin/';
@@ -27,7 +29,7 @@ export function useAccessStatus() {
   });
 }
 
-export type OpenFailure = 'cancelled' | 'unsupported' | 'rejected' | 'failed';
+export type OpenFailure = 'cancelled' | 'unsupported' | 'rejected' | 'denied' | 'expired' | 'failed';
 
 class Failure extends Error {
   constructor(readonly kind: OpenFailure) {
@@ -43,13 +45,24 @@ interface Status {
 /** Способ открыть админскую сессию: подтверждение входом на сайт или passkey (равноправные альтернативы). */
 export type OpenMethod = 'confirm' | 'passkey';
 
-/** Открывает админскую сессию, если она ещё не открыта: выбранным способом (подтверждение входа на сайт или passkey). */
-async function elevateAdmin({ status, method }: { status: Status; method: OpenMethod }): Promise<void> {
+interface ElevateArgs {
+  status: Status;
+  method: OpenMethod;
+  /** Ждём «Подтвердить» в боте хаба (запрос со ссылкой) или ожидание закончилось (`null`). */
+  onWait?: (pending: PendingConfirmation | null) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Открывает админскую сессию, если она ещё не открыта: выбранным способом. По сессии сайта — только после «Подтвердить» в боте хаба
+ * (скрипт в странице этого сделать не может); passkey — свой путь без бота.
+ */
+async function elevateAdmin({ status, method, onWait = () => {}, signal }: ElevateArgs): Promise<void> {
   if (status.elevated) return;
   const api = createSiteClient();
   try {
     if (method === 'confirm') {
-      await api.POST('/v1/auth/access/session');
+      await withConfirmation((headers) => api.POST('/v1/auth/access/session', { headers, signal }), onWait, signal);
     } else {
       if (!isPasskeySupported()) throw new Failure('unsupported');
       const { data } = await api.POST('/v1/auth/access/passkey/options');
@@ -59,22 +72,26 @@ async function elevateAdmin({ status, method }: { status: Status; method: OpenMe
     }
   } catch (error) {
     if (error instanceof Failure) throw error;
+    if (error instanceof ConfirmFailure) throw new Failure(error.outcome);
     throw new Failure(error instanceof ApiError && error.code === 'login_rejected' ? 'rejected' : 'failed');
   }
 }
 
 /** То же и переход в отдельную админку (полная загрузка `/admin/`): для строки в настройках. */
-async function openAdmin(args: { status: Status; method: OpenMethod }): Promise<void> {
+async function openAdmin(args: ElevateArgs): Promise<void> {
   await elevateAdmin(args);
   window.location.assign(ADMIN_PAGE);
 }
 
-/** Открыть админскую сессию без перехода: админка встраивается в оболочку сайта и грузится сразу после этого. */
+/** Открыть админскую сессию без перехода: админка встраивается в оболочку сайта и грузится сразу после этого. `waiting` — ждём бота. */
 export function useElevateAdmin() {
-  return useMutation<void, Failure, { status: Status; method: OpenMethod }>({ mutationFn: elevateAdmin });
+  const [waiting, setWaiting] = useState<PendingConfirmation | null>(null);
+  const elevate = useMutation<void, Failure, ElevateArgs>({ mutationFn: (args) => elevateAdmin({ ...args, onWait: setWaiting }) });
+  return { ...elevate, waiting };
 }
 
 export function useOpenAdmin() {
-  const open = useMutation<void, Failure, { status: Status; method: OpenMethod }>({ mutationFn: openAdmin });
-  return { open: (status: Status, method: OpenMethod) => open.mutate({ status, method }), busy: open.isPending, failure: open.error?.kind ?? null };
+  const [waiting, setWaiting] = useState<PendingConfirmation | null>(null);
+  const open = useMutation<void, Failure, ElevateArgs>({ mutationFn: (args) => openAdmin({ ...args, onWait: setWaiting }) });
+  return { open: (status: Status, method: OpenMethod) => open.mutate({ status, method }), busy: open.isPending, failure: open.error?.kind ?? null, waiting };
 }

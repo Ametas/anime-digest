@@ -25,4 +25,19 @@ describe('база и система', () => {
     await renderApp(<SystemScreen />);
     expect(await screen.findByText('нет связи')).toBeInTheDocument();
   });
+
+  it('сводка нарушений CSP: что заблокировано, где, сколько раз; пустая — понятным текстом', async () => {
+    const report = { id: 1, directive: 'script-src-elem', blocked: 'inline', section: '/anime', source: '', sample: 'alert(1)', count: 3, first_seen: '2026-12-19T09:00:00Z', last_seen: '2026-12-19T10:00:00Z' };
+    stubApi((c) => (c.path === '/v1/admin/system' ? { body: SYSTEM } : c.path === '/v1/admin/csp-reports' ? { body: { items: [report] } } : undefined));
+    await renderApp(<SystemScreen />);
+    const table = await screen.findByRole('table', { name: 'Нарушения CSP сайта' });
+    expect(within(table).getByText('alert(1)')).toBeInTheDocument();
+    expect(within(table).getByText('/anime')).toBeInTheDocument();
+  });
+
+  it('без нарушений — пустое состояние', async () => {
+    stubApi((c) => (c.path === '/v1/admin/system' ? { body: SYSTEM } : c.path === '/v1/admin/csp-reports' ? { body: { items: [] } } : undefined));
+    await renderApp(<SystemScreen />);
+    expect(await screen.findByText('Нарушений нет')).toBeInTheDocument();
+  });
 });

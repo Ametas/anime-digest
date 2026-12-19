@@ -3,10 +3,11 @@ import { Badge, DataTable, Panel, SkeletonRows, SkeletonTiles, Stat } from '@ani
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '../../api';
 import { ScreenGrid } from '../../shared/ScreenGrid';
+import { CspReports } from './CspReports';
 import { Tiles } from '../../shared/Tiles';
 import styles from './SystemScreen.module.css';
 
-/** Раздел «База и система»: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis. Плотная раскладка, обновляется раз в 15 секунд. */
+/** Раздел «База и система»: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis, нарушения CSP сайта. Плотная раскладка, обновляется раз в 15 секунд. */
 export function SystemScreen() {
   const { t } = useTranslation('admin');
   const { number, bytes, span, dateTime } = useFormat();
@@ -60,6 +61,7 @@ export function SystemScreen() {
           />
         </div>
       </Panel>
+      <CspReports />
     </>
   );
 }
