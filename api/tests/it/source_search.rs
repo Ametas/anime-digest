@@ -1549,3 +1549,20 @@ async fn group_mode_merges_search_rows_of_one_anilibria_franchise_with_one_looku
         1
     );
 }
+
+#[sqlx::test]
+async fn digest_calendar_is_fetched_once_across_workers(pool: PgPool) {
+    let m = mock().await;
+    m.on("GET /api/calendar",vec![Reply::json(r#"[{"anime":{"id":61578},"next_episode":11,"next_episode_at":"2099-12-19T18:55:00+03:00"}]"#)]);
+    let app = app(pool.clone(), &m, &[("CATALOG_PROVIDERS", "shikimori")]).await;
+    let (a, b) = tokio::join!(
+        catalog::sync_schedule(&pool, &app.providers),
+        catalog::sync_schedule(&pool, &app.providers)
+    );
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(m.count("GET /api/calendar"), 1);
+    sqlx::query("update catalog.sync_state set updated_at=now()-interval '25 hours' where key='shikimori:calendar'").execute(&pool).await.unwrap();
+    catalog::sync_schedule(&pool, &app.providers).await.unwrap();
+    assert_eq!(m.count("GET /api/calendar"), 2);
+}

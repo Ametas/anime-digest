@@ -1539,6 +1539,7 @@ export interface components {
             daily_state?: string | null;
             enabled: boolean;
             preview?: string | null;
+            test_generated: boolean;
             test_state?: string | null;
         };
         DigestTest: {

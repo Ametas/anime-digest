@@ -345,8 +345,20 @@ pub async fn sync_unbulked_titles(
 pub async fn sync_schedule(db: &PgPool, reg: &Registry) -> Result<usize> {
     let mut total = 0;
     for p in reg.with(|c| c.schedule_jp || c.schedule_ru_dub) {
-        match p.schedule(Call::worker()).await {
-            Ok(events) => total += ingest::ingest_events(db, &events).await? as usize,
+        // У Shikimori один календарь на весь каталог. Остальные источники (в том
+        // числе фактические озвучки) сохраняют прежнюю частоту опроса.
+        let calendar = p.code() == "shikimori";
+        if calendar && !claim_calendar(db).await? {
+            continue;
+        }
+        let result = p.schedule(Call::worker()).await;
+        match result {
+            Ok(events) => {
+                total += ingest::ingest_events(db, &events).await? as usize;
+                if calendar {
+                    sqlx::query("update catalog.sync_state set value=jsonb_build_object('done',true),updated_at=now() where key='shikimori:calendar'").execute(db).await?;
+                }
+            }
             Err(err) => stop(p.code(), "catalog_schedule", &err),
         }
     }
@@ -379,4 +391,21 @@ pub async fn remerge_liberty_adult(db: &PgPool, reg: &Registry, batch: i64) -> R
 pub async fn resolve_quarantine(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let enabled = |p: &str| reg.is_enabled(p);
     ingest::resolve_quarantine(db, reg.config(), &enabled, cfg.quarantine_per_run).await
+}
+
+/// Одно успешное получение на день, граница суток в 06:00 МСК.
+/// Неудачная попытка освобождает слот через 15 минут, в том числе при остановке воркера.
+async fn claim_calendar(db: &PgPool) -> Result<bool> {
+    let result = sqlx::query(
+        "insert into catalog.sync_state(key,value)
+        values('shikimori:calendar','{}')
+        on conflict(key) do update set updated_at=now(),value='{}'
+        where case when catalog.sync_state.value ? 'done' then
+            (catalog.sync_state.updated_at at time zone 'Europe/Moscow' - interval '6 hours')::date
+            < (now() at time zone 'Europe/Moscow' - interval '6 hours')::date
+        else catalog.sync_state.updated_at < now()-interval '15 minutes' end",
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }

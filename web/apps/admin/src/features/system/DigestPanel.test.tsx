@@ -20,3 +20,12 @@ it('позволяет собрать тест при выключенном к�
   });
   expect(calls.some((c) => c.method === 'PUT')).toBe(false);
 });
+
+it.each([
+  [true, 'Реплику автора написал DeepSeek'],
+  [false, 'Использована запасная реплика автора'],
+] as const)('показывает источник подписи после доставки, генерация %s', async (generated, label) => {
+  stubApi(() => ({ body: { enabled: false, test_state: 'tested', test_generated: generated } }));
+  await renderApp(<DigestPanel />);
+  expect(await screen.findByText(label)).toBeVisible();
+});
