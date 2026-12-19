@@ -48,6 +48,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0014_franchises` | франшизы как сущность каталога: `catalog.franchises`, `franchise_titles` (тайтл — не более чем в одной), `franchise_keys` (ключ франшизы у источника → франшиза каталога); в `diary.settings` — `group_franchises` (по умолчанию `true`) и `preferred_source`; наполнение франшиз по слагам Shikimori из `source_records` (идемпотентно) |
 | `0012_diary_dub_subscriptions` | подписки на выход русской озвучки: `diary.dub_subscriptions`, журнал уведомлений `diary.dub_notifications` (идемпотентность по паре «подписка × серия»), фича тарифа `diary.dub_subscriptions` |
 | `0056_channel_digest` | `hub.digest_settings` и `hub.channel_digest` — выключенное по умолчанию расписание, тесты без ID канала, один публичный выпуск на московскую дату и ID сообщений для замены закрепа |
+| `0057_digest_rich` | Rich Markdown, реплика автора, временный снимок серий для генерации и метка последнего пятиминутного события воркера |
 
 ## Запуск и проверка
 

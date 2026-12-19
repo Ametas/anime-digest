@@ -8,11 +8,11 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/config"
+	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 	"github.com/redis/go-redis/v9"
@@ -43,37 +43,57 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	app.Options = func(extra ...bot.Option) []bot.Option {
 		return options(append(extra, bot.WithCallbackQueryDataHandler("morning:", bot.MatchTypePrefix, d.verdict))...)
 	}
-	app.Background = append(app.Background, d.run)
+	// Одно событие будит обработчик всей очереди. Повтор безопасен благодаря захвату в API.
+	var client *bot.Bot
+	app.Attached = func(tg *bot.Bot) { client = tg }
+	app.Extra = append(app.Extra, botrun.Consumer{
+		Stream: config.Get("DIGEST_EVENTS_STREAM", "events.digest"), Broadcast: true,
+		Handler: func(ctx context.Context, ev redisconsumer.Event) error {
+			if ev.Fields["topic"] != "digest.ready" {
+				return nil
+			}
+			return d.drain(ctx, client)
+		},
+	})
+	app.Background = append(app.Background, func(ctx context.Context, tg *bot.Bot) {
+		if err := d.drain(ctx, tg); err != nil {
+			d.log.Error("digest startup", "err", err)
+		}
+	})
 	return nil
 }
 
-func (d digestTransport) run(ctx context.Context, tg *bot.Bot) {
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			reply, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: "poll", Channel: d.channel})
-			if err != nil {
-				d.log.Error("digest poll", "err", err)
-				continue
-			}
-			if reply.Task == nil {
-				continue
-			}
-			t := *reply.Task
-			id, err := d.deliver(ctx, tg, t)
-			if err != nil {
-				d.log.Error("digest delivery", "id", t.Id, "state", t.State, "err", err)
-				id = 0
-			}
-			ack, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: t.State, Channel: d.channel, Id: t.Id, MessageId: int32(id)})
-			if err != nil || !ack.Accepted {
-				d.log.Error("digest acknowledgement", "id", t.Id, "message_id", id, "err", err)
-			}
+func (d digestTransport) drain(ctx context.Context, tg *bot.Bot) error {
+	for ctx.Err() == nil {
+		reply, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: "poll", Channel: d.channel})
+		if err != nil {
+			return err
 		}
+		if reply.Task == nil {
+			return nil
+		}
+		t := *reply.Task
+		id, err := d.deliver(ctx, tg, t)
+		if err != nil {
+			d.log.Error("digest delivery", "id", t.Id, "state", t.State, "err", err)
+			id = 0
+		}
+		ack, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: t.State, Channel: d.channel, Id: t.Id, MessageId: int32(id)})
+		if err != nil || !ack.Accepted {
+			d.log.Error("digest acknowledgement", "id", t.Id, "message_id", id, "err", err)
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func richDigest(t apiclient.DigestTask, data []byte) models.InputRichMessage {
+	return models.InputRichMessage{
+		Markdown: *t.Markdown, SkipEntityDetection: true,
+		Media: []models.InputRichMessageMedia{{
+			ID:    "cover",
+			Media: &models.InputMediaPhoto{Media: "attach://cover.jpg", MediaAttachment: bytes.NewReader(data)},
+		}},
 	}
 }
 
@@ -114,7 +134,15 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 			_, err := tg.UnpinChatMessage(ctx, &bot.UnpinChatMessageParams{ChatID: d.channel, MessageID: id})
 			return id, err
 		default:
-			_, err := tg.EditMessageCaption(ctx, &bot.EditMessageCaptionParams{ChatID: d.channel, MessageID: id, Caption: t.Caption})
+			if t.Markdown == nil {
+				return 0, errors.New("missing rich message")
+			}
+			data, err := cover(t.Author, t.DateLabel)
+			if err != nil {
+				return 0, err
+			}
+			rich := richDigest(t, data)
+			_, err = tg.EditMessageText(ctx, &bot.EditMessageTextParams{ChatID: d.channel, MessageID: id, RichMessage: &rich})
 			return id, err
 		}
 	case "testing", "reviewing", "publishing":
@@ -125,7 +153,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 	if err != nil {
 		return 0, err
 	}
-	params := &bot.SendPhotoParams{Photo: &models.InputFileUpload{Filename: "digest.jpg", Data: bytes.NewReader(data)}, Caption: t.Caption}
+	params := &bot.SendRichMessageParams{}
 	var key string
 	if t.State == "publishing" {
 		params.ChatID = d.channel
@@ -146,7 +174,14 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 		params.ChatID = d.chat
 		params.MessageThreadID = thread
 	}
-	msg, err := tg.SendPhoto(ctx, params)
+	var msg *models.Message
+	if t.Markdown == nil {
+		// Начатые до миграции выпуски остаются фотографиями.
+		msg, err = tg.SendPhoto(ctx, &bot.SendPhotoParams{ChatID: params.ChatID, MessageThreadID: params.MessageThreadID, ReplyMarkup: params.ReplyMarkup, Photo: &models.InputFileUpload{Filename: "digest.jpg", Data: bytes.NewReader(data)}, Caption: t.Caption})
+	} else {
+		params.RichMessage = richDigest(t, data)
+		msg, err = tg.SendRichMessage(ctx, params)
+	}
 	if err != nil {
 		if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
 			d.cache.Del(ctx, key)

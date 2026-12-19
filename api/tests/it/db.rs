@@ -1978,3 +1978,27 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
     assert_eq!(edit.message_id, 42);
     assert_ne!(edit.caption, review.caption);
 }
+
+#[sqlx::test]
+async fn digest_clock_wakes_once_per_slot_and_manual_test_wakes_immediately(pool: PgPool) {
+    use anime_api::{
+        jobs::digest,
+        services::channel_digest::{DigestTest, enqueue},
+    };
+    assert!(!digest::tick(&pool).await.unwrap());
+    enqueue(
+        &pool,
+        "test",
+        DigestTest {
+            day: None,
+            author: None,
+        },
+    )
+    .await
+    .unwrap();
+    let count = "select count(*) from hub.outbox where topic='digest.ready'";
+    assert_eq!(scalar_i64(&pool, count).await, 1);
+    let (first, second) = tokio::join!(digest::tick(&pool), digest::tick(&pool));
+    assert_ne!(first.unwrap(), second.unwrap());
+    assert_eq!(scalar_i64(&pool, count).await, 2);
+}

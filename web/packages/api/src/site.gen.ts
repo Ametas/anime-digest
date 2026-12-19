@@ -2548,6 +2548,7 @@ export interface components {
             date_label: string;
             /** Format: int64 */
             id: number;
+            markdown?: string | null;
             /** Format: int32 */
             message_id: number;
             state: string;

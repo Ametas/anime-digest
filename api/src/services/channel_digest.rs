@@ -1,7 +1,9 @@
 //! Утренний выпуск. Снимок для проверки неизменяем до публикации.
 //! Не повторяем отправку вслепую при потере ответа Telegram.
+mod editorial;
 use crate::{error::ApiError, services::events};
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
+use editorial::{AUTHORS, author, render};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
@@ -14,6 +16,7 @@ pub struct DigestSettings {
 pub struct DigestStatus {
     pub enabled: bool,
     pub test_state: Option<String>,
+    pub test_generated: bool,
     pub preview: Option<String>,
     pub daily_state: Option<String>,
 }
@@ -36,6 +39,7 @@ pub struct DigestReply {
 }
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct DigestTask {
+    pub markdown: Option<String>,
     pub id: i64,
     pub state: String,
     pub author: String,
@@ -45,10 +49,10 @@ pub struct DigestTask {
 }
 
 pub async fn status(db: &PgPool) -> Result<DigestStatus, ApiError> {
-    Ok(sqlx::query_as("select enabled, t.state test_state,t.caption preview,
+    Ok(sqlx::query_as("select enabled, t.state test_state,t.caption preview, t.remark is not null test_generated,
  (select state from hub.channel_digest where day=(now() at time zone 'Europe/Moscow')::date and channel is not null) daily_state
  from hub.digest_settings left join lateral
- (select state,caption from hub.channel_digest where channel is null order by id desc limit 1) t on true").fetch_one(db).await?)
+ (select state,caption,remark from hub.channel_digest where channel is null order by id desc limit 1) t on true").fetch_one(db).await?)
 }
 pub async fn save(db: &PgPool, actor: &str, body: DigestSettings) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
@@ -70,15 +74,17 @@ pub async fn save(db: &PgPool, actor: &str, body: DigestSettings) -> Result<(), 
         Some(serde_json::json!(body)),
     )
     .await?;
+    wake(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }
 
-#[derive(FromRow)]
+#[derive(FromRow, Serialize, Deserialize)]
 struct Episode {
     name: String,
     episode: f64,
     dub: bool,
+    aired: bool,
     air: Option<String>,
     finale: bool,
 }
@@ -93,102 +99,12 @@ async fn schedule(db: &mut PgConnection, day: NaiveDate) -> Result<Vec<Episode>,
  group by e.title_id,e.episode)
  select coalesce(nullif(t.name_ru,''),t.name_orig) as name,d.episode::float8 episode,
  (d.dub or exists(select 1 from catalog.schedule_events s where s.title_id=d.title_id and s.episode=d.episode and s.kind='dub_ru' and s.at<=now() and s.at<($1::date+1)::timestamp at time zone 'Europe/Moscow')) dub,
+ coalesce(d.air_at <= date_bin('5 minutes',now(),timestamptz '2000-01-01 00:00Z'),false) aired,
  to_char(d.air_at at time zone 'Europe/Moscow','HH24:MI') air,
  coalesce(t.episodes_total=d.episode,false) finale
  from daily d join catalog.titles t on t.id=d.title_id where ",visible!("t"),
- " order by (d.episode=1 or coalesce(t.episodes_total=d.episode,false)) desc,d.air_at,t.id,d.episode"))
+ " order by d.air_at nulls last,t.id,d.episode"))
  .bind(day).fetch_all(db).await?)
-}
-
-const AUTHORS: [(&str, &str); 4] = [
-    ("Ая", "Доброе утро! На какую серию сегодня оставишь вечер?"),
-    ("Юки", "Сверила календарь. Вот что в нём на сегодня."),
-    ("Кай", "Кофе готов? Тогда проверим, что сегодня выходит."),
-    ("Рэй", "Утренний отчёт готов. Расставляй приоритеты."),
-];
-fn author(day: NaiveDate) -> &'static str {
-    AUTHORS[day.num_days_from_ce().rem_euclid(4) as usize].0
-}
-
-fn caption(day: NaiveDate, by: &str, rows: &[Episode]) -> String {
-    let intro = AUTHORS.iter().find(|a| a.0 == by).map_or("", |a| a.1);
-    let mut sections = [
-        String::from("🎙 Уже с русской озвучкой"),
-        String::from("🕒 Эфир в Японии · озвучка пока не подтверждена"),
-    ];
-    let footer = format!("\n\nВремя московское · {by}");
-    let mut out = format!("Утренний дайджест · {}\n{intro}", day.format("%d.%m.%Y"));
-    let mut left = rows.len();
-    // Резерв под счётчик и пустые разделы. Telegram считает длину в UTF-16.
-    let mut budget = 960usize.saturating_sub(
-        out.encode_utf16().count()
-            + footer.encode_utf16().count()
-            + sections
-                .iter()
-                .map(|s| s.encode_utf16().count())
-                .sum::<usize>(),
-    );
-    let mut groups = sections
-        .iter_mut()
-        .enumerate()
-        .map(|(i, section)| {
-            (
-                section,
-                rows.iter().filter(move |r| r.dub == (i == 0)).peekable(),
-            )
-        })
-        .collect::<Vec<_>>();
-    for (section, items) in &mut groups {
-        if items.peek().is_none() {
-            section.push_str("\nПока нет данных")
-        }
-    }
-    loop {
-        let mut more = false;
-        for (section, items) in &mut groups {
-            let Some(r) = items.next() else { continue };
-            more = true;
-            let mut name = r.name.split_whitespace().collect::<Vec<_>>().join(" ");
-            if let Some((idx, _)) = name.char_indices().nth(64) {
-                name.truncate(idx);
-                name.push('…')
-            }
-            let tag = if r.episode == 1.0 {
-                " · премьера"
-            } else if r.finale {
-                " · финал"
-            } else {
-                ""
-            };
-            let time = if r.dub {
-                ""
-            } else {
-                r.air.as_deref().unwrap_or("•")
-            };
-            let line = format!(
-                "\n{} {name} — {}{tag}",
-                if r.dub { "•" } else { time },
-                r.episode
-            );
-            let size = line.encode_utf16().count();
-            if size <= budget {
-                section.push_str(&line);
-                budget -= size;
-                left -= 1;
-            }
-        }
-        if !more {
-            break;
-        }
-    }
-    for s in sections {
-        out.push_str("\n\n");
-        out.push_str(&s)
-    }
-    if left > 0 {
-        out.push_str(&format!("\n\nЕщё серий в расписании — {left}"))
-    }
-    out + &footer
 }
 
 pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), ApiError> {
@@ -199,16 +115,19 @@ pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), A
             .fetch_one(&mut *tx)
             .await?;
     let by = body.author.as_deref().unwrap_or_else(|| author(day));
-    if !AUTHORS.iter().any(|a| a.0 == by) {
+    if !AUTHORS.iter().any(|a| a.name == by) {
         return Err(ApiError::invalid("unknown author"));
     }
     let rows = schedule(&mut tx, day).await?;
+    let edition = render(day, by, &rows, None);
     sqlx::query(
-        "insert into hub.channel_digest(day,author,caption,state) values($1,$2,$3,'queued')",
+        "insert into hub.channel_digest(day,author,caption,state,markdown,draft_rows) values($1,$2,$3,'queued',$4,$5)",
     )
     .bind(day)
     .bind(by)
-    .bind(caption(day, by, &rows))
+    .bind(edition.plain)
+    .bind(edition.markdown)
+    .bind(sqlx::types::Json(rows))
     .execute(&mut *tx)
     .await?;
     events::audit(
@@ -222,6 +141,7 @@ pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), A
         Some(serde_json::json!(body)),
     )
     .await?;
+    wake(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -268,7 +188,7 @@ pub async fn exchange_at(
             if let Some((id, state)) = claim {
                 task=Some(sqlx::query_as(
                     "update hub.channel_digest set state=$2, checked_at=now() where id=$1
-                     returning id, state, author, caption, to_char(day,'DD.MM.YYYY') date_label,
+                     returning id, state, author, caption, markdown, to_char(day,'DD.MM.YYYY') date_label,
                      coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id"
                 ).bind(id).bind(state).fetch_one(&mut *tx).await?);
             }
@@ -297,6 +217,9 @@ pub async fn exchange_at(
         }
         _ => acknowledge(&mut tx, &r).await?,
     };
+    if accepted && r.action == "approve" && minute >= 540 {
+        wake(&mut tx).await?;
+    }
     tx.commit().await?;
     Ok(DigestReply { accepted, task })
 }
@@ -315,7 +238,7 @@ async fn acknowledge(db: &mut PgConnection, r: &DigestRequest) -> Result<bool, A
          set state=case when $4<=0 then 'failed'
                         when $3='unpin' and previous_id is null then 'published' else $3 end,
              message_id=case when state='publishing' and $4>0 then $4 else message_id end,
-             checked_at=now()
+             checked_at=now(),draft_rows=null
          where id=$1 and state=$2 and (channel=$5 or channel is null)",
     )
     .bind(r.id)
@@ -334,9 +257,25 @@ async fn daily(
     minute: i32,
     channel: i64,
 ) -> Result<Option<(i64, String)>, ApiError> {
-    let row:Option<(i64,String,String,String,bool)>=sqlx::query_as("select id,state,author,caption,checked_at < now()-interval '15 minutes' from hub.channel_digest where day=$1 and channel=$2")
- .bind(day).bind(channel).fetch_optional(&mut *db).await?;
-    let Some((id, state, by, old, due)) = row else {
+    #[derive(FromRow)]
+    struct Daily {
+        id: i64,
+        state: String,
+        author: String,
+        markdown: Option<String>,
+        remark: Option<String>,
+    }
+    let row=sqlx::query_as::<_,Daily>(
+        "select id,state,author,markdown,remark from hub.channel_digest where day=$1 and channel=$2"
+    ).bind(day).bind(channel).fetch_optional(&mut *db).await?;
+    let Some(Daily {
+        id,
+        state,
+        author: by,
+        markdown: old,
+        remark,
+    }) = row
+    else {
         if minute >= 600 {
             return Ok(None);
         }
@@ -345,33 +284,64 @@ async fn daily(
             return Ok(None);
         }
         let by = author(day);
-        let id=sqlx::query_scalar("insert into hub.channel_digest(day,channel,state,author,caption,previous_id)
- values($1,$2,'reviewing',$3,$4,(select message_id from hub.channel_digest where channel=$2 and day<$1 and message_id is not null order by day desc limit 1))
- on conflict do nothing returning id").bind(day).bind(channel).bind(by).bind(caption(day,by,&rows)).fetch_optional(db).await?;
+        let edition = render(day, by, &rows, None);
+        let id = sqlx::query_scalar(
+            "insert into hub.channel_digest(day,channel,state,author,caption,markdown,draft_rows,previous_id)
+             values($1,$2,'reviewing',$3,$4,$5,$6,
+                (select message_id from hub.channel_digest where channel=$2 and day<$1
+                 and message_id is not null order by day desc limit 1))
+             on conflict do nothing returning id",
+        )
+        .bind(day)
+        .bind(channel)
+        .bind(by)
+        .bind(edition.plain)
+        .bind(edition.markdown)
+        .bind(sqlx::types::Json(rows))
+        .fetch_optional(db)
+        .await?;
         return Ok(id.map(|id| (id, "reviewing".into())));
     };
     let action = match state.as_str() {
         "approved" if (540..600).contains(&minute) => "publishing",
         "pin" => "pinning",
         "unpin" => "unpinning",
-        "published" if due => {
+        "published" if old.is_some() => {
             let rows = schedule(db, day).await?;
-            let new = if rows.is_empty() {
-                old.clone()
-            } else {
-                caption(day, &by, &rows)
-            };
-            sqlx::query("update hub.channel_digest set caption=$2,checked_at=now() where id=$1")
-                .bind(id)
-                .bind(&new)
-                .execute(db)
-                .await?;
-            if old == new {
+            if rows.is_empty() {
                 return Ok(None);
             }
+            let edition = render(day, &by, &rows, remark.as_deref());
+            if Some(&edition.markdown) == old.as_ref() {
+                return Ok(None);
+            }
+            sqlx::query("update hub.channel_digest set caption=$2,markdown=$3 where id=$1")
+                .bind(id)
+                .bind(edition.plain)
+                .bind(edition.markdown)
+                .execute(db)
+                .await?;
             "editing"
         }
         _ => return Ok(None),
     };
     Ok(Some((id, action.into())))
+}
+
+async fn wake(db: &mut PgConnection) -> Result<(), ApiError> {
+    events::emit(db, "digest.ready", None, serde_json::json!({})).await?;
+    Ok(())
+}
+
+/// Дорабатываем только впервые выданный черновик. Публикация забирает одобренный снимок.
+pub async fn delivery(
+    db: &PgPool,
+    llm: &crate::services::llm::Llm,
+    r: DigestRequest,
+) -> Result<DigestReply, ApiError> {
+    let mut reply = exchange(db, r).await?;
+    if let Some(task) = reply.task.as_mut() {
+        editorial::personalize(db, llm, task).await?;
+    }
+    Ok(reply)
 }

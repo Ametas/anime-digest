@@ -1352,20 +1352,22 @@ type DigestSettings struct {
 
 // DigestStatus defines model for DigestStatus.
 type DigestStatus struct {
-	DailyState *string `json:"daily_state"`
-	Enabled    bool    `json:"enabled"`
-	Preview    *string `json:"preview"`
-	TestState  *string `json:"test_state"`
+	DailyState    *string `json:"daily_state"`
+	Enabled       bool    `json:"enabled"`
+	Preview       *string `json:"preview"`
+	TestGenerated bool    `json:"test_generated"`
+	TestState     *string `json:"test_state"`
 }
 
 // DigestTask defines model for DigestTask.
 type DigestTask struct {
-	Author    string `json:"author"`
-	Caption   string `json:"caption"`
-	DateLabel string `json:"date_label"`
-	Id        int64  `json:"id"`
-	MessageId int32  `json:"message_id"`
-	State     string `json:"state"`
+	Author    string  `json:"author"`
+	Caption   string  `json:"caption"`
+	DateLabel string  `json:"date_label"`
+	Id        int64   `json:"id"`
+	Markdown  *string `json:"markdown"`
+	MessageId int32   `json:"message_id"`
+	State     string  `json:"state"`
 }
 
 // DigestTest defines model for DigestTest.

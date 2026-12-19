@@ -41,5 +41,5 @@ pub async fn exchange(
     if p.name != "announcer" {
         return Err(ApiError::Forbidden("announcer only".into()));
     }
-    Ok(Json(digest::exchange(&s.db, body).await?))
+    Ok(Json(digest::delivery(&s.db, &s.llm, body).await?))
 }
