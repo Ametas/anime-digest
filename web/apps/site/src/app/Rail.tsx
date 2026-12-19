@@ -1,50 +1,38 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { BrandMark, DiaryIcon, FriendsIcon, HeartIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
-import { useSlider } from '@anime-hub/ui';
+import { BrandMark, MoreIcon, useSlider } from '@anime-hub/ui';
 import { useRef } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
-import { useIdentifyStatus } from '../features/identify';
 import { useEntitlements } from '../features/plan';
-import { useRecFacets } from '../features/recommendations';
-import { useSettingsSheet } from '../features/settings';
+import { useParamSheet, useSettingsSheet } from '../features/settings';
+import { MENU_KEY } from './MoreMenu';
+import { isExtraPath, type NavItem, PRIMARY, useNavGroups } from './navItems';
 import { preloadPage } from './pages';
 import { preloadSettings } from './settingsContent';
 import styles from './Rail.module.css';
 
-/** Разделы сайта: порядок и группы как в демо (главная · дневник, расписание, поиск, статистика · настройки). */
-const GROUPS = [
-  [{ to: '/', key: 'home', icon: <HomeIcon /> }],
-  [
-    { to: '/diary', key: 'diary', icon: <DiaryIcon /> },
-    { to: '/schedule', key: 'schedule', icon: <ScheduleIcon /> },
-    { to: '/search', key: 'search', icon: <SearchIcon /> },
-    { to: '/identify', key: 'identify', icon: <SparkIcon /> },
-    { to: '/recommendations', key: 'recommendations', icon: <HeartIcon /> },
-    { to: '/stats', key: 'stats', icon: <StatsIcon /> },
-    { to: '/friends', key: 'friends', icon: <FriendsIcon /> },
-    { to: '/profile', key: 'profile', icon: <ProfileIcon /> },
-  ],
-  [{ to: '/settings', key: 'settings', icon: <SettingsIcon /> }],
-] as const;
-
-/** Капсула навигации: слева по центру на широком экране, снизу на узком. Страница тарифа — по логотипу. */
+/**
+ * Капсула навигации: слева по центру на широком экране, снизу во всю ширину на узком. На узком в панели только главные разделы
+ * (`PRIMARY`) и «Ещё» — меню с остальными (`MoreMenu`); все разделы в строку туда не помещались и вылезали за экран.
+ * Страница тарифа — по логотипу (на узком — в меню «Ещё»).
+ */
 export function Rail() {
   const { t } = useTranslation('site');
   const { fest } = useLookState();
   const nav = useRef<HTMLElement>(null);
-  useSlider(nav, "[aria-current='page']:not([data-logo])", null);
-  // «Что за аниме» и «Рекомендации» появляются в меню, только когда функция включена (API отвечает 404, пока она выключена)
-  const hasIdentify = useIdentifyStatus().isSuccess;
-  const hasRecommendations = useRecFacets().isSuccess;
-  const groups = GROUPS.map((g) => g.filter((item) => (item.key !== 'identify' || hasIdentify) && (item.key !== 'recommendations' || hasRecommendations)));
-  const prepare = (path: (typeof GROUPS)[number][number]['to']) => {
+  // индикатор встаёт на первый показанный текущий пункт: на узком экране спрятанный раздел пропускается, и подсвечивается «Ещё»
+  useSlider(nav, "[aria-current='page']:not([data-logo]), [data-current]", null);
+  const groups = useNavGroups();
+  const prepare = (path: NavItem['to']) => {
     if (path === '/settings') preloadSettings();
     else preloadPage(path);
   };
   const settings = useSettingsSheet();
+  const menu = useParamSheet(MENU_KEY);
+  const extraActive = isExtraPath(useLocation().pathname);
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';
+  const cls = (item: NavItem) => (PRIMARY.has(item.key) ? styles.link : `${styles.link} ${styles.extra}`);
   return (
     <aside className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
       <BrandMark asChild pro={pro}>
@@ -58,24 +46,28 @@ export function Rail() {
         {groups.map((group, i) => (
           <div key={i} className={styles.group}>
             {i > 0 && <span className={styles.sep} role="separator" aria-hidden="true" />}
-            {i === groups.length - 1 && <AdminLink className={styles.link} />}
+            {i === groups.length - 1 && <AdminLink className={`${styles.link} ${styles.extra}`} />}
             {group.map((item) => item.key === 'settings' ? (
               // настройки открываются шторкой поверх текущего экрана, а не переходом: не «текущий раздел»
               <Link key={item.key} to={{ search: settings.search }} aria-haspopup="dialog"
                 onPointerEnter={() => prepare(item.to)} onFocus={() => prepare(item.to)}
-                className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
+                className={cls(item)} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
                 {item.icon}
               </Link>
             ) : (
               <NavLink key={item.key} to={item.to}
                 onPointerEnter={() => prepare(item.to)}
                 onFocus={() => prepare(item.to)}
-                end={item.to === '/'} className={styles.link} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
+                end={item.to === '/'} className={cls(item)} data-label={t(`nav.${item.key}`)} aria-label={t(`nav.${item.key}`)}>
                 {item.icon}
               </NavLink>
             ))}
           </div>
         ))}
+        <Link to={{ search: menu.search }} aria-haspopup="dialog" className={`${styles.link} ${styles.more}`}
+          data-current={extraActive || undefined} aria-label={t('nav.more')}>
+          <MoreIcon />
+        </Link>
       </nav>
     </aside>
   );

@@ -27,4 +27,21 @@ describe('useSlider', () => {
     const style = getByTestId('root').style;
     for (const v of ['--sl-x', '--sl-y', '--sl-w', '--sl-h']) expect(style.getPropertyValue(v)).toMatch(/px$/);
   });
+
+  it('скрытый выбранный элемент пропускается: индикатор встаёт на следующий показанный, а если показанных нет — прячется', () => {
+    const Hidden = ({ fallback }: { fallback: boolean }) => {
+      const ref = useRef<HTMLDivElement>(null);
+      useSlider(ref, '[data-on]', fallback);
+      return (
+        <div ref={ref} data-testid="root">
+          <button data-on="" style={{ display: 'none' }}>скрытый</button>
+          {fallback && <button data-on="">ещё</button>}
+        </div>
+      );
+    };
+    const { getByTestId, rerender } = render(<Hidden fallback />);
+    expect(getByTestId('root').style.getPropertyValue('--sl-o')).toBe('1');
+    rerender(<Hidden fallback={false} />);
+    expect(getByTestId('root').style.getPropertyValue('--sl-o')).toBe('0');
+  });
 });

@@ -3,6 +3,8 @@ import { type RefObject, useLayoutEffect } from 'react';
 /**
  * Скользящий индикатор: «пилюля» или подчёркивание перетекает к выбранной кнопке ряда. Хук мерит выбранный элемент (`activeSelector`) внутри `ref`
  * (тот должен быть `position: relative`) и пишет `--sl-x`, `--sl-y`, `--sl-w`, `--sl-h`, `--sl-o` — по ним рисует индикатор сам компонент.
+ * Из нескольких подходящих берётся первый показанный: элемент со `display: none` (например, раздел, спрятанный в меню «Ещё» на узком экране)
+ * пропускается, и индикатор встаёт на следующий подходящий.
  * Первая расстановка мгновенная (атрибут `data-ready` включает переход только после неё); пересчёт — при смене `key` и при изменении размеров.
  */
 export function useSlider(ref: RefObject<HTMLElement | null>, activeSelector: string, key: unknown): void {
@@ -10,7 +12,7 @@ export function useSlider(ref: RefObject<HTMLElement | null>, activeSelector: st
     const root = ref.current;
     if (!root) return;
     const place = () => {
-      const el = root.querySelector<HTMLElement>(activeSelector);
+      const el = [...root.querySelectorAll<HTMLElement>(activeSelector)].find((e) => getComputedStyle(e).display !== 'none');
       if (!el) { root.style.setProperty('--sl-o', '0'); return; }
       root.style.setProperty('--sl-x', `${el.offsetLeft}px`);
       root.style.setProperty('--sl-y', `${el.offsetTop}px`);

@@ -159,6 +159,27 @@ describe('настройки шторкой', () => {
     await vi.waitFor(() => expect(router.state.location.search).toBe('?day=mon'));
   });
 
+  it('меню «Ещё» (узкий экран): остальные разделы с подписями и тариф; переход закрывает меню, настройки открываются вместо него', async () => {
+    const router = await renderAt('/schedule', onlyProfile);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Расписание' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Ещё' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ещё' });
+    expect(router.state.location.search).toBe('?menu=1');
+    // главные разделы остаются в панели, в меню — остальные
+    expect(within(dialog).queryByRole('link', { name: 'Дневник' })).toBeNull();
+    for (const name of ['Статистика', 'Друзья', 'Профиль', 'Тариф', 'Настройки']) expect(within(dialog).getByRole('link', { name })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('link', { name: 'Настройки' }));
+    expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?settings=1');
+    await router.navigate('/schedule?menu=1');
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Ещё' })).getByRole('link', { name: 'Статистика' }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/stats'));
+    expect(router.state.location.search).toBe('');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ещё' })).not.toBeInTheDocument());
+    // открыт раздел из меню — на узком экране подсвечена кнопка «Ещё»
+    expect(screen.getByRole('link', { name: 'Ещё' })).toHaveAttribute('data-current', 'true');
+  });
+
   it('старый адрес /settings ведёт на главную с открытой шторкой', async () => {
     const router = await renderAt('/settings', onlyProfile);
     expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
