@@ -4,11 +4,11 @@
 
 use sqlx::{FromRow, PgPool};
 
-use super::persona::{self, Persona};
 use crate::{
     error::ApiError,
     services::recommend::taste::{self, TasteProfile},
 };
+use anime_mascots::{Mascot, chat};
 
 /// Сколько записей дневника с оценкой или статусом «смотрел» кладём в контекст (остальное — счётчиком).
 const SEEN_LIMIT: i64 = 250;
@@ -72,7 +72,7 @@ fn taste_text(profile: &TasteProfile) -> String {
 }
 
 /// Блоки системной части: образ, общие правила и профиль владельца (каждый блок кэшируется у поставщика отдельно).
-pub async fn build(db: &PgPool, owner_id: i64, persona: Persona) -> Result<Vec<String>, ApiError> {
+pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<String>, ApiError> {
     let profile = taste::load(db, owner_id).await?;
     let seen: Vec<Seen> = sqlx::query_as(
         "select coalesce(t.name_ru, t.name_orig) as name, extract(year from t.aired_on)::int as year, e.status, e.rating
@@ -120,8 +120,8 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Persona) -> Result<Vec<S
     }
     profile_text.push_str("\nДневник может быть неполным: он добавляет в него то, что вспомнил. Если сомневаешься, смотрел ли он тайтл, лучше спроси.");
     Ok(vec![
-        persona::block(persona),
-        persona::RULES.to_string(),
+        chat::block(persona),
+        chat::RULES.to_string(),
         profile_text,
     ])
 }

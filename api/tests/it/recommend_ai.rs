@@ -39,7 +39,7 @@ async fn the_mascot_answers_pro_users_with_the_site_model_and_catalog_cards(pool
         (s.body["available"].clone(), s.body["reason"].clone()),
         (json!(false), json!("plan"))
     );
-    assert_eq!(s.body["personas"].as_array().unwrap().len(), 6);
+    assert_eq!(s.body["personas"], json!(["aya", "rei", "yuki", "kai"]));
     assert_eq!(
         (
             s.body["max_history"].clone(),
@@ -79,7 +79,7 @@ async fn the_mascot_answers_pro_users_with_the_site_model_and_catalog_cards(pool
     );
     let r = me(
             &rig,
-            Some(json!({"text": "что-то вроде Врат Штейна", "persona": "critic",
+            Some(json!({"text": "что-то вроде Врат Штейна", "persona": "rei",
                    "history": [{"role": "user", "text": "привет"}, {"role": "assistant", "text": "привет!"}]})),
     )
     .await;

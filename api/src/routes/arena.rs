@@ -48,7 +48,7 @@ pub struct ArenaStartBody {
     pub text: String,
     /// Характер маскота для этого диалога; не задан — первый из `personas` состояния арены.
     #[serde(default)]
-    pub persona: Option<arena::Persona>,
+    pub persona: Option<arena::Mascot>,
     /// Из каких подключённых моделей выбирать (id из настроек арены): не задано — из всех; одна — одиночный диалог с ней; две и больше —
     /// случайная пара из них вслепую.
     #[serde(default)]

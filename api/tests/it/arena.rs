@@ -186,11 +186,8 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
     assert!(system[0].get("cache_control").is_none() && system[1].get("cache_control").is_none());
     assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
     assert!(
-        system[0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("девушка-маскот"),
-        "образ-маскот в первом блоке"
+        system[0]["text"].as_str().unwrap().starts_with("Ты — Ая"),
+        "образ маскота дня по умолчанию (Ая) в первом блоке"
     );
     assert!(
         system[1]["text"]
@@ -236,9 +233,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
     let status = rig.get("/v1/admin/arena").await;
     assert_eq!(
         status.body["personas"],
-        json!([
-            "coquette", "critic", "caring", "narrator", "otaku", "minimal"
-        ])
+        json!(["aya", "rei", "yuki", "kai"])
     );
     rig.script(
         vec![anthropic("ответ Claude", USAGE())],
@@ -247,7 +242,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
     let r = rig
         .post(
             "/v1/admin/arena/battles",
-            json!({"text": "что посмотреть", "persona": "critic"}),
+            json!({"text": "что посмотреть", "persona": "rei"}),
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
@@ -275,7 +270,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
             .as_array()
             .unwrap()
             .iter()
-            .all(|m| m["prompt_version"] == "v5-critic"),
+            .all(|m| m["prompt_version"] == "v6-rei"),
         "{:?}",
         stats.body
     );
@@ -562,7 +557,7 @@ async fn the_list_hides_models_until_the_vote_and_stats_count_only_rated_battles
     let sonnet = row(SONNET);
     assert_eq!(
         sonnet["prompt_version"],
-        arena::Persona::default().version()
+        anime_mascots::chat::version(anime_mascots::Mascot::default())
     );
     assert!((sonnet["avg_cost"].as_f64().unwrap() - 0.0073).abs() < 1e-9);
     // 3000 из 4000 входных токенов прочитаны из кэша
@@ -717,7 +712,7 @@ async fn a_chosen_model_gives_a_solo_battle_even_with_several_configured(pool: P
     let r = rig
         .post(
             "/v1/admin/arena/battles",
-            json!({"text": "что посмотреть", "persona": "minimal", "models": [GEMINI]}),
+            json!({"text": "что посмотреть", "persona": "kai", "models": [GEMINI]}),
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);

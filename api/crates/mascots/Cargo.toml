@@ -1,0 +1,15 @@
+[package]
+name = "anime-mascots"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Маскоты сервиса (Ая, Рэй, Юки, Кай): кто они, маскот дня и тексты образов для ИИ-подбора, арены и утреннего дайджеста.
+# Одно место для всех функций; контуры маскотов — `libs/go/mascots` с теми же идентификаторами. Без базы и состояния приложения.
+[dependencies]
+chrono = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
