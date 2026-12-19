@@ -126,7 +126,7 @@ erDiagram
     HUB_AUDIT_LOG { bigint id PK }
 ```
 
-`hub.outbox` и `hub.audit_log` связей не имеют намеренно.
+`hub.outbox`, `hub.audit_log` и `hub.csp_reports` (сводка отчётов CSP браузеров по сигнатурам, без данных пользователей; миграция 0055) связей не имеют намеренно.
 
 ## Каскады
 
