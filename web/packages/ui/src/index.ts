@@ -2,6 +2,7 @@
 export { UiProvider } from './UiProvider';
 export * from './primitives/Accordion';
 export * from './primitives/Appear';
+export * from './primitives/AutoHeight';
 export * from './primitives/Badge';
 export * from './primitives/Bloom';
 export * from './primitives/BrandMark';
