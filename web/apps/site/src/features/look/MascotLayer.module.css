@@ -8,12 +8,12 @@
   aspect-ratio: 2 / 3;
   pointer-events: none;
   animation: in 0.8s var(--out) backwards;
-  --mascot-alpha: 0.16;
+  --mascot-alpha: 0.4;
 }
 
-/* контур заметен, но не спорит с текстом: доля цвета акцента. На чёрном AMOLED 10 % почти сливались с фоном, поэтому на тёмных темах 16 %,
-   на светлой 12 % (тёмный акцент на светлом фоне заметнее), на узком экране ещё на четверть тише — там фигура лежит под карточками. */
-:global(html[data-look='light']) .frame { --mascot-alpha: 0.12; }
+/* доля цвета акцента у контура: 40 % на тёмных темах (меньше на чёрном AMOLED почти не видно — решение владельца), 30 % на светлой
+   (тёмный акцент на светлом фоне и так заметнее); на узком экране так же. */
+:global(html[data-look='light']) .frame { --mascot-alpha: 0.3; }
 
 .contour {
   position: absolute;
@@ -33,8 +33,6 @@
 /* на узком экране фигура уходит за правый край, чтобы не лечь под весь текст */
 @media (max-width: 720px) {
   .frame { right: -22vw; }
-
-  .contour { opacity: calc(var(--mascot-alpha) * 0.75); }
 }
 
 @keyframes in {
