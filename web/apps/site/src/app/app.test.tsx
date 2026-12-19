@@ -90,6 +90,27 @@ describe('вход и выход', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('главная гостю — лендинг: популярное и тарифы из публичных ручек, личные ручки не трогаются, на вход не уводит', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
+    const paths: string[] = [];
+    const brief = { id: 5, name: 'Врата Штейна', slug: 'steins-gate', name_orig: 'Steins;Gate', release_status: 'released', episodes_aired: 24, sources: [] };
+    const plan = (code: string, name: string, price: number, rank: number) => ({ code, name, price_stars: price, rank, period_days: price ? 30 : null, features: [] });
+    await renderAt('/', (input) => {
+      const path = new URL((input as Request).url).pathname.replace('/api', '');
+      paths.push(path);
+      if (path === '/v1/public/titles/popular') return json(200, { items: [brief] });
+      if (path === '/v1/public/plans') return json(200, [plan('free', 'Free', 0, 0), plan('pro', 'Pro', 300, 1)]);
+      return json(401, { status: 401, title: 'Unauthorized' });
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: /Дневник аниме/ })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Врата Штейна' })).toHaveAttribute('href', '/anime/5-steins-gate');
+    expect(await screen.findByRole('button', { name: 'Попробовать Pro' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Главная' })).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    expect(paths.filter((p) => p !== '/v1/me' && !p.startsWith('/v1/public/'))).toEqual([]);
+  });
+
   it('сбой API (не 401) — сообщение, а не редирект', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });

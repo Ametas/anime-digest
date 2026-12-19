@@ -2560,6 +2560,11 @@ type Pong struct {
 	Service string `json:"service"`
 }
 
+// PopularTitles defines model for PopularTitles.
+type PopularTitles struct {
+	Items []TitleBrief `json:"items"`
+}
+
 // PreCheckoutDecision defines model for PreCheckoutDecision.
 type PreCheckoutDecision struct {
 	Ok bool `json:"ok"`
@@ -6647,10 +6652,20 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
 	GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+	//
+	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+	//
+	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+	GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -10801,11 +10816,41 @@ func (c *Client) GetPublicTitlePage(ctx context.Context, id int64, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+//
+// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
 //
 // Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicSitemapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+//
+// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+func (c *Client) GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicPopularRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -19014,6 +19059,33 @@ func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error
 	return req, nil
 }
 
+// NewGetPublicPlansRequest constructs an http.Request for the GetPublicPlans method
+func NewGetPublicPlansRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/plans"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicSitemapRequest constructs an http.Request for the GetPublicSitemap method
 func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	var err error
@@ -19024,6 +19096,33 @@ func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/public/sitemap.xml"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicPopularRequest constructs an http.Request for the GetPublicPopular method
+func NewGetPublicPopularRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/popular"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21191,12 +21290,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
 	GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
 
+	// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
+
 	// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error)
+
+	// GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+	GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
 
 	// GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -31396,6 +31509,54 @@ func (r GetPublicTitlePageResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicPlansResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PlanInfo
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicPlansResponse) GetJSON200() *[]PlanInfo {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicPlansResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicPlansResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicPlansResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicPlansResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicPlansResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicSitemapResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -31438,6 +31599,54 @@ func (r GetPublicSitemapResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicSitemapResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicPopularResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PopularTitles
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicPopularResponse) GetJSON200() *PopularTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicPopularResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicPopularResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicPopularResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicPopularResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicPopularResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -35130,6 +35339,19 @@ func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context
 	return ParseGetPublicTitlePageResponse(rsp)
 }
 
+// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error) {
+	rsp, err := c.GetPublicPlans(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicPlansResponse(rsp)
+}
+
 // GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -35141,6 +35363,19 @@ func (c *ClientWithResponses) GetPublicSitemapWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetPublicSitemapResponse(rsp)
+}
+
+// GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error) {
+	rsp, err := c.GetPublicPopular(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicPopularResponse(rsp)
 }
 
 // GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
@@ -42553,6 +42788,39 @@ func ParseGetPublicTitlePageResponse(rsp *http.Response) (*GetPublicTitlePageRes
 	return response, nil
 }
 
+// ParseGetPublicPlansResponse parses an HTTP response from a GetPublicPlansWithResponse call
+func ParseGetPublicPlansResponse(rsp *http.Response) (*GetPublicPlansResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicPlansResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PlanInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPublicSitemapResponse parses an HTTP response from a GetPublicSitemapWithResponse call
 func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -42573,6 +42841,39 @@ func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicPopularResponse parses an HTTP response from a GetPublicPopularWithResponse call
+func ParseGetPublicPopularResponse(rsp *http.Response) (*GetPublicPopularResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicPopularResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PopularTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

@@ -1,7 +1,9 @@
 // Публичная точка входа дизайн-системы. Стили подключаются отдельно: `@anime-hub/ui/styles.css`.
 export { UiProvider } from './UiProvider';
 export * from './primitives/Accordion';
+export * from './primitives/Appear';
 export * from './primitives/Badge';
+export * from './primitives/Bloom';
 export * from './primitives/BrandMark';
 export * from './primitives/Bars';
 export * from './primitives/Button';

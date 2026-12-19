@@ -1912,6 +1912,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`). */
+        get: operations["get_public_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/sitemap.xml": {
         parameters: {
             query?: never;
@@ -1921,6 +1938,23 @@ export interface paths {
         };
         /** Карта сайта: страницы всех видимых тайтлов. */
         get: operations["get_public_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/titles/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих). */
+        get: operations["get_public_popular"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3293,6 +3327,9 @@ export interface components {
             scopes: string[];
             /** @description Имя сервиса по `X-Service-Token`. */
             service: string;
+        };
+        PopularTitles: {
+            items: components["schemas"]["TitleBrief"][];
         };
         PreCheckoutDecision: {
             ok: boolean;
@@ -9014,6 +9051,33 @@ export interface operations {
             };
         };
     };
+    get_public_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanInfo"][];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_public_sitemap: {
         parameters: {
             query?: never;
@@ -9038,6 +9102,33 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_popular: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopularTitles"];
                 };
             };
             429: {

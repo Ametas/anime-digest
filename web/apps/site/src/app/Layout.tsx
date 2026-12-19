@@ -9,8 +9,8 @@ import { GuestLayout } from './GuestLayout';
 import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
 
-/** Экраны, открытые без входа: гость видит их в упрощённом каркасе (`GuestLayout`), а не уходит на страницу входа. */
-const OPEN_PATHS = ['/anime/:ref'];
+/** Экраны, открытые без входа: гость видит их в упрощённом каркасе (`GuestLayout`), а не уходит на страницу входа. На `/` гостю — лендинг. */
+const OPEN_PATHS = ['/', '/anime/:ref'];
 
 /** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. Открытые экраны гость видит без них. */
 export function Layout() {

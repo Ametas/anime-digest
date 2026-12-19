@@ -145,6 +145,24 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
         "хентай не попадает в карту"
     );
 
+    // популярное для главной: видимые тайтлы, хентая нет; тарифы витрины без входа
+    let (status, _, body) = get(&app, "/v1/public/titles/popular", "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ids: Vec<i64> = serde_json::from_str::<serde_json::Value>(&body).unwrap()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.contains(&main) && !ids.contains(&hidden), "{ids:?}");
+    let (status, _, body) = get(&app, "/v1/public/plans", "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let plans: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        plans.as_array().unwrap().iter().any(|p| p["code"] == "pro"),
+        "{plans}"
+    );
+
     // личные ручки без входа по-прежнему закрыты
     assert_eq!(
         get(&app, &format!("/v1/catalog/titles/{main}"), "198.51.100.1")
