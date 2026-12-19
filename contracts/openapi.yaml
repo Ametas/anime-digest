@@ -6449,6 +6449,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/titles/search:
+    get:
+      tags:
+      - public
+      summary: |-
+        Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+        Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+      operationId: search_public_titles
+      parameters:
+      - name: q
+        in: query
+        description: 'Строка поиска: 2..100 знаков.'
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoundTitles'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/titles/{id}:
     get:
       tags:
@@ -8738,6 +8769,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureStatus'
+    FoundTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
     FrameView:
       type: object
       description: 'Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.'

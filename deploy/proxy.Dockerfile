@@ -4,7 +4,8 @@
 
 FROM node:22-alpine AS web
 RUN corepack enable
-WORKDIR /web
+# Раскладка как в репозитории (/repo/web, /repo/libs): сайт берёт контуры маскотов из общей библиотеки по относительному пути.
+WORKDIR /repo/web
 # Сначала манифесты: слой зависимостей не пересобирается, пока они не менялись.
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/apps/site/package.json apps/site/
@@ -17,12 +18,13 @@ COPY web/packages/shell/package.json packages/shell/
 COPY web/packages/config/package.json packages/config/
 RUN pnpm install --frozen-lockfile
 COPY web/ .
+COPY libs/go/mascots/*.webp libs/go/mascots/*.json /repo/libs/go/mascots/
 # Сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
 RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist && node scripts/lazy-guard.mjs apps/site/dist
 # Админка: собирается с базой /admin/, поэтому её ресурсы лежат под этим путём.
 RUN pnpm --filter @anime-hub/admin build && node scripts/dist-guard.mjs apps/site/dist apps/admin/dist
 
 FROM caddy:2-alpine
-COPY --from=web /web/apps/site/dist /srv/site
-COPY --from=web /web/apps/admin/dist /srv/admin
+COPY --from=web /repo/web/apps/site/dist /srv/site
+COPY --from=web /repo/web/apps/admin/dist /srv/admin
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

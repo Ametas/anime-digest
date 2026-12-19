@@ -5,6 +5,8 @@ import styles from './Demos.module.css';
 
 const TOTAL = 12;
 const SPARKS = 7;
+// Ключи счётчика и искр — с префиксами: они соседи в одном списке, а числа совпадают (серия 3 и третий всплеск), и при равных ключах React
+// оставлял на странице старые счётчики.
 
 /** Пример записи дневника на первом экране: ±1 серия меняет прогресс и подсказку о следующей серии. Только локальное состояние, без запросов. */
 export function DemoDiary() {
@@ -28,10 +30,10 @@ export function DemoDiary() {
           <p className={styles.contTitle}>{t('landing.demo.title')}</p>
           <div className={styles.stepper}>
             <Button radial size="iconSm" aria-label={t('landing.demo.less')} disabled={ep === 0} onClick={() => step(-1)}>−</Button>
-            <output key={ep} className={styles.count} aria-live="polite">{t('landing.demo.count', { ep, total: TOTAL })}</output>
+            <output key={`ep-${ep}`} className={styles.count} aria-live="polite">{t('landing.demo.count', { ep, total: TOTAL })}</output>
             <Button radial size="iconSm" aria-label={t('landing.demo.more')} disabled={done} onClick={() => step(1)}>+</Button>
             {sparks > 0 && (
-              <span key={sparks} className={styles.sparks} aria-hidden="true">
+              <span key={`sparks-${sparks}`} className={styles.sparks} aria-hidden="true">
                 {Array.from({ length: SPARKS }, (_, i) => <i key={i} style={{ '--a': `${(360 / SPARKS) * i + sparks * 23}deg` } as CSSProperties} />)}
               </span>
             )}

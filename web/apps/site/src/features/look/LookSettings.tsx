@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, ContrastIcon, MoonIcon, Segmented, SettingRow, SunIcon, Switch, ThemePicker } from '@anime-hub/ui';
+import { Badge, ContrastIcon, MoonIcon, Segmented, Select, SettingRow, SunIcon, Switch, ThemePicker } from '@anime-hub/ui';
 import { fireConfetti } from './lazy';
+import { MASCOTS } from './mascots';
 import { useAppearance } from './hooks';
 import { festOn, LOOKS, type Look, SEASONS } from './model';
 import { setPrefs, usePrefs } from './prefs';
@@ -9,7 +10,7 @@ import { useLookState } from './useLookState';
 const ICONS: Record<Look, React.ReactNode> = { light: <SunIcon />, night: <MoonIcon />, amoled: <ContrastIcon /> };
 
 /**
- * Строки настроек вида: тема, сезонные эффекты, праздничное оформление, сезон. Личный выбор хранится на устройстве; запреты администратора
+ * Строки настроек вида: тема, сезонные эффекты, праздничное оформление, маскот на фоне, сезон. Личный выбор хранится на устройстве; запреты администратора
  * (эффекты, принудительный сезон и праздник) и системная настройка «уменьшить движение» видны в пояснениях. «Персональные рекомендации» — заготовка:
  * рекомендаций пока нет.
  */
@@ -39,6 +40,25 @@ export function LookSettings() {
           onCheckedChange={(fest) => { setPrefs({ fest }); if (fest && festOn({ fest }, admin, new Date())) void fireConfetti(); }}
         />
       </SettingRow>
+      <SettingRow title={t('look.mascot.title')} hint={t('look.mascot.hint')}>
+        <Switch aria-label={t('look.mascot.title')} checked={prefs.mascotOn} onCheckedChange={(mascotOn) => setPrefs({ mascotOn })} />
+      </SettingRow>
+      {prefs.mascotOn && (
+        <SettingRow title={t('look.mascot.which')}>
+          <Select
+            label={t('look.mascot.which')}
+            hideLabel
+            value={prefs.mascot}
+            onValueChange={(mascot) => setPrefs({ mascot })}
+            options={[{ value: 'daily', label: t('look.mascot.daily') }, ...MASCOTS.map((m) => ({ value: m.id, label: t(`look.mascot.names.${m.id}`) }))]}
+          />
+        </SettingRow>
+      )}
+      {prefs.mascotOn && (
+        <SettingRow title={t('look.mascot.eyes.title')} hint={t('look.mascot.eyes.hint')}>
+          <Switch aria-label={t('look.mascot.eyes.title')} checked={prefs.eyesTheme} onCheckedChange={(eyesTheme) => setPrefs({ eyesTheme })} />
+        </SettingRow>
+      )}
       <SettingRow title={t('look.season.title')} hint={t('look.season.hint')}>
         <Segmented aria-label={t('look.season.title')} value={prefs.season} onValueChange={(season) => setPrefs({ season })} options={(['auto', ...SEASONS] as const).map((s) => ({ value: s, label: t(`look.season.${s}`) }))} />
       </SettingRow>

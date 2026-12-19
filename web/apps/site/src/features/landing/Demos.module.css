@@ -43,7 +43,7 @@
   to { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(0.4); }
 }
 
-.toast { display: flex; align-items: center; gap: 12px; margin-left: clamp(0px, 6vw, 48px); font-size: 0.875em; transition: translate var(--dur) var(--out); }
+.toast { display: flex; align-items: center; gap: 12px; font-size: 0.875em; transition: translate var(--dur) var(--out); }
 
 .toast:hover { translate: -4px 0; }
 
