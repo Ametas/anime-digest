@@ -1,5 +1,5 @@
 //! Клиент DeepSeek (OpenAI-совместимый протокол) против сервера-заглушки: адрес, заголовок ключа, тело запроса, разбор ответа, ошибки.
-//! База данных не нужна.
+//! Для проверки сохранения подписи дайджеста нужен Postgres.
 
 use crate::common;
 
@@ -138,4 +138,49 @@ async fn a_service_that_never_recovers_gives_a_transient_error_after_the_attempt
         1,
         "неверный ключ повтором не лечится"
     );
+}
+
+#[sqlx::test]
+async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
+    use anime_api::services::channel_digest::{
+        DigestRequest, DigestTest, enqueue, exchange, prepare_one, status,
+    };
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions",vec![Reply::json(r#"{"choices":[{"message":{"content":"Планы на вечер? Вспомню через век."},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":9}}"#).slow(std::time::Duration::from_secs(15))]);
+    let (client, _) = llm(&mock);
+    enqueue(
+        &pool,
+        "test",
+        DigestTest {
+            day: None,
+            author: Some("Юки".into()),
+        },
+    )
+    .await
+    .unwrap();
+    let poll = || DigestRequest {
+        action: "poll".into(),
+        id: 0,
+        channel: 0,
+        message_id: 0,
+    };
+    let work = prepare_one(&pool, &client, common::COVER);
+    let probe = async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        assert_eq!(
+            status(&pool).await.unwrap().test_state.as_deref(),
+            Some("preparing")
+        );
+        assert!(exchange(&pool, poll()).await.unwrap().task.is_none());
+        assert!(!prepare_one(&pool, &client, common::COVER).await.unwrap());
+    };
+    let (done, ()) = tokio::join!(work, probe);
+    assert!(done.unwrap());
+    let task = exchange(&pool, poll()).await.unwrap().task.unwrap();
+    let md = task.markdown.unwrap();
+    assert!(md.contains("| ❄️ Юки |"));
+    assert!(md.contains("| Планы на вечер? Вспомню через век. |"));
+    assert_eq!(status(&pool).await.unwrap().preview.unwrap(), task.caption);
+    assert!(exchange(&pool, poll()).await.unwrap().task.is_none());
+    assert_eq!(mock.count("POST /v1/chat/completions"), 1);
 }

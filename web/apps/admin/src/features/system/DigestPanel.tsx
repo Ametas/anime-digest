@@ -18,7 +18,12 @@ export function DigestPanel() {
   const q = useQuery({
     queryKey,
     queryFn: async () => (await adminApi.GET('/v1/admin/channel/digest')).data!,
-    refetchInterval: 15_000,
+    refetchInterval: ({ state }) => {
+      const current = state.data;
+      if (['queued', 'preparing', 'ready', 'testing'].includes(current?.test_state ?? '')) return 5000;
+      if (['queued', 'preparing', 'ready', 'reviewing', 'edit_ready'].includes(current?.daily_state ?? '')) return 5000;
+      return current?.enabled ? 300_000 : false;
+    },
   });
   const update = (data: components['schemas']['DigestStatus']) => qc.setQueryData(queryKey, data);
   const onError = () => toast(t('digest.error'));
@@ -48,7 +53,10 @@ export function DigestPanel() {
             <Select label={t('digest.author')} value={author} onValueChange={setAuthor}
               options={[{ value: 'auto', label: t('digest.auto') }, ...authors.map((name) => ({ value: name, label: name }))]} />
           </FormGrid>
-          {data.test_state && <p role="status">{t('digest.last')} · {t(`digest.state.${data.test_state}`)}</p>}
+          {data.test_state && <p role="status">{t('digest.last')} · {t(`digest.state.${data.test_state}`)}
+            {data.test_seconds != null && <> · {t('digest.duration', { seconds: data.test_seconds })}</>}
+          </p>}
+          {data.test_state === 'tested' && <p>{t(data.test_generated ? 'digest.deepseek' : 'digest.template')}</p>}
           {data.preview && <p className={styles.preview}>{data.preview}</p>}
           <Cluster>
             <Switch aria-label={t('digest.daily')} checked={data.enabled} disabled={save.isPending} onCheckedChange={(enabled) => save.mutate(enabled)} />

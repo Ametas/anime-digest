@@ -56,6 +56,15 @@ async fn main() -> Result<()> {
     if resumed > 0 {
         tracing::info!(runs = resumed, "resumed tag batch runs");
     }
+    let channel = std::env::var("DIGEST_CHANNEL_ID")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+        .filter(|v| *v < 0);
+    tokio::spawn(anime_api::services::channel_digest::run(
+        db.clone(),
+        llm.clone(),
+        channel,
+    ));
     let state = AppState {
         db,
         redis,

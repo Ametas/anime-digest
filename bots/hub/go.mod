@@ -1,6 +1,6 @@
 module github.com/ametas/anime-digest/bots/hub
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/ametas/anime-digest/libs/go v0.0.0

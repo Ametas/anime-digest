@@ -2,6 +2,14 @@
 
 ARG RUST_IMAGE=rust:1.97-slim-bookworm
 
+FROM golang:1.26-alpine AS cover
+WORKDIR /src
+COPY --from=go_lib /go.mod /go.sum ./
+COPY --from=go_lib /mascots ./mascots
+COPY --from=go_lib /digestcover ./digestcover
+COPY --from=go_lib /cmd/digest-cover ./cmd/digest-cover
+RUN --mount=type=cache,target=/go/pkg/mod CGO_ENABLED=0 go build -trimpath -o /digest-cover ./cmd/digest-cover
+
 # ---------- chef: общая база с cargo-chef ----------
 FROM ${RUST_IMAGE} AS chef
 RUN cargo install cargo-chef --locked --version 0.1.78 \
@@ -32,6 +40,7 @@ RUN --mount=type=cache,id=anime-api-registry,target=/usr/local/cargo/registry,sh
 
 # ---------- dev: hot reload (docker-compose.dev.yml) ----------
 FROM chef AS dev
+COPY --from=cover /digest-cover /usr/local/bin/
 RUN cargo install cargo-watch --locked --version 8.5.3 && rm -rf /usr/local/cargo/registry
 ENV CARGO_TARGET_DIR=/cache/target
 CMD ["cargo", "watch", "-x", "run --bin api"]
@@ -39,6 +48,7 @@ CMD ["cargo", "watch", "-x", "run --bin api"]
 # ---------- runtime ----------
 # Без apt: CA-сертификаты берём из builder (понадобятся для HTTPS-запросов к Shikimori).
 FROM debian:bookworm-slim AS runtime
+COPY --from=cover /digest-cover /usr/local/bin/
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /out/api /out/worker /usr/local/bin/

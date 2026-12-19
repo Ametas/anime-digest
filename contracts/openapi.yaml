@@ -8157,6 +8157,7 @@ components:
       type: object
       required:
       - enabled
+      - test_generated
       properties:
         daily_state:
           type:
@@ -8168,6 +8169,13 @@ components:
           type:
           - string
           - 'null'
+        test_generated:
+          type: boolean
+        test_seconds:
+          type:
+          - integer
+          - 'null'
+          format: int32
         test_state:
           type:
           - string
@@ -8186,11 +8194,19 @@ components:
           type: string
         caption:
           type: string
+        cover_base64:
+          type:
+          - string
+          - 'null'
         date_label:
           type: string
         id:
           type: integer
           format: int64
+        markdown:
+          type:
+          - string
+          - 'null'
         message_id:
           type: integer
           format: int32

@@ -1,6 +1,7 @@
 //! Shikimori: GraphQL для каталога (рекомендован документацией, одна выдача содержит и список, и детали), REST 1.0 для публичных списков
 //! пользователей (ник → id, `anime_rates`). Условия использования не опубликованы; репозиторий проекта архивирован (docs/providers-research.md).
 
+use super::{ScheduleEvent, ScheduleKind, TimePrecision};
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
@@ -226,8 +227,56 @@ fn clean_ids(ids: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// REST-календарь содержит ближайшие серии. Часовой пояс берём из ISO 8601.
+fn parse_calendar(value: &Value) -> Result<Vec<ScheduleEvent>, ProviderError> {
+    let entries = value
+        .as_array()
+        .ok_or_else(|| ProviderError::BadResponse("calendar: expected array".into()))?;
+    let events: Vec<_> = entries
+        .iter()
+        .filter_map(|row| {
+            let id = row["anime"]["id"].as_u64()?;
+            let episode = row["next_episode"].as_f64()?;
+            if id == 0 || !(0.01..100000.0).contains(&episode) {
+                return None;
+            }
+            Some(ScheduleEvent {
+                provider: "shikimori".into(),
+                external_id: id.to_string(),
+                episode,
+                kind: ScheduleKind::AirJp,
+                precision: TimePrecision::Exact,
+                at: row["next_episode_at"]
+                    .as_str()?
+                    .parse::<DateTime<Utc>>()
+                    .ok()?,
+            })
+        })
+        .collect();
+    if events.is_empty() && !entries.is_empty() {
+        return Err(ProviderError::BadResponse(
+            "calendar: no valid events".into(),
+        ));
+    }
+    Ok(events)
+}
+
+#[test]
+fn calendar_preserves_episode_and_offset() {
+    let rows=parse_calendar(&json!([{},{"anime":{"id":61578},"next_episode":11,"next_episode_at":"2026-12-19T18:55:00+03:00"}])).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].external_id, "61578");
+    assert_eq!(rows[0].episode, 11.);
+    assert_eq!(rows[0].at.to_rfc3339(), "2026-12-19T15:55:00+00:00");
+    assert!(parse_calendar(&json!([{}])).is_err());
+}
+
 #[async_trait]
 impl Provider for ShikimoriProvider {
+    async fn schedule(&self, call: Call) -> Result<Vec<ScheduleEvent>, ProviderError> {
+        parse_calendar(&self.get_json(call, "/api/calendar", &[]).await?)
+    }
+
     fn code(&self) -> &'static str {
         "shikimori"
     }

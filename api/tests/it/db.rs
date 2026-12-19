@@ -1889,6 +1889,14 @@ async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool)
         id,
         message_id: 7,
     };
+    assert!(
+        exchange(&pool, req("poll", 0))
+            .await
+            .unwrap()
+            .task
+            .is_none()
+    );
+    crate::common::prepare_digest(&pool).await;
     let task = exchange(&pool, req("poll", 0)).await.unwrap().task.unwrap();
     assert_eq!(task.state, "testing");
     assert_eq!(task.caption.matches("Title 987654").count(), 2);
@@ -1953,6 +1961,15 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
         )
     };
     assert!(run("poll", 0, "08:39").await.unwrap().task.is_none());
+    let refresh = |clock: &str| {
+        anime_api::services::channel_digest::refresh(
+            &pool,
+            Some(-123),
+            format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),
+        )
+    };
+    refresh("08:40").await.unwrap();
+    crate::common::prepare_digest(&pool).await;
     let review = run("poll", 0, "08:40").await.unwrap().task.unwrap();
     assert_eq!(review.state, "reviewing");
     let id = review.id;
@@ -1973,8 +1990,42 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
         .await
         .unwrap();
     sqlx::query("insert into catalog.schedule_events(title_id,provider,kind,episode,at) values ($1,'anilibria','dub_ru',1,'2020-03-02 06:00Z')").bind(title).execute(&pool).await.unwrap();
+    refresh("10:15").await.unwrap();
     let edit = run("poll", 0, "10:15").await.unwrap().task.unwrap();
     assert_eq!(edit.state, "editing");
     assert_eq!(edit.message_id, 42);
     assert_ne!(edit.caption, review.caption);
+    assert!(review.cover_base64.is_some());
+    assert_eq!(edit.cover_base64, review.cover_base64);
+}
+
+#[sqlx::test]
+async fn digest_clock_wakes_once_per_slot_and_manual_test_wakes_immediately(pool: PgPool) {
+    use anime_api::{
+        jobs::digest,
+        services::channel_digest::{DigestTest, enqueue},
+    };
+    assert!(!digest::tick(&pool).await.unwrap());
+    enqueue(
+        &pool,
+        "test",
+        DigestTest {
+            day: None,
+            author: None,
+        },
+    )
+    .await
+    .unwrap();
+    let count = "select count(*) from hub.outbox where topic='digest.ready'";
+    assert_eq!(scalar_i64(&pool, count).await, 0);
+    let (first, second) = tokio::join!(digest::tick(&pool), digest::tick(&pool));
+    assert_ne!(first.unwrap(), second.unwrap());
+    assert_eq!(scalar_i64(&pool, count).await, 0);
+    exec(&pool,"update hub.channel_digest set state='preparing', started_at=now()-interval '3 minutes', revision=1").await;
+    crate::common::prepare_digest(&pool).await;
+    assert_eq!(scalar_i64(&pool, count).await, 1);
+    assert_eq!(
+        scalar_i64(&pool, "select revision from hub.channel_digest").await,
+        2
+    );
 }

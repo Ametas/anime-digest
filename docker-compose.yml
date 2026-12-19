@@ -193,7 +193,7 @@ services:
     # api и worker — один образ (два бинарника): собирается один раз, вдвое меньше памяти и времени, чем две одинаковые сборки Rust.
     image: anime-hub-api
     # профиль сборки api: release (по умолчанию) или fast (быстрее пересборка, наш крейт с opt-level 1) — api/Dockerfile, Cargo.toml
-    build: { context: ./api, args: { CARGO_PROFILE: "${API_CARGO_PROFILE:-release}" } }
+    build: { context: ./api, additional_contexts: { go_lib: ./libs/go }, args: { CARGO_PROFILE: "${API_CARGO_PROFILE:-release}" } }
     restart: unless-stopped
     networks: [core, edge]
     environment:
@@ -240,6 +240,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-}
       GEMINI_PRICE_OUT: ${GEMINI_PRICE_OUT:-}
+      DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
@@ -389,6 +390,7 @@ services:
     environment:
       <<: *bot-env
       BOT_NAME: announcer
+      DIGEST_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.digest
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
       BOT_TOKEN: ${BOT_ANNOUNCER_TOKEN:?set BOT_ANNOUNCER_TOKEN in .env}
