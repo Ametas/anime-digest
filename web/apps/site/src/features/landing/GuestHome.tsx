@@ -14,7 +14,7 @@ import styles from './Landing.module.css';
 export function GuestHome() {
   const still = prefersReducedMotion();
   return (
-    <main className={styles.landing}>
+    <main className={styles.landing} data-wide>
       <Backdrop still={still} />
       <Hero still={still} />
       <Popular />

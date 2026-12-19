@@ -1,0 +1,8 @@
+.outer { overflow: hidden; transition: height var(--dur-slow) var(--out); }
+
+/* display: flow-root — внешние отступы детей не «выпадают» за измеряемый блок */
+.inner { display: flow-root; }
+
+@media (prefers-reduced-motion: reduce) {
+  .outer { transition: none; }
+}
