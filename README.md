@@ -183,6 +183,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.hub` | `user.blocked_bot` | пользователь заблокировал бота или вышел из чата | `bot_code`, `reason` (`blocked`/`left`) |
 | `events.hub` | `user.unblocked_bot` | пользователь вернулся к боту после блокировки | `bot_code` |
 | `events.hub` | `referral.attributed` | новый пользователь пришёл по приглашению | `referrer_user_id` |
+| `events.hub` | `hub.confirm_request` | сайт просит подтвердить опасное действие (выйти везде, открыть админку); бот хаба присылает запрос с кнопками (адресное, если бот может написать первым) | `id`, `action`, `ip`, `device`, `chat_id`, `lang` |
 | `events.billing` | `subscription.activated` | подписка началась (оплата, выдача админом, награда за приглашение) | `subscription_id`, `plan`, `source` (`grant`/`referral`), `starts_at`, `ends_at` |
 | `events.billing` | `subscription.renewed` | автопродление | `subscription_id`, `plan`, … |
 | `events.billing` | `subscription.canceled` | отключено автопродление, подписка отозвана или возвращена | `subscription_id`, `plan`, `reason` (`user`, `telegram`, `renewal_failed`, `refunded`, `admin_revoked`), `ends_at` |
@@ -197,6 +198,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.diary` | `diary.dub_released` | вышла серия с русской озвучкой у тайтла, на который подписан пользователь (за флагом `DUB_SUBSCRIPTIONS_ENABLED`) | `title_id`, `name`, `episode`, `at`, `chat_id`, `lang`, `kind`, `provider` |
 | `events.diary` | `diary.friend_notice` | адресное уведомление о дружбе: приглашение принято или другу прислали тайтл (воркер `friends`, с учётом выключателя, статуса бота и тихих часов) | `kind` (`invite_accepted`, `share_received`), `ref_id`, `friend` (имя как у друзей), `title_id`, `title`, `chat_id`, `lang`, `tz` |
 | `events.moderation` | `moderation.site_review` | в чьей-то ссылке «где смотрел» появился сайт, которого ещё не проверяли (одно событие на сайт; без адресата и без сведений о пользователе) | `site_id`, `host`, `sample_url` |
+| `events.moderation` | `moderation.csp_violation` | браузер сообщил о новом нарушении CSP сайта (сводка по сигнатуре, не больше 20 в час; без сведений о пользователе) | `directive`, `blocked`, `section`, `source`, `sample` |
 | `events.friends` | `friends.invite_created` / `friends.invite_revoked` | приглашение создано / отозвано (код не передаётся) | `invite_id` |
 | `events.friends` | `friends.link_created` / `friends.link_removed` | дружба создана / снята (в том числе блокировкой) | `link_id` |
 | `events.friends` | `friends.blocked` / `friends.unblocked` | пользователь заблокировал / разблокировал другого (без имён) | — (в конверте `user_id`) |

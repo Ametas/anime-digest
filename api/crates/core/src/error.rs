@@ -22,11 +22,11 @@ pub struct Problem {
     pub title: String,
     pub status: u16,
     /// Машинный код: `unauthorized`, `forbidden`, `invalid_payload`, `not_found`, `feature_disabled`,
-    /// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `internal`.
+    /// `limit_exceeded`, `rate_limited`, `login_rejected`, `source_unavailable`, `conflict`, `already_subscribed`, `payment_invalid`, `confirmation_required`, `internal`.
     pub code: String,
     pub detail: String,
     pub request_id: Option<String>,
-    /// Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`.
+    /// Доп. данные по коду: для `limit_exceeded` — `limit`, `used`; для `feature_disabled` — `feature`; для `login_rejected` — `reason`; для `confirmation_required` — `id`, `bot_url`, `expires_in`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra: Option<serde_json::Value>,
 }
@@ -66,6 +66,14 @@ pub enum ApiError {
     SourceUnavailable(String),
     #[error("{0}")]
     PaymentInvalid(String),
+    /// Опасное действие сайта ждёт подтверждения в боте хаба (`428`). В `extra`: `id` (повторить запрос с заголовком `X-Confirmation`),
+    /// `bot_url` (ссылка на бота с кодом; пусто, если бот ещё не известен) и `expires_in` (секунд до истечения).
+    #[error("the action must be confirmed in the Telegram bot")]
+    ConfirmationRequired {
+        id: String,
+        bot_url: Option<String>,
+        expires_in: i64,
+    },
     #[error("internal error")]
     Internal(#[source] anyhow::Error),
 }
@@ -94,6 +102,7 @@ impl ApiError {
             ApiError::RateLimited { .. } => "rate_limited",
             ApiError::SourceUnavailable(_) => "source_unavailable",
             ApiError::PaymentInvalid(_) => "payment_invalid",
+            ApiError::ConfirmationRequired { .. } => "confirmation_required",
             ApiError::Internal(_) => "internal",
         }
     }
@@ -111,6 +120,7 @@ impl ApiError {
                 StatusCode::TOO_MANY_REQUESTS
             }
             ApiError::PaymentInvalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ApiError::ConfirmationRequired { .. } => StatusCode::PRECONDITION_REQUIRED,
             ApiError::SourceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -131,6 +141,7 @@ impl ApiError {
             ApiError::RateLimited { .. } => "Rate limited",
             ApiError::SourceUnavailable(_) => "Source is unavailable",
             ApiError::PaymentInvalid(_) => "Payment cannot be processed",
+            ApiError::ConfirmationRequired { .. } => "Confirmation required",
             ApiError::Internal(_) => "Internal error",
         }
     }
@@ -152,6 +163,13 @@ impl IntoResponse for ApiError {
                 Some(serde_json::json!({ "feature": feature }))
             }
             ApiError::LoginRejected { reason } => Some(serde_json::json!({ "reason": reason })),
+            ApiError::ConfirmationRequired {
+                id,
+                bot_url,
+                expires_in,
+            } => {
+                Some(serde_json::json!({ "id": id, "bot_url": bot_url, "expires_in": expires_in }))
+            }
             _ => None,
         };
         let status = self.status();

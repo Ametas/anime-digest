@@ -34,6 +34,9 @@ type API interface {
 	PaymentByCharge(ctx context.Context, chargeID string) (*apiclient.PaymentLookup, error)
 	PaymentSubscription(ctx context.Context) (*apiclient.PaymentSubscription, error)
 	SetAutoRenew(ctx context.Context, autoRenew bool, reason string) (*apiclient.SubscriptionInfo, error)
+
+	Confirmation(ctx context.Context, id string) (*apiclient.Confirmation, error)
+	DecideConfirmation(ctx context.Context, id string, approve bool) (*apiclient.Confirmation, error)
 }
 
 // Telegram — методы Bot API, которые использует хаб (их реализует *bot.Bot).
@@ -197,10 +200,15 @@ func (h *Hub) termsText(lang string) string {
 	return i18n.T(lang, "hub.terms_default")
 }
 
-// cmdStart: меню; по deep-link `plan_*` открывает витрину, `from_<бот>` показывает, откуда пришёл человек.
+// cmdStart: меню; по deep-link `plan_*` открывает витрину, `from_<бот>` показывает, откуда пришёл человек, `cf_<код>` — запрос
+// подтверждения действия сайта.
 // Реферальный код middleware уже передал API на первом вызове.
 func (h *Hub) cmdStart(ctx context.Context, s *botmw.Session) {
 	_ = h.state.Clear(ctx, s.TelegramID)
+	if s.Start.Confirm != "" {
+		h.openConfirm(ctx, s, 0, s.Start.Confirm)
+		return
+	}
 	if s.Start.Plan != "" {
 		// Один экран: приветствие «вы пришли из бота …» стоит над витриной.
 		h.showProWith(ctx, s, 0, i18n.T(s.Lang, "hub.from_bot", "bot", orDash(s.Start.From))+"\n\n")
@@ -255,6 +263,8 @@ func (h *Hub) onCallback(ctx context.Context, q *models.CallbackQuery) {
 		h.show(ctx, s, msgID, helpView(s.Lang))
 	case actSettings, actTZ, actLang, actDigest, actQuiet, actNotif:
 		toast = h.settingsAction(ctx, s, msgID, cb)
+	case actConfirm:
+		toast = h.onConfirm(ctx, s, msgID, cb.Arg(0))
 	}
 	h.answer(ctx, q.ID, toast)
 }

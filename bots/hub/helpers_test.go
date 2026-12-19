@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -52,6 +53,10 @@ type fakeAPI struct {
 
 	autoRenew    []autoRenewCall
 	autoRenewErr error
+
+	confirm    *apiclient.Confirmation
+	confirmErr error
+	decisions  []string
 
 	patched []apiclient.PatchProfile
 	patchE  error
@@ -183,6 +188,31 @@ func (f *fakeAPI) SetAutoRenew(ctx context.Context, auto bool, reason string) (*
 	f.autoRenew = append(f.autoRenew, autoRenewCall{auto, reason})
 	f.mu.Unlock()
 	return &apiclient.SubscriptionInfo{AutoRenew: auto}, f.autoRenewErr
+}
+
+func (f *fakeAPI) Confirmation(ctx context.Context, id string) (*apiclient.Confirmation, error) {
+	f.rec(ctx, "Confirmation")
+	if f.confirmErr != nil {
+		return nil, f.confirmErr
+	}
+	c := *f.confirm
+	return &c, nil
+}
+
+func (f *fakeAPI) DecideConfirmation(ctx context.Context, id string, approve bool) (*apiclient.Confirmation, error) {
+	f.rec(ctx, "DecideConfirmation")
+	f.mu.Lock()
+	f.decisions = append(f.decisions, fmt.Sprintf("%s:%v", id, approve))
+	f.mu.Unlock()
+	if f.confirmErr != nil {
+		return nil, f.confirmErr
+	}
+	c := *f.confirm
+	c.Decision = apiclient.Denied
+	if approve {
+		c.Decision = apiclient.Approved
+	}
+	return &c, nil
 }
 
 // fakeTG — заглушка Telegram: запись вызовов и настраиваемые ошибки.

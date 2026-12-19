@@ -27,6 +27,7 @@ const (
 	actQuiet    = "qh"      // qh — список, qh:<HHMM>-<HHMM> / qh:off
 	actNotif    = "nt"      // nt:1 / nt:0
 	actHelp     = "help"    // справка
+	actConfirm  = "cf"      // cf:y:<код> / cf:n:<код> — подтвердить или отклонить действие сайта
 )
 
 // cbData собирает callback_data. Слишком длинное значение — ошибка разработки: логируем и отдаём безопасное «меню».
@@ -65,7 +66,7 @@ func parseCallback(data string) (callback, bool) {
 		cb.Args = []string{rest}
 	}
 	switch action {
-	case actMenu, actBots, actPlan, actPro, actBuy, actCancel, actResume, actFriends, actSettings, actTZ, actLang, actDigest, actQuiet, actNotif, actHelp:
+	case actMenu, actBots, actPlan, actPro, actBuy, actCancel, actResume, actFriends, actSettings, actTZ, actLang, actDigest, actQuiet, actNotif, actHelp, actConfirm:
 		return cb, true
 	}
 	return callback{}, false

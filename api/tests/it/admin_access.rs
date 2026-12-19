@@ -145,7 +145,9 @@ async fn without_passkeys_an_administrator_opens_a_strict_short_session_and_veri
 ) {
     let (app, tg) = app_with_telegram(pool, "administrator").await;
     let site = app.site_sign_in(ADMIN_TG).await;
-    let r = app.send("/v1/auth/access/session", &site, None).await;
+    let r = app
+        .send_confirmed("/v1/auth/access/session", &site, ADMIN_TG)
+        .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     let cookie = set_cookie(&r.headers, "__Host-admin").expect("cookie админки");
     for part in [
@@ -448,7 +450,12 @@ async fn site_logout_and_logout_all_close_the_admin_session_too(pool: PgPool) {
         } else {
             "/v1/auth/logout"
         };
-        let r = app.send(path, &both, None).await;
+        let r = if all {
+            app.send_confirmed(path, &both, ADMIN_TG + 100 + i as i64)
+                .await
+        } else {
+            app.send(path, &both, None).await
+        };
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
         let cleared = set_cookie(&r.headers, "__Host-admin").expect("админская cookie стёрта");
         assert!(cleared.contains("Max-Age=0") && cleared.contains("SameSite=Strict"));
@@ -553,7 +560,10 @@ async fn a_passkey_is_registered_listed_and_stays_an_alternative_to_the_session_
         )
         .await;
     assert_eq!(st.body["passkeys"], 1);
-    let r = app.send("/v1/auth/access/session", &site, None).await;
+    let tg_id = app.telegram_of(&site).await;
+    let r = app
+        .send_confirmed("/v1/auth/access/session", &site, tg_id)
+        .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     let mut key = key;
     let r = app.passkey_login(&site, &mut key).await;
@@ -849,7 +859,10 @@ async fn removing_a_passkey_is_audited_and_the_session_confirmation_keeps_workin
         1
     );
     // ключей не осталось: админку по-прежнему открывает подтверждение сайтовой сессии
-    let again = app.send("/v1/auth/access/session", &site, None).await;
+    let tg_id = app.telegram_of(&site).await;
+    let again = app
+        .send_confirmed("/v1/auth/access/session", &site, tg_id)
+        .await;
     assert_eq!(again.status, StatusCode::NO_CONTENT);
 }
 

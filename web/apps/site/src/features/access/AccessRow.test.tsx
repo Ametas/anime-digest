@@ -57,6 +57,41 @@ describe('AccessRow', () => {
     expect(session.headers.get('x-requested-with')).toBe('anime-hub');
   });
 
+  it('сайт ждёт «Подтвердить» в боте хаба: ссылка на бота, затем повтор с кодом и переход в админку', async () => {
+    const id = 'abcdefghijklmnopqrstuvwx';
+    let decision = 'pending';
+    const { calls, assign } = await renderRow((c) => {
+      if (c.path === '/v1/auth/access/status') return reply(200, { passkeys: 0, elevated: false });
+      if (c.path === '/v1/auth/access/session') {
+        return c.headers.get('x-confirmation') === id
+          ? reply(204)
+          : reply(428, { code: 'confirmation_required', title: 'Confirmation required', extra: { id, bot_url: `https://t.me/hub_bot?start=cf_${id}`, expires_in: 300 } });
+      }
+      if (c.path === `/v1/me/confirmations/${id}`) return reply(200, { id, action: 'admin_session', decision, ip: '1.2.3.4', device: '', created_at: '2026-12-19T00:00:00Z', expires_in: 290 });
+      return reply(404, { code: 'not_found', title: 'x' });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.confirm }));
+    const link = await screen.findByRole('link', { name: site.settings.admin.confirm.openBot });
+    expect(link).toHaveAttribute('href', `https://t.me/hub_bot?start=cf_${id}`);
+    expect(assign).not.toHaveBeenCalled();
+    decision = 'approved';
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'), { timeout: 4000 });
+    const posts = calls.filter((c) => c.path === '/v1/auth/access/session');
+    expect(posts.map((c) => c.headers.get('x-confirmation'))).toEqual([null, id]);
+  });
+
+  it('отказ в боте — понятная ошибка, админка не открывается', async () => {
+    const id = 'abcdefghijklmnopqrstuvwx';
+    const { assign } = await renderRow((c) => {
+      if (c.path === '/v1/auth/access/status') return reply(200, { passkeys: 0, elevated: false });
+      if (c.path === '/v1/auth/access/session') return reply(428, { code: 'confirmation_required', title: 'x', extra: { id, bot_url: null, expires_in: 300 } });
+      return reply(200, { id, action: 'admin_session', decision: 'denied', ip: '', device: '', created_at: '2026-12-19T00:00:00Z', expires_in: 290 });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.confirm }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(site.settings.admin.error.denied);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('с ключами подтверждение входа остаётся: passkey — альтернатива, а не замок', async () => {
     const { calls, assign } = await renderRow(status(2));
     expect(await screen.findByRole('button', { name: site.settings.admin.button.passkey })).toBeInTheDocument();
