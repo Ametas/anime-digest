@@ -17,6 +17,7 @@ export function RecsDemo() {
   return (
     <div className={styles.stack}>
       <Segmented
+        className={styles.fit}
         size="sm"
         value={tone}
         onValueChange={setTone}

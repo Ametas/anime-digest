@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Appear, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@anime-hub/ui';
+import { Appear, AutoHeight, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@anime-hub/ui';
 import { type ComponentType, useState } from 'react';
 import { FrameDemo } from './demos/FrameDemo';
 import { FriendsDemo } from './demos/FriendsDemo';
@@ -30,6 +30,8 @@ export function Features({ still }: { still: boolean }) {
             {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`landing.features.${k}.tab`)}</TabsTrigger>)}
           </TabsList>
         </Appear>
+        {/* высота панели плавно следует за вкладкой: смена вкладки не дёргает страницу */}
+        <AutoHeight>
         {TABS.map((k) => {
           const Demo = DEMOS[k];
           const points = t(`landing.features.${k}.points`, { returnObjects: true }) as string[];
@@ -49,6 +51,7 @@ export function Features({ still }: { still: boolean }) {
             </TabsContent>
           );
         })}
+        </AutoHeight>
       </Tabs>
     </section>
   );
