@@ -1,19 +1,22 @@
+import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Appear, SearchField, SkeletonCards } from '@anime-hub/ui';
+import { Appear, SearchField, SkeletonCards, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
 import { CoverCard } from '../title';
-import { usePopular } from './hooks';
+import { PUBLIC_SEARCH_MIN, usePopular, usePublicSearch } from './hooks';
 import styles from './Landing.module.css';
 
-const norm = (s: string) => s.trim().toLowerCase().replaceAll('ё', 'е');
-
-/** Каталог без входа: популярные тайтлы карточками, каждая ведёт на публичную страницу тайтла. Поле фильтрует показанное. */
+/** Каталог без входа: пока строка пустая — популярные тайтлы, с двух знаков — поиск по всему каталогу (с паузой ввода).
+ *  Каждая карточка ведёт на публичную страницу тайтла. */
 export function Popular() {
   const { t } = useTranslation('site');
-  const popular = usePopular();
   const [q, setQ] = useState('');
-  const needle = norm(q);
-  const items = (popular.data ?? []).filter((x) => !needle || norm(`${x.name} ${x.name_orig}`).includes(needle));
+  const debounced = useDebounce(q);
+  const searching = debounced.trim().length >= PUBLIC_SEARCH_MIN;
+  const popular = usePopular();
+  const found = usePublicSearch(debounced);
+  const list = searching ? found : popular;
+  const busy = found.error instanceof ApiError && found.error.status === 429;
   return (
     <section id="catalog" className={styles.section} aria-labelledby="landing-catalog">
       <Appear className={styles.head}>
@@ -23,16 +26,16 @@ export function Popular() {
       <Appear delay={90}>
         <SearchField value={q} onValueChange={setQ} label={t('landing.catalog.search')} clearLabel={t('landing.catalog.clear')} placeholder={t('landing.catalog.placeholder')} />
       </Appear>
-      {popular.isPending ? (
-        <SkeletonCards count={8} rail aria-label={t('landing.catalog.loading')} />
-      ) : popular.isError ? (
-        <p role="alert" className={styles.muted}>{t('landing.catalog.error')}</p>
-      ) : items.length > 0 ? (
-        <ul className={styles.cards}>
-          {items.map((x) => <CoverCard key={x.id} title={x} />)}
+      {list.isPending ? (
+        <SkeletonCards count={8} rail aria-label={t(searching ? 'landing.catalog.searching' : 'landing.catalog.loading')} />
+      ) : list.isError ? (
+        <p role="alert" className={styles.muted}>{t(busy ? 'landing.catalog.busy' : 'landing.catalog.error')}</p>
+      ) : list.data.length > 0 ? (
+        <ul className={styles.cards} aria-busy={list.isPlaceholderData || undefined}>
+          {list.data.map((x) => <CoverCard key={x.id} title={x} />)}
         </ul>
       ) : (
-        <p className={styles.muted}>{t('landing.catalog.empty', { q })}</p>
+        <p className={styles.muted}>{t('landing.catalog.empty', { q: debounced.trim() })}</p>
       )}
     </section>
   );

@@ -14,10 +14,15 @@ const brief = (id: number, name: string, slug: string, orig: string) => ({ id, n
 async function renderHome() {
   const paths: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-    const path = new URL((input as Request).url).pathname.replace('/api', '');
+    const url = new URL((input as Request).url);
+    const path = url.pathname.replace('/api', '');
     paths.push(path);
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     if (path === '/v1/public/titles/popular') return ok({ items: [brief(1, 'Ковбой Бибоп', 'cowboy-bebop', 'Cowboy Bebop'), brief(2, 'Монстр', 'monster', 'Monster')] });
+    if (path === '/v1/public/titles/search') {
+      const q = url.searchParams.get('q') ?? '';
+      return ok({ items: q.startsWith('monst') ? [brief(2, 'Монстр', 'monster', 'Monster'), brief(3, 'Монстры', 'monsters', 'Monsters')] : [] });
+    }
     if (path === '/v1/public/plans') return ok([{ code: 'free', name: 'Free', price_stars: 0, rank: 0, features: [{ key: 'diary_entries', kind: 'limit', enabled: true, limit: 500, period: 'total' }] }]);
     return new Response('{}', { status: 401, headers: { 'content-type': 'application/problem+json' } });
   });
@@ -39,7 +44,7 @@ describe('гостевая главная', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
     const paths = await renderHome();
-    for (const name of ['Каталог без регистрации', 'Всё про ваше аниме в одном месте', 'Живёт в Telegram', 'Перенесите список за минуту', 'Тарифы', 'Вопросы']) {
+    for (const name of ['Каталог', 'Всё про ваше аниме в одном месте', 'Живёт в Telegram', 'Перенесите список за минуту', 'Тарифы', 'Вопросы']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
     expect(await screen.findByRole('button', { name: 'Начать бесплатно' })).toBeInTheDocument();
@@ -48,15 +53,21 @@ describe('гостевая главная', () => {
     expect(paths.every((p) => p.startsWith('/v1/public/'))).toBe(true);
   });
 
-  it('поле фильтрует популярное по русскому и оригинальному названию', async () => {
-    await renderHome();
+  it('поле ищет по всему каталогу через публичную ручку, пустое — снова популярное', async () => {
+    const paths = await renderHome();
     expect(await screen.findByRole('link', { name: 'Ковбой Бибоп' })).toBeInTheDocument();
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Поиск среди популярного' }), 'monst');
+    const field = screen.getByRole('searchbox', { name: 'Поиск по каталогу' });
+    await userEvent.type(field, 'monst');
+    // «Монстры» нет среди популярного: значит, ответ пришёл из поиска по каталогу, а не из фильтра показанного
+    expect(await screen.findByRole('link', { name: 'Монстры' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ковбой Бибоп' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Монстр' })).toBeInTheDocument();
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Поиск среди популярного' }));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Поиск среди популярного' }), 'ёж');
-    expect(screen.getByText(/Среди популярного нет «ёж»/)).toBeInTheDocument();
+    expect(paths.filter((p) => p === '/v1/public/titles/search')).toHaveLength(1);
+    await userEvent.clear(field);
+    await userEvent.type(field, 'ёж');
+    expect(await screen.findByText(/Ничего не нашли по «ёж»/)).toBeInTheDocument();
+    expect(screen.queryByText(/после входа/)).toBeNull();
+    await userEvent.clear(field);
+    expect(await screen.findByRole('link', { name: 'Ковбой Бибоп' })).toBeInTheDocument();
   });
 
   it('пример дневника: ±1 серия меняет счётчик и подсказку, у конца сезона — продолжение', async () => {
