@@ -1,0 +1,12 @@
+.appear {
+  opacity: 0;
+  translate: 0 18px;
+  transition: opacity var(--dur-slow) var(--out), translate var(--dur-slow) var(--out);
+  transition-delay: var(--delay, 0ms);
+}
+
+.appear[data-shown] { opacity: 1; translate: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .appear { transition: none; }
+}
