@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Sheet, SkeletonRows } from '@anime-hub/ui';
+import { Sheet, SkeletonSettings } from '@anime-hub/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useSettingsSheet } from '../features/settings';
 import { settingsContent } from './settingsContent';
@@ -12,7 +12,7 @@ export function SettingsHost() {
   const Panels = content.data?.SettingsPanels;
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!next) hide(); }} title={t('nav.settings')} closeLabel={t('diary.sheet.close')} size="narrow">
-      {open && content.isPending && <SkeletonRows rows={5} aria-label={t('settings.loading')} />}
+      {open && content.isPending && <SkeletonSettings rows={6} aria-label={t('settings.loading')} />}
       {open && content.isError && <p role="alert">{t('settings.error')}</p>}
       {open && Panels && <Panels />}
     </Sheet>

@@ -62,3 +62,6 @@
 @media (prefers-reduced-motion: reduce) {
   .fill, .day::before { transition: none; }
 }
+
+/* заглушка недели: та же карточка дня, без курсора и с промежутками между полосками */
+.skDay { gap: 8px; cursor: default; }

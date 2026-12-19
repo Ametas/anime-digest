@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Appear, SearchField, SkeletonRows } from '@anime-hub/ui';
+import { Appear, SearchField, SkeletonCards } from '@anime-hub/ui';
 import { useState } from 'react';
 import { CoverCard } from '../title';
 import { usePopular } from './hooks';
@@ -24,7 +24,7 @@ export function Popular() {
         <SearchField value={q} onValueChange={setQ} label={t('landing.catalog.search')} clearLabel={t('landing.catalog.clear')} placeholder={t('landing.catalog.placeholder')} />
       </Appear>
       {popular.isPending ? (
-        <SkeletonRows rows={3} aria-label={t('landing.catalog.loading')} />
+        <SkeletonCards count={8} rail aria-label={t('landing.catalog.loading')} />
       ) : popular.isError ? (
         <p role="alert" className={styles.muted}>{t('landing.catalog.error')}</p>
       ) : items.length > 0 ? (

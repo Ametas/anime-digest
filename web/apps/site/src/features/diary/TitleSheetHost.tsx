@@ -1,8 +1,9 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { useQuery } from '@tanstack/react-query';
-import { Sheet, SkeletonRows } from '@anime-hub/ui';
+import { Sheet } from '@anime-hub/ui';
 import { useEntry, useFranchise } from './hooks';
 import { sheetContent } from './loadContent';
+import { FranchiseSheetSkeleton, TitleSheetSkeleton } from './SheetSkeleton';
 import { useOpenTitle } from './useOpenTitle';
 
 /**
@@ -22,7 +23,7 @@ export function TitleSheetHost() {
   const title = titleId != null ? (entry.data?.title.name ?? t('diary.sheet.card')) : franchiseId != null ? (franchise.data?.name ?? t('diary.sheet.franchiseCard')) : sourceRef != null ? t('diary.sheet.card') : t('diary.sheet.franchiseCard');
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')} variant={card ? 'hero' : 'plain'}>
-      {open && content.isPending && <SkeletonRows rows={5} aria-label={t('diary.loading')} />}
+      {open && content.isPending && (card ? <TitleSheetSkeleton /> : <FranchiseSheetSkeleton />)}
       {open && content.isError && <p role="alert">{t('diary.error')}</p>}
       {open && Content && <Content titleId={titleId} franchiseId={franchiseId} sourceRef={sourceRef} sourceFranchiseRef={sourceFranchiseRef} />}
     </Sheet>

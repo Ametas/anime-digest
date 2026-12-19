@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DayTabs, EmptyState, SkeletonRows } from '@anime-hub/ui';
+import { Button, DayTabs, DayTabsSkeleton, EmptyState, SkeletonGroup, SkeletonList } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useSchedule, useToday } from './hooks';
 import { addDays, type IsoDay, isOut, type ScheduleItem, weekDays, weekStart } from './model';
@@ -10,7 +10,14 @@ import styles from './ScheduleScreen.module.css';
 export function ScheduleScreen() {
   const now = useToday();
   const { t } = useTranslation('site');
-  if (!now) return <SkeletonRows rows={5} aria-label={t('schedule.loading')} />;
+  if (!now) {
+    return (
+      <SkeletonGroup aria-label={t('schedule.loading')}>
+        <DayTabsSkeleton />
+        <SkeletonList rows={4} thumb="cover" trailing />
+      </SkeletonGroup>
+    );
+  }
   return <Week today={now.today} timeZone={now.timeZone} />;
 }
 
@@ -50,7 +57,7 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
           today: d === today,
         }))}
       >
-        {schedule.isPending ? <SkeletonRows rows={5} aria-label={t('schedule.loading')} /> : items.length === 0 ? (
+        {schedule.isPending ? <SkeletonList rows={4} thumb="cover" trailing aria-label={t('schedule.loading')} /> : items.length === 0 ? (
           <EmptyState title={t('schedule.empty.title')}>{t('schedule.empty.hint')}</EmptyState>
         ) : (
           <ul className={styles.list}>

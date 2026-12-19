@@ -18,3 +18,4 @@
 .pinned { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.skRound { border-radius: var(--r-round); }

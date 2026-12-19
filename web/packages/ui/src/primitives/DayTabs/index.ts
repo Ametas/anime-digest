@@ -1,1 +1,1 @@
-export { DayTabs, type DayTab, type DayTabsProps } from './DayTabs';
+export { DayTabs, DayTabsSkeleton, type DayTab, type DayTabsProps } from './DayTabs';

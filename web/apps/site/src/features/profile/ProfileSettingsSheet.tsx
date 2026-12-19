@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { SettingRow, Sheet, SkeletonRows, Switch } from '@anime-hub/ui';
+import { SettingRow, Sheet, SkeletonSettings, Switch } from '@anime-hub/ui';
 import { type ProfileBlock, useProfileSettings, useSaveProfileSettings } from './hooks';
 import styles from './Profile.module.css';
 
@@ -13,7 +13,7 @@ export function ProfileSettingsSheet({ open, onOpenChange }: { open: boolean; on
   const save = useSaveProfileSettings();
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={t('profile.settings.title')} description={t('profile.settings.hint')} closeLabel={t('profile.settings.close')} size="narrow">
-      {settings.isPending && <SkeletonRows rows={4} aria-label={t('profile.loading')} />}
+      {settings.isPending && <SkeletonSettings rows={6} aria-label={t('profile.loading')} />}
       {settings.isError && <p role="alert">{t('profile.error')}</p>}
       {settings.data && BLOCKS.map((b) => (
         <SettingRow key={b} title={t(`profile.settings.${b}`)} hint={t(`profile.settings.${b}Hint`)}>

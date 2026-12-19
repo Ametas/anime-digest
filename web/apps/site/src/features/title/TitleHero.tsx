@@ -1,11 +1,12 @@
 import { useTranslation } from '@anime-hub/i18n';
 import type { components } from '@anime-hub/api/site';
-import { Button, SkeletonRows } from '@anime-hub/ui';
+import { Button, SkeletonGroup } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { EntryPanel, FactTiles, TitleCover, useEntry, useEntryPreview, useOpenTitle } from '../diary';
 import { useAddToDiary } from '../search';
 import { LOGIN_PAGE } from '../session';
 import styles from './TitleScreen.module.css';
+import { EntryPanelSkeleton } from './TitleSkeleton';
 
 type Card = components['schemas']['TitleCard'];
 
@@ -15,7 +16,7 @@ function DiaryActions({ id }: { id: number }) {
   const entry = useEntry(id);
   const preview = useEntryPreview();
   const add = useAddToDiary();
-  if (entry.isPending) return <SkeletonRows rows={2} aria-label={t('diary.loading')} />;
+  if (entry.isPending) return <SkeletonGroup aria-label={t('diary.loading')}><EntryPanelSkeleton /></SkeletonGroup>;
   if (entry.isError) {
     return (
       <div className={styles.add}>

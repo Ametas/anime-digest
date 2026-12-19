@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Panel, SkeletonRows } from '@anime-hub/ui';
+import { Panel, Skeleton, SkeletonGroup, SkeletonText } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { FeatureValueText } from './FeatureValueText';
 import { usePlans } from './hooks';
@@ -20,7 +20,24 @@ export interface PlanCardsProps {
 export function PlanCards({ guest = false, action, badge }: PlanCardsProps) {
   const { t } = useTranslation('site');
   const plans = usePlans(guest);
-  if (plans.isPending) return <SkeletonRows rows={4} aria-label={t('plan.loading')} />;
+  if (plans.isPending) {
+    return (
+      <SkeletonGroup aria-label={t('plan.loading')}>
+        <ul className={styles.cards}>
+          {[0, 1].map((i) => (
+            <li key={i} className={styles.cardItem}>
+              <Panel className={styles.card}>
+                <Skeleton width="5rem" height="16px" />
+                <Skeleton width="11rem" height="28px" />
+                <SkeletonText lines={3} />
+                <Skeleton width="100%" height="44px" className={styles.skAction} />
+              </Panel>
+            </li>
+          ))}
+        </ul>
+      </SkeletonGroup>
+    );
+  }
   if (plans.isError) return <p role="alert">{t('plan.error')}</p>;
   const sorted = [...plans.data].sort((a, b) => a.rank - b.rank);
   return (

@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, EmptyState, FileDrop, SkeletonRows, useRise } from '@anime-hub/ui';
+import { Badge, Button, EmptyState, FileDrop, SkeletonList, useRise } from '@anime-hub/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
@@ -83,7 +83,7 @@ export function IdentifyScreen() {
       <p className={styles.hint}>{t('identify.privacy')}</p>
       {left != null && status.data && <p className={styles.hint}>{t('identify.left', { left, total: status.data.per_day })}</p>}
       {url && <img className={styles.preview} src={url} alt={t('identify.preview')} />}
-      {identify.isPending && <SkeletonRows rows={3} aria-label={t('identify.searching')} />}
+      {identify.isPending && <SkeletonList rows={3} thumb="cover" trailing aria-label={t('identify.searching')} />}
       {err && <p role="alert" className={styles.error}>{err.status === 429 ? t('identify.errors.busy') : err.status === 400 ? t('identify.errors.bad') : t('identify.errors.down')}</p>}
       {result && result.items.length > 0 && (
         <>

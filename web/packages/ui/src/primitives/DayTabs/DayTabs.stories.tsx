@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { DayTabs } from './DayTabs';
+import { DayTabs, DayTabsSkeleton } from './DayTabs';
 
 const days = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((weekday, i) => ({ value: String(i), weekday, number: String(30 + i), note: `${i % 3} серии`, today: i === 4 }));
 
@@ -13,3 +13,6 @@ function WeekDemo() {
 }
 
 export const Week: StoryObj = { render: () => <WeekDemo /> };
+
+/** Пока неделя не известна (часовой пояс, данные): те же карточки дней полосками. */
+export const Loading: StoryObj = { render: () => <DayTabsSkeleton /> };

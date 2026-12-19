@@ -61,3 +61,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dots i, .mine, .bot, .pick { animation: none; }
 }
+
+/* заглушка чата: своя реплика справа, поле ввода внизу */
+.skMine { align-self: flex-end; border-radius: var(--r-lg); }
+
+.skInput { margin-top: auto; border-radius: var(--r-md); }

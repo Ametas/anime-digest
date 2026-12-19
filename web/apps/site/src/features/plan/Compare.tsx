@@ -10,7 +10,7 @@ export function Compare() {
   const { t } = useTranslation('site');
   const plans = usePlans();
   const mine = useEntitlements().data?.plan.code;
-  if (plans.isPending) return <SkeletonRows rows={5} aria-label={t('plan.loading')} />;
+  if (plans.isPending) return <Panel><SkeletonRows rows={6} aria-label={t('plan.loading')} /></Panel>;
   if (plans.isError) return <p role="alert">{t('plan.error')}</p>;
   const sorted = [...plans.data].sort((a, b) => a.rank - b.rank);
   const byKey = new Map<string, PlanFeature>();
