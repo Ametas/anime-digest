@@ -2,23 +2,20 @@ package main
 
 import (
 	"bytes"
-	"embed"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/jpeg"
-	"image/png"
 	"math"
+
+	"github.com/ametas/anime-digest/libs/go/mascots"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
-
-//go:embed covers/*.png
-var masks embed.FS
 
 var portraits = map[string]struct {
 	file   string
@@ -30,17 +27,13 @@ var portraits = map[string]struct {
 	"Юки": {"yuki", color.RGBA{144, 176, 255, 255}},
 }
 
-// Маска задаёт только альфу. Цвет линий и фона зависит от автора.
+// Маска задаёт только альфу (общая библиотека контуров `libs/go/mascots`, её же берёт сайт). Цвет линий и фона зависит от автора.
 func cover(author, date string) ([]byte, error) {
 	p, ok := portraits[author]
 	if !ok {
 		return nil, fmt.Errorf("unknown digest author %q", author)
 	}
-	data, err := masks.ReadFile("covers/" + p.file + ".png")
-	if err != nil {
-		return nil, err
-	}
-	mask, err := png.Decode(bytes.NewReader(data))
+	mask, err := mascots.Mask(p.file)
 	if err != nil {
 		return nil, err
 	}
