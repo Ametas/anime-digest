@@ -2,7 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState } from '@anime-hub/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ConfirmWait } from './ConfirmWait';
+import { ConfirmWait } from '../session';
 import { useAccessStatus, useElevateAdmin } from './useAccess';
 
 /** Модуль встраиваемой админки: отдаётся шлюзом `admin_gate` вместе со всей админкой (без админской сессии — пустой 404), в бандл сайта не входит. */
@@ -52,7 +52,7 @@ export function AdminHost() {
   return (
     <main>
       {phase === 'opening' && elevate.waiting && (
-        <EmptyState title={t('settings.admin.confirm.title')}>
+        <EmptyState title={t('session.confirm.title')}>
           <p><ConfirmWait pending={elevate.waiting} /></p>
         </EmptyState>
       )}

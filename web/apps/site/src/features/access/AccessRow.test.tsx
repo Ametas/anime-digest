@@ -71,7 +71,7 @@ describe('AccessRow', () => {
       return reply(404, { code: 'not_found', title: 'x' });
     });
     await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.confirm }));
-    const link = await screen.findByRole('link', { name: site.settings.admin.confirm.openBot });
+    const link = await screen.findByRole('link', { name: site.session.confirm.openBot });
     expect(link).toHaveAttribute('href', `https://t.me/hub_bot?start=cf_${id}`);
     expect(assign).not.toHaveBeenCalled();
     decision = 'approved';

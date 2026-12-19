@@ -1,6 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, SettingRow } from '@anime-hub/ui';
-import { ConfirmWait } from './ConfirmWait';
+import { ConfirmWait } from '../session';
 import { useAccessStatus, useOpenAdmin } from './useAccess';
 
 /**

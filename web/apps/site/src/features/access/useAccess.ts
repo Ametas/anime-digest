@@ -2,7 +2,7 @@ import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { getPasskey, isPasskeySupported } from '@anime-hub/shell';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ConfirmFailure, type PendingConfirmation, withConfirmation } from './confirm';
+import { ConfirmFailure, type PendingConfirmation, withConfirmation } from '../session';
 
 /** Куда ведёт открытая админская сессия: админка живёт на этом же хосте под своим путём. */
 export const ADMIN_PAGE = '/admin/';
