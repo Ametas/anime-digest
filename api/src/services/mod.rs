@@ -21,6 +21,7 @@ pub mod arena;
 pub mod billing;
 pub mod bots;
 pub mod catalog;
+pub mod csp;
 pub mod diary;
 pub mod entitlements;
 pub mod events;

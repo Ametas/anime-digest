@@ -110,6 +110,14 @@ test('политика приложения закрывает фреймы, б�
   assert.equal(appPolicy['object-src'], undefined);
 });
 
+test('нарушения политики браузер присылает в публичный приёмник API, на свой хост и только по https', () => {
+  assert.deepEqual(appPolicy['report-uri'], ['/api/v1/public/csp-report']);
+  assert.deepEqual(appPolicy['report-to'], ['csp']);
+  assert.match(snippet('app_csp'), /header Reporting-Endpoints `csp="https:\/\/\{host\}\/api\/v1\/public\/csp-report"`/);
+  // приёмник открыт без входа: он внутри публичной группы `/v1/public/*`
+  assert.match(caddyfile.match(/@public path[^\n]*/)[0], /\/v1\/public\/\*/);
+});
+
 test('заголовки безопасности на месте: nosniff, запрет фреймов, HSTS, referrer, права браузера', () => {
   const headers = snippet('secure_headers');
   for (const needle of ['Strict-Transport-Security', 'X-Content-Type-Options nosniff', 'X-Frame-Options DENY', 'Referrer-Policy no-referrer', 'Permissions-Policy']) {

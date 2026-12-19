@@ -19,7 +19,9 @@ export function AccordionItem({ title, children, ...rest }: AccordionItemProps) 
           <ChevronDown aria-hidden="true" size={18} className={styles.chev} />
         </RadixAccordion.Trigger>
       </RadixAccordion.Header>
-      <RadixAccordion.Content className={styles.content}>{children}</RadixAccordion.Content>
+      <RadixAccordion.Content className={styles.content}>
+        <div className={styles.body}>{children}</div>
+      </RadixAccordion.Content>
     </RadixAccordion.Item>
   );
 }

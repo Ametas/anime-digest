@@ -9,9 +9,22 @@
 .trigger[data-state='open'] .chev { transform: rotate(180deg); }
 
 .content { overflow: hidden; color: var(--muted); font-size: 0.8125rem; }
-.content[data-state='open'] { animation: open var(--dur) var(--out); }
 
-@keyframes open { from { opacity: 0; } }
+/* высоту раскрытого содержимого Radix кладёт в переменную: раскрытие и сворачивание идут по высоте, без рывка соседей */
+.content[data-state='open'] { animation: open var(--dur-slow) var(--out); }
+.content[data-state='closed'] { animation: close var(--dur) var(--out); }
+
+.body { padding-bottom: 14px; line-height: 1.6; }
+
+@keyframes open {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-accordion-content-height); }
+}
+
+@keyframes close {
+  from { height: var(--radix-accordion-content-height); }
+  to { height: 0; opacity: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .chev, .content { transition: none; animation: none; }

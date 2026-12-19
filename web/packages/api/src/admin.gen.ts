@@ -455,6 +455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/csp-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает. */
+        get: operations["admin_csp_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/features": {
         parameters: {
             query?: never;
@@ -1416,6 +1433,30 @@ export interface components {
              * @description Из загруженных — с непустым списком.
              */
             with_list: number;
+        };
+        /** @description Строка сводки для админки. */
+        CspReport: {
+            /** @description Что заблокировано: `inline`, `eval`, `data`, `blob` или origin чужого адреса. */
+            blocked: string;
+            /** Format: int64 */
+            count: number;
+            /** @description Нарушенная директива (`script-src-elem`, `frame-src`…). */
+            directive: string;
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_seen: string;
+            /** @description Начало кода, который не исполнился (до 80 знаков). */
+            sample: string;
+            /** @description Раздел сайта: первый сегмент пути страницы. */
+            section: string;
+            /** @description Origin файла, из которого сработало, если браузер его сообщил. */
+            source: string;
+        };
+        CspReportList: {
+            items: components["schemas"]["CspReport"][];
         };
         /** @description Запросы к источнику за один день (UTC). */
         DayCalls: {
@@ -3750,6 +3791,33 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_csp_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CspReportList"];
                 };
             };
             403: {

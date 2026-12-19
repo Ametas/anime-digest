@@ -33,6 +33,8 @@ pub mod topic {
     pub const DIARY_FRIEND_NOTICE: &str = "diary.friend_notice";
     /// Новый сайт в ссылке «где смотрел» ждёт проверки админами (домен `moderation` — стрим бота модерации; без адресата).
     pub const MODERATION_SITE_REVIEW: &str = "moderation.site_review";
+    /// Браузер сообщил о новом нарушении CSP сайта (домен `moderation` — стрим бота модерации; без адресата). Только сводка без личных данных.
+    pub const MODERATION_CSP_VIOLATION: &str = "moderation.csp_violation";
 }
 
 pub async fn emit(

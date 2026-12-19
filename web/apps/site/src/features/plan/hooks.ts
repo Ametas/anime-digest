@@ -11,11 +11,16 @@ export function useEntitlements({ enabled = true }: { enabled?: boolean } = {}) 
   });
 }
 
-/** Тарифы витрины: цены, срок и значения фич приходят из API, в клиенте их нет. */
-export function usePlans() {
+/** Тарифы витрины: цены, срок и значения фич приходят из API, в клиенте их нет. `guest` — без входа (публичная ручка, гостевая главная). */
+export function usePlans(guest = false) {
   return useQuery({
-    queryKey: ['plan', 'plans'],
-    queryFn: async () => (await createSiteClient().GET('/v1/plans')).data!,
+    queryKey: ['plan', 'plans', guest],
+    queryFn: async ({ signal }) => {
+      const client = createSiteClient();
+      const { data, error } = guest ? await client.GET('/v1/public/plans', { signal }) : await client.GET('/v1/plans', { signal });
+      if (!data) throw error ?? new Error('plans');
+      return data;
+    },
     staleTime: 5 * 60_000,
   });
 }

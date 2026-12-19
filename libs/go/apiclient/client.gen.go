@@ -1209,6 +1209,33 @@ type CreateResult struct {
 	Entry   Entry `json:"entry"`
 }
 
+// CspReport Строка сводки для админки.
+type CspReport struct {
+	// Blocked Что заблокировано: `inline`, `eval`, `data`, `blob` или origin чужого адреса.
+	Blocked string `json:"blocked"`
+	Count   int64  `json:"count"`
+
+	// Directive Нарушенная директива (`script-src-elem`, `frame-src`…).
+	Directive string    `json:"directive"`
+	FirstSeen time.Time `json:"first_seen"`
+	Id        int64     `json:"id"`
+	LastSeen  time.Time `json:"last_seen"`
+
+	// Sample Начало кода, который не исполнился (до 80 знаков).
+	Sample string `json:"sample"`
+
+	// Section Раздел сайта: первый сегмент пути страницы.
+	Section string `json:"section"`
+
+	// Source Origin файла, из которого сработало, если браузер его сообщил.
+	Source string `json:"source"`
+}
+
+// CspReportList defines model for CspReportList.
+type CspReportList struct {
+	Items []CspReport `json:"items"`
+}
+
 // DayCalls Запросы к источнику за один день (UTC).
 type DayCalls struct {
 	// Api Запросы, на которые ждёт пользователь (поиск, карточка, франшиза).
@@ -2558,6 +2585,11 @@ type Pong struct {
 
 	// Service Имя сервиса по `X-Service-Token`.
 	Service string `json:"service"`
+}
+
+// PopularTitles defines model for PopularTitles.
+type PopularTitles struct {
+	Items []TitleBrief `json:"items"`
 }
 
 // PreCheckoutDecision defines model for PreCheckoutDecision.
@@ -5334,6 +5366,11 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
 	AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminCspReports Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
+	//
+	// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
+	AdminCspReports(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
 	// Corresponds with GET /v1/admin/features (the `AdminFeatures` operationId).
@@ -6636,6 +6673,15 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CspReportWithBody Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
+	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
+	// и испорченном теле. Тело — до 16 КБ.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/public/csp-report (the `CspReport` operationId).
+	CspReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPublicFranchise Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
 	//
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
@@ -6647,10 +6693,20 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
 	GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+	//
+	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+	//
+	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+	GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -7388,6 +7444,21 @@ func (c *Client) AdminSaveVibixSettingsWithBody(ctx context.Context, contentType
 // Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
 func (c *Client) AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminSaveVibixSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCspReports Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
+//
+// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
+func (c *Client) AdminCspReports(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCspReportsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -10770,6 +10841,25 @@ func (c *Client) ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
+// CspReportWithBody Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
+// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
+// и испорченном теле. Тело — до 16 КБ.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/public/csp-report (the `CspReport` operationId).
+func (c *Client) CspReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCspReportRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetPublicFranchise Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
 //
 // Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
@@ -10801,11 +10891,41 @@ func (c *Client) GetPublicTitlePage(ctx context.Context, id int64, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+//
+// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
 //
 // Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicSitemapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+//
+// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+func (c *Client) GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicPopularRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -12144,6 +12264,33 @@ func NewAdminSaveVibixSettingsRequestWithBody(server string, contentType string,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminCspReportsRequest constructs an http.Request for the AdminCspReports method
+func NewAdminCspReportsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/csp-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -18919,6 +19066,35 @@ func NewListPlansRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewCspReportRequestWithBody constructs an http.Request for the CspReport method, with any body, and a specified content type
+func NewCspReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/csp-report"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetPublicFranchiseRequest constructs an http.Request for the GetPublicFranchise method
 func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFranchiseParams) (*http.Request, error) {
 	var err error
@@ -19014,6 +19190,33 @@ func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error
 	return req, nil
 }
 
+// NewGetPublicPlansRequest constructs an http.Request for the GetPublicPlans method
+func NewGetPublicPlansRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/plans"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicSitemapRequest constructs an http.Request for the GetPublicSitemap method
 func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	var err error
@@ -19024,6 +19227,33 @@ func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/public/sitemap.xml"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicPopularRequest constructs an http.Request for the GetPublicPopular method
+func NewGetPublicPopularRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/popular"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19657,6 +19887,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
 	AdminSaveVibixSettingsWithResponse(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error)
+
+	// AdminCspReportsWithResponse Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
+	AdminCspReportsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCspReportsResponse, error)
 
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
@@ -21176,6 +21413,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPlansResponse, error)
 
+	// CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
+	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
+	// и испорченном теле. Тело — до 16 КБ.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/public/csp-report (the `CspReport` operationId).
+	CspReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CspReportResponse, error)
+
 	// GetPublicFranchiseWithResponse Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -21191,12 +21437,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
 	GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
 
+	// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
+
 	// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error)
+
+	// GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+	GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
 
 	// GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -22912,6 +23172,54 @@ func (r AdminSaveVibixSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminSaveVibixSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminCspReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CspReportList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminCspReportsResponse) GetJSON200() *CspReportList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminCspReportsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminCspReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminCspReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminCspReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminCspReportsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31300,6 +31608,47 @@ func (r ListPlansResponse) ContentType() string {
 	return ""
 }
 
+type CspReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r CspReportResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetBody returns the raw response body bytes
+func (r CspReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CspReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CspReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CspReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicFranchiseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -31396,6 +31745,54 @@ func (r GetPublicTitlePageResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicPlansResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PlanInfo
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicPlansResponse) GetJSON200() *[]PlanInfo {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicPlansResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicPlansResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicPlansResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicPlansResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicPlansResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicSitemapResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -31438,6 +31835,54 @@ func (r GetPublicSitemapResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicSitemapResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicPopularResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PopularTitles
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicPopularResponse) GetJSON200() *PopularTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicPopularResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicPopularResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicPopularResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicPopularResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicPopularResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32341,6 +32786,19 @@ func (c *ClientWithResponses) AdminSaveVibixSettingsWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseAdminSaveVibixSettingsResponse(rsp)
+}
+
+// AdminCspReportsWithResponse Сводка нарушений CSP по сигнатурам: свежие сверху (до 200). Шум расширений сюда не попадает.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
+func (c *ClientWithResponses) AdminCspReportsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCspReportsResponse, error) {
+	rsp, err := c.AdminCspReports(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCspReportsResponse(rsp)
 }
 
 // AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
@@ -35103,6 +35561,21 @@ func (c *ClientWithResponses) ListPlansWithResponse(ctx context.Context, reqEdit
 	return ParseListPlansResponse(rsp)
 }
 
+// CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
+// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
+// и испорченном теле. Тело — до 16 КБ.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/public/csp-report (the `CspReport` operationId).
+func (c *ClientWithResponses) CspReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CspReportResponse, error) {
+	rsp, err := c.CspReportWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCspReportResponse(rsp)
+}
+
 // GetPublicFranchiseWithResponse Состав франшизы без входа: тайтлы каталога в порядке выхода, без отметок дневника.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -35130,6 +35603,19 @@ func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context
 	return ParseGetPublicTitlePageResponse(rsp)
 }
 
+// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
+func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error) {
+	rsp, err := c.GetPublicPlans(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicPlansResponse(rsp)
+}
+
 // GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -35141,6 +35627,19 @@ func (c *ClientWithResponses) GetPublicSitemapWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetPublicSitemapResponse(rsp)
+}
+
+// GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
+func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error) {
+	rsp, err := c.GetPublicPopular(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicPopularResponse(rsp)
 }
 
 // GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
@@ -36417,6 +36916,39 @@ func ParseAdminSaveVibixSettingsResponse(rsp *http.Response) (*AdminSaveVibixSet
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminCspReportsResponse parses an HTTP response from a AdminCspReportsWithResponse call
+func ParseAdminCspReportsResponse(rsp *http.Response) (*AdminCspReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminCspReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CspReportList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest Problem
@@ -42487,6 +43019,35 @@ func ParseListPlansResponse(rsp *http.Response) (*ListPlansResponse, error) {
 	return response, nil
 }
 
+// ParseCspReportResponse parses an HTTP response from a CspReportWithResponse call
+func ParseCspReportResponse(rsp *http.Response) (*CspReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CspReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPublicFranchiseResponse parses an HTTP response from a GetPublicFranchiseWithResponse call
 func ParseGetPublicFranchiseResponse(rsp *http.Response) (*GetPublicFranchiseResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -42553,6 +43114,39 @@ func ParseGetPublicTitlePageResponse(rsp *http.Response) (*GetPublicTitlePageRes
 	return response, nil
 }
 
+// ParseGetPublicPlansResponse parses an HTTP response from a GetPublicPlansWithResponse call
+func ParseGetPublicPlansResponse(rsp *http.Response) (*GetPublicPlansResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicPlansResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PlanInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPublicSitemapResponse parses an HTTP response from a GetPublicSitemapWithResponse call
 func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -42573,6 +43167,39 @@ func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicPopularResponse parses an HTTP response from a GetPublicPopularWithResponse call
+func ParseGetPublicPopularResponse(rsp *http.Response) (*GetPublicPopularResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicPopularResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PopularTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

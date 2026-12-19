@@ -1,0 +1,16 @@
+.bloom { display: block; overflow: visible; }
+
+/* к концу прокрутки розовый смешивается с акцентом: цветок «вечереет» */
+.core { stop-color: color-mix(in srgb, var(--sakura) 20%, var(--on-fill)); }
+
+.mid { stop-color: color-mix(in srgb, var(--sakura) 55%, var(--on-fill)); }
+
+.edge { stop-color: color-mix(in srgb, var(--accent) var(--mix, 0%), var(--sakura)); }
+
+.petal { stroke: color-mix(in srgb, var(--on-fill) 35%, transparent); stroke-width: 1.2; }
+
+.stamen { stroke: color-mix(in srgb, var(--sakura) 45%, var(--bad-fill)); stroke-width: 1.4; stroke-linecap: round; }
+
+.anther { fill: var(--warn); }
+
+.pistil { fill: var(--sakura); }

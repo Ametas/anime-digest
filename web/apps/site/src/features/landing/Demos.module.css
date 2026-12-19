@@ -1,0 +1,152 @@
+/* Живые примеры гостевой главной: дневник первого экрана, демо возможностей, телефон с ботом. */
+.muted { color: var(--muted); font-size: 0.8em; }
+
+.sample { margin: 0; color: var(--faint); font-size: 0.6875rem; }
+
+.stack { display: grid; gap: 12px; align-content: start; }
+
+.enter { animation: rowIn var(--dur-slow) var(--out) backwards; }
+
+/* дневник первого экрана */
+/* пример дневника не растягивается на всю колонку широкого экрана */
+.stage { position: relative; display: grid; gap: 14px; width: 100%; max-width: 40rem; justify-self: center; animation: stageIn 0.9s var(--out) 0.35s backwards; }
+
+@keyframes stageIn {
+  from { opacity: 0; translate: 0 24px; }
+}
+
+.cont { display: grid; grid-template-columns: clamp(96px, 12vw, 132px) minmax(0, 1fr); gap: 18px; transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
+
+.cont:hover { translate: 0 -3px; border-color: var(--sakura); }
+
+.contCover { border-radius: var(--r-md); }
+
+.contBody { display: grid; gap: 10px; align-content: start; min-width: 0; }
+
+.status { justify-self: start; }
+
+.contTitle { margin: 0; font-family: var(--display); font-size: 1.45em; font-weight: 800; letter-spacing: -0.03em; }
+
+.stepper { position: relative; display: flex; align-items: center; gap: 10px; }
+
+.count { min-width: 4.5rem; font-family: var(--display); font-size: 1.15em; font-weight: 700; text-align: center; animation: pop var(--dur) var(--spring); }
+
+@keyframes pop {
+  from { scale: 0.7; opacity: 0.4; }
+}
+
+.sparks { position: absolute; top: 50%; right: 0; width: 34px; height: 0; pointer-events: none; }
+
+.sparks i { position: absolute; top: -3px; left: 14px; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--sakura); animation: spark 0.8s var(--out) forwards; }
+
+@keyframes spark {
+  to { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(0.4); }
+}
+
+.toast { display: flex; align-items: center; gap: 12px; margin-left: clamp(0px, 6vw, 48px); font-size: 0.875em; transition: translate var(--dur) var(--out); }
+
+.toast:hover { translate: -4px 0; }
+
+.toast div { display: grid; gap: 2px; }
+
+.toast small { color: var(--muted); }
+
+.dot { position: relative; flex: none; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--ok); }
+
+.dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--ok); animation: ping 2.2s var(--out) infinite; }
+
+@keyframes ping {
+  to { opacity: 0; scale: 2.8; }
+}
+
+.mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.mini li { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
+
+.mini li:hover { translate: 0 -3px; border-color: var(--accent); }
+
+.mini small { color: var(--muted); font-size: 0.72em; }
+
+.mini b { font-family: var(--display); font-size: 1.45em; }
+
+.mini .genre { font-size: 0.9375rem; line-height: 1.9; }
+
+/* строки демо: расписание, подбор, друзья */
+.rows { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+
+.row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); animation: rowIn var(--dur-slow) var(--out) backwards; animation-delay: calc(var(--i, 0) * 70ms); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out), background-color var(--dur) var(--out); }
+
+.row:hover { translate: 4px 0; border-color: var(--bd3); background: var(--s2); }
+
+@keyframes rowIn {
+  from { opacity: 0; translate: 0 8px; }
+}
+
+.thumb { width: 40px; border-radius: var(--r-sm); --cv-glyph: 1rem; --cv-label: 0; }
+
+.rowText { display: grid; gap: 2px; min-width: 0; font-size: 0.875em; }
+
+.rowText small { color: var(--muted); font-size: 0.86em; }
+
+.time { font-family: var(--display); font-weight: 700; }
+
+.score { font-family: var(--display); font-size: 1.125rem; }
+
+.ava { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-round); background: linear-gradient(135deg, var(--accent), var(--sakura)); color: var(--ink); font-weight: 800; }
+
+.ava[data-tone='1'] { background: linear-gradient(135deg, var(--ok), var(--accent)); }
+
+.ava[data-tone='2'] { background: linear-gradient(135deg, var(--warn), var(--sakura)); }
+
+/* маскот */
+.msg { display: grid; gap: 4px; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: var(--r-lg); font-size: 0.875em; line-height: 1.55; }
+
+.me { justify-self: end; background: var(--fill); color: var(--on-fill); }
+
+.bot { justify-self: start; min-height: 4.5rem; border: 1px solid var(--line); background: var(--s1); }
+
+.bot small { color: var(--sakura); font-size: 0.6875rem; font-weight: 700; }
+
+.caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--sakura); vertical-align: text-bottom; animation: blink 0.8s steps(2) infinite; }
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* что за аниме */
+.fit { justify-self: start; }
+
+.frame { aspect-ratio: 16 / 9; border-radius: var(--r-md); background: radial-gradient(circle at 30% 40%, color-mix(in srgb, var(--warn) 45%, transparent), transparent 45%), linear-gradient(160deg, var(--deep), var(--ink)); }
+
+.hit { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* телефон с ботом */
+.phone { position: relative; z-index: 2; display: grid; gap: 14px; align-content: start; min-height: clamp(26rem, 34vw, 38rem); margin-block: clamp(-7rem, -5vw, -2rem); padding: clamp(14px, 1.2vw, 22px); font-size: clamp(0.875rem, 0.75rem + 0.3vw, 1.0625rem); border: 1px solid var(--bd); border-radius: calc(var(--r-lg) * 2); background: var(--s1); box-shadow: var(--shadow-pop); rotate: -2deg; transition: rotate var(--dur-slow) var(--out), translate var(--dur-slow) var(--out); }
+
+.phone:hover { rotate: 0deg; translate: 0 -4px; }
+
+.chatHead { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+.chat { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.bubble { display: grid; gap: 4px; max-width: 92%; padding: 10px 12px; border-radius: var(--r-lg) var(--r-lg) var(--r-lg) var(--r-sm); background: var(--s2); font-size: 0.9em; animation: rowIn var(--dur-slow) var(--spring) backwards; }
+
+.kbd { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 6px; }
+
+.typing { display: inline-flex; gap: 4px; justify-self: start; padding: 10px 12px; border-radius: var(--r-lg); background: var(--s2); }
+
+.typing i { width: 6px; height: 6px; border-radius: var(--r-round); background: var(--muted); animation: dots 1s ease-in-out infinite; }
+
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes dots {
+  50% { opacity: 0.3; translate: 0 -3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage, .count, .sparks i, .dot::after, .row, .enter, .bubble, .caret, .typing i { animation: none; }
+  .cont, .toast, .mini li, .row, .phone { transition: none; }
+  .phone { rotate: none; }
+}

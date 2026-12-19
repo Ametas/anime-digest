@@ -1,0 +1,115 @@
+/* Гостевая главная: раскладка разделов, первый экран, фон с цветком. Цвета и движение — только токены. */
+/* на широком экране содержимое собрано в центр, но растёт вместе с окном: на больших мониторах блоки крупнее и свободнее */
+.landing { display: grid; gap: clamp(72px, 8vw, 168px); width: min(100%, var(--landing-max)); margin-inline: auto; padding-block: 12px 24px; font-size: clamp(1rem, 0.85rem + 0.25vw, 1.1875rem); }
+
+.section { display: grid; gap: clamp(22px, 1.6vw, 36px); min-width: 0; scroll-margin-top: 24px; }
+
+.head { display: grid; gap: 10px; max-width: 46rem; }
+
+.h2 { margin: 0; font-family: var(--display); font-size: clamp(1.5rem, 1rem + 2vw, 3.25rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; }
+
+.h3 { margin: 0; font-size: clamp(1.125rem, 0.9rem + 0.4vw, 1.5rem); }
+
+.lead { margin: 0; max-width: 44rem; color: var(--muted); font-size: clamp(0.9375rem, 0.82rem + 0.35vw, 1.25rem); line-height: 1.6; }
+
+.muted { margin: 0; color: var(--muted); font-size: 0.875em; line-height: 1.6; }
+
+.acts { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* первый экран */
+.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; min-height: min(78vh, 760px); }
+
+.heroText { display: grid; gap: 22px; align-content: center; }
+
+.h1 { margin: 0; font-family: var(--display); font-size: clamp(2rem, 1.1rem + 3.6vw, 5.5rem); font-weight: 800; letter-spacing: -0.05em; line-height: 1.04; }
+
+.word { display: inline-block; animation: word var(--dur-slow) var(--out) backwards; animation-delay: calc(var(--w) * 70ms + 80ms); }
+
+.word:nth-last-child(-n + 4) { background: linear-gradient(100deg, var(--fg), var(--sakura) 70%, var(--accent)); background-clip: text; color: transparent; }
+
+@keyframes word {
+  from { opacity: 0; filter: blur(6px); translate: 0 0.45em; }
+}
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 0.8125rem; }
+
+.facts li::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: var(--r-round); background: var(--sakura); vertical-align: middle; }
+
+.hint { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--faint); font-size: 0.75rem; }
+
+.hintDot { width: 18px; height: 28px; border: 1.5px solid var(--bd3); border-radius: var(--r-pill); position: relative; }
+
+.hintDot::after { content: ''; position: absolute; top: 5px; left: 50%; width: 3px; height: 6px; margin-left: -1.5px; border-radius: var(--r-pill); background: var(--sakura); animation: wheel 1.6s var(--out) infinite; }
+
+@keyframes wheel {
+  to { opacity: 0; translate: 0 10px; }
+}
+
+/* разделы */
+.cards { display: flex; flex-wrap: wrap; gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
+
+.tabs { overflow-x: auto; }
+
+.feat { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(20px, 3vw, 56px); margin-top: 16px; padding: clamp(18px, 2.4vw, 44px); border: 1px solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--s1) 82%, transparent); animation: featIn var(--dur-slow) var(--out); }
+
+/* неактивные вкладки Radix оставляет в дереве с `hidden`: своя раскладка не должна его перебивать */
+.feat[hidden] { display: none; }
+
+@keyframes featIn {
+  from { opacity: 0; translate: 0 10px; }
+}
+
+.featCopy { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.featDemo { min-width: 0; }
+
+.featAct { margin-top: auto; }
+
+.points { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 0.9em; }
+
+.points li { display: flex; gap: 10px; }
+
+.points li::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 0.45em; border-radius: var(--r-sm); background: linear-gradient(135deg, var(--sakura), var(--accent)); }
+
+/* Telegram: текст и телефон рядом, по центру; телефон крупный и может заходить на соседние разделы */
+.split { grid-template-columns: minmax(0, 1fr) minmax(0, clamp(22rem, 30vw, 34rem)); align-items: center; gap: clamp(24px, 5vw, 96px); width: min(100%, 84rem); margin-inline: auto; }
+
+.imp { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+
+.lift { height: 100%; }
+
+.impCard { display: grid; gap: 8px; height: 100%; padding: clamp(16px, 1.4vw, 28px); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
+
+.impCard:hover { translate: 0 -4px; border-color: var(--sakura); }
+
+.num { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 6px; border-radius: var(--r-round); background: linear-gradient(135deg, var(--sakura), var(--accent)); color: var(--ink); font-size: 0.8125rem; font-weight: 800; }
+
+.final { justify-items: center; padding-block: clamp(32px, 6vw, 72px); border-radius: var(--r-lg); background: radial-gradient(60% 80% at 50% 0%, color-mix(in srgb, var(--sakura) 18%, transparent), transparent); text-align: center; }
+
+.finalBody { display: grid; gap: 14px; justify-items: center; }
+
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: 0.75rem; }
+
+/* фон: цветок, лепестки, полоса прокрутки */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+
+.bloomAt { position: absolute; top: 0; left: 0; translate: calc(var(--bx) * 1vw - 50%) calc(var(--by) * 1vh - 50%); scale: var(--bs); }
+
+.bloom { width: clamp(220px, 34vw, 520px); opacity: 0.32; filter: drop-shadow(0 0 40px color-mix(in srgb, var(--sakura) 35%, transparent)); animation: bob 6s ease-in-out infinite alternate; }
+
+@keyframes bob {
+  to { translate: 0 14px; rotate: 6deg; }
+}
+
+.progress { position: fixed; inset: 0 0 auto; z-index: 3; height: 2px; background: linear-gradient(90deg, var(--sakura), var(--accent)); transform: scaleX(var(--sp)); transform-origin: left; pointer-events: none; }
+
+@media (max-width: 900px) {
+  .hero, .feat, .split { grid-template-columns: minmax(0, 1fr); }
+  .hero { min-height: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word, .feat, .bloom, .hintDot::after { animation: none; }
+  .impCard { transition: none; }
+  .impCard:hover { translate: none; }
+}
