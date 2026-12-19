@@ -183,7 +183,6 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 | `events.hub` | `user.blocked_bot` | пользователь заблокировал бота или вышел из чата | `bot_code`, `reason` (`blocked`/`left`) |
 | `events.hub` | `user.unblocked_bot` | пользователь вернулся к боту после блокировки | `bot_code` |
 | `events.hub` | `referral.attributed` | новый пользователь пришёл по приглашению | `referrer_user_id` |
-| `events.hub` | `hub.confirm_request` | сайт просит подтвердить опасное действие (выйти везде, открыть админку); бот хаба присылает запрос с кнопками (адресное, если бот может написать первым) | `id`, `action`, `ip`, `device`, `chat_id`, `lang` |
 | `events.billing` | `subscription.activated` | подписка началась (оплата, выдача админом, награда за приглашение) | `subscription_id`, `plan`, `source` (`grant`/`referral`), `starts_at`, `ends_at` |
 | `events.billing` | `subscription.renewed` | автопродление | `subscription_id`, `plan`, … |
 | `events.billing` | `subscription.canceled` | отключено автопродление, подписка отозвана или возвращена | `subscription_id`, `plan`, `reason` (`user`, `telegram`, `renewal_failed`, `refunded`, `admin_revoked`), `ends_at` |
