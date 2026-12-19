@@ -1,6 +1,5 @@
 //! Один сигнал на пятиминутный интервал для всех реплик. Вне окна публикации
-//! будим бота только для обновлений текущего закрепа или восстановления очереди.
-use crate::services::events;
+//! будим API только для обновлений текущего закрепа или восстановления очереди.
 use chrono::Utc;
 use sqlx::PgPool;
 use std::time::Duration;
@@ -15,14 +14,16 @@ pub async fn tick(db: &PgPool) -> anyhow::Result<bool> {
          )
          update hub.digest_settings s set last_tick=c.slot from clock c
          where (s.last_tick is null or s.last_tick<c.slot)
-           and (exists(select 1 from hub.channel_digest where state='queued')
+           and (exists(select 1 from hub.channel_digest where state in ('queued','preparing','ready') and channel is null)
                 or (s.enabled and c.msk::time>=time '08:40'
                     and (c.msk::time<time '10:00'
                          or exists(select 1 from hub.channel_digest d
-                                   where d.day=c.msk::date and d.state in ('published','pin','unpin')))))"
+                                   where d.day=c.msk::date and d.state in ('published','edit_ready','pin','unpin')))))"
     ).execute(&mut *tx).await?.rows_affected()>0;
     if due {
-        events::emit(&mut tx, "digest.ready", None, serde_json::json!({})).await?;
+        sqlx::query("select pg_notify('channel_digest','')")
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     Ok(due)

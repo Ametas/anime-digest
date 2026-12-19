@@ -1,9 +1,11 @@
 //! Утренний выпуск. Снимок для проверки неизменяем до публикации.
 //! Не повторяем отправку вслепую при потере ответа Telegram.
 mod editorial;
+mod preparation;
 use crate::{error::ApiError, services::events};
 use chrono::NaiveDate;
 use editorial::{AUTHORS, author, render};
+pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
@@ -17,6 +19,7 @@ pub struct DigestStatus {
     pub enabled: bool,
     pub test_state: Option<String>,
     pub test_generated: bool,
+    pub test_seconds: Option<i32>,
     pub preview: Option<String>,
     pub daily_state: Option<String>,
 }
@@ -40,6 +43,7 @@ pub struct DigestReply {
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct DigestTask {
     pub markdown: Option<String>,
+    pub cover_base64: Option<String>,
     pub id: i64,
     pub state: String,
     pub author: String,
@@ -49,10 +53,10 @@ pub struct DigestTask {
 }
 
 pub async fn status(db: &PgPool) -> Result<DigestStatus, ApiError> {
-    Ok(sqlx::query_as("select enabled, t.state test_state,t.caption preview, t.remark is not null test_generated,
+    Ok(sqlx::query_as("select enabled, floor(extract(epoch from (coalesce(t.finished_at,now())-t.started_at)))::int test_seconds, t.state test_state,t.caption preview, t.remark is not null test_generated,
  (select state from hub.channel_digest where day=(now() at time zone 'Europe/Moscow')::date and channel is not null) daily_state
  from hub.digest_settings left join lateral
- (select state,caption,remark from hub.channel_digest where channel is null order by id desc limit 1) t on true").fetch_one(db).await?)
+ (select state,caption,remark,started_at,finished_at from hub.channel_digest where channel is null order by id desc limit 1) t on true").fetch_one(db).await?)
 }
 pub async fn save(db: &PgPool, actor: &str, body: DigestSettings) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
@@ -118,16 +122,11 @@ pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), A
     if !AUTHORS.iter().any(|a| a.name == by) {
         return Err(ApiError::invalid("unknown author"));
     }
-    let rows = schedule(&mut tx, day).await?;
-    let edition = render(day, by, &rows, None);
     sqlx::query(
-        "insert into hub.channel_digest(day,author,caption,state,markdown,draft_rows) values($1,$2,$3,'queued',$4,$5)",
+        "insert into hub.channel_digest(day,author,caption,state) values($1,$2,'','queued')",
     )
     .bind(day)
     .bind(by)
-    .bind(edition.plain)
-    .bind(edition.markdown)
-    .bind(sqlx::types::Json(rows))
     .execute(&mut *tx)
     .await?;
     events::audit(
@@ -180,7 +179,7 @@ pub async fn exchange_at(
             if claim.is_none() {
                 claim = sqlx::query_as(
                     "select id, 'testing'::text from hub.channel_digest
-                     where state='queued' order by id limit 1",
+                     where state='ready' and channel is null order by id limit 1",
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -188,7 +187,7 @@ pub async fn exchange_at(
             if let Some((id, state)) = claim {
                 task=Some(sqlx::query_as(
                     "update hub.channel_digest set state=$2, checked_at=now() where id=$1
-                     returning id, state, author, caption, markdown, to_char(day,'DD.MM.YYYY') date_label,
+                     returning case when state not in ('pinning','unpinning') then replace(encode(cover,'base64'),chr(10),'') end cover_base64,id, state, author, caption, markdown, to_char(day,'DD.MM.YYYY') date_label,
                      coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id"
                 ).bind(id).bind(state).fetch_one(&mut *tx).await?);
             }
@@ -238,7 +237,7 @@ async fn acknowledge(db: &mut PgConnection, r: &DigestRequest) -> Result<bool, A
          set state=case when $4<=0 then 'failed'
                         when $3='unpin' and previous_id is null then 'published' else $3 end,
              message_id=case when state='publishing' and $4>0 then $4 else message_id end,
-             checked_at=now(),draft_rows=null
+             checked_at=now(),draft_rows=null,cover=case when state='testing' or $4<=0 then null else cover end
          where id=$1 and state=$2 and (channel=$5 or channel is null)",
     )
     .bind(r.id)
@@ -257,91 +256,29 @@ async fn daily(
     minute: i32,
     channel: i64,
 ) -> Result<Option<(i64, String)>, ApiError> {
-    #[derive(FromRow)]
-    struct Daily {
-        id: i64,
-        state: String,
-        author: String,
-        markdown: Option<String>,
-        remark: Option<String>,
-    }
-    let row=sqlx::query_as::<_,Daily>(
-        "select id,state,author,markdown,remark from hub.channel_digest where day=$1 and channel=$2"
-    ).bind(day).bind(channel).fetch_optional(&mut *db).await?;
-    let Some(Daily {
-        id,
-        state,
-        author: by,
-        markdown: old,
-        remark,
-    }) = row
-    else {
-        if minute >= 600 {
-            return Ok(None);
-        }
-        let rows = schedule(db, day).await?;
-        if rows.is_empty() {
-            return Ok(None);
-        }
-        let by = author(day);
-        let edition = render(day, by, &rows, None);
-        let id = sqlx::query_scalar(
-            "insert into hub.channel_digest(day,channel,state,author,caption,markdown,draft_rows,previous_id)
-             values($1,$2,'reviewing',$3,$4,$5,$6,
-                (select message_id from hub.channel_digest where channel=$2 and day<$1
-                 and message_id is not null order by day desc limit 1))
-             on conflict do nothing returning id",
-        )
-        .bind(day)
-        .bind(channel)
-        .bind(by)
-        .bind(edition.plain)
-        .bind(edition.markdown)
-        .bind(sqlx::types::Json(rows))
-        .fetch_optional(db)
-        .await?;
-        return Ok(id.map(|id| (id, "reviewing".into())));
+    let row: Option<(i64, String)> =
+        sqlx::query_as("select id,state from hub.channel_digest where day=$1 and channel=$2")
+            .bind(day)
+            .bind(channel)
+            .fetch_optional(db)
+            .await?;
+    let Some((id, state)) = row else {
+        return Ok(None);
     };
     let action = match state.as_str() {
+        "ready" if minute < 600 => "reviewing",
         "approved" if (540..600).contains(&minute) => "publishing",
         "pin" => "pinning",
         "unpin" => "unpinning",
-        "published" if old.is_some() => {
-            let rows = schedule(db, day).await?;
-            if rows.is_empty() {
-                return Ok(None);
-            }
-            let edition = render(day, &by, &rows, remark.as_deref());
-            if Some(&edition.markdown) == old.as_ref() {
-                return Ok(None);
-            }
-            sqlx::query("update hub.channel_digest set caption=$2,markdown=$3 where id=$1")
-                .bind(id)
-                .bind(edition.plain)
-                .bind(edition.markdown)
-                .execute(db)
-                .await?;
-            "editing"
-        }
+        "edit_ready" => "editing",
         _ => return Ok(None),
     };
     Ok(Some((id, action.into())))
 }
 
 async fn wake(db: &mut PgConnection) -> Result<(), ApiError> {
-    events::emit(db, "digest.ready", None, serde_json::json!({})).await?;
+    sqlx::query("select pg_notify('channel_digest','')")
+        .execute(db)
+        .await?;
     Ok(())
-}
-
-/// Дорабатываем только впервые выданный черновик. Публикация забирает одобренный снимок.
-pub async fn delivery(
-    db: &PgPool,
-    llm: &crate::services::llm::Llm,
-    r: DigestRequest,
-) -> Result<DigestReply, ApiError> {
-    let mut reply = exchange(db, r).await?;
-    if let Some(task) = reply.task.as_mut() {
-        editorial::personalize(db, llm, task).await?;
-    }
-    Ok(reply)
 }
