@@ -1,0 +1,19 @@
+/* строки меню «Ещё»: вся строка — ссылка, иконка и подпись; текущий раздел подсвечен */
+.list { display: grid; gap: 4px; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--dur-fast);
+}
+
+.row:hover { background: var(--s2); }
+
+.row[aria-current='page'] { background: var(--fill); color: var(--on-fill); }

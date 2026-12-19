@@ -6,6 +6,7 @@ import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
 import styles from './Layout.module.css';
 import { GuestLayout } from './GuestLayout';
+import { MoreMenu } from './MoreMenu';
 import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
 
@@ -29,6 +30,7 @@ export function Layout() {
       <Rail />
       <TitleSheetHost />
       <SettingsHost />
+      <MoreMenu />
       <div className={styles.main}>
         <div className={styles.wrap}>
           <Outlet />

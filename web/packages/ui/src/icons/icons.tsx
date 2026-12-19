@@ -21,6 +21,10 @@ export const SparkIcon = () => <Icon><path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19
 /** Рекомендации: сердце. */
 export const HeartIcon = () => <Icon><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" /></Icon>;
 export const ShieldIcon = () => <Icon><path d="M12 3l7 3v5.5c0 4.4-2.9 7.7-7 9.5-4.1-1.8-7-5.1-7-9.5V6l7-3z" /><path d="M9 12l2.2 2.2L15.5 10" /></Icon>;
+/** «Ещё»: остальные разделы, не поместившиеся в нижнюю панель на узком экране. */
+export const MoreIcon = () => <Icon><circle cx="5.5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18.5" cy="12" r="1.4" /></Icon>;
+/** Тариф: бриллиант. */
+export const PlanIcon = () => <Icon><path d="M7 4h10l4 5-9 11L3 9z" /><path d="M3 9h18M9.5 9L12 20l2.5-11M7 4l2.5 5L12 4l2.5 5L17 4" /></Icon>;
 export const SettingsIcon = () => <Icon><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></Icon>;
 export const SunIcon = () => <Icon><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9" /></Icon>;
 export const MoonIcon = () => <Icon><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7z" /></Icon>;

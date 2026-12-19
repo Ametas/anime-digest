@@ -43,7 +43,10 @@
 
 .link:hover { color: var(--fg); transform: scale(1.12); }
 .link:active { transform: scale(0.9); }
-.link[aria-current='page'] { color: var(--on-fill); }
+.link[aria-current='page'], .link[data-current] { color: var(--on-fill); }
+
+/* «Ещё» — только на узком экране */
+.more { display: none; }
 
 /* подпись-«облачко» справа от иконки */
 .link::after {
@@ -66,11 +69,14 @@
 
 .link:hover::after, .link:focus-visible::after { opacity: 1; translate: 0 -50%; }
 
+/* узкий экран: панель снизу во всю ширину, главные разделы и «Ещё» поровну по ширине; остальное — в меню «Ещё» */
 @media (max-width: 45rem) {
-  .rail { top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 50%; flex-direction: row; gap: 10px; padding: 8px 12px; translate: -50% 0; }
+  .rail { top: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); flex-direction: row; gap: 0; padding: 6px; translate: none; }
   .rail .logo { display: none; }
-  .nav, .group { grid-auto-flow: column; align-items: center; }
-  .sep { width: 1px; height: 22px; margin: 0 4px; }
+  .nav { display: flex; flex: 1; align-items: center; justify-content: space-around; }
+  .group { display: contents; }
+  .sep, .extra { display: none; }
+  .more { display: grid; }
   .link::after { display: none; }
 }
 
