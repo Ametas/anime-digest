@@ -178,7 +178,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     };
     let (jpeg, remark) = tokio::join!(
         cover(bin, &by, day),
-        editorial::personalize(db, llm, id, &by, &rows)
+        editorial::personalize(db, llm, id, day, &by, &rows)
     );
     let jpeg = match jpeg {
         Ok(bytes) => bytes,
