@@ -197,6 +197,7 @@ services:
     restart: unless-stopped
     networks: [core, edge]
     environment:
+      VIBIX_FRAME_ORIGIN: ${VIBIX_FRAME_ORIGIN:-}
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
@@ -293,6 +294,7 @@ services:
       # Синхронизация, расписание и импорт ходят в источники через общий лимитер (состояние в Redis, общее с API).
       <<: *catalog-env
       # false — воркер не обращается ни к одному источнику (оффлайн-стенд, CI).
+      VIBIX_API_TOKEN: ${VIBIX_API_TOKEN:-}
       CATALOG_SYNC_ENABLED: ${CATALOG_SYNC_ENABLED:-true}
       DUB_NOTIFY_INTERVAL_SECS: ${DUB_NOTIFY_INTERVAL_SECS:-}
       DUB_NOTIFY_BATCH: ${DUB_NOTIFY_BATCH:-}
@@ -343,6 +345,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+      VIBIX_FRAME_ORIGIN: "${VIBIX_FRAME_ORIGIN:-'none'}"
       IMG_HOSTS: ${IMG_HOSTS:-}
       SITE_INDEXING: ${SITE_INDEXING:-false}
     volumes:

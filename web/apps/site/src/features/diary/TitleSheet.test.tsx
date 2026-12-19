@@ -22,7 +22,7 @@ interface Call { method: string; path: string; body: unknown }
 /** Ссылка «где смотрю» у записи 1: состояние фальшивого API (задаётся и читается тестами). */
 const link: { current: null | { url: string; host: string; status: string; updated_at: string }; reject: number | null } = { current: null, reject: null };
 
-function fakeApi(detail?: Promise<Response>) {
+function fakeApi(detail?: Promise<Response>, player = false) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -30,6 +30,7 @@ function fakeApi(detail?: Promise<Response>) {
     calls.push({ method: req.method, path, body: req.method === 'GET' ? null : await req.clone().json().catch(() => null) });
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     switch (`${req.method} ${path}`) {
+      case 'GET /v1/me/diary/links': return ok({ items: [], players: player ? [{ title_id: 1, season: 1, iframe_url: 'https://player.example/series/1' }] : [] });
       case 'GET /v1/me': return ok({ user_id: 1, timezone: 'UTC' });
       case 'GET /v1/me/diary/entries': return ok({ items: [entry] });
       case 'GET /v1/me/diary/entries/1': return detail ?? ok(entry);
@@ -81,6 +82,22 @@ async function renderAt(url: string, withContinue = false) {
 afterEach(() => { vi.unstubAllGlobals(); link.current = null; link.reject = null; });
 
 describe('шторка карточки тайтла', () => {
+  it('открывает только iframe провайдера и сохраняет его при переключении кинотеатра', async () => {
+    fakeApi(undefined, true);
+    await renderAt('/?title=1');
+    const name = 'Смотреть Данданн в Vibix';
+    const button = await screen.findByRole('button', { name }, { timeout: 5000 });
+    expect(screen.queryByTitle(name)).toBeNull();
+    await userEvent.click(button);
+    const frame = screen.getByTitle(name);
+    expect(frame).toHaveAttribute('src', 'https://player.example/series/1');
+    await userEvent.click(screen.getByRole('button', { name: 'Кинотеатр' }));
+    expect(screen.getByRole('dialog', { name }).className).toMatch(/viewport/);
+    expect(screen.getByTitle(name)).toBe(frame);
+    await userEvent.click(screen.getByRole('button', { name: 'Закрыть плеер' }));
+    expect(screen.queryByTitle(name)).toBeNull();
+  });
+
   it('показывает открытую запись до ответа API, затем заменяет её актуальной', async () => {
     let finish!: (response: Response) => void;
     const calls = fakeApi(new Promise<Response>((resolve) => { finish = resolve; }));

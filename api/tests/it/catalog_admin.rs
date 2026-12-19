@@ -425,3 +425,45 @@ async fn franchise_coverage_counts_visible_titles_flags_and_needs_the_admin_scop
     assert_eq!(shiki["titles"], 4);
     assert_eq!(shiki["franchise_keys"], 1);
 }
+
+#[sqlx::test]
+async fn vibix_settings_are_admin_only_validated_and_audited(pool: PgPool) {
+    let app = TestApp::with_vars(pool, PROVIDERS).await;
+    let path = "/v1/admin/catalog/vibix";
+    let initial = json!({"enabled":true,"page_size":100,"interval_secs":60});
+    let changed = json!({"enabled":false,"page_size":25,"interval_secs":300});
+    for method in [Method::GET, Method::PUT] {
+        let response = app
+            .call(method, path, Some(TOK_DIARY), None, Some(changed.clone()))
+            .await;
+        assert_eq!(response.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(admin(&app, Method::GET, path, None).await.body, initial);
+    for (field, value) in [
+        ("page_size", 0),
+        ("page_size", 101),
+        ("interval_secs", 29),
+        ("interval_secs", 86401),
+    ] {
+        let mut bad = changed.clone();
+        bad[field] = json!(value);
+        assert_eq!(
+            admin(&app, Method::PUT, path, Some(bad)).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        admin(&app, Method::PUT, path, Some(changed.clone()))
+            .await
+            .body,
+        changed
+    );
+    assert_eq!(admin(&app, Method::GET, path, None).await.body, changed);
+    let audit: Vec<(Value, Value)> = sqlx::query_as(
+        "select before_data, after_data from hub.audit_log where action='catalog.vibix_settings'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(audit, vec![(initial, changed)]);
+}

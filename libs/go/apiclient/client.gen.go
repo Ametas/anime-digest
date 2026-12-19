@@ -1277,6 +1277,13 @@ type DiaryFranchise struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// DiaryPlayer defines model for DiaryPlayer.
+type DiaryPlayer struct {
+	IframeUrl string `json:"iframe_url"`
+	Season    int32  `json:"season"`
+	TitleId   int64  `json:"title_id"`
+}
+
 // DiarySettings defines model for DiarySettings.
 type DiarySettings struct {
 	// GroupFranchises Группировать сезоны одной франшизы в списке дневника (по умолчанию да).
@@ -4280,6 +4287,13 @@ type UserListItem struct {
 // Verdict defines model for Verdict.
 type Verdict string
 
+// VibixSettings defines model for VibixSettings.
+type VibixSettings struct {
+	Enabled      bool  `json:"enabled"`
+	IntervalSecs int32 `json:"interval_secs"`
+	PageSize     int32 `json:"page_size"`
+}
+
 // VocabEntry defines model for VocabEntry.
 type VocabEntry struct {
 	Key string `json:"key"`
@@ -4302,6 +4316,9 @@ type WatchLink struct {
 // WatchLinks defines model for WatchLinks.
 type WatchLinks struct {
 	Items []TitleWatchLink `json:"items"`
+
+	// Players Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают.
+	Players *[]DiaryPlayer `json:"players,omitempty"`
 }
 
 // ArtParams defines parameters for Art.
@@ -4728,6 +4745,9 @@ type CatalogPurgeJSONRequestBody = PurgeBody
 
 // CatalogUnlinkJSONRequestBody defines body for CatalogUnlink for application/json ContentType.
 type CatalogUnlinkJSONRequestBody = UnlinkBody
+
+// AdminSaveVibixSettingsJSONRequestBody defines body for AdminSaveVibixSettings for application/json ContentType.
+type AdminSaveVibixSettingsJSONRequestBody = VibixSettings
 
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
@@ -5294,6 +5314,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
 	CatalogUnlink(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVibixSettings Текущие параметры синхронизации каталога видео.
+	//
+	// Corresponds with GET /v1/admin/catalog/vibix (the `AdminVibixSettings` operationId).
+	AdminVibixSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveVibixSettingsWithBody Изменить частоту и размер страниц без перезапуска воркера.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+	AdminSaveVibixSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveVibixSettings Изменить частоту и размер страниц без перезапуска воркера.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+	AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
@@ -7300,6 +7339,55 @@ func (c *Client) CatalogUnlinkWithBody(ctx context.Context, contentType string, 
 // Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
 func (c *Client) CatalogUnlink(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCatalogUnlinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVibixSettings Текущие параметры синхронизации каталога видео.
+//
+// Corresponds with GET /v1/admin/catalog/vibix (the `AdminVibixSettings` operationId).
+func (c *Client) AdminVibixSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVibixSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveVibixSettingsWithBody Изменить частоту и размер страниц без перезапуска воркера.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+func (c *Client) AdminSaveVibixSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveVibixSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveVibixSettings Изменить частоту и размер страниц без перезапуска воркера.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+func (c *Client) AdminSaveVibixSettings(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveVibixSettingsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11984,6 +12072,73 @@ func NewCatalogUnlinkRequestWithBody(server string, contentType string, body io.
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminVibixSettingsRequest constructs an http.Request for the AdminVibixSettings method
+func NewAdminVibixSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/vibix"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminSaveVibixSettingsRequest calls the generic AdminSaveVibixSettings builder with application/json body
+func NewAdminSaveVibixSettingsRequest(server string, body AdminSaveVibixSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminSaveVibixSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminSaveVibixSettingsRequestWithBody constructs an http.Request for the AdminSaveVibixSettings method, with any body, and a specified content type
+func NewAdminSaveVibixSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/catalog/vibix"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -19482,6 +19637,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/catalog/unlink (the `CatalogUnlink` operationId).
 	CatalogUnlinkWithResponse(ctx context.Context, body CatalogUnlinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CatalogUnlinkResponse, error)
 
+	// AdminVibixSettingsWithResponse Текущие параметры синхронизации каталога видео.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/catalog/vibix (the `AdminVibixSettings` operationId).
+	AdminVibixSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminVibixSettingsResponse, error)
+
+	// AdminSaveVibixSettingsWithBodyWithResponse Изменить частоту и размер страниц без перезапуска воркера.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+	AdminSaveVibixSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error)
+
+	// AdminSaveVibixSettingsWithResponse Изменить частоту и размер страниц без перезапуска воркера.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+	AdminSaveVibixSettingsWithResponse(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error)
+
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -22633,6 +22809,109 @@ func (r CatalogUnlinkResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CatalogUnlinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVibixSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VibixSettings
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVibixSettingsResponse) GetJSON200() *VibixSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVibixSettingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVibixSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVibixSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVibixSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVibixSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminSaveVibixSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VibixSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminSaveVibixSettingsResponse) GetJSON200() *VibixSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminSaveVibixSettingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminSaveVibixSettingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminSaveVibixSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminSaveVibixSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminSaveVibixSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminSaveVibixSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32025,6 +32304,45 @@ func (c *ClientWithResponses) CatalogUnlinkWithResponse(ctx context.Context, bod
 	return ParseCatalogUnlinkResponse(rsp)
 }
 
+// AdminVibixSettingsWithResponse Текущие параметры синхронизации каталога видео.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/catalog/vibix (the `AdminVibixSettings` operationId).
+func (c *ClientWithResponses) AdminVibixSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminVibixSettingsResponse, error) {
+	rsp, err := c.AdminVibixSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVibixSettingsResponse(rsp)
+}
+
+// AdminSaveVibixSettingsWithBodyWithResponse Изменить частоту и размер страниц без перезапуска воркера.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+func (c *ClientWithResponses) AdminSaveVibixSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error) {
+	rsp, err := c.AdminSaveVibixSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveVibixSettingsResponse(rsp)
+}
+
+// AdminSaveVibixSettingsWithResponse Изменить частоту и размер страниц без перезапуска воркера.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/catalog/vibix (the `AdminSaveVibixSettings` operationId).
+func (c *ClientWithResponses) AdminSaveVibixSettingsWithResponse(ctx context.Context, body AdminSaveVibixSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveVibixSettingsResponse, error) {
+	rsp, err := c.AdminSaveVibixSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveVibixSettingsResponse(rsp)
+}
+
 // AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -36015,6 +36333,79 @@ func ParseCatalogUnlinkResponse(rsp *http.Response) (*CatalogUnlinkResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UnlinkResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVibixSettingsResponse parses an HTTP response from a AdminVibixSettingsWithResponse call
+func ParseAdminVibixSettingsResponse(rsp *http.Response) (*AdminVibixSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVibixSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VibixSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminSaveVibixSettingsResponse parses an HTTP response from a AdminSaveVibixSettingsWithResponse call
+func ParseAdminSaveVibixSettingsResponse(rsp *http.Response) (*AdminSaveVibixSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminSaveVibixSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VibixSettings
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

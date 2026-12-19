@@ -313,8 +313,15 @@ export function useWatchLink(titleId: number) {
 export function useWatchLinkOf(titleId: number) {
   return useQuery({
     queryKey: [...KEY, 'links'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/links')).data!.items,
-    select: (items) => items.find((l) => l.title_id === titleId) ?? null,
+    queryFn: async () => {
+      const { items, players } = (await createSiteClient().GET('/v1/me/diary/links')).data!;
+      // Индекс общий для всех карточек. При перерисовке не обходим весь дневник заново.
+      const byTitle: Record<number, { link?: typeof items[number]; player?: components['schemas']['DiaryPlayer'] }> = {};
+      for (const link of items) byTitle[link.title_id] = { link };
+      for (const player of players ?? []) byTitle[player.title_id] = { ...byTitle[player.title_id], player };
+      return byTitle;
+    },
+    select: (byTitle) => byTitle[titleId] ?? null,
     staleTime: 60_000,
   });
 }

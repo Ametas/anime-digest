@@ -17,6 +17,7 @@ pub mod friends;
 pub mod import;
 pub mod notify;
 pub mod outbox;
+pub mod vibix;
 
 use std::{
     future::Future,
@@ -234,6 +235,7 @@ pub async fn run(
     // Переключатели из админки сильнее `.env`: применяем до первой задачи, дальше их обновляет задача `provider_switches`.
     crate::services::providers::switches::apply(&db, registry.config()).await?;
     tracing::info!(enabled = ?registry.config().enabled_codes(), "catalog providers");
+    let vibix = vibix::Sync::from_env(cfg.catalog_sync_enabled)?;
     let stats = Stats::default();
     let uncounted = AtomicU64::new(0);
     let cfg = &cfg;
@@ -248,6 +250,8 @@ pub async fn run(
 
     tokio::join!(
         j.publish_outbox(redis),
+        j.every("vibix", Duration::from_secs(5), &stats.catalog, || vibix
+            .tick(db)),
         j.every(
             "subscription_expirer",
             cfg.expire_interval,
