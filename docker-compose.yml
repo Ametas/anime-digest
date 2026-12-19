@@ -459,8 +459,6 @@ services:
       HUB_SUPPORT_CONTACT: ${HUB_SUPPORT_CONTACT:-}
       HUB_TERMS_URL: ${HUB_TERMS_URL:-}
       HUB_RICH_MESSAGES: ${HUB_RICH_MESSAGES:-true}
-      # доменный стрим хаба: запросы подтверждения действий сайта (hub.confirm_request)
-      HUB_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.hub
       # true — тестовая среда Telegram (ручная проверка оплаты, см. docs/hub-telegram-test-checklist.md).
       TELEGRAM_TEST_ENV: ${TELEGRAM_TEST_ENV:-false}
 

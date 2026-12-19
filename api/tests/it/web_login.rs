@@ -516,7 +516,7 @@ async fn logout_revokes_one_session_and_logout_all_revokes_every_one_of_the_user
         StatusCode::OK
     );
 
-    // выход везде: без подтверждения в боте хаба — 428, сессии целы
+    // выход везде: вторая сессия того же пользователя тоже отозвана, чужая цела
     let r = app
         .web(
             Method::POST,
@@ -526,16 +526,7 @@ async fn logout_revokes_one_session_and_logout_all_revokes_every_one_of_the_user
             None,
         )
         .await;
-    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", r.body);
-    assert_eq!(
-        app.web(Method::GET, "/v1/me", Some(&b), &[], None)
-            .await
-            .status,
-        StatusCode::OK
-    );
-    // после «Подтвердить»: вторая сессия того же пользователя тоже отозвана, чужая цела
-    let r = app.send_confirmed("/v1/auth/logout-all", &b, 4250).await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert_eq!(
         app.web(Method::GET, "/v1/me", Some(&b), &[], None)
             .await

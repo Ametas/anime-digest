@@ -29,10 +29,7 @@ use crate::{
         web::{self, LOGIN_STATE_COOKIE, SESSION_COOKIE},
     },
     error::{ApiError, Problem},
-    services::{
-        confirm::{self, ConfirmAction},
-        users,
-    },
+    services::users,
     state::AppState,
 };
 
@@ -280,8 +277,6 @@ pub async fn logout(
         (status = 204, description = "Все сессии пользователя отозваны"),
         (status = 401, body = Problem, content_type = "application/problem+json"),
         (status = 403, body = Problem, content_type = "application/problem+json"),
-        (status = 428, description = "Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`)", body = Problem, content_type = "application/problem+json"),
-        (status = 429, body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn logout_all(
@@ -295,15 +290,6 @@ pub async fn logout_all(
         .resolve(token)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    // Выйти везде — и закрыть сессии хозяина на других устройствах: только после «Подтвердить» в боте хаба (S2).
-    confirm::require(
-        &state,
-        &headers,
-        current.user_id,
-        token,
-        ConfirmAction::LogoutAll,
-    )
-    .await?;
     sessions.revoke_all(current.user_id).await?;
     state.admin_sessions().revoke_all(current.user_id).await?;
     Ok(no_content_cookies(vec![

@@ -9,7 +9,6 @@ mod arena;
 mod catalog;
 mod catalog_admin;
 mod common;
-mod confirmations;
 mod csp_reports;
 mod db;
 mod deepseek;

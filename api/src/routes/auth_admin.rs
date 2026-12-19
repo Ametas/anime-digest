@@ -24,7 +24,6 @@ use crate::{
         web::{self, ADMIN_COOKIE, SESSION_COOKIE},
     },
     error::{ApiError, Problem},
-    services::confirm::{self, ConfirmAction},
     state::AppState,
 };
 
@@ -156,8 +155,7 @@ pub async fn status(
         .into_response())
 }
 
-/// Повышение сессии подтверждением сайтовой сессии администратора и «Подтвердить» в боте хаба. Альтернатива входу по passkey: наличие ключей
-/// этот способ не закрывает.
+/// Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.
 #[utoipa::path(
     post,
     path = "/v1/auth/access/session",
@@ -168,7 +166,6 @@ pub async fn status(
         (status = 204, description = "Админская сессия открыта: cookie `__Host-admin`"),
         (status = 403, description = "Нет заголовка `X-Requested-With: anime-hub` или чужой Origin", body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "Не вошёл, не администратор или вход в админку не настроен", body = Problem, content_type = "application/problem+json"),
-        (status = 428, description = "Нужно подтверждение в боте хаба: повторить с `X-Confirmation` после «Подтвердить» (`extra.id`, `extra.bot_url`)", body = Problem, content_type = "application/problem+json"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -182,16 +179,6 @@ pub async fn session(
         .check("admin-login", &web::client_ip(&headers), 30)
         .await?;
     let admin = site_admin(&state, &headers, true).await?;
-    // Сессия сайта есть у любого скрипта в странице: админку открываем только после «Подтвердить» в боте хаба (S2). Passkey — свой путь.
-    let token = web::cookie_value(&headers, SESSION_COOKIE).unwrap_or_default();
-    confirm::require(
-        &state,
-        &headers,
-        admin.user_id,
-        token,
-        ConfirmAction::AdminSession,
-    )
-    .await?;
     open_admin_session(&state, &admin).await
 }
 
