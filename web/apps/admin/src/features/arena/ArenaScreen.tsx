@@ -11,7 +11,7 @@ import styles from './Arena.module.css';
 function StartPanel({ onStarted, turnsLeft, solo, personas }: { onStarted: (id: number) => void; turnsLeft: number; solo: boolean; personas: Persona[] }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
-  const [persona, setPersona] = useState<Persona>(personas[0] ?? 'coquette');
+  const [persona, setPersona] = useState<Persona>(personas[0] ?? 'aya');
   const [chosen, setChosen] = useState<string[]>([]);
   const models = useArenaSettings().data?.models ?? [];
   const start = useStartBattle();
@@ -30,7 +30,7 @@ function StartPanel({ onStarted, turnsLeft, solo, personas }: { onStarted: (id: 
         }}
       >
         <div className={styles.inputs}>
-          <Select label={t('arena.persona.label')} options={personas.map((p) => ({ value: p, label: t(`arena.persona.${p}`) }))} value={persona} onValueChange={(v) => setPersona(v as Persona)} />
+          <Select label={t('arena.persona.label')} options={personas.map((p) => ({ value: p, label: t(`mascots.${p}.name`, { ns: 'common' }) }))} value={persona} onValueChange={(v) => setPersona(v as Persona)} />
           {models.length > 1 && (
             <div className={styles.models}>
               <p className={styles.label}>{t('arena.models.label')}</p>

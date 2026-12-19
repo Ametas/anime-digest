@@ -8,7 +8,7 @@ import { IconEditor } from './IconEditor';
 const art = 'PHN2Zz48L3N2Zz4=';
 const rule = (over: object = {}) => ({
   code: 'loyal_dog', position: 2, kind: 'titles', params: { ids: ['50392', '58505'] }, goal: 2, rarity: 'epic', icon: 'paw', icon_id: null,
-  title: 'Верный пёс', condition: 'Полностью посмотреть два сезона', hint: null, replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null },
+  title: 'Верный пёс', condition: 'Полностью посмотреть два сезона', hint: null, replies: { aya: null, rei: null, yuki: null, kai: 'Хороший мальчик.' },
   enabled: true, artwork: art, artwork_url: null, franchise: null,
   titles: [{ id: '50392', name: 'Раб спецотряда' }, { id: '58505', name: null }], ...over,
 });
@@ -53,7 +53,7 @@ describe('конструктор наград', () => {
     const put = calls.find((c) => c.method === 'PUT')!.body as Record<string, unknown>;
     expect(put).toMatchObject({
       kind: 'titles', params: { ids: ['50392', '58505'] }, goal: 2, rarity: 'epic', icon: 'paw', icon_id: null, title: 'Верный пёс',
-      hint: 'Два сезона и никакой жалости', replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null }, enabled: true,
+      hint: 'Два сезона и никакой жалости', replies: { aya: null, rei: null, yuki: null, kai: 'Хороший мальчик.' }, enabled: true,
     });
     expect(put).not.toHaveProperty('reason');
   });

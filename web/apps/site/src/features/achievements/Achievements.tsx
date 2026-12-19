@@ -1,7 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Panel, Segmented, Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { useState } from 'react';
-import type { MascotVoice } from './mascot';
 import { Award, type Item } from './Award';
 import { useAchievements } from './hooks';
 import styles from './Achievements.module.css';
@@ -20,7 +19,7 @@ function showcase(items: Item[]) {
 }
 
 /** Коллекция за всё время: полученное, закрытое и секретное; фильтры и маскот. */
-export function Achievements({ voice = 'witty' }: { voice?: MascotVoice }) {
+export function Achievements() {
   const { t } = useTranslation('common');
   const query = useAchievements();
   const [expanded, setExpanded] = useState(false);
@@ -51,7 +50,7 @@ export function Achievements({ voice = 'witty' }: { voice?: MascotVoice }) {
             </Button>
           </div>
           {expanded && <Segmented variant="pills" aria-label={t('awards.filter')} value={filter} onValueChange={setFilter} options={filters.map((value) => ({ value, label: t(`awards.${value}`) }))} />}
-          {visible.length > 0 ? <ul className={styles.grid}>{visible.map((item) => <Award voice={voice} key={item.code} item={item} />)}</ul> : <p>{t('awards.empty')}</p>}
+          {visible.length > 0 ? <ul className={styles.grid}>{visible.map((item) => <Award mascot={query.data?.mascot ?? 'aya'} key={item.code} item={item} />)}</ul> : <p>{t('awards.empty')}</p>}
         </>
       )}
     </Panel>
