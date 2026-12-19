@@ -969,6 +969,76 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/channel/digest:
+    get:
+      tags:
+      - admin
+      operationId: admin_digest
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      operationId: admin_save_digest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestSettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/channel/digest/test:
+    post:
+      tags:
+      - admin
+      operationId: admin_test_digest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestTest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/csp-reports:
     get:
       tags:
@@ -2930,6 +3000,35 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/channel/digest:
+    post:
+      tags:
+      - bots
+      operationId: digest_exchange
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestReply'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/events/test:
     post:
       tags:
@@ -8017,6 +8116,98 @@ components:
           - string
           - 'null'
           format: date-time
+    DigestReply:
+      type: object
+      required:
+      - accepted
+      properties:
+        accepted:
+          type: boolean
+        task:
+          oneOf:
+          - $ref: '#/components/schemas/DigestTask'
+          - type: 'null'
+    DigestRequest:
+      type: object
+      required:
+      - action
+      - channel
+      - id
+      - message_id
+      properties:
+        action:
+          type: string
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+        message_id:
+          type: integer
+          format: int32
+    DigestSettings:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    DigestStatus:
+      type: object
+      required:
+      - enabled
+      properties:
+        daily_state:
+          type:
+          - string
+          - 'null'
+        enabled:
+          type: boolean
+        preview:
+          type:
+          - string
+          - 'null'
+        test_state:
+          type:
+          - string
+          - 'null'
+    DigestTask:
+      type: object
+      required:
+      - id
+      - state
+      - author
+      - caption
+      - date_label
+      - message_id
+      properties:
+        author:
+          type: string
+        caption:
+          type: string
+        date_label:
+          type: string
+        id:
+          type: integer
+          format: int64
+        message_id:
+          type: integer
+          format: int32
+        state:
+          type: string
+    DigestTest:
+      type: object
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        day:
+          type:
+          - string
+          - 'null'
+          format: date
     Dismissed:
       type: object
       description: Скрытый тайтл в списке «Скрытое».

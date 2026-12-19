@@ -389,6 +389,8 @@ services:
     environment:
       <<: *bot-env
       BOT_NAME: announcer
+      MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
+      DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
       BOT_TOKEN: ${BOT_ANNOUNCER_TOKEN:?set BOT_ANNOUNCER_TOKEN in .env}
       SERVICE_TOKEN: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
 

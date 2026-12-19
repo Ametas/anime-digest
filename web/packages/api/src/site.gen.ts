@@ -368,6 +368,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channel/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["digest_exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/test": {
         parameters: {
             query?: never;
@@ -2512,6 +2528,29 @@ export interface components {
             preferred_source?: string | null;
             /** Format: date-time */
             updated_at?: string | null;
+        };
+        DigestReply: {
+            accepted: boolean;
+            task?: components["schemas"]["DigestTask"] | null;
+        };
+        DigestRequest: {
+            action: string;
+            /** Format: int64 */
+            channel: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            message_id: number;
+        };
+        DigestTask: {
+            author: string;
+            caption: string;
+            date_label: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            message_id: number;
+            state: string;
         };
         /** @description Скрытый тайтл в списке «Скрытое». */
         Dismissed: {
@@ -5301,6 +5340,45 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    digest_exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestReply"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
