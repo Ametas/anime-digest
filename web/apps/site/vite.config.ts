@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { searchForWorkspaceRoot } from 'vite';
@@ -5,8 +6,19 @@ import { defineConfig } from 'vitest/config';
 
 // Порт dev-сервера свой у каждого приложения; `/api` в dev идёт в локальный api, как это делает Caddy в проде.
 // Две точки входа: приложение (`index.html`) и страница входа (`login.html`, свой CSP ради виджета Telegram).
+// Контуры маскотов — общая библиотека вне `web/` (её же берёт бот дайджеста). Без неё `import.meta.glob` молча вернёт пустой список
+// и сайт соберётся без маскотов (так уже было в Docker-сборке), поэтому сборка без контуров падает.
+const MASCOTS_DIR = resolve(import.meta.dirname, '../../../libs/go/mascots');
+const mascotsGuard = {
+  name: 'mascots-guard',
+  buildStart() {
+    const ok = existsSync(MASCOTS_DIR) && readdirSync(MASCOTS_DIR).some((f) => f.endsWith('.webp')) && existsSync(resolve(MASCOTS_DIR, 'eyes.json'));
+    if (!ok) throw new Error(`mascots-guard: нет контуров маскотов в ${MASCOTS_DIR} (в Docker-сборку их копирует deploy/proxy.Dockerfile)`);
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), mascotsGuard],
   // Номер сборки сайта: входит в адрес подгружаемого модуля админки, поэтому после выкладки браузер и промежуточные кеши не отдают прежний `embed.js`
   define: { __SITE_BUILD__: JSON.stringify(process.env.VITEST ? 'test' : Date.now().toString(36)) },
   server: {
@@ -14,7 +26,7 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8080', rewrite: (path) => path.replace(/^\/api/, '') } },
     // контуры маскотов лежат в общей библиотеке вне `web/` (их же берёт бот дайджеста): dev-серверу разрешаем читать только её
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), resolve(import.meta.dirname, '../../../libs/go/mascots')] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), MASCOTS_DIR] },
   },
   build: {
     sourcemap: false,

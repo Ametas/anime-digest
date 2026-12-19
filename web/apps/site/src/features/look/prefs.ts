@@ -18,6 +18,7 @@ export function parsePrefs(raw: string | null): Prefs {
       mascotOn: typeof v.mascotOn === 'boolean' ? v.mascotOn : DEFAULT_PREFS.mascotOn,
       // маскота могли убрать из библиотеки — тогда снова «каждый день новый»
       mascot: isMascotChoice(v.mascot) ? v.mascot : DEFAULT_PREFS.mascot,
+      eyesTheme: typeof v.eyesTheme === 'boolean' ? v.eyesTheme : DEFAULT_PREFS.eyesTheme,
     };
   } catch {
     return DEFAULT_PREFS;

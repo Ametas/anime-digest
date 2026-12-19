@@ -19,9 +19,11 @@ export interface Prefs {
   mascotOn: boolean;
   /** Какой: id из библиотеки контуров или `daily` — каждый день новый. */
   mascot: string;
+  /** Глаза маскота в цвет акцента темы, а не своего цвета. */
+  eyesTheme: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { look: 'amoled', season: 'auto', fx: true, fest: true, mascotOn: true, mascot: 'daily' };
+export const DEFAULT_PREFS: Prefs = { look: 'amoled', season: 'auto', fx: true, fest: true, mascotOn: true, mascot: 'daily', eyesTheme: false };
 
 export interface Holiday {
   key: string;
