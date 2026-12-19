@@ -66,6 +66,8 @@ make e2e
 
 ## Схема взаимодействия
 
+Проект развёртывания — [один домен через пул мостов и доработки оркестратора](docs/dns-pool-design.md).
+
 ```mermaid
 flowchart LR
   TG[(Telegram)] <-- long polling --> B[bot-*]
