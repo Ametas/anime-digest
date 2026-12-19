@@ -1620,6 +1620,11 @@ type FeaturesList struct {
 	Items []FeatureStatus `json:"items"`
 }
 
+// FoundTitles defines model for FoundTitles.
+type FoundTitles struct {
+	Items []TitleBrief `json:"items"`
+}
+
 // FrameView Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.
 type FrameView struct {
 	Artwork string `json:"artwork"`
@@ -4731,6 +4736,12 @@ type GetPublicFranchiseParams struct {
 	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
 }
 
+// SearchPublicTitlesParams defines parameters for SearchPublicTitles.
+type SearchPublicTitlesParams struct {
+	// Q Строка поиска: 2..100 знаков.
+	Q string `form:"q" json:"q"`
+}
+
 // SiteNewsParams defines parameters for SiteNews.
 type SiteNewsParams struct {
 	// Limit 1..=50, по умолчанию 20.
@@ -6707,6 +6718,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
 	GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SearchPublicTitles Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+	//
+	// Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
+	SearchPublicTitles(ctx context.Context, params *SearchPublicTitlesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -10926,6 +10943,22 @@ func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
 func (c *Client) GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicPopularRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SearchPublicTitles Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+//
+// Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
+func (c *Client) SearchPublicTitles(ctx context.Context, params *SearchPublicTitlesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchPublicTitlesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -19271,6 +19304,56 @@ func NewGetPublicPopularRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSearchPublicTitlesRequest constructs an http.Request for the SearchPublicTitles method
+func NewSearchPublicTitlesRequest(server string, params *SearchPublicTitlesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/search"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicTitleRequest constructs an http.Request for the GetPublicTitle method
 func NewGetPublicTitleRequest(server string, id int64) (*http.Request, error) {
 	var err error
@@ -21457,6 +21540,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
 	GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
+
+	// SearchPublicTitlesWithResponse Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
+	SearchPublicTitlesWithResponse(ctx context.Context, params *SearchPublicTitlesParams, reqEditors ...RequestEditorFn) (*SearchPublicTitlesResponse, error)
 
 	// GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
@@ -31889,6 +31980,61 @@ func (r GetPublicPopularResponse) ContentType() string {
 	return ""
 }
 
+type SearchPublicTitlesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FoundTitles
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchPublicTitlesResponse) GetJSON200() *FoundTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchPublicTitlesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SearchPublicTitlesResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchPublicTitlesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchPublicTitlesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchPublicTitlesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchPublicTitlesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicTitleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -35640,6 +35786,20 @@ func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetPublicPopularResponse(rsp)
+}
+
+// SearchPublicTitlesWithResponse Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
+func (c *ClientWithResponses) SearchPublicTitlesWithResponse(ctx context.Context, params *SearchPublicTitlesParams, reqEditors ...RequestEditorFn) (*SearchPublicTitlesResponse, error) {
+	rsp, err := c.SearchPublicTitles(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchPublicTitlesResponse(rsp)
 }
 
 // GetPublicTitleWithResponse Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
@@ -43200,6 +43360,46 @@ func ParseGetPublicPopularResponse(rsp *http.Response) (*GetPublicPopularRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchPublicTitlesResponse parses an HTTP response from a SearchPublicTitlesWithResponse call
+func ParseSearchPublicTitlesResponse(rsp *http.Response) (*SearchPublicTitlesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchPublicTitlesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FoundTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

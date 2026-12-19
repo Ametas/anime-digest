@@ -17,7 +17,10 @@ use crate::{
     http::extract::{ApiPath, ApiQuery},
     services::{
         billing::PlanInfo,
-        catalog::{TitleCard, public, public::popular::PopularTitles, similar::SimilarTitles},
+        catalog::{
+            TitleCard, public, public::popular::PopularTitles, public::search::FoundTitles,
+            similar::SimilarTitles,
+        },
         diary::groups::FranchiseView,
     },
     state::AppState,
@@ -175,6 +178,46 @@ pub async fn popular(
     limit(&state, &headers).await?;
     Ok(respond(
         public::popular_json(&state).await?,
+        "application/json",
+    ))
+}
+
+/// Сколько поисков в минуту с одного IP: поиск тяжелее чтения страницы, поэтому лимит строже общего публичного.
+const SEARCH_PER_MIN: u32 = 30;
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PublicSearchQuery {
+    /// Строка поиска: 2..100 знаков.
+    pub q: String,
+}
+
+/// Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+/// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/search",
+    operation_id = "search_public_titles",
+    tag = "public",
+    params(PublicSearchQuery),
+    responses(
+        (status = 200, body = FoundTitles),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn search(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<PublicSearchQuery>,
+) -> Result<Response, ApiError> {
+    state
+        .limiter
+        .check("public-search", &web::client_ip(&headers), SEARCH_PER_MIN)
+        .await?;
+    let norm = public::search::normalized(&q.q)?;
+    Ok(respond(
+        public::search_json(&state, &norm).await?,
         "application/json",
     ))
 }
