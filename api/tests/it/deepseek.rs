@@ -188,3 +188,57 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
     assert!(exchange(&pool, poll()).await.unwrap().task.is_none());
     assert_eq!(mock.count("POST /v1/chat/completions"), 1);
 }
+
+#[tokio::test]
+async fn deepseek_messages_uses_the_gateway_auth_and_reads_only_text() {
+    use anime_api::services::llm::{Gateway, Protocol};
+    let mock = Mock::start().await;
+    let answer = || {
+        Reply::json(
+            r#"{"content":[{"type":"thinking","thinking":"hidden"},{"type":"text","text":"Готово"}],"usage":{"input_tokens":12,"output_tokens":5,"cache_read_input_tokens":9}}"#,
+        )
+    };
+    mock.on("POST /proxy/v1/messages", vec![answer(), answer()]);
+    let (client, model) = llm(&mock);
+    for (i, (protocol, header, expected)) in [
+        (Protocol::Messages, "x-api-key", "gateway-test"),
+        (
+            Protocol::MessagesBearer,
+            "authorization",
+            "Bearer gateway-test",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut cfg = client.config().clone();
+        cfg.gateways.insert(
+            model.id.clone(),
+            Gateway {
+                protocol,
+                endpoint: format!("{}/proxy/v1", mock.url),
+                key: "gateway-test".into(),
+            },
+        );
+        let reply = client
+            .with_config(cfg)
+            .chat(&model, &request())
+            .await
+            .unwrap();
+        assert_eq!(reply.text, "Готово");
+        assert_eq!(reply.usage.cache_read, 9);
+        let seen = &mock.seen()[i];
+        for (k, v) in [(header, expected), ("anthropic-version", "2023-06-01")] {
+            assert!(
+                seen.headers
+                    .iter()
+                    .any(|(name, value)| name.eq_ignore_ascii_case(k) && value == v)
+            );
+        }
+        let body: serde_json::Value = serde_json::from_str(&seen.body).unwrap();
+        assert!(body["system"].is_string());
+        assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["model"], model.model);
+        assert!(body.get("output_config").is_none());
+    }
+}

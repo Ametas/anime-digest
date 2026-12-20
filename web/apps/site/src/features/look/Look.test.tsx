@@ -10,6 +10,7 @@ import site from '../../../locales/ru/site.json';
 import { FestStrip } from './FestStrip';
 import { LookEffects } from './LookEffects';
 import { LookSettings } from './LookSettings';
+import { MASCOTS } from './mascots';
 import { resetPrefsCache } from './prefs';
 
 const appearance = (over: object = {}) => ({ holiday: 'auto', season: 'auto', fx: true, updated_at: '2026-12-01T00:00:00Z', ...over });
@@ -126,12 +127,12 @@ describe('настройки вида', () => {
     expect(container.querySelector('[data-mascot]')).not.toBeNull();
   });
 
-  it('у маскота без разметки глаз — только контур', async () => {
+  it.each(MASCOTS)('у маскота $id светятся оба глаза', async ({ id }) => {
     stub(appearance());
-    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'kai' }));
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: id }));
     const { container } = await renderUi(<LookEffects />);
-    expect(container.querySelector('[data-mascot="kai"]')).not.toBeNull();
-    expect(container.querySelector('[data-mascot] svg')).toBeNull();
+    const layer = container.querySelector(`[data-mascot="${id}"]`);
+    expect(layer?.querySelectorAll('svg .pupil')).toHaveLength(2);
   });
 
   it('выключенное оформление не рисует праздник', async () => {

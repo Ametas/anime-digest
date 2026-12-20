@@ -28,13 +28,13 @@ describe('свечение глаз: автокоррекция из специ�
     expect(glowGain([0, 0, 0])).toBe(2);
   });
 
-  it('цвет читается из hex и rgb; разметка есть у Аи, Рэй и Серафима', () => {
+  it('цвет читается из hex и rgb, неизвестный маскот остаётся без свечения', () => {
     expect(parseColor('#fff')).toEqual([1, 1, 1]);
     expect(parseColor('rgb(255, 0, 51)')).toEqual([1, 0, 0.2]);
     expect(parseColor('oklch(0.7 0.1 300)')).toBeNull();
     expect(eyesOf('aya')?.pupil).toBe('slit');
     expect(eyesOf('rei')?.pupil).toBe('round');
     expect(eyesOf('seraph')?.eyes).toHaveLength(2);
-    expect(eyesOf('kai')).toBeNull();
+    expect(eyesOf('unknown')).toBeNull();
   });
 });

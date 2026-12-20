@@ -1,4 +1,4 @@
-//! Настройки клиентов моделей: ключи, адреса (в тестах — заглушки), набор моделей арены и цены. Все значения только из `.env`;
+//! Настройки клиентов моделей: ключи, адреса (в тестах — заглушки), набор моделей арены и цены. Начальные значения из окружения, переопределения из админки;
 //! нет ключа — модели этого поставщика недоступны, а сравнение без двух моделей не запускается.
 
 use std::collections::HashMap;
@@ -59,8 +59,34 @@ pub struct ModelSpec {
     pub price: Option<Price>,
 }
 
-#[derive(Debug, Clone)]
+/// Совместимый сервис. Формат HTTP не определяет возможности Claude Batch и effort.
+#[derive(Clone)]
+pub struct Gateway {
+    pub endpoint: String,
+    pub key: String,
+    pub protocol: Protocol,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    OpenAi,
+    Messages,
+    MessagesBearer,
+}
+
+// Секреты не должны попадать в Debug конфигурации приложения.
+impl std::fmt::Debug for LlmConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LlmConfig")
+            .field("models", &self.models)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone)]
 pub struct LlmConfig {
+    pub master_key: Option<String>,
+    pub gateways: HashMap<String, Gateway>,
     pub anthropic_key: Option<String>,
     pub anthropic_url: String,
     pub gemini_key: Option<String>,
@@ -98,7 +124,7 @@ pub struct LlmConfig {
 }
 
 /// Цены известных моделей Anthropic (прайс на 11.12.2026, до 100 тыс. токенов запроса; запись в кэш — 1,25× входа). Новые модели добавляем здесь.
-fn anthropic_price(model: &str) -> Option<Price> {
+pub fn anthropic_price(model: &str) -> Option<Price> {
     let (input, output, cache_read) = match model {
         "claude-sonnet-5-5" => (2.0, 10.0, 0.10),
         "claude-haiku-5-5" => (0.10, 0.50, 0.01),
@@ -213,6 +239,8 @@ impl LlmConfig {
             });
         }
         Ok(LlmConfig {
+            master_key: text("LLM_MASTER_KEY"),
+            gateways: HashMap::new(),
             anthropic_key,
             anthropic_url: url("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
             gemini_key,

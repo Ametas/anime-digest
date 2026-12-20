@@ -731,3 +731,133 @@ async fn a_chosen_model_gives_a_solo_battle_even_with_several_configured(pool: P
         .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{:?}", bad.body);
 }
+
+#[sqlx::test]
+async fn connections_keep_keys_private_and_refresh_models(pool: PgPool) {
+    let rig = rig(
+        pool.clone(),
+        &[(
+            "LLM_MASTER_KEY",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        )],
+    )
+    .await;
+    let denied = rig
+        .app
+        .call(
+            Method::GET,
+            "/v1/admin/arena/connections",
+            Some(TOK_ADMIN),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    let path = "/v1/admin/arena/connections";
+    let mut body = json!({"id":"fast","protocol":"messages","endpoint":"https://shop.example/anthropic/v1/",
+        "models":["deepseek-fast","deepseek-pro"],"api_key":"test-key-not-in-responses"});
+    let saved = rig.put(path, body.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    for resp in [saved, rig.get(path).await] {
+        let text = resp.body.to_string();
+        assert!(!text.contains("test-key-not-in-responses") && !text.contains("sk-test-anthropic"));
+    }
+    let base = anime_api::services::llm::Llm::new(rig.app.config.llm.clone());
+    let active = anime_api::services::llm::registry::load(&pool, &base)
+        .await
+        .unwrap();
+    let gateway = &active.config().gateways["fast:deepseek-fast"];
+    assert_eq!(gateway.key, "test-key-not-in-responses");
+    assert_eq!(gateway.endpoint, "https://shop.example/anthropic/v1");
+    assert!(matches!(
+        gateway.protocol,
+        anime_api::services::llm::Protocol::Messages
+    ));
+    let bytes: Vec<u8> =
+        sqlx::query_scalar("select secret from arena.llm_connections where id='fast'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("test-key-not-in-responses"));
+    let audit: String = sqlx::query_scalar(
+        "select after_data::text from hub.audit_log where action='llm.connection'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!audit.contains("test-key-not-in-responses"));
+    let select = json!({"model":"fast:deepseek-fast"});
+    for url in ["/v1/admin/arena/digest-model", "/v1/admin/arena/site-model"] {
+        assert_eq!(rig.put(url, select.clone()).await.status, StatusCode::OK);
+    }
+    assert_eq!(
+        rig.get("/v1/admin/arena/settings").await.body["site_model"],
+        "fast:deepseek-fast"
+    );
+    assert_eq!(
+        rig.get(path).await.body["digest_model"],
+        "fast:deepseek-fast"
+    );
+    body["api_key"] = Value::Null;
+    body["models"] = json!(["deepseek-fast"]);
+    assert_eq!(rig.put(path, body.clone()).await.status, StatusCode::OK);
+    body["endpoint"] = json!("https://other.example");
+    assert_eq!(
+        rig.put(path, body.clone()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    body["api_key"] = json!("rotated");
+    body["endpoint"] = json!("http://127.0.0.1");
+    assert_eq!(
+        rig.put(path, body.clone()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    body["remove"] = json!(true);
+    assert_eq!(rig.put(path, body).await.status, StatusCode::OK);
+    assert!(rig.get("/v1/admin/arena/settings").await.body["site_model"].is_null());
+    assert_eq!(
+        rig.put("/v1/admin/arena/digest-model", select).await.status,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test]
+async fn saving_legacy_connection_survives_removal_of_env_credentials(pool: PgPool) {
+    use anime_api::services::llm::{Llm, LlmConfig, registry};
+    let master = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    let rig = rig(
+        pool.clone(),
+        &[
+            ("LLM_MASTER_KEY", master),
+            ("DEEPSEEK_API_KEY", "legacy-test"),
+            ("DEEPSEEK_MODEL", "ds"),
+        ],
+    )
+    .await;
+    let path = "/v1/admin/arena/connections";
+    let mut entry = json!({"id":"deepseek","endpoint":"https://api.deepseek.com","protocol":"openai","models":["ds"]});
+    assert_eq!(rig.put(path, entry.clone()).await.status, StatusCode::OK);
+    let after = Llm::new(
+        LlmConfig::from_vars(&|k| (k == "LLM_MASTER_KEY").then(|| master.into())).unwrap(),
+    );
+    assert_eq!(
+        registry::load(&pool, &after)
+            .await
+            .unwrap()
+            .config()
+            .gateways["deepseek:ds"]
+            .key,
+        "legacy-test"
+    );
+    entry["remove"] = json!(true);
+    assert_eq!(rig.put(path, entry).await.status, StatusCode::OK);
+    assert!(!rig.get(path).await.body.to_string().contains("deepseek"));
+    assert!(
+        registry::load(&pool, &after)
+            .await
+            .unwrap()
+            .config()
+            .models
+            .is_empty()
+    );
+}

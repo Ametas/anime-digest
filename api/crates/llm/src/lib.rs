@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use config::{EFFORTS, LlmConfig, ModelSpec, Price, Provider};
+pub use config::{EFFORTS, Gateway, LlmConfig, ModelSpec, Price, Protocol, Provider};
 
 /// Реплика диалога.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,11 +134,20 @@ impl Llm {
     pub fn new(config: LlmConfig) -> Self {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(config.llm_timeout_secs))
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent("anime-hub")
             .build()
             .expect("http client");
         Llm {
             http,
+            config: std::sync::Arc::new(config),
+        }
+    }
+
+    /// Снимок настроек на операцию. Пул HTTP остаётся общим для всех запросов.
+    pub fn with_config(&self, config: LlmConfig) -> Self {
+        Self {
+            http: self.http.clone(),
             config: std::sync::Arc::new(config),
         }
     }
@@ -180,8 +189,8 @@ impl Llm {
 }
 
 /// Текст ошибки поставщика для журнала и интерфейса: обрезаем длинные тела.
-pub(crate) fn clip(body: &str) -> String {
-    body.chars().take(400).collect()
+pub(crate) fn clip(body: &str, key: &str) -> String {
+    body.replace(key, "[redacted]").chars().take(400).collect()
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ pub mod csp;
 pub mod diary;
 pub mod friends;
 pub mod identify;
+pub mod llm;
 pub mod me;
 pub mod moderation;
 pub mod notify;
@@ -338,6 +339,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
+        .route("/admin/arena/connections", get(llm::list).put(llm::save))
+        .route("/admin/arena/digest-model", put(llm::digest))
         .route("/admin/arena/site-model", put(arena::put_site_model))
         .route(
             "/admin/arena/settings",

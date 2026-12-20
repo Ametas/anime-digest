@@ -51,7 +51,8 @@ pub async fn overview(
     Ok(Json(TagsOverview {
         vocab_version: vocab::VOCAB_VERSION.to_string(),
         models: state
-            .llm
+            .models()
+            .await?
             .config()
             .models
             .iter()
@@ -92,7 +93,7 @@ pub async fn start_run(
     let owner = owner(&state, admin).await?;
     Ok((
         StatusCode::CREATED,
-        Json(runs::start(&state.db, &state.llm, owner, &body).await?),
+        Json(runs::start(&state.db, &state.models().await?, owner, &body).await?),
     ))
 }
 
@@ -123,7 +124,15 @@ pub async fn batch_preview(
     let owner = owner(&state, admin).await?;
     let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads)?;
     Ok(Json(
-        batch::preview(&state.db, &state.llm, owner, &q.model, q.limit, &scope).await?,
+        batch::preview(
+            &state.db,
+            &state.models().await?,
+            owner,
+            &q.model,
+            q.limit,
+            &scope,
+        )
+        .await?,
     ))
 }
 
@@ -144,7 +153,7 @@ pub async fn start_batch(
     let owner = owner(&state, admin).await?;
     Ok((
         StatusCode::CREATED,
-        Json(batch::start(&state.db, &state.llm, owner, &body).await?),
+        Json(batch::start(&state.db, &state.models().await?, owner, &body).await?),
     ))
 }
 

@@ -1,3 +1,4 @@
+import { DigestChoice } from './ConnectionsPanel';
 import { useTranslation } from '@anime-hub/i18n';
 import { Panel, Select, SettingRow, SkeletonRows, toast } from '@anime-hub/ui';
 import { useArenaSettings, useSetEffort, useSetSiteModel } from './hooks';
@@ -20,18 +21,19 @@ export function SettingsPanel() {
     <Panel title={t('arena.settings.title')} aside={t('arena.settings.aside')}>
       {q.isPending && <SkeletonRows rows={2} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('arena.loadFailed')}</p>}
-      {q.data?.site_model && (
-        <SettingRow title={t('arena.settings.site')} hint={t('arena.settings.siteHint')}>
+      {q.data && all.length > 0 && (
+        <SettingRow title={t('arena.settings.site')} hint={t(q.data.site_model ? 'arena.settings.siteHint' : 'llm.siteMissing')}>
           <Select
             label={t('arena.settings.site')}
             hideLabel
-            options={all.map((m) => ({ value: m.model, label: m.model }))}
-            value={q.data.site_model}
+            options={[...(q.data.site_model ? [] : [{ value: '', label: t('llm.choose') }]), ...all.map((m) => ({ value: m.model, label: m.model }))]}
+            value={q.data.site_model ?? ''}
             disabled={site.isPending}
-            onValueChange={(model) => site.mutate(model, { onError: () => toast(t('arena.settings.failed')) })}
+            onValueChange={(model) => model && site.mutate(model, { onError: () => toast(t('arena.settings.failed')) })}
           />
         </SettingRow>
       )}
+      <DigestChoice models={all.map((m) => m.model)} />
       {models.map((m) => (
         <SettingRow key={m.model} title={m.model} hint={t('arena.settings.hint')}>
           <Select

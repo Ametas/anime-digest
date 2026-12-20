@@ -89,16 +89,17 @@ pub struct AiStatus {
     pub max_text_chars: usize,
 }
 
-/// Модель сайта: выбранная администратором, если она ещё подключена, иначе первая подключённая.
+/// Модель сайта: до явного выбора берём первую. При удалении выбранной модели не передаём дневник другому поставщику.
 pub async fn site_model<'a>(db: &PgPool, llm: &'a Llm) -> Result<Option<&'a ModelSpec>, ApiError> {
     let chosen: Option<String> =
         sqlx::query_scalar("select model from arena.site_model where id = 1")
             .fetch_optional(db)
             .await?;
     let cfg = llm.config();
-    Ok(chosen
-        .and_then(|id| cfg.model(&id))
-        .or_else(|| cfg.models.first()))
+    Ok(match chosen {
+        Some(id) => cfg.model(&id),
+        None => cfg.models.first(),
+    })
 }
 
 pub async fn status(db: &PgPool, llm: &Llm, user_id: i64) -> Result<AiStatus, ApiError> {

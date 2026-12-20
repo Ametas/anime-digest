@@ -55,6 +55,9 @@ func TestEyeMarkupMatchesContours(t *testing.T) {
 	known := map[string]bool{}
 	for _, id := range IDs() {
 		known[id] = true
+		if _, ok := marks[id]; !ok {
+			t.Errorf("eyes.json: missing mascot %q", id)
+		}
 	}
 	for id, m := range marks {
 		if !known[id] {

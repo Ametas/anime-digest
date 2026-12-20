@@ -8,7 +8,7 @@ export type Eye = readonly [number, number, number, number, number];
 export interface EyeMarks {
   /** Собственный цвет глаз. */
   color: string;
-  /** Макима — круглый зрачок и два кольца, остальные — вертикальный зрачок и одно кольцо. */
+  /** Круглый зрачок с двумя кольцами или вертикальный с одним кольцом. */
   pupil: 'slit' | 'round';
   eyes: readonly Eye[];
 }

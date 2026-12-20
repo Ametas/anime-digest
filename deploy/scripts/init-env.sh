@@ -13,6 +13,9 @@ fi
 
 umask 077
 while IFS= read -r line; do
+  if [[ "$line" == LLM_MASTER_KEY= ]]; then
+    line="LLM_MASTER_KEY=$(head -c 32 /dev/urandom | base64)"
+  fi
   while [[ $line == *CHANGE_ME* ]]; do
     line="${line/CHANGE_ME/$(secret)}"
   done

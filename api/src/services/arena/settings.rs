@@ -63,7 +63,13 @@ pub async fn get(db: &PgPool, llm: &Llm) -> Result<ArenaSettings, ApiError> {
             .iter()
             .map(|m| ArenaModelSetting {
                 model: m.id.clone(),
-                provider: m.provider.code().to_string(),
+                provider: if llm.config().gateways.contains_key(&m.id) {
+                    m.id.split_once(':')
+                        .map_or(m.provider.code(), |(id, _)| id)
+                        .to_owned()
+                } else {
+                    m.provider.code().to_owned()
+                },
                 supports_effort: m.provider.supports_effort(),
                 effort: m
                     .provider
