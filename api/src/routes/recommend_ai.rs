@@ -25,7 +25,7 @@ pub async fn status(
 ) -> Result<Json<AiStatus>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(
-        ai_chat::status(&state.db, &state.llm, ctx.user_id).await?,
+        ai_chat::status(&state.db, &state.models().await?, ctx.user_id).await?,
     ))
 }
 
@@ -50,6 +50,6 @@ pub async fn ask(
 ) -> Result<Json<AiReply>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(
-        ai_chat::ask(&state.db, &state.llm, ctx.user_id, &body).await?,
+        ai_chat::ask(&state.db, &state.models().await?, ctx.user_id, &body).await?,
     ))
 }

@@ -195,6 +195,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["llm_connections"];
+        put: operations["llm_connection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arena/digest-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["llm_digest_model"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/settings": {
         parameters: {
             query?: never;
@@ -1468,6 +1500,18 @@ export interface components {
              */
             with_list: number;
         };
+        Connection: {
+            endpoint: string;
+            from_env: boolean;
+            id: string;
+            models: string[];
+            protocol: string;
+        };
+        Connections: {
+            digest_model?: string | null;
+            items: components["schemas"]["Connection"][];
+            writable: boolean;
+        };
         /** @description Строка сводки для админки. */
         CspReport: {
             /** @description Что заблокировано: `inline`, `eval`, `data`, `blob` или origin чужого адреса. */
@@ -1533,6 +1577,9 @@ export interface components {
             franchise_id?: number | null;
             /** Format: int64 */
             title_id: number;
+        };
+        DigestModel: {
+            model?: string | null;
         };
         DigestSettings: {
             enabled: boolean;
@@ -2191,6 +2238,14 @@ export interface components {
             /** @description `null` возвращает умолчание модели. */
             effort?: string | null;
             model: string;
+        };
+        PutConnection: {
+            api_key?: string | null;
+            endpoint: string;
+            id: string;
+            models: string[];
+            protocol: string;
+            remove?: boolean;
         };
         PutRule: {
             /** @description Условие (1..200 символов): видно после получения. */
@@ -3214,6 +3269,119 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_connection_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutConnection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_digest_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

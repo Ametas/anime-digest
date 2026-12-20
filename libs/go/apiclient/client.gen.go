@@ -1157,6 +1157,22 @@ type CodeBody struct {
 	Code string `json:"code"`
 }
 
+// Connection defines model for Connection.
+type Connection struct {
+	Endpoint string   `json:"endpoint"`
+	FromEnv  bool     `json:"from_env"`
+	Id       string   `json:"id"`
+	Models   []string `json:"models"`
+	Protocol string   `json:"protocol"`
+}
+
+// Connections defines model for Connections.
+type Connections struct {
+	DigestModel *string      `json:"digest_model"`
+	Items       []Connection `json:"items"`
+	Writable    bool         `json:"writable"`
+}
+
 // Continuation Продолжение тайтла из дневника.
 type Continuation struct {
 	// After Тайтл дневника, продолжением которого он является.
@@ -1326,6 +1342,11 @@ type DiarySettings struct {
 	// PreferredSource Источник, чьи названия, постер и описание пользователь предпочитает; `null` — по общему приоритету каталога.
 	PreferredSource *string    `json:"preferred_source"`
 	UpdatedAt       *time.Time `json:"updated_at"`
+}
+
+// DigestModel defines model for DigestModel.
+type DigestModel struct {
+	Model *string `json:"model"`
 }
 
 // DigestReply defines model for DigestReply.
@@ -2849,6 +2870,16 @@ type PutArenaSetting struct {
 	// Effort `null` возвращает умолчание модели.
 	Effort *string `json:"effort"`
 	Model  string  `json:"model"`
+}
+
+// PutConnection defines model for PutConnection.
+type PutConnection struct {
+	ApiKey   *string  `json:"api_key"`
+	Endpoint string   `json:"endpoint"`
+	Id       string   `json:"id"`
+	Models   []string `json:"models"`
+	Protocol string   `json:"protocol"`
+	Remove   *bool    `json:"remove,omitempty"`
 }
 
 // PutDiarySettings defines model for PutDiarySettings.
@@ -4817,6 +4848,12 @@ type ArenaBattleTurnJSONRequestBody = ArenaTextBody
 // ArenaBattleVoteJSONRequestBody defines body for ArenaBattleVote for application/json ContentType.
 type ArenaBattleVoteJSONRequestBody = ArenaVoteBody
 
+// LlmConnectionPutJSONRequestBody defines body for LlmConnectionPut for application/json ContentType.
+type LlmConnectionPutJSONRequestBody = PutConnection
+
+// LlmDigestModelJSONRequestBody defines body for LlmDigestModel for application/json ContentType.
+type LlmDigestModelJSONRequestBody = DigestModel
+
 // ArenaPutSettingJSONRequestBody defines body for ArenaPutSetting for application/json ContentType.
 type ArenaPutSettingJSONRequestBody = PutArenaSetting
 
@@ -5275,6 +5312,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 	ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmConnections performs a GET /v1/admin/arena/connections (the `LlmConnections` operationId) request.
+	LlmConnections(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmConnectionPutWithBody performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request,
+	// with any type of body and a specified content type.
+	LlmConnectionPutWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmConnectionPut performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request.
+	// Takes a body of the `application/json` content type.
+	LlmConnectionPut(ctx context.Context, body LlmConnectionPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmDigestModelWithBody performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request,
+	// with any type of body and a specified content type.
+	LlmDigestModelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmDigestModel performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request.
+	// Takes a body of the `application/json` content type.
+	LlmDigestModel(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaSettings Настройки арены: усилие Claude по моделям.
 	//
@@ -7137,6 +7193,75 @@ func (c *Client) ArenaBattleVoteWithBody(ctx context.Context, id int64, contentT
 // Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 func (c *Client) ArenaBattleVote(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArenaBattleVoteRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmConnections performs a GET /v1/admin/arena/connections (the `LlmConnections` operationId) request.
+func (c *Client) LlmConnections(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmConnectionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmConnectionPutWithBody performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) LlmConnectionPutWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmConnectionPutRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmConnectionPut performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) LlmConnectionPut(ctx context.Context, body LlmConnectionPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmConnectionPutRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmDigestModelWithBody performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) LlmDigestModelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmDigestModelRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmDigestModel performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) LlmDigestModel(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmDigestModelRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11825,6 +11950,113 @@ func NewArenaBattleVoteRequestWithBody(server string, id int64, contentType stri
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLlmConnectionsRequest constructs an http.Request for the LlmConnections method
+func NewLlmConnectionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewLlmConnectionPutRequest calls the generic LlmConnectionPut builder with application/json body
+func NewLlmConnectionPutRequest(server string, body LlmConnectionPutJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLlmConnectionPutRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLlmConnectionPutRequestWithBody constructs an http.Request for the LlmConnectionPut method, with any body, and a specified content type
+func NewLlmConnectionPutRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLlmDigestModelRequest calls the generic LlmDigestModel builder with application/json body
+func NewLlmDigestModelRequest(server string, body LlmDigestModelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLlmDigestModelRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLlmDigestModelRequestWithBody constructs an http.Request for the LlmDigestModel method, with any body, and a specified content type
+func NewLlmDigestModelRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/digest-model"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -20123,6 +20355,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/arena/battles/{id}/vote (the `ArenaBattleVote` operationId).
 	ArenaBattleVoteWithResponse(ctx context.Context, id int64, body ArenaBattleVoteJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaBattleVoteResponse, error)
 
+	// LlmConnectionsWithResponse performs a GET /v1/admin/arena/connections (the `LlmConnections` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	LlmConnectionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LlmConnectionsResponse, error)
+
+	// LlmConnectionPutWithBodyWithResponse performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	LlmConnectionPutWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmConnectionPutResponse, error)
+
+	// LlmConnectionPutWithResponse performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	LlmConnectionPutWithResponse(ctx context.Context, body LlmConnectionPutJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmConnectionPutResponse, error)
+
+	// LlmDigestModelWithBodyWithResponse performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	LlmDigestModelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmDigestModelResponse, error)
+
+	// LlmDigestModelWithResponse performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	LlmDigestModelWithResponse(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmDigestModelResponse, error)
+
 	// ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -22720,6 +22977,171 @@ func (r ArenaBattleVoteResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArenaBattleVoteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LlmConnectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connections
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LlmConnectionsResponse) GetJSON200() *Connections {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r LlmConnectionsResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r LlmConnectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LlmConnectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LlmConnectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LlmConnectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LlmConnectionPutResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connections
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LlmConnectionPutResponse) GetJSON200() *Connections {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r LlmConnectionPutResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r LlmConnectionPutResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r LlmConnectionPutResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r LlmConnectionPutResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LlmConnectionPutResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LlmConnectionPutResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LlmConnectionPutResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LlmDigestModelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connections
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LlmDigestModelResponse) GetJSON200() *Connections {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r LlmDigestModelResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r LlmDigestModelResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r LlmDigestModelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LlmDigestModelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LlmDigestModelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LlmDigestModelResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -33177,6 +33599,61 @@ func (c *ClientWithResponses) ArenaBattleVoteWithResponse(ctx context.Context, i
 	return ParseArenaBattleVoteResponse(rsp)
 }
 
+// LlmConnectionsWithResponse performs a GET /v1/admin/arena/connections (the `LlmConnections` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmConnectionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LlmConnectionsResponse, error) {
+	rsp, err := c.LlmConnections(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmConnectionsResponse(rsp)
+}
+
+// LlmConnectionPutWithBodyWithResponse performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmConnectionPutWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmConnectionPutResponse, error) {
+	rsp, err := c.LlmConnectionPutWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmConnectionPutResponse(rsp)
+}
+
+// LlmConnectionPutWithResponse performs a PUT /v1/admin/arena/connections (the `LlmConnectionPut` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmConnectionPutWithResponse(ctx context.Context, body LlmConnectionPutJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmConnectionPutResponse, error) {
+	rsp, err := c.LlmConnectionPut(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmConnectionPutResponse(rsp)
+}
+
+// LlmDigestModelWithBodyWithResponse performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmDigestModelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmDigestModelResponse, error) {
+	rsp, err := c.LlmDigestModelWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmDigestModelResponse(rsp)
+}
+
+// LlmDigestModelWithResponse performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmDigestModelWithResponse(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmDigestModelResponse, error) {
+	rsp, err := c.LlmDigestModel(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmDigestModelResponse(rsp)
+}
+
 // ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -37069,6 +37546,126 @@ func ParseArenaBattleVoteResponse(rsp *http.Response) (*ArenaBattleVoteResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLlmConnectionsResponse parses an HTTP response from a LlmConnectionsWithResponse call
+func ParseLlmConnectionsResponse(rsp *http.Response) (*LlmConnectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LlmConnectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLlmConnectionPutResponse parses an HTTP response from a LlmConnectionPutWithResponse call
+func ParseLlmConnectionPutResponse(rsp *http.Response) (*LlmConnectionPutResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LlmConnectionPutResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLlmDigestModelResponse parses an HTTP response from a LlmDigestModelWithResponse call
+func ParseLlmDigestModelResponse(rsp *http.Response) (*LlmDigestModelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LlmDigestModelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

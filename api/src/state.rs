@@ -25,6 +25,9 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub async fn models(&self) -> Result<Llm, crate::error::ApiError> {
+        crate::services::llm::registry::load(&self.db, &self.llm).await
+    }
     /// Хранилище сессий сайта на общем Redis и том же префиксе ключей, что и лимитер.
     pub fn sessions(&self) -> SessionStore {
         SessionStore::new(self.redis.clone(), self.config.rate.prefix.clone())

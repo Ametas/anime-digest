@@ -22,6 +22,7 @@ function api(over: { status?: object; battleView?: object; voteView?: object; st
   let site = 'claude-sonnet-5-5';
   const settings = () => ({ site_model: site, models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
   return stubApi((c) => {
+    if (c.path === '/v1/admin/arena/connections') return { body: { writable: true, items: [], digest_model: null } };
     if (c.path === '/v1/admin/arena/settings' && c.method === 'GET') return { body: settings() };
     if (c.path === '/v1/admin/arena/settings' && c.method === 'PUT') { effort = (c.body as { effort: string | null }).effort; return { body: settings() }; }
     if (c.path === '/v1/admin/arena/site-model') { site = (c.body as { model: string }).model; return { body: settings() }; }
@@ -37,7 +38,7 @@ function api(over: { status?: object; battleView?: object; voteView?: object; st
 }
 
 describe('арена моделей', () => {
-  it('ни одной модели: объясняет, что добавить в .env', async () => {
+  it('ни одной модели: предлагает добавить подключение', async () => {
     api({ status: { ready: false, solo: false, models: 0, turns_left_today: 60, max_turns_per_battle: 6, personas: [] } });
     await renderApp(<ArenaScreen />);
     expect(await screen.findByText('Не подключено ни одной модели')).toBeInTheDocument();
@@ -175,4 +176,22 @@ describe('арена моделей', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/site-model')?.body).toEqual({ model: 'gemini:g-test' }));
     await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Модель маскота на сайте' })).toHaveTextContent('gemini:g-test'));
   });
+});
+
+it('первое подключение через Anthropic Messages с несколькими моделями и скрытым ключом', async () => {
+  const calls = api({ status: { ...STATUS, ready: false, models: 0 } });
+  await renderApp(<ArenaScreen />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Добавить подключение' }));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Формат запросов' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Anthropic Messages · x-api-key' }));
+  await userEvent.type(screen.getByLabelText('Название подключения'), 'fast');
+  await userEvent.type(screen.getByLabelText('Base URL'), 'https://fast.example/v1');
+  expect(screen.getByLabelText('API-ключ')).toHaveAttribute('type', 'password');
+  await userEvent.type(screen.getByLabelText('API-ключ'), 'test-key');
+  await userEvent.type(screen.getByLabelText(/ID моделей/), 'deepseek-a, deepseek-b');
+  await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+  await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path.endsWith('/connections'))?.body).toMatchObject({
+    id: 'fast', protocol: 'messages', endpoint: 'https://fast.example/v1', api_key: 'test-key', models: ['deepseek-a', 'deepseek-b'],
+  }));
+  expect(screen.queryByLabelText('API-ключ')).toBeNull();
 });

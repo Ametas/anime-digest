@@ -56,7 +56,7 @@ export function DigestPanel() {
           {data.test_state && <p role="status">{t('digest.last')} · {t(`digest.state.${data.test_state}`)}
             {data.test_seconds != null && <> · {t('digest.duration', { seconds: data.test_seconds })}</>}
           </p>}
-          {data.test_state === 'tested' && <p>{t(data.test_generated ? 'digest.deepseek' : 'digest.template')}</p>}
+          {data.test_state === 'tested' && <p>{t(data.test_generated ? 'digest.generated' : 'digest.template')}</p>}
           {data.preview && <p className={styles.preview}>{data.preview}</p>}
           <Cluster>
             <Switch aria-label={t('digest.daily')} checked={data.enabled} disabled={save.isPending} onCheckedChange={(enabled) => save.mutate(enabled)} />

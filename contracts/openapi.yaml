@@ -467,6 +467,86 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/connections:
+    get:
+      tags:
+      - admin
+      operationId: llm_connections
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connections'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      operationId: llm_connection_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutConnection'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connections'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/digest-model:
+    put:
+      tags:
+      - admin
+      operationId: llm_digest_model
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestModel'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connections'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/settings:
     get:
       tags:
@@ -7809,6 +7889,43 @@ components:
         code:
           type: string
       additionalProperties: false
+    Connection:
+      type: object
+      required:
+      - id
+      - endpoint
+      - protocol
+      - models
+      - from_env
+      properties:
+        endpoint:
+          type: string
+        from_env:
+          type: boolean
+        id:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+        protocol:
+          type: string
+    Connections:
+      type: object
+      required:
+      - writable
+      - items
+      properties:
+        digest_model:
+          type:
+          - string
+          - 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Connection'
+        writable:
+          type: boolean
     Continuation:
       type: object
       description: Продолжение тайтла из дневника.
@@ -8120,6 +8237,14 @@ components:
           - string
           - 'null'
           format: date-time
+    DigestModel:
+      type: object
+      properties:
+        model:
+          type:
+          - string
+          - 'null'
+      additionalProperties: false
     DigestReply:
       type: object
       required:
@@ -11056,6 +11181,31 @@ components:
           description: '`null` возвращает умолчание модели.'
         model:
           type: string
+      additionalProperties: false
+    PutConnection:
+      type: object
+      required:
+      - id
+      - endpoint
+      - protocol
+      - models
+      properties:
+        api_key:
+          type:
+          - string
+          - 'null'
+        endpoint:
+          type: string
+        id:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+        protocol:
+          type: string
+        remove:
+          type: boolean
       additionalProperties: false
     PutDiarySettings:
       type: object

@@ -65,6 +65,7 @@ name = "providers_smoke"
 path = "src/bin/providers_smoke.rs"
 
 [dependencies]
+ring = "0.17.14"
 anyhow = { workspace = true }
 moka = { workspace = true }
 async-trait = { workspace = true }

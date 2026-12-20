@@ -57,6 +57,7 @@ dependencies = [
  "p256",
  "redis",
  "reqwest",
+ "ring",
  "roxmltree",
  "serde",
  "serde_json",
