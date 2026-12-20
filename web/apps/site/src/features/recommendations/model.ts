@@ -7,7 +7,7 @@ export type Taste = components['schemas']['TasteSummary'];
 export type Mood = components['schemas']['Mood'];
 export type AiStatus = components['schemas']['AiStatus'];
 export type AiAsk = components['schemas']['AiAsk'];
-export type Persona = components['schemas']['Persona'];
+export type Persona = components['schemas']['Mascot'];
 export type TitleBrief = components['schemas']['TitleBrief'];
 
 /** Сообщение ленты чата: вопрос пользователя или ответ маскота с найденными в каталоге тайтлами. */

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { RecommendationsScreen } from './RecommendationsScreen';
 
-const PERSONAS = ['coquette', 'critic', 'caring', 'narrator', 'otaku', 'minimal'];
+const PERSONAS = ['aya', 'rei', 'yuki', 'kai'];
 const status = (extra: object = {}) => ({ available: true, reason: null, personas: PERSONAS, limit: 30, remaining: 30, max_history: 12, max_text_chars: 1000, ...extra });
 const brief = (id: number, name: string) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2019, score: 8.1, sources: [] });
 const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } });
@@ -55,9 +55,9 @@ describe('чат с ИИ-маскотом', () => {
     await renderAi();
     expect(await screen.findByRole('radio', { name: 'ИИ-маскот' })).toBeChecked();
     expect(await screen.findByText('Осталось 30 вопросов из 30 на сегодня')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Характер маскота' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Ироничный критик' }));
-    expect(screen.getByText('Сухой юмор, у каждого тайтла — минус')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Маскот' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Рэй' }));
+    expect(screen.getByText('Редактор: сухая ирония, у каждого тайтла — минус')).toBeInTheDocument();
 
     const input = screen.getByRole('textbox', { name: 'Сообщение маскоту' });
     expect(input).toHaveAttribute('maxlength', '1000');
@@ -65,7 +65,7 @@ describe('чат с ИИ-маскотом', () => {
     const feed = screen.getByRole('log', { name: 'Разговор' });
     expect(await within(feed).findByText('Ответ на «что-то вроде Steins;Gate»')).toBeInTheDocument();
     expect(input).toHaveValue('');
-    expect(asks[0]).toEqual({ text: 'что-то вроде Steins;Gate', persona: 'critic', history: [] });
+    expect(asks[0]).toEqual({ text: 'что-то вроде Steins;Gate', persona: 'rei', history: [] });
     expect(screen.getByText('Осталось 29 вопросов из 30 на сегодня')).toBeInTheDocument();
 
     // карточка открывается целиком

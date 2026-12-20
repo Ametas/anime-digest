@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use crate::{
     error::ApiError,
     services::{
-        arena::{Persona, context},
+        arena::{Mascot, context},
         catalog::{
             self,
             brief::{TitleBrief, TitleBriefRow},
@@ -57,7 +57,7 @@ pub struct AiAsk {
     pub text: String,
     /// Характер маскота; не задан — первый из `personas` состояния.
     #[serde(default)]
-    pub persona: Option<Persona>,
+    pub persona: Option<Mascot>,
     /// Последние ходы разговора (не больше 12 сообщений), старые первыми.
     #[serde(default)]
     pub history: Vec<AiTurn>,
@@ -80,7 +80,7 @@ pub struct AiStatus {
     pub available: bool,
     /// Почему недоступно: `plan` — нужен тариф с ИИ-подбором, `model` — не подключена ни одна модель; `null` — доступно.
     pub reason: Option<String>,
-    pub personas: Vec<Persona>,
+    pub personas: Vec<Mascot>,
     pub limit: Option<i64>,
     pub remaining: Option<i64>,
     /// Сколько последних сообщений разговора принимает вопрос (`history`).
@@ -115,7 +115,7 @@ pub async fn status(db: &PgPool, llm: &Llm, user_id: i64) -> Result<AiStatus, Ap
     Ok(AiStatus {
         available: reason.is_none(),
         reason: reason.map(str::to_string),
-        personas: Persona::ALL.to_vec(),
+        personas: Mascot::ALL.to_vec(),
         limit: feature.as_ref().and_then(|f| f.limit),
         remaining: feature.as_ref().and_then(|f| f.remaining),
         max_history: MAX_HISTORY,

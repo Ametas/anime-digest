@@ -3,8 +3,9 @@
 mod editorial;
 mod preparation;
 use crate::{error::ApiError, services::events};
+use anime_mascots::Mascot;
 use chrono::NaiveDate;
-use editorial::{AUTHORS, author, render};
+use editorial::render;
 pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -118,8 +119,11 @@ pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), A
             .bind(body.day)
             .fetch_one(&mut *tx)
             .await?;
-    let by = body.author.as_deref().unwrap_or_else(|| author(day));
-    if !AUTHORS.iter().any(|a| a.name == by) {
+    let by = body
+        .author
+        .as_deref()
+        .unwrap_or_else(|| Mascot::of_day(day).name());
+    if Mascot::from_name(by).is_none() {
         return Err(ApiError::invalid("unknown author"));
     }
     sqlx::query(

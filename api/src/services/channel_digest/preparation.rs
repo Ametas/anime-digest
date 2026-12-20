@@ -1,6 +1,7 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
-use super::{author, editorial, events, render, schedule};
+use super::{editorial, events, render, schedule};
 use crate::services::llm::Llm;
+use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use sqlx::{PgConnection, PgPool, postgres::PgListener};
 use std::time::Duration;
@@ -116,7 +117,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                         (select message_id from hub.channel_digest where channel=$2 and day<$1
                          and message_id is not null order by day desc limit 1))
                      on conflict do nothing")
-                    .bind(day).bind(channel).bind(author(day)).bind(sqlx::types::Json(rows)).execute(&mut *tx).await?;
+                    .bind(day).bind(channel).bind(Mascot::of_day(day).name()).bind(sqlx::types::Json(rows)).execute(&mut *tx).await?;
             }
         }
     }
@@ -178,7 +179,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     };
     let (jpeg, remark) = tokio::join!(
         cover(bin, &by, day),
-        editorial::personalize(db, llm, id, &by, &rows)
+        editorial::personalize(db, llm, id, day, &by, &rows)
     );
     let jpeg = match jpeg {
         Ok(bytes) => bytes,

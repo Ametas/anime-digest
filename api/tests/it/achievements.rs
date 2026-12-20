@@ -343,7 +343,7 @@ async fn upload(app: &TestApp, token: &str, user: Option<i64>, body: Vec<u8>) ->
 fn custom_rule(icon_id: &str, kind: Value, params: Value, goal: i32) -> Value {
     json!({"kind": kind, "params": params, "goal": goal, "rarity": "epic", "icon": "custom", "icon_id": icon_id,
            "title": "Свой значок", "condition": "Условие своего значка", "hint": "Два сезона и никакой жалости",
-           "replies": {"witty": "Хороший мальчик.", "dramatic": "Так вершатся легенды."},
+           "replies": {"kai": "Хороший мальчик.", "yuki": "Так вершатся легенды."},
            "enabled": true, "reason": "Проверка"})
 }
 
@@ -479,8 +479,23 @@ async fn hint_is_shown_while_closed_and_replies_and_art_only_after_receiving(poo
     );
     entry(&app, uid, title(&app, 93000).await, "planned", 0).await;
     let open = find(&collection(&app, U).await, "eternal_plan");
-    assert_eq!(open["reveal"]["replies"]["witty"], "Хороший мальчик.");
-    assert!(open["reveal"]["replies"]["warm"].is_null());
+    assert_eq!(open["reveal"]["replies"]["kai"], "Хороший мальчик.");
+    assert!(open["reveal"]["replies"]["aya"].is_null());
+    // реплики, сохранённые до маскотов (голоса witty/warm/dramatic), миграция 0059 переносит на маскотов; повторный запуск безвреден
+    sqlx::query("update diary.achievement_rules set replies = $1 where code = 'eternal_plan'")
+        .bind(json!({"witty": "Игриво.", "warm": "Тепло.", "dramatic": "Драматично."}))
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let sql = include_str!("../../migrations/0059_achievement_mascot_replies.sql");
+    sqlx::raw_sql(sql).execute(&app.pool).await.unwrap();
+    sqlx::raw_sql(sql).execute(&app.pool).await.unwrap();
+    let moved = find(&collection(&app, U).await, "eternal_plan");
+    assert_eq!(
+        moved["reveal"]["replies"],
+        json!({"kai": "Игриво.", "aya": "Тепло.", "yuki": "Драматично.", "rei": null}),
+        "{moved}"
+    );
     assert!(open["hint"].is_null());
     assert_eq!(
         open["artwork_url"],
@@ -488,7 +503,7 @@ async fn hint_is_shown_while_closed_and_replies_and_art_only_after_receiving(poo
     );
     let bad = custom_rule(&id, json!("planned_pile"), json!({}), 1);
     let mut long = bad.clone();
-    long["replies"] = json!({"witty": "я".repeat(301)});
+    long["replies"] = json!({"rei": "я".repeat(301)});
     assert_eq!(
         admin(
             &app,

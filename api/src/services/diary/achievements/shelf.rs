@@ -39,6 +39,8 @@ pub struct Shelf {
     pub total: i64,
     /// До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие.
     pub items: Vec<ShelfItem>,
+    /// Маскот дня: его голосом звучат реплики наград.
+    pub mascot: anime_mascots::Mascot,
 }
 
 /// Полка `owner` глазами `viewer` (`None` — владелец смотрит свою).
@@ -93,5 +95,6 @@ pub async fn shelf(db: &PgPool, owner: i64, viewer: Option<i64>) -> Result<Shelf
         unlocked,
         total,
         items,
+        mascot: anime_mascots::Mascot::today(chrono::Utc::now()),
     })
 }

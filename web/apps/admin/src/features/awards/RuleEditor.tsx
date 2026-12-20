@@ -9,7 +9,8 @@ import styles from './Awards.module.css';
 
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const;
 const ICONS = ['bolt', 'calendar', 'credits', 'degree', 'heart', 'manga', 'paw', 'planet', 'play', 'star', 'custom'] as const;
-const VOICES = ['witty', 'warm', 'dramatic'] as const;
+/** Маскоты, у каждого своя необязательная реплика награды; имена — общий словарь (`mascots.*`). */
+const MASCOTS = ['aya', 'rei', 'yuki', 'kai'] as const;
 
 interface Draft {
   code: string;
@@ -22,7 +23,7 @@ interface Draft {
   title: string;
   condition: string;
   hint: string;
-  replies: Record<(typeof VOICES)[number], string>;
+  replies: Record<(typeof MASCOTS)[number], string>;
   enabled: boolean;
   params: ParamsDraft;
   reason: string;
@@ -40,7 +41,7 @@ function start(rule: Rule | null): Draft {
     title: rule?.title ?? '',
     condition: rule?.condition ?? '',
     hint: rule?.hint ?? '',
-    replies: { witty: rule?.replies.witty ?? '', warm: rule?.replies.warm ?? '', dramatic: rule?.replies.dramatic ?? '' },
+    replies: { aya: rule?.replies.aya ?? '', rei: rule?.replies.rei ?? '', yuki: rule?.replies.yuki ?? '', kai: rule?.replies.kai ?? '' },
     enabled: rule?.enabled ?? true,
     params: rule ? readParams(rule) : emptyParams,
     reason: '',
@@ -70,7 +71,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
     const body: PutRule = {
       kind: d.kind, params: params as never, goal, rarity: d.rarity, icon: d.icon, icon_id: d.icon === 'custom' ? d.iconId : null,
       title: d.title.trim(), condition: d.condition.trim(), hint: text(d.hint),
-      replies: { witty: text(d.replies.witty), warm: text(d.replies.warm), dramatic: text(d.replies.dramatic) },
+      replies: { aya: text(d.replies.aya), rei: text(d.replies.rei), yuki: text(d.replies.yuki), kai: text(d.replies.kai) },
       enabled: d.enabled, ...(d.reason.trim() !== '' && { reason: d.reason.trim() }),
     };
     save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast(t('awards.saved')); onDone(); }, onError: () => toast(t('awards.failed')) });
@@ -115,8 +116,8 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
 
       <section className={styles.section} aria-label={t('awards.sections.replies')}>
         <h3>{t('awards.sections.replies')}</h3>
-        {VOICES.map((v) => (
-          <Field key={v} label={t(`awards.voice.${v}`)} multiline rows={2} maxLength={300} value={d.replies[v]} onChange={(e) => set('replies', { ...d.replies, [v]: e.target.value })} />
+        {MASCOTS.map((v) => (
+          <Field key={v} label={t(`mascots.${v}.name`, { ns: 'common' })} multiline rows={2} maxLength={300} value={d.replies[v]} onChange={(e) => set('replies', { ...d.replies, [v]: e.target.value })} />
         ))}
         <p className={styles.muted}>{t('awards.repliesHint')}</p>
       </section>

@@ -6789,11 +6789,15 @@ components:
       required:
       - timezone
       - items
+      - mascot
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/Achievement'
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+          description: 'Маскот дня: его голосом звучат реплики наград (тот же, что ведёт утренний выпуск в канале).'
         timezone:
           type: string
         year:
@@ -7076,7 +7080,7 @@ components:
           description: Последние ходы разговора (не больше 12 сообщений), старые первыми.
         persona:
           oneOf:
-          - $ref: '#/components/schemas/Persona'
+          - $ref: '#/components/schemas/Mascot'
             description: Характер маскота; не задан — первый из `personas` состояния.
           - type: 'null'
         text:
@@ -7139,7 +7143,7 @@ components:
         personas:
           type: array
           items:
-            $ref: '#/components/schemas/Persona'
+            $ref: '#/components/schemas/Mascot'
         reason:
           type:
           - string
@@ -7427,7 +7431,7 @@ components:
             случайная пара из них вслепую.
         persona:
           oneOf:
-          - $ref: '#/components/schemas/Persona'
+          - $ref: '#/components/schemas/Mascot'
             description: Характер маскота для этого диалога; не задан — первый из `personas` состояния арены.
           - type: 'null'
         text:
@@ -7464,7 +7468,7 @@ components:
         personas:
           type: array
           items:
-            $ref: '#/components/schemas/Persona'
+            $ref: '#/components/schemas/Mascot'
           description: Характеры маскота, которые можно выбрать для нового диалога (первый — по умолчанию); подписи — у клиента.
         ready:
           type: boolean
@@ -9890,6 +9894,14 @@ components:
         text:
           type: string
           description: 'Текст, который вставляется в чат один раз перед первой порцией: системные правила разметки и словарь, плюс формат ответа для порции.'
+    Mascot:
+      type: string
+      description: Маскот.
+      enum:
+      - aya
+      - rei
+      - yuki
+      - kai
     MatchedTag:
       type: object
       description: 'Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
@@ -10474,16 +10486,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProfileWatching'
-    Persona:
-      type: string
-      description: Характер маскота.
-      enum:
-      - coquette
-      - critic
-      - caring
-      - narrator
-      - otaku
-      - minimal
     PickerItem:
       type: object
       required:
@@ -11685,17 +11687,23 @@ components:
       additionalProperties: false
     Replies:
       type: object
-      description: 'Реплики маскота при получении награды, по характеру. Каждая необязательна: нет своей, остаётся общая реплика по редкости.'
+      description: |-
+        Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
+        общая реплика по редкости. До миграции 0059 ключи были голосами `witty`/`warm`/`dramatic`.
       properties:
-        dramatic:
+        aya:
           type:
           - string
           - 'null'
-        warm:
+        kai:
           type:
           - string
           - 'null'
-        witty:
+        rei:
+          type:
+          - string
+          - 'null'
+        yuki:
           type:
           - string
           - 'null'
@@ -12062,12 +12070,16 @@ components:
       - unlocked
       - total
       - items
+      - mascot
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/ShelfItem'
           description: 'До [`SHELF_LIMIT`] полученных: сначала редкие, при равной редкости свежие.'
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+          description: 'Маскот дня: его голосом звучат реплики наград.'
         total:
           type: integer
           format: int64

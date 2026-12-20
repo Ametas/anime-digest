@@ -10,7 +10,7 @@ import { AchievementShelf, type Shelf } from './AchievementShelf';
 
 const art = 'PHN2Zz48L3N2Zz4=';
 const shelf: Shelf = {
-  unlocked: 2, total: 10,
+  unlocked: 2, total: 10, mascot: 'kai',
   items: [
     { code: 'loyal_dog', title: 'Верный пёс', condition: null, metric: null, goal: 2, rarity: 'epic', artwork: art, unlocked_at: '2026-12-14T10:00:00Z' },
     { code: 'habit', title: null, condition: null, metric: 'best_streak', goal: 7, rarity: 'uncommon', artwork: art, unlocked_at: '2026-12-10T10:00:00Z' },
@@ -34,7 +34,7 @@ describe('полка достижений', () => {
   });
 
   it('у владельца: условие видно, есть ссылка на полную коллекцию', async () => {
-    const own: Shelf = { ...shelf, items: [{ ...shelf.items[0]!, condition: 'Полностью посмотреть два сезона', artwork_url: '/api/v1/achievements/art/x/epic', replies: { witty: 'Хороший мальчик.', warm: null, dramatic: null } }] };
+    const own: Shelf = { ...shelf, items: [{ ...shelf.items[0]!, condition: 'Полностью посмотреть два сезона', artwork_url: '/api/v1/achievements/art/x/epic', replies: { kai: 'Хороший мальчик.' } }] };
     const { baseElement } = await mount(<AchievementShelf shelf={own} self />);
     expect(baseElement.querySelector('img[src="/api/v1/achievements/art/x/epic?size=256"]')).not.toBeNull();
     expect(screen.getByRole('link', { name: 'Вся коллекция' })).toHaveAttribute('href', '/stats');
@@ -46,7 +46,7 @@ describe('полка достижений', () => {
   });
 
   it('пустая полка объясняет, что часть наград секретная', async () => {
-    await mount(<AchievementShelf shelf={{ unlocked: 0, total: 10, items: [] }} self />);
+    await mount(<AchievementShelf shelf={{ unlocked: 0, total: 10, items: [], mascot: 'aya' }} self />);
     expect(screen.getByText(/условие видно только после получения/)).toBeInTheDocument();
   });
 });
