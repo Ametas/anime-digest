@@ -14,9 +14,8 @@ const TONE: Record<EditorialState, 'ok' | 'warn' | 'bad' | 'off' | 'neutral' | '
 
 const DONE: readonly EditorialState[] = ['published', 'failed', 'rejected', 'superseded'];
 const isQueued = (post: EditorialPost) => !DONE.includes(post.state) && !post.test;
-const isHistory = (post: EditorialPost) => DONE.includes(post.state);
 
-/** История публикаций: все версии выпусков, предыдущие помечены `superseded`; строка открывает просмотр текста версии. */
+/** Очередь и история публикаций: очередь — срез незавершённых черновиков, история — все версии, включая тестовые и заменённые; строка открывает просмотр текста версии. */
 export function PostsPanel() {
   const { t } = useTranslation('admin');
   const { dateTime, dayMonth } = useFormat();
@@ -25,7 +24,6 @@ export function PostsPanel() {
   const [view, setView] = useState<'queue' | 'history'>('queue');
   const all = useMemo(() => [...(q.data?.posts ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id), [q.data?.posts]);
   const queue = useMemo(() => all.filter(isQueued), [all]);
-  const history = useMemo(() => all.filter(isHistory), [all]);
   const stateLabel = (s: EditorialState) => t(`editorial.state.${s}`);
   const table = (aria: string, rows: EditorialPost[]) => (
     <DataTable
@@ -70,13 +68,16 @@ export function PostsPanel() {
         <Tabs value={view} onValueChange={(v) => setView(v === 'history' ? 'history' : 'queue')}>
           <TabsList aria-label={t('editorial.posts.viewLabel')}>
             <TabsTrigger value="queue" count={String(queue.length)}>{t('editorial.posts.queue')}</TabsTrigger>
-            <TabsTrigger value="history" count={String(history.length)}>{t('editorial.posts.history')}</TabsTrigger>
+            <TabsTrigger value="history" count={String(all.length)}>{t('editorial.posts.history')}</TabsTrigger>
           </TabsList>
+          <div className={styles.toolbar}>
+            <Button variant="outline" loading={q.isFetching && !q.isPending} onClick={() => void q.refetch()}>{t('editorial.posts.refresh')}</Button>
+          </div>
           <TabsContent value="queue">
             {queue.length === 0 ? <EmptyState title={t('editorial.posts.queueEmpty')} /> : table(t('editorial.posts.queue'), queue)}
           </TabsContent>
           <TabsContent value="history">
-            {history.length === 0 ? <EmptyState title={t('editorial.posts.historyEmpty')} /> : table(t('editorial.posts.title'), history)}
+            {all.length === 0 ? <EmptyState title={t('editorial.posts.historyEmpty')} /> : table(t('editorial.posts.title'), all)}
           </TabsContent>
         </Tabs>
       )}

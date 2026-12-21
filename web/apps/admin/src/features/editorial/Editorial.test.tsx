@@ -1,5 +1,6 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test-utils';
 import { EditorialScreen } from './EditorialScreen';
@@ -105,7 +106,7 @@ describe('сборка выпуска', () => {
 });
 
 describe('история публикаций', () => {
-  it('показывает очередь отдельно от истории, помечает замену и открывает текст версии', async () => {
+  it('показывает очередь отдельно от всей истории, помечает замену и открывает текст версии', async () => {
     fetchMock.mockResolvedValue({
       ...base,
       posts: [
@@ -120,11 +121,12 @@ describe('история публикаций', () => {
     expect(queueTable).toHaveTextContent('ждёт одобрения');
     expect(queueTable).not.toHaveTextContent('опубликована');
     expect(queueTable).not.toHaveTextContent('заменена новой версией');
+    expect(screen.getByRole('tab', { name: /Вся история/ })).toHaveTextContent('3');
     await userEvent.click(screen.getByRole('tab', { name: /Вся история/ }));
     const table = await screen.findByRole('table', { name: 'История публикаций' });
     expect(within(table).getByText('Версия')).toBeInTheDocument();
-    const current = within(table).getAllByRole('row')[1]!;
-    expect(current).toHaveTextContent('опубликована');
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    const current = within(table).getAllByRole('row').find((row) => row.textContent?.includes('опубликована'))!;
     expect(current).toHaveTextContent('в2');
     expect(current).not.toHaveTextContent('заменена новой версией');
     const superseded = within(table).getAllByRole('row').find((row) => row.textContent?.includes('заменена новой версией'))!;
@@ -136,11 +138,41 @@ describe('история публикаций', () => {
     expect(sheet).toHaveTextContent('заменена новой версией');
   });
 
+  it('открывает текст готовой тестовой версии во вкладке всей истории', async () => {
+    fetchMock.mockResolvedValue({
+      ...base,
+      posts: [post({ id: 7, state: 'tested', test: true, caption: 'Тестовый текст выпуска', author: 'Юки' })],
+    });
+    await renderApp(<PostsPanel />);
+    expect(await screen.findByText('Очередь пуста')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: /Вся история/ }));
+    const table = await screen.findByRole('table', { name: 'История публикаций' });
+    const row = within(table).getAllByRole('row').find((r) => r.textContent?.includes('тест готов'))!;
+    expect(row).toHaveTextContent('тест');
+    await userEvent.click(within(row).getByRole('button'));
+    const sheet = await screen.findByRole('dialog');
+    expect(sheet).toHaveTextContent('Тестовый текст выпуска');
+    expect(sheet).toHaveTextContent('Автор: Юки');
+  });
+
   it('не показывает версию в очереди, пока она завершена или заменена', async () => {
     fetchMock.mockResolvedValue({ ...base, posts: [post({ id: 1, state: 'superseded' })] });
     await renderApp(<PostsPanel />);
     await screen.findByRole('tab', { name: /Вся история/ });
     expect(screen.getByText('Очередь пуста')).toBeInTheDocument();
+  });
+
+  it('по кнопке «Обновить» перечитывает статус редакции и показывает новый результат', async () => {
+    fetchMock.mockResolvedValueOnce({ ...base, posts: [post({ id: 1, state: 'waiting', caption: 'Ждёт' })] });
+    fetchMock.mockResolvedValueOnce({ ...base, posts: [post({ id: 1, state: 'published', caption: 'Опубликовано', message_id: 91 })] });
+    await renderApp(<PostsPanel />);
+    const queueTable = await screen.findByRole('table', { name: 'Очередь' });
+    expect(queueTable).toHaveTextContent('ждёт одобрения');
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    await waitFor(() => expect(screen.getByText('Очередь пуста')).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole('tab', { name: /Вся история/ }));
+    expect(await screen.findByRole('table', { name: 'История публикаций' })).toHaveTextContent('опубликована');
   });
 
   it('для пустой истории показывает пустое состояние', async () => {
@@ -163,5 +195,23 @@ describe('раздел редакции', () => {
     expect(await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Сборка выпуска' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'История публикаций' })).toBeInTheDocument();
+  });
+});
+
+describe('адаптер редакции', () => {
+  it('передаёт signal из queryFn в запрос состояния редакции', async () => {
+    const { QueryClient, QueryClientProvider, useQuery } = await import('@tanstack/react-query');
+    const { renderHook } = await import('@testing-library/react');
+    const { createElement } = await import('react');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['admin', 'editorial'];
+    let signal: AbortSignal | undefined;
+    const queryFn = ({ signal: s }: { signal: AbortSignal }) => { signal = s; return new Promise<EditorialStatus>(() => {}); };
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    renderHook(() => useQuery({ queryKey: key, queryFn }), { wrapper });
+    await waitFor(() => expect(signal).toBeInstanceOf(AbortSignal));
+    expect(signal?.aborted).toBe(false);
+    await client.cancelQueries({ queryKey: key });
+    expect(signal?.aborted).toBe(true);
   });
 });

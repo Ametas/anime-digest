@@ -64,7 +64,8 @@ export interface EditorialGenerate {
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 
-const EDITORIAL_KEY = ['admin', 'editorial'] as const;
+/** Ключ запроса состояния редакции; экспортирован для тестов адаптера. */
+export const EDITORIAL_KEY = ['admin', 'editorial'] as const;
 const EDITORIAL_MUTATION_KEY = [...EDITORIAL_KEY, 'mutate'] as const;
 const EDITORIAL_SCOPE = { id: 'admin-editorial' };
 
@@ -73,7 +74,8 @@ const EDITORIAL_SCOPE = { id: 'admin-editorial' };
  * До интеграции запросы отклоняются; потом функции `fetchEditorial`, `saveEditorial`, `generateEditorial`
  * заменяются вызовами сгенерированного `adminApi` без изменения интерфейса хуков.
  */
-export async function fetchEditorial(): Promise<EditorialStatus> {
+export async function fetchEditorial(signal?: AbortSignal): Promise<EditorialStatus> {
+  void signal;
   throw new Error('editorial adapter is not connected yet');
 }
 
@@ -89,7 +91,19 @@ export async function generateEditorial(input: EditorialGenerate): Promise<Edito
 
 /** Состояние редакции: настройки, все версии публикаций, доступные модели и авторы. */
 export function useEditorial() {
-  return useQuery({ queryKey: EDITORIAL_KEY, queryFn: fetchEditorial });
+  return useQuery({
+    queryKey: EDITORIAL_KEY,
+    queryFn: ({ signal }) => fetchEditorial(signal),
+  });
+}
+
+/**
+ * Общий шаг успеха мутаций редакции: сначала отменяем идущий GET, чтобы он не затёр ответ
+ * подтверждённым снимком, затем записываем ответ мутации.
+ */
+async function applyEditorial(client: ReturnType<typeof useQueryClient>, data: EditorialStatus) {
+  await client.cancelQueries({ queryKey: EDITORIAL_KEY });
+  client.setQueryData(EDITORIAL_KEY, data);
 }
 
 /** Сохранение настроек редакции: ответ заменяет данные запроса; мутации редакции идут одной очередью, чтобы старый ответ не перезаписал новый. */
@@ -99,7 +113,7 @@ export function useSaveEditorial() {
     mutationKey: EDITORIAL_MUTATION_KEY,
     scope: EDITORIAL_SCOPE,
     mutationFn: saveEditorial,
-    onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
+    onSuccess: (data) => applyEditorial(client, data),
   });
 }
 
@@ -110,6 +124,6 @@ export function useGenerateEditorial() {
     mutationKey: EDITORIAL_MUTATION_KEY,
     scope: EDITORIAL_SCOPE,
     mutationFn: generateEditorial,
-    onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
+    onSuccess: (data) => applyEditorial(client, data),
   });
 }
