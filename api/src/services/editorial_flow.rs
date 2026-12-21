@@ -30,14 +30,16 @@ pub fn decision(state: &str, action: &str, note: &str, test: bool) -> Option<&'s
 /// Следующее состояние перед доставкой выпуска.
 ///
 /// Тестовый выпуск уходит в `testing` сразу, без канала. Боевой — в `reviewing` при готовом канале,
-/// а одобренный и готовый к публикации при наступившем сроке — в `publishing`.
+/// одобренный — в `publishing` при готовом канале и наступившем сроке, а `publish_ready` — сразу при
+/// готовом канале, независимо от расписания.
 pub fn delivery(state: &str, test: bool, channel_ready: bool, due: bool) -> Option<&'static str> {
     if test {
         return (state == "ready").then_some("testing");
     }
     match state {
         "ready" if channel_ready => Some("reviewing"),
-        "approved" | "publish_ready" if channel_ready && due => Some("publishing"),
+        "approved" if channel_ready && due => Some("publishing"),
+        "publish_ready" if channel_ready => Some("publishing"),
         _ => None,
     }
 }
@@ -177,7 +179,7 @@ mod tests {
             ("approved", false, true, false, None),
             ("publish_ready", false, true, true, Some("publishing")),
             ("publish_ready", false, false, true, None),
-            ("publish_ready", false, true, false, None),
+            ("publish_ready", false, true, false, Some("publishing")),
             ("approved", true, true, true, None),
             ("publish_ready", true, true, true, None),
         ];
