@@ -14,7 +14,7 @@ use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
 
 // Внутри ячейки пользовательский текст не должен создавать ссылки, блоки или новые столбцы.
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::new();
     for c in s.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
         if r#"\|*_~`[]()<>!$=#^"#.contains(c) {

@@ -5,6 +5,7 @@ mod preparation;
 use crate::{error::ApiError, services::events};
 use anime_mascots::Mascot;
 use chrono::NaiveDate;
+pub(crate) use editorial::escape;
 use editorial::render;
 pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};

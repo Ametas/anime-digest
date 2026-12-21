@@ -17,6 +17,11 @@ import (
 )
 
 func TestDigestTopics(t *testing.T) {
+	for _, rubric := range []string{"morning", "binge"} {
+		t.Run(rubric, func(t *testing.T) { checkTopics(t, rubric) })
+	}
+}
+func checkTopics(t *testing.T, rubric string) {
 	url := os.Getenv("TEST_REDIS_URL")
 	if url == "" {
 		t.Skip("нужен TEST_REDIS_URL")
@@ -61,9 +66,15 @@ func TestDigestTopics(t *testing.T) {
 	}
 	md := "![](tg://photo?id=cover)\n\nТест"
 	for _, state := range []string{"testing", "testing", "reviewing"} {
-		key := fmt.Sprintf("announcer:topic:%d:morning:%s", d.chat, state)
+		key := fmt.Sprintf("announcer:topic:%d:%s:%s", d.chat, rubric, state)
 		defer cache.Del(t.Context(), key)
-		id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
+		var id int
+		var err error
+		if rubric == "binge" {
+			id, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, State: state, Markdown: md, CoverBase64: "anBlZw=="})
+		} else {
+			id, err = d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
+		}
 		if err != nil || id != 42 {
 			t.Fatal(id, err)
 		}

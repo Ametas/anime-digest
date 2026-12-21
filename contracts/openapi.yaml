@@ -1138,6 +1138,86 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial:
+    get:
+      tags:
+      - admin
+      operationId: admin_editorial
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      operationId: admin_editorial_save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialSettings'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/generate:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_generate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialGenerate'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/features:
     get:
       tags:
@@ -3097,6 +3177,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DigestReply'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/editorial:
+    post:
+      tags:
+      - bots
+      operationId: editorial_exchange
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialReply'
         '400':
           content:
             application/json:
@@ -8439,6 +8548,163 @@ components:
         used:
           type: integer
           format: int64
+    EditorialGenerate:
+      type: object
+      required:
+      - test
+      properties:
+        day:
+          type:
+          - string
+          - 'null'
+          format: date
+        test:
+          type: boolean
+      additionalProperties: false
+    EditorialPost:
+      type: object
+      required:
+      - id
+      - revision
+      - day
+      - test
+      - author
+      - caption
+      - state
+      - created_at
+      - generated
+      properties:
+        author:
+          type: string
+        caption:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        day:
+          type: string
+          format: date
+        generated:
+          type: boolean
+        id:
+          type: integer
+          format: int64
+        message_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        revision:
+          type: integer
+          format: int32
+        state:
+          type: string
+        test:
+          type: boolean
+    EditorialReply:
+      type: object
+      required:
+      - accepted
+      properties:
+        accepted:
+          type: boolean
+        task:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialTask'
+          - type: 'null'
+    EditorialRequest:
+      type: object
+      required:
+      - action
+      - channel
+      - id
+      - revision
+      - message_id
+      - actor
+      - note
+      properties:
+        action:
+          type: string
+        actor:
+          type: integer
+          format: int64
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+        message_id:
+          type: integer
+          format: int32
+        note:
+          type: string
+        revision:
+          type: integer
+          format: int32
+      additionalProperties: false
+    EditorialSettings:
+      type: object
+      required:
+      - mode
+      - prompt
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        mode:
+          type: string
+        model:
+          type:
+          - string
+          - 'null'
+        prompt:
+          type: string
+      additionalProperties: false
+    EditorialStatus:
+      type: object
+      required:
+      - settings
+      - authors
+      - models
+      - posts
+      properties:
+        authors:
+          type: array
+          items:
+            type: string
+        models:
+          type: array
+          items:
+            type: string
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialPost'
+        settings:
+          $ref: '#/components/schemas/EditorialSettings'
+    EditorialTask:
+      type: object
+      required:
+      - id
+      - revision
+      - state
+      - markdown
+      - cover_base64
+      properties:
+        cover_base64:
+          type: string
+        id:
+          type: integer
+          format: int64
+        markdown:
+          type: string
+        revision:
+          type: integer
+          format: int32
+        state:
+          type: string
     Entitlements:
       type: object
       required:
