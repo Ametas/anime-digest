@@ -1,0 +1,109 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+/** Режим редакции: ручной (автосбор выключен) или с автосбором и модерацией в Telegram. */
+export type EditorialMode = 'manual' | 'moderated';
+
+/** Возможные состояния версии публикации: от очереди до публикации, отказа или замены новой версией. */
+export type EditorialState =
+  | 'queued'
+  | 'preparing'
+  | 'ready'
+  | 'testing'
+  | 'tested'
+  | 'reviewing'
+  | 'waiting'
+  | 'approved'
+  | 'publishing'
+  | 'published'
+  | 'failed'
+  | 'uncertain'
+  | 'rejected'
+  | 'superseded';
+
+export interface EditorialSettings {
+  /** `manual` выключает автосбор, `moderated` включает автосбор с модерацией. */
+  mode: EditorialMode;
+  /** Модель; `null` — только шаблон. */
+  model: string | null;
+  /** Автор; `null` — маскот дня. */
+  author: string | null;
+  /** Подсказка модели, до 1200 символов. */
+  prompt: string;
+}
+
+export interface EditorialPost {
+  id: number;
+  revision: number;
+  state: EditorialState;
+  author: string;
+  caption: string;
+  /** День выпуска `YYYY-MM-DD` по Москве. */
+  day: string;
+  /** Тестовая сборка: в Telegram не публикуется. */
+  test: boolean;
+  /** Время создания версии в ISO UTC. */
+  created_at: string;
+  /** Текст написан моделью, а не шаблоном. */
+  generated: boolean;
+  message_id: number | null;
+}
+
+export interface EditorialStatus {
+  settings: EditorialSettings;
+  posts: EditorialPost[];
+  models: string[];
+  authors: string[];
+}
+
+export interface EditorialGenerate {
+  /** День выпуска `YYYY-MM-DD`; `null` — сегодня по Москве. */
+  day: string | null;
+  /** `true` — тест без публикации; `false` — реальный черновик с модерацией, только на сегодня. */
+  test: boolean;
+}
+
+export const EDITORIAL_PROMPT_LIMIT = 1200;
+
+const EDITORIAL_KEY = ['admin', 'editorial'] as const;
+
+/**
+ * Временный адаптер редакции на `useQuery`/`useMutation`: контракт ещё генерирует оркестратор.
+ * До интеграции запросы отклоняются; потом функции `fetchEditorial`, `saveEditorial`, `generateEditorial`
+ * заменяются вызовами сгенерированного `adminApi` без изменения интерфейса хуков.
+ */
+export async function fetchEditorial(): Promise<EditorialStatus> {
+  throw new Error('editorial adapter is not connected yet');
+}
+
+export async function saveEditorial(settings: EditorialSettings): Promise<EditorialStatus> {
+  void settings;
+  throw new Error('editorial adapter is not connected yet');
+}
+
+export async function generateEditorial(input: EditorialGenerate): Promise<EditorialStatus> {
+  void input;
+  throw new Error('editorial adapter is not connected yet');
+}
+
+/** Состояние редакции: настройки, все версии публикаций, доступные модели и авторы. */
+export function useEditorial() {
+  return useQuery({ queryKey: EDITORIAL_KEY, queryFn: fetchEditorial });
+}
+
+/** Сохранение настроек редакции: ответ заменяет данные запроса. */
+export function useSaveEditorial() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: saveEditorial,
+    onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
+  });
+}
+
+/** Запуск сборки выпуска: тестовую (без публикации) или реальный черновик с модерацией. */
+export function useGenerateEditorial() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: generateEditorial,
+    onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
+  });
+}

@@ -1,0 +1,147 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderApp } from '../../test-utils';
+import { EditorialScreen } from './EditorialScreen';
+import { PostsPanel } from './PostsPanel';
+import { GeneratePanel, SettingsPanel } from './SettingsPanel';
+import type { EditorialPost, EditorialStatus } from './useEditorial';
+
+const fetchMock = vi.fn<() => Promise<EditorialStatus>>();
+const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
+const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise<EditorialStatus>>();
+
+vi.mock('./useEditorial', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./useEditorial')>();
+  const { useMutation, useQuery, useQueryClient } = await import('@tanstack/react-query');
+  const useEditorial = () => useQuery({ queryKey: ['admin', 'editorial'], queryFn: fetchMock });
+  // как в адаптере: ответ мутации заменяет данные запроса
+  const useSaveEditorial = () => {
+    const client = useQueryClient();
+    return useMutation({ mutationFn: async (v: EditorialStatus['settings']) => saveMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
+  };
+  const useGenerateEditorial = () => {
+    const client = useQueryClient();
+    return useMutation({ mutationFn: async (v: { day: string | null; test: boolean }) => generateMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
+  };
+  return { ...mod, useEditorial, useSaveEditorial, useGenerateEditorial };
+});
+
+const base: EditorialStatus = {
+  settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон' },
+  models: ['deepseek/chat', 'gpt/mini'],
+  authors: ['Ая', 'Юки'],
+  posts: [],
+};
+
+const post = (extra: Partial<EditorialPost>): EditorialPost => ({
+  id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, ...extra,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('настройки редакции', () => {
+  it('сохраняет режим, модель, автора и подсказку и показывает правила автосбора', async () => {
+    saveMock.mockResolvedValue({ ...base, settings: { mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче' } });
+    await renderApp(<SettingsPanel data={base} />);
+    expect(screen.getByText(/13:00 МСК/)).toBeInTheDocument();
+    expect(screen.getByText(/с 16:00 МСК/)).toBeInTheDocument();
+    expect(screen.getByText(/Без одобрения администратором в Telegram ничего не публикуется/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Режим' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Вручную (автосбор выключен)' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'deepseek/chat' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Автор' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Юки' }));
+    const prompt = screen.getByRole('textbox', { name: 'Подсказка модели' });
+    expect(prompt).toHaveAttribute('maxlength', '1200');
+    await userEvent.clear(prompt);
+    await userEvent.type(prompt, 'Короче');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче' });
+  });
+
+  it('возвращает пустые модель и автора как null (шаблон и маскот дня)', async () => {
+    saveMock.mockResolvedValue(base);
+    await renderApp(<SettingsPanel data={{ ...base, settings: { ...base.settings, model: 'gpt/mini', author: 'Ая' } }} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Только шаблон (без модели)' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Автор' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Маскот дня' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон' });
+  });
+});
+
+describe('сборка выпуска', () => {
+  it('по умолчанию шлёт тест без публикации и без даты', async () => {
+    generateMock.mockResolvedValue(base);
+    await renderApp(<GeneratePanel />);
+    expect(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
+  });
+
+  it('явно различает реальный черновик только на сегодня и передаёт день', async () => {
+    generateMock.mockResolvedValue(base);
+    await renderApp(<GeneratePanel />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/только на сегодняшний день/);
+    await userEvent.type(screen.getByLabelText('Дата по Москве'), '2026-12-21');
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
+    expect(generateMock).toHaveBeenCalledWith({ day: '2026-12-21', test: false });
+  });
+});
+
+describe('история публикаций', () => {
+  it('показывает версии с состоянием, пометкой замены и открывает текст', async () => {
+    fetchMock.mockResolvedValue({
+      ...base,
+      posts: [
+        post({ id: 2, revision: 2, state: 'published', caption: 'Вторая версия', message_id: 77 }),
+        post({ id: 1, revision: 1, state: 'superseded', caption: 'Первая версия', generated: false, test: true, created_at: '2026-12-20T10:00:00Z' }),
+      ],
+    });
+    await renderApp(<PostsPanel />);
+    const table = await screen.findByRole('table', { name: 'История публикаций' });
+    expect(within(table).getByText('Версия')).toBeInTheDocument();
+    const current = within(table).getAllByRole('row')[1]!;
+    expect(current).toHaveTextContent('опубликована');
+    expect(current).toHaveTextContent('в2');
+    expect(current).not.toHaveTextContent('заменена новой версией');
+    expect(table).toHaveTextContent('заменена новой версией');
+    expect(table).toHaveTextContent('тест');
+    await userEvent.click(within(table).getByRole('button', { name: /20 дек/ }));
+    const sheet = await screen.findByRole('dialog');
+    expect(sheet).toHaveTextContent('Первая версия');
+    expect(sheet).toHaveTextContent('шаблон');
+    expect(sheet).toHaveTextContent('заменена новой версией');
+  });
+
+  it('для пустой истории показывает пустое состояние', async () => {
+    fetchMock.mockResolvedValue(base);
+    await renderApp(<PostsPanel />);
+    expect(await screen.findByText('Публикаций ещё не было')).toBeInTheDocument();
+  });
+});
+
+describe('раздел редакции', () => {
+  it('показывает панели настроек, сборки и истории и сообщает об ошибке загрузки', async () => {
+    fetchMock.mockRejectedValue(new Error('offline'));
+    await renderApp(<EditorialScreen />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось выполнить запрос редакции');
+  });
+
+  it('при загруженном состоянии показывает все три панели', async () => {
+    fetchMock.mockResolvedValue(base);
+    await renderApp(<EditorialScreen />);
+    expect(await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Сборка выпуска' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'История публикаций' })).toBeInTheDocument();
+  });
+});
