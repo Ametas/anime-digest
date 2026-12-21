@@ -24,6 +24,7 @@ pub mod catalog;
 pub mod channel_digest;
 pub mod csp;
 pub mod diary;
+pub mod editorial_flow;
 pub mod entitlements;
 pub mod events;
 pub mod friends;
