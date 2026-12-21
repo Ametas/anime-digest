@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test-utils';
@@ -15,14 +15,16 @@ vi.mock('./useEditorial', async (importOriginal) => {
   const mod = await importOriginal<typeof import('./useEditorial')>();
   const { useMutation, useQuery, useQueryClient } = await import('@tanstack/react-query');
   const useEditorial = () => useQuery({ queryKey: ['admin', 'editorial'], queryFn: fetchMock });
-  // как в адаптере: ответ мутации заменяет данные запроса
+  // как в адаптере: общая очередь и ответ мутации заменяет данные запроса
+  const mutationKey = ['admin', 'editorial', 'mutate'];
+  const scope = { id: 'admin-editorial' };
   const useSaveEditorial = () => {
     const client = useQueryClient();
-    return useMutation({ mutationFn: async (v: EditorialStatus['settings']) => saveMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
+    return useMutation({ mutationKey, scope, mutationFn: async (v: EditorialStatus['settings']) => saveMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
   };
   const useGenerateEditorial = () => {
     const client = useQueryClient();
-    return useMutation({ mutationFn: async (v: { day: string | null; test: boolean }) => generateMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
+    return useMutation({ mutationKey, scope, mutationFn: async (v: { day: string | null; test: boolean }) => generateMock(v), onSuccess: (data) => client.setQueryData(['admin', 'editorial'], data) });
   };
   return { ...mod, useEditorial, useSaveEditorial, useGenerateEditorial };
 });
@@ -87,40 +89,58 @@ describe('сборка выпуска', () => {
     expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
   });
 
-  it('явно различает реальный черновик только на сегодня и передаёт день', async () => {
+  it('в тесте передаёт выбранный день, а реальный черновик отправляет без даты', async () => {
     generateMock.mockResolvedValue(base);
     await renderApp(<GeneratePanel />);
+    fireEvent.change(screen.getByLabelText('Дата по Москве'), { target: { value: '2026-12-21' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(generateMock).toHaveBeenCalledWith({ day: '2026-12-21', test: true });
+    generateMock.mockClear();
     await userEvent.click(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/только на сегодняшний день/);
-    await userEvent.type(screen.getByLabelText('Дата по Москве'), '2026-12-21');
+    expect(screen.queryByLabelText('Дата по Москве')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
-    expect(generateMock).toHaveBeenCalledWith({ day: '2026-12-21', test: false });
+    expect(generateMock).toHaveBeenCalledWith({ day: null, test: false });
   });
 });
 
 describe('история публикаций', () => {
-  it('показывает версии с состоянием, пометкой замены и открывает текст', async () => {
+  it('показывает очередь отдельно от истории, помечает замену и открывает текст версии', async () => {
     fetchMock.mockResolvedValue({
       ...base,
       posts: [
+        post({ id: 3, revision: 1, state: 'waiting', caption: 'Ждёт одобрения', created_at: '2026-12-21T11:00:00Z' }),
         post({ id: 2, revision: 2, state: 'published', caption: 'Вторая версия', message_id: 77 }),
         post({ id: 1, revision: 1, state: 'superseded', caption: 'Первая версия', generated: false, test: true, created_at: '2026-12-20T10:00:00Z' }),
       ],
     });
     await renderApp(<PostsPanel />);
+    const queueTable = await screen.findByRole('table', { name: 'Очередь' });
+    expect(within(queueTable).getAllByRole('row')).toHaveLength(2);
+    expect(queueTable).toHaveTextContent('ждёт одобрения');
+    expect(queueTable).not.toHaveTextContent('опубликована');
+    expect(queueTable).not.toHaveTextContent('заменена новой версией');
+    await userEvent.click(screen.getByRole('tab', { name: /Вся история/ }));
     const table = await screen.findByRole('table', { name: 'История публикаций' });
     expect(within(table).getByText('Версия')).toBeInTheDocument();
     const current = within(table).getAllByRole('row')[1]!;
     expect(current).toHaveTextContent('опубликована');
     expect(current).toHaveTextContent('в2');
     expect(current).not.toHaveTextContent('заменена новой версией');
-    expect(table).toHaveTextContent('заменена новой версией');
-    expect(table).toHaveTextContent('тест');
-    await userEvent.click(within(table).getByRole('button', { name: /20 дек/ }));
+    const superseded = within(table).getAllByRole('row').find((row) => row.textContent?.includes('заменена новой версией'))!;
+    expect(superseded).toHaveTextContent('тест');
+    await userEvent.click(within(superseded).getByRole('button'));
     const sheet = await screen.findByRole('dialog');
     expect(sheet).toHaveTextContent('Первая версия');
     expect(sheet).toHaveTextContent('шаблон');
     expect(sheet).toHaveTextContent('заменена новой версией');
+  });
+
+  it('не показывает версию в очереди, пока она завершена или заменена', async () => {
+    fetchMock.mockResolvedValue({ ...base, posts: [post({ id: 1, state: 'superseded' })] });
+    await renderApp(<PostsPanel />);
+    await screen.findByRole('tab', { name: /Вся история/ });
+    expect(screen.getByText('Очередь пуста')).toBeInTheDocument();
   });
 
   it('для пустой истории показывает пустое состояние', async () => {

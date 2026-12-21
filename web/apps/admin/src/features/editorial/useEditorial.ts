@@ -65,6 +65,8 @@ export interface EditorialGenerate {
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 
 const EDITORIAL_KEY = ['admin', 'editorial'] as const;
+const EDITORIAL_MUTATION_KEY = [...EDITORIAL_KEY, 'mutate'] as const;
+const EDITORIAL_SCOPE = { id: 'admin-editorial' };
 
 /**
  * Временный адаптер редакции на `useQuery`/`useMutation`: контракт ещё генерирует оркестратор.
@@ -90,10 +92,12 @@ export function useEditorial() {
   return useQuery({ queryKey: EDITORIAL_KEY, queryFn: fetchEditorial });
 }
 
-/** Сохранение настроек редакции: ответ заменяет данные запроса. */
+/** Сохранение настроек редакции: ответ заменяет данные запроса; мутации редакции идут одной очередью, чтобы старый ответ не перезаписал новый. */
 export function useSaveEditorial() {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: EDITORIAL_MUTATION_KEY,
+    scope: EDITORIAL_SCOPE,
     mutationFn: saveEditorial,
     onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
   });
@@ -103,6 +107,8 @@ export function useSaveEditorial() {
 export function useGenerateEditorial() {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: EDITORIAL_MUTATION_KEY,
+    scope: EDITORIAL_SCOPE,
     mutationFn: generateEditorial,
     onSuccess: (data) => client.setQueryData(EDITORIAL_KEY, data),
   });

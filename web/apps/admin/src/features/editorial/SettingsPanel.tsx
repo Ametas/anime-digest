@@ -43,7 +43,7 @@ function SettingsForm({ data }: { data: EditorialStatus }) {
   );
 }
 
-/** Запуск сборки: тест (без публикации) или реальный черновик с модерацией в Telegram. */
+/** Запуск сборки: тест (без публикации, можно выбрать день) или реальный черновик с модерацией в Telegram — всегда сегодня по Москве. */
 export function GeneratePanel() {
   const { t } = useTranslation('admin');
   const run = useGenerateEditorial();
@@ -51,7 +51,7 @@ export function GeneratePanel() {
   const [test, setTest] = useState(true);
   const submit = () => {
     if (run.isPending) return;
-    run.mutate({ day: day || null, test }, {
+    run.mutate({ day: test ? day || null : null, test }, {
       onSuccess: () => toast(t(test ? 'editorial.generate.testSent' : 'editorial.generate.draftSent')),
       onError: () => toast(t('editorial.error')),
     });
@@ -60,7 +60,7 @@ export function GeneratePanel() {
     <Panel title={t('editorial.generate.title')} flow>
       <FormGrid aria-label={t('editorial.generate.title')} onSubmit={(event) => { event.preventDefault(); submit(); }}
         actions={<Button type="submit" variant={test ? 'outline' : 'fill'} loading={run.isPending}>{t(test ? 'editorial.generate.test' : 'editorial.generate.draft')}</Button>}>
-        <Field label={t('editorial.generate.day')} type="date" value={day} onChange={(e) => setDay(e.target.value)} placeholder={t('editorial.generate.dayHint')} />
+        {test && <Field label={t('editorial.generate.day')} type="date" value={day} onChange={(e) => setDay(e.target.value)} placeholder={t('editorial.generate.dayHint')} />}
       </FormGrid>
       <div className={styles.toggle}>
         <Switch aria-label={t('editorial.generate.testLabel')} checked={test} onCheckedChange={setTest} />
