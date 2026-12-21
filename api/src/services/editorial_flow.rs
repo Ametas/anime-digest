@@ -4,7 +4,7 @@
 //! транзакции и проверяет права. Любой неизвестный вход даёт `None` (fail closed).
 
 /// Максимальная длина заметки модератора (проверяется только для `rewrite`).
-pub const MAX_NOTE_CHARS: usize = 500;
+const MAX_NOTE_CHARS: usize = 500;
 
 /// Следующее состояние очереди по действию модератора.
 ///
@@ -67,7 +67,7 @@ pub fn ack(state: &str, test: bool, message_id: i32) -> Option<&'static str> {
 
 fn valid_note(action: &str, note: &str) -> bool {
     if action != "rewrite" {
-        return true;
+        return note.is_empty();
     }
     note.chars().count() <= MAX_NOTE_CHARS && note.chars().all(valid_note_char)
 }
@@ -81,7 +81,7 @@ fn valid_note_char(c: char) -> bool {
 mod tests {
     use super::*;
 
-    const STATES: [&str; 9] = [
+    const STATES: [&str; 11] = [
         "queued",
         "waiting",
         "approved",
@@ -91,6 +91,8 @@ mod tests {
         "testing",
         "reviewing",
         "publishing",
+        "uncertain",
+        "unknown",
     ];
     const ACTIONS: [&str; 6] = ["approve", "publish", "reject", "author", "rewrite", "bogus"];
 
@@ -132,7 +134,10 @@ mod tests {
         ];
         let live = check_decision(&table, false);
         let test = check_decision(&table, true);
-        assert_eq!((live, test), (54, 54));
+        assert_eq!(
+            (live, test),
+            (STATES.len() * ACTIONS.len(), STATES.len() * ACTIONS.len())
+        );
     }
 
     #[test]
@@ -154,12 +159,17 @@ mod tests {
                 "rewrite note {bad:?}"
             );
         }
-        // Заметка проверяется только для rewrite: у остальных действий она не важна.
+        // Заметка разрешена только для rewrite: у остальных действий она должна быть пустой.
         for action in ["approve", "publish", "reject", "author"] {
             assert_eq!(
-                decision("waiting", action, "\0\u{1}", false),
-                decision("waiting", action, "", false),
-                "note ignored for {action}"
+                decision("waiting", action, "заметка", false),
+                None,
+                "note rejected for {action}"
+            );
+            assert_eq!(
+                decision("waiting", action, "", false).is_some(),
+                true,
+                "empty note accepted for {action}"
             );
         }
     }
@@ -204,7 +214,7 @@ mod tests {
                 }
             }
         }
-        // Покрытие полного перебора: 9 состояний × 2 × 2 × 2.
+        // Покрытие полного перебора: каждое состояние × 2 × 2 × 2.
         assert_eq!(checked, STATES.len() * 8);
     }
 
