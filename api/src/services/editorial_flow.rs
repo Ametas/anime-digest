@@ -3,7 +3,7 @@
 //! Чистые функции без SQL и побочных эффектов: вызывающий код применяет их внутри
 //! транзакции и проверяет права. Любой неизвестный вход даёт `None` (fail closed).
 
-/// Максимальная длина заметки модератора (`author`/`rewrite`).
+/// Максимальная длина заметки модератора (проверяется только для `rewrite`).
 pub const MAX_NOTE_CHARS: usize = 500;
 
 /// Следующее состояние очереди по действию модератора.
@@ -104,7 +104,7 @@ mod tests {
                     table
                         .iter()
                         .find(|&&(s, a, _)| s == state && a == action)
-                        .map_or(None, |&(_, _, next)| next)
+                        .and_then(|&(_, _, next)| next)
                 };
                 assert_eq!(
                     decision(state, action, "", test),
@@ -193,7 +193,7 @@ mod tests {
                             .find(|&&(s, t, c, d, _)| {
                                 s == state && t == test && c == channel_ready && d == due
                             })
-                            .map_or(None, |&(_, _, _, _, next)| next);
+                            .and_then(|&(_, _, _, _, next)| next);
                         assert_eq!(
                             delivery(state, test, channel_ready, due),
                             expected,
