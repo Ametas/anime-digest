@@ -12,6 +12,7 @@ mod note;
 mod picks;
 mod pitch;
 mod posters;
+mod prose;
 mod recovery;
 mod research;
 mod rubric;
