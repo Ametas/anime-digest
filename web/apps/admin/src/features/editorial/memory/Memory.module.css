@@ -1,0 +1,30 @@
+.memory { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.hint { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
+
+.part { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.part h3 { margin: 0; font-size: 1rem; }
+
+.mascots, .posts { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+
+.mascots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s2); font-size: 0.8125rem; line-height: 1.5; }
+
+.card p { margin: 0; overflow-wrap: anywhere; }
+
+.card[data-off] .text { color: var(--faint); }
+
+.text { white-space: pre-line; }
+
+.lines { display: grid; gap: 4px; color: var(--muted); }
+
+.lines ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+
+/* цитата как под постом: полоса слева, имя справа */
+.quote { width: 100%; margin: 0; padding: 8px 14px; border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 0.8125rem; line-height: 1.5; }
+
+.quote blockquote { margin: 0; }
+
+.quote figcaption { margin-top: 4px; color: var(--muted); text-align: right; }

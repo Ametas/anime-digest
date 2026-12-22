@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DayTabs, Field, Sheet, SkeletonRows, toast } from '@anime-hub/ui';
+import { Button, DayTabs, Field, Select, Sheet, SkeletonRows, toast } from '@anime-hub/ui';
 import { useState } from 'react';
 import type { Rubric } from '../useEditorial';
 import { DayPlan } from './DayPlan';
@@ -66,8 +66,11 @@ function Week({ schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOp
         <DayPlan key={day} day={day} schedule={schedule} plan={plan} onChange={onChange} onOpen={onOpen} />
       </DayTabs>
       <div className={styles.fields}>
+        <Select label={t('editorial.plan.reactions.label')} value={plan.reactions} onValueChange={(v) => onChange({ ...plan, reactions: v as SchedulePlan['reactions'] })}
+          options={(['sometimes', 'always', 'never'] as const).map((mode) => ({ value: mode, label: t(`editorial.plan.reactions.${mode}`) }))} />
         <Field label={t('editorial.plan.pause')} type="date" min={schedule.today} value={plan.paused_until ?? ''} onChange={(e) => onChange({ ...plan, paused_until: e.target.value || null })} />
       </div>
+      <p className={styles.hint}>{t('editorial.plan.reactions.hint')}</p>
       <p className={styles.hint}>{t('editorial.plan.pauseHint')}</p>
       <footer className={styles.foot}>
         {leaving && <p role="alert" className={styles.warn}>{t('editorial.plan.unsaved')}</p>}

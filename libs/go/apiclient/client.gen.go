@@ -614,6 +614,27 @@ func (e ProviderUnavailable) Valid() bool {
 	}
 }
 
+// Defines values for Reactions.
+const (
+	Always    Reactions = "always"
+	Never     Reactions = "never"
+	Sometimes Reactions = "sometimes"
+)
+
+// Valid indicates whether the value is a known member of the Reactions enum.
+func (e Reactions) Valid() bool {
+	switch e {
+	case Always:
+		return true
+	case Never:
+		return true
+	case Sometimes:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScheduleKind.
 const (
 	AirJp ScheduleKind = "air_jp"
@@ -1392,6 +1413,7 @@ type ChannelPost struct {
 	// Id Номер сообщения в канале.
 	Id       int32            `json:"id"`
 	PostedAt time.Time        `json:"posted_at"`
+	Reaction *Reaction        `json:"reaction"`
 	Rubric   *EditorialRubric `json:"rubric"`
 
 	// Text Простой текст, абзацы разделены пустой строкой.
@@ -1905,7 +1927,8 @@ type EditorialPost struct {
 	Model *string `json:"model"`
 
 	// Publishable Выпуск ждёт решения: его можно опубликовать сразу.
-	Publishable bool `json:"publishable"`
+	Publishable bool      `json:"publishable"`
+	Reaction    *Reaction `json:"reaction"`
 
 	// Reason Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
 	Reason *string `json:"reason"`
@@ -3022,6 +3045,43 @@ type ManualInstructions struct {
 // Mascot Маскот.
 type Mascot string
 
+// MascotForget defines model for MascotForget.
+type MascotForget struct {
+	// Forgotten `false` — вспомнить снова.
+	Forgotten bool `json:"forgotten"`
+
+	// MessageId Номер сообщения в канале.
+	MessageId int32 `json:"message_id"`
+}
+
+// MascotMemory Что маскоты помнят сейчас: для экрана в админке.
+type MascotMemory struct {
+	// Answers Ответов коллегам за эти дни: сделано и сколько можно.
+	Answers      int64 `json:"answers"`
+	AnswersLimit int64 `json:"answers_limit"`
+
+	// Days Сколько дней пост остаётся на слуху.
+	Days    int32            `json:"days"`
+	Mascots []MascotRecall   `json:"mascots"`
+	Posts   []RememberedPost `json:"posts"`
+}
+
+// MascotRecall Что маскот получит в запросе, если будет писать следующий пост.
+type MascotRecall struct {
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+
+	// Next Пост коллеги, на который он может ответить; пусто — отвечать не на что или рано.
+	Next      *int32   `json:"next"`
+	Reactions []string `json:"reactions"`
+
+	// Remarks Свои последние реплики и реакции: их просят не повторять.
+	Remarks []string `json:"remarks"`
+
+	// Size Сколько знаков память добавит к запросу.
+	Size int32 `json:"size"`
+}
+
 // MatchedTag Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
 type MatchedTag struct {
 	Bucket *string `json:"bucket"`
@@ -3835,6 +3895,16 @@ type QuarantineSource struct {
 	Year *int32  `json:"year"`
 }
 
+// Reaction defines model for Reaction.
+type Reaction struct {
+	// Author Маскот.
+	Author Mascot `json:"author"`
+	Text   string `json:"text"`
+}
+
+// Reactions Как часто под постами появляются реакции.
+type Reactions string
+
 // Ready defines model for Ready.
 type Ready struct {
 	Database bool `json:"database"`
@@ -3953,6 +4023,26 @@ type RefundResult struct {
 type RegisterSelf struct {
 	// Username Telegram username бота без @ (результат getMe).
 	Username string `json:"username"`
+}
+
+// RememberedPost defines model for RememberedPost.
+type RememberedPost struct {
+	AnsweredBy *Mascot `json:"answered_by"`
+
+	// Author Маскот.
+	Author Mascot             `json:"author"`
+	Day    openapi_types.Date `json:"day"`
+
+	// Forgotten Забыт вручную: в канале стоит, но маскоты о нём не вспоминают.
+	Forgotten bool      `json:"forgotten"`
+	MessageId int32     `json:"message_id"`
+	Reaction  *Reaction `json:"reaction"`
+
+	// Text Столько текста и увидит коллега.
+	Text string `json:"text"`
+
+	// Topic Название рубрики.
+	Topic string `json:"topic"`
 }
 
 // Replies Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
@@ -4101,7 +4191,10 @@ type SchedulePlan struct {
 
 	// PausedUntil Пауза всего канала до этого дня включительно: новые выпуски не собираются.
 	PausedUntil *openapi_types.Date `json:"paused_until"`
-	Rubrics     []RubricPlan        `json:"rubrics"`
+
+	// Reactions Реакции других маскотов под постами.
+	Reactions Reactions    `json:"reactions"`
+	Rubrics   []RubricPlan `json:"rubrics"`
 }
 
 // SearchItem defines model for SearchItem.
@@ -5735,6 +5828,9 @@ type AdminEditorialSaveJSONRequestBody = EditorialSettings
 // AdminEditorialGenerateJSONRequestBody defines body for AdminEditorialGenerate for application/json ContentType.
 type AdminEditorialGenerateJSONRequestBody = EditorialGenerate
 
+// AdminMascotForgetJSONRequestBody defines body for AdminMascotForget for application/json ContentType.
+type AdminMascotForgetJSONRequestBody = MascotForget
+
 // AdminEditorialNoteJSONRequestBody defines body for AdminEditorialNote for application/json ContentType.
 type AdminEditorialNoteJSONRequestBody = EditorialNote
 
@@ -6436,6 +6532,17 @@ type ClientInterface interface {
 
 	// AdminEditorialHistory performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
 	AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
+	AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
+	// with any type of body and a specified content type.
+	AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
@@ -8928,6 +9035,47 @@ func (c *Client) AdminEditorialGenerate(ctx context.Context, params *AdminEditor
 // AdminEditorialHistory performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
 func (c *Client) AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialHistoryRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
+func (c *Client) AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotMemoryRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14703,6 +14851,73 @@ func NewAdminEditorialHistoryRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAdminMascotMemoryRequest constructs an http.Request for the AdminMascotMemory method
+func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminMascotForgetRequest calls the generic AdminMascotForget builder with application/json body
+func NewAdminMascotForgetRequest(server string, body AdminMascotForgetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminMascotForgetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminMascotForgetRequestWithBody constructs an http.Request for the AdminMascotForget method, with any body, and a specified content type
+func NewAdminMascotForgetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -23206,6 +23421,21 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	AdminEditorialHistoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialHistoryResponse, error)
 
+	// AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error)
+
+	// AdminMascotForgetWithBodyWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+
+	// AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+
 	// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -27376,6 +27606,109 @@ func (r AdminEditorialHistoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminMascotMemoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MascotMemory
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminMascotMemoryResponse) GetJSON200() *MascotMemory {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminMascotMemoryResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminMascotMemoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminMascotMemoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminMascotMemoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminMascotMemoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminMascotForgetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MascotMemory
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminMascotForgetResponse) GetJSON200() *MascotMemory {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminMascotForgetResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminMascotForgetResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminMascotForgetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminMascotForgetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminMascotForgetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminMascotForgetResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38040,6 +38373,39 @@ func (c *ClientWithResponses) AdminEditorialHistoryWithResponse(ctx context.Cont
 	return ParseAdminEditorialHistoryResponse(rsp)
 }
 
+// AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error) {
+	rsp, err := c.AdminMascotMemory(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminMascotMemoryResponse(rsp)
+}
+
+// AdminMascotForgetWithBodyWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForgetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminMascotForgetResponse(rsp)
+}
+
+// AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForget(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminMascotForgetResponse(rsp)
+}
+
 // AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 // with any type of body and a specified content type.
 //
@@ -43007,6 +43373,79 @@ func ParseAdminEditorialHistoryResponse(rsp *http.Response) (*AdminEditorialHist
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminMascotMemoryResponse parses an HTTP response from a AdminMascotMemoryWithResponse call
+func ParseAdminMascotMemoryResponse(rsp *http.Response) (*AdminMascotMemoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminMascotMemoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MascotMemory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminMascotForgetResponse parses an HTTP response from a AdminMascotForgetWithResponse call
+func ParseAdminMascotForgetResponse(rsp *http.Response) (*AdminMascotForgetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminMascotForgetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MascotMemory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 

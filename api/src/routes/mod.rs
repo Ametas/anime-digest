@@ -430,6 +430,10 @@ pub fn router(state: AppState) -> Router {
             get(editorial::schedule).put(editorial::save_schedule),
         )
         .route("/admin/editorial/publish", post(editorial::publish))
+        .route(
+            "/admin/editorial/memory",
+            get(editorial::memory).post(editorial::forget),
+        )
         .route("/admin/editorial/remove", post(editorial::remove))
         .route("/admin/editorial/withdraw", post(editorial::withdraw))
         .route(

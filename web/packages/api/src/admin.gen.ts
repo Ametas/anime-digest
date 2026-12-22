@@ -632,6 +632,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_mascot_memory"];
+        put?: never;
+        post: operations["admin_mascot_forget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/editorial/note": {
         parameters: {
             query?: never;
@@ -1927,6 +1943,7 @@ export interface components {
             model?: string | null;
             /** @description Выпуск ждёт решения: его можно опубликовать сразу. */
             publishable: boolean;
+            reaction?: components["schemas"]["Reaction"] | null;
             /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`. */
             reason?: string | null;
             /** @description Версию ещё можно убрать из очереди. */
@@ -2413,6 +2430,49 @@ export interface components {
          * @enum {string}
          */
         Mascot: "aya" | "rei" | "yuki" | "kai";
+        MascotForget: {
+            /** @description `false` — вспомнить снова. */
+            forgotten: boolean;
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            message_id: number;
+        };
+        /** @description Что маскоты помнят сейчас: для экрана в админке. */
+        MascotMemory: {
+            /**
+             * Format: int64
+             * @description Ответов коллегам за эти дни: сделано и сколько можно.
+             */
+            answers: number;
+            /** Format: int64 */
+            answers_limit: number;
+            /**
+             * Format: int32
+             * @description Сколько дней пост остаётся на слуху.
+             */
+            days: number;
+            mascots: components["schemas"]["MascotRecall"][];
+            posts: components["schemas"]["RememberedPost"][];
+        };
+        /** @description Что маскот получит в запросе, если будет писать следующий пост. */
+        MascotRecall: {
+            mascot: components["schemas"]["Mascot"];
+            /**
+             * Format: int32
+             * @description Пост коллеги, на который он может ответить; пусто — отвечать не на что или рано.
+             */
+            next?: number | null;
+            reactions: string[];
+            /** @description Свои последние реплики и реакции: их просят не повторять. */
+            remarks: string[];
+            /**
+             * Format: int32
+             * @description Сколько знаков память добавит к запросу.
+             */
+            size: number;
+        };
         MissingNote: {
             missing: string;
             title: string;
@@ -2869,9 +2929,33 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        Reaction: {
+            author: components["schemas"]["Mascot"];
+            text: string;
+        };
+        /**
+         * @description Как часто под постами появляются реакции.
+         * @enum {string}
+         */
+        Reactions: "never" | "sometimes" | "always";
         ReasonBody: {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
+        };
+        RememberedPost: {
+            answered_by?: components["schemas"]["Mascot"] | null;
+            author: components["schemas"]["Mascot"];
+            /** Format: date */
+            day: string;
+            /** @description Забыт вручную: в канале стоит, но маскоты о нём не вспоминают. */
+            forgotten: boolean;
+            /** Format: int32 */
+            message_id: number;
+            reaction?: components["schemas"]["Reaction"] | null;
+            /** @description Столько текста и увидит коллега. */
+            text: string;
+            /** @description Название рубрики. */
+            topic: string;
         };
         /**
          * @description Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
@@ -2970,6 +3054,8 @@ export interface components {
              * @description Пауза всего канала до этого дня включительно: новые выпуски не собираются.
              */
             paused_until?: string | null;
+            /** @description Реакции других маскотов под постами. */
+            reactions: components["schemas"]["Reactions"];
             rubrics: components["schemas"]["RubricPlan"][];
         };
         SecretDetails: {
@@ -4970,6 +5056,72 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_mascot_memory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotMemory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_mascot_forget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MascotForget"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotMemory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,8 @@ const key = ['admin', 'editorial'] as const;
 export const editorialKey = key;
 /** Неделя канала: дни, время и модели рубрик видны и в ней. */
 export const scheduleKey = [...key, 'schedule'] as const;
+/** Что помнят маскоты: меняется с каждым постом. */
+export const memoryKey = [...key, 'memory'] as const;
 const rubricKey = (rubric: Rubric) => [...key, rubric] as const;
 const params = (rubric: Rubric) => ({ query: { rubric } });
 
@@ -67,6 +69,7 @@ function useUpdate() {
     client.setQueryData(queryKey, data);
     void client.invalidateQueries({ queryKey: historyKey });
     void client.invalidateQueries({ queryKey: scheduleKey });
+    void client.invalidateQueries({ queryKey: memoryKey });
   };
 }
 

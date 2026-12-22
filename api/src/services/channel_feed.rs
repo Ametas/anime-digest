@@ -3,6 +3,7 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::{TitleBrief, TitleBriefRow},
+        channel_reaction::Reaction,
         editorial::EditorialRubric,
     },
 };
@@ -45,6 +46,8 @@ pub struct ChannelPost {
     pub title: Option<String>,
     /// Простой текст, абзацы разделены пустой строкой.
     pub text: String,
+    /// Реакция другого маскота под постом.
+    pub reaction: Option<Reaction>,
     pub posted_at: DateTime<Utc>,
     /// Ссылка на пост в Telegram.
     pub url: String,
@@ -60,6 +63,8 @@ struct Row {
     rubric: Option<EditorialRubric>,
     author: Option<String>,
     caption: String,
+    #[sqlx(json(nullable))]
+    reaction: Option<Reaction>,
     /// Тайтлы снимка: id и название, под которым тайтл стоит в тексте.
     ids: Vec<i64>,
     names: Vec<String>,
@@ -70,7 +75,7 @@ macro_rules! feed_rows {
     ($where:literal) => {
         concat!(
             "select c.message_id,c.posted_at,h.username,p.rubric,coalesce(v.author,d.author) as author,
-            coalesce(v.caption,d.caption,c.text) as caption,
+            coalesce(v.caption,d.caption,c.text) as caption,coalesce(v.reaction,d.reaction) as reaction,
             array(select (t->>'id')::bigint from jsonb_array_elements(case when jsonb_typeof(p.facts->'titles')='array' then p.facts->'titles' else '[]' end) t) as ids,
             array(select coalesce(t->>'name','') from jsonb_array_elements(case when jsonb_typeof(p.facts->'titles')='array' then p.facts->'titles' else '[]' end) t) as names
             from hub.channel_posts c
@@ -165,6 +170,7 @@ fn present(r: Row, channel: i64, titles: &HashMap<i64, TitleBrief>) -> Option<Ch
         author,
         title,
         text,
+        reaction: r.reaction,
         posted_at: r.posted_at,
         url: link(channel, r.username.as_deref(), r.message_id),
         titles: found.into_iter().take(TITLES).collect(),

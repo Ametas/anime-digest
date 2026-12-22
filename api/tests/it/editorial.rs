@@ -281,6 +281,11 @@ async fn editorial_endpoints_enforce_roles_and_destination(db: PgPool) {
 
 #[sqlx::test]
 async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
+    // реакции проверяет `channel_reactions.rs`
+    sqlx::query("update hub.digest_settings set reactions='never'")
+        .execute(&db)
+        .await
+        .unwrap();
     use crate::common::mock::{Mock, Reply};
     let mock = Mock::start().await;
     mock.on("POST /v1/chat/completions", vec![Reply::json(r#"{"choices":[{"message":{"content":"Планы подождут, чай уже готов."},"finish_reason":"stop"}]}"#)]);

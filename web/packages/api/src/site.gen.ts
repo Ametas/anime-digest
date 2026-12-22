@@ -2516,6 +2516,7 @@ export interface components {
             id: number;
             /** Format: date-time */
             posted_at: string;
+            reaction?: components["schemas"]["Reaction"] | null;
             rubric?: components["schemas"]["EditorialRubric"] | null;
             /** @description Простой текст, абзацы разделены пустой строкой. */
             text: string;
@@ -3838,6 +3839,10 @@ export interface components {
         PutWatchLink: {
             /** @description Адрес сайта или страницы; схему можно опустить. */
             url: string;
+        };
+        Reaction: {
+            author: components["schemas"]["Mascot"];
+            text: string;
         };
         Ready: {
             database: boolean;

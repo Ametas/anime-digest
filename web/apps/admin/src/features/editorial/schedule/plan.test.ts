@@ -3,7 +3,7 @@ import { addTo, dayLoad, fromClock, isoDay, loadTone, moveTo, neighbours, onDay,
 
 const rubric = (name: RubricPlan['rubric'], extra: Partial<RubricPlan> = {}): RubricPlan =>
   ({ rubric: name, mode: 'moderated', weekdays: [2], publish_minute: 1140, author: null, model: null, topics_target: 5, topics_auto: false, ...extra });
-const plan = (rubrics: RubricPlan[], mode: SchedulePlan['digest']['mode'] = 'moderated'): SchedulePlan => ({ digest: { mode, publish_minute: 540 }, paused_until: null, rubrics });
+const plan = (rubrics: RubricPlan[], mode: SchedulePlan['digest']['mode'] = 'moderated'): SchedulePlan => ({ digest: { mode, publish_minute: 540 }, paused_until: null, reactions: 'sometimes', rubrics });
 
 describe('план недели', () => {
   it('в загрузку идут дайджест и только включённые рубрики', () => {

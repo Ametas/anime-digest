@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import styles from './Editorial.module.css';
 import { DigestPanel } from './DigestPanel';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
+import { MemorySheet } from './memory/MemorySheet';
 import { NotePanel } from './NotePanel';
 import { PostsPanel } from './PostsPanel';
 import { ScheduleSheet } from './schedule/ScheduleSheet';
@@ -35,16 +36,18 @@ export function EditorialScreen() {
   const [section, setSection] = useState<Rubric | typeof DIGEST>('binge');
   const busy = useEditorialBusy();
   const [planning, setPlanning] = useState(false);
+  const [recalling, setRecalling] = useState(false);
   const options = [{ value: DIGEST, label: t('editorial.posts.digest') }, ...Object.entries(rubrics).map(([value, key]) => ({ value, label: t(key) }))];
   const select = <Select label={t('editorial.rubric')} value={section} options={options} disabled={busy} onValueChange={(v) => setSection(v as Rubric)} />;
   const plan = () => setPlanning(true);
-  const head = <>{select}<Button variant="fill" onClick={plan}>{t('editorial.plan.button')}</Button></>;
+  const head = <>{select}<Button variant="fill" onClick={plan}>{t('editorial.plan.button')}</Button><Button onClick={() => setRecalling(true)}>{t('editorial.memory.button')}</Button></>;
   return (
     <>
       {section === DIGEST
         ? <><div className={styles.bar}>{head}</div><TodayLine /><DigestPanel onSchedule={plan} /><PostsPanel key={DIGEST} /></>
         : <RubricSection rubric={section} head={head} onSchedule={plan} />}
       <ScheduleSheet open={planning} onOpenChange={setPlanning} onOpenRubric={setSection} />
+      <MemorySheet open={recalling} onOpenChange={setRecalling} />
     </>
   );
 }

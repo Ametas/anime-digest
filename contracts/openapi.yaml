@@ -1350,6 +1350,52 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/memory:
+    get:
+      tags:
+      - admin
+      operationId: admin_mascot_memory
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MascotMemory'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      operationId: admin_mascot_forget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MascotForget'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MascotMemory'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/editorial/note:
     post:
       tags:
@@ -8498,6 +8544,11 @@ components:
         posted_at:
           type: string
           format: date-time
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+            description: Реакция другого маскота под постом.
+          - type: 'null'
         rubric:
           oneOf:
           - $ref: '#/components/schemas/EditorialRubric'
@@ -9464,6 +9515,11 @@ components:
         publishable:
           type: boolean
           description: 'Выпуск ждёт решения: его можно опубликовать сразу.'
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+            description: Реакция другого маскота под постом.
+          - type: 'null'
         reason:
           type:
           - string
@@ -11605,6 +11661,79 @@ components:
       - rei
       - yuki
       - kai
+    MascotForget:
+      type: object
+      required:
+      - message_id
+      - forgotten
+      properties:
+        forgotten:
+          type: boolean
+          description: '`false` — вспомнить снова.'
+        message_id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+      additionalProperties: false
+    MascotMemory:
+      type: object
+      description: 'Что маскоты помнят сейчас: для экрана в админке.'
+      required:
+      - days
+      - answers
+      - answers_limit
+      - posts
+      - mascots
+      properties:
+        answers:
+          type: integer
+          format: int64
+          description: 'Ответов коллегам за эти дни: сделано и сколько можно.'
+        answers_limit:
+          type: integer
+          format: int64
+        days:
+          type: integer
+          format: int32
+          description: Сколько дней пост остаётся на слуху.
+        mascots:
+          type: array
+          items:
+            $ref: '#/components/schemas/MascotRecall'
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RememberedPost'
+    MascotRecall:
+      type: object
+      description: Что маскот получит в запросе, если будет писать следующий пост.
+      required:
+      - mascot
+      - remarks
+      - reactions
+      - size
+      properties:
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        next:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Пост коллеги, на который он может ответить; пусто — отвечать не на что или рано.
+        reactions:
+          type: array
+          items:
+            type: string
+        remarks:
+          type: array
+          items:
+            type: string
+          description: 'Свои последние реплики и реакции: их просят не повторять.'
+        size:
+          type: integer
+          format: int32
+          description: Сколько знаков память добавит к запросу.
     MatchedTag:
       type: object
       description: 'Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
@@ -13246,6 +13375,23 @@ components:
           - integer
           - 'null'
           format: int32
+    Reaction:
+      type: object
+      required:
+      - author
+      - text
+      properties:
+        author:
+          $ref: '#/components/schemas/Mascot'
+        text:
+          type: string
+    Reactions:
+      type: string
+      description: Как часто под постами появляются реакции.
+      enum:
+      - never
+      - sometimes
+      - always
     Ready:
       type: object
       required:
@@ -13452,6 +13598,42 @@ components:
           type: string
           description: Telegram username бота без @ (результат getMe).
       additionalProperties: false
+    RememberedPost:
+      type: object
+      required:
+      - message_id
+      - author
+      - topic
+      - day
+      - text
+      - forgotten
+      properties:
+        answered_by:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Кто уже ответил на пост: второй раз на него не отвечают.'
+          - type: 'null'
+        author:
+          $ref: '#/components/schemas/Mascot'
+        day:
+          type: string
+          format: date
+        forgotten:
+          type: boolean
+          description: 'Забыт вручную: в канале стоит, но маскоты о нём не вспоминают.'
+        message_id:
+          type: integer
+          format: int32
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+          - type: 'null'
+        text:
+          type: string
+          description: Столько текста и увидит коллега.
+        topic:
+          type: string
+          description: Название рубрики.
     Replies:
       type: object
       description: |-
@@ -13744,6 +13926,7 @@ components:
       type: object
       required:
       - digest
+      - reactions
       - rubrics
       properties:
         digest:
@@ -13754,6 +13937,9 @@ components:
           - 'null'
           format: date
           description: 'Пауза всего канала до этого дня включительно: новые выпуски не собираются.'
+        reactions:
+          $ref: '#/components/schemas/Reactions'
+          description: Реакции других маскотов под постами.
         rubrics:
           type: array
           items:

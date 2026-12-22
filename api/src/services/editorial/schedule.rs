@@ -1,5 +1,6 @@
 //! Недельный план канала: когда и какие рубрики выходят. Экран правит его целиком, поэтому сохраняется он одной операцией.
 use super::*;
+use crate::services::channel_reaction::Reactions;
 
 /// Границы времени выхода рубрик, минуты от полуночи по Москве.
 const RUBRIC_TIME: std::ops::RangeInclusive<i16> = 540..=1380;
@@ -15,6 +16,8 @@ pub struct SchedulePlan {
     pub digest: DigestPlan,
     /// Пауза всего канала до этого дня включительно: новые выпуски не собираются.
     pub paused_until: Option<NaiveDate>,
+    /// Реакции других маскотов под постами.
+    pub reactions: Reactions,
     pub rubrics: Vec<RubricPlan>,
 }
 
@@ -80,14 +83,15 @@ pub async fn schedule(
     llm: &Llm,
     channel: Option<i64>,
 ) -> Result<ChannelSchedule, ApiError> {
-    let (enabled, auto, publish_minute, paused_until, today): (
+    let (enabled, auto, publish_minute, paused_until, reactions, today): (
         bool,
         bool,
         i16,
         Option<NaiveDate>,
+        Reactions,
         NaiveDate,
     ) = sqlx::query_as(
-        "select enabled,auto,publish_minute,paused_until,(now() at time zone 'Europe/Moscow')::date from hub.digest_settings",
+        "select enabled,auto,publish_minute,paused_until,reactions,(now() at time zone 'Europe/Moscow')::date from hub.digest_settings",
     )
     .fetch_one(db)
     .await?;
@@ -154,6 +158,7 @@ pub async fn schedule(
                 publish_minute,
             },
             paused_until,
+            reactions,
             rubrics,
         },
         outlook,
@@ -211,12 +216,13 @@ pub async fn save_schedule(
     known_models(db, llm, plan.rubrics.iter().map(|r| r.model.as_deref())).await?;
     let mut tx = db.begin().await?;
     sqlx::query(
-        "update hub.digest_settings set enabled=$1,auto=$2,publish_minute=$3,paused_until=$4",
+        "update hub.digest_settings set enabled=$1,auto=$2,publish_minute=$3,paused_until=$4,reactions=$5",
     )
     .bind(plan.digest.mode != EditorialMode::Manual)
     .bind(plan.digest.mode == EditorialMode::Auto)
     .bind(plan.digest.publish_minute)
     .bind(plan.paused_until)
+    .bind(plan.reactions)
     .execute(&mut *tx)
     .await?;
     for r in &plan.rubrics {

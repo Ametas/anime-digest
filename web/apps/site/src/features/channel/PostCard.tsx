@@ -31,6 +31,12 @@ export function PostCard({ post, label }: { post: ChannelPost; /** Подпис�
       </p>
       {post.title && <h4 className={styles.title}>{post.title}</h4>}
       <AutoHeight><p className={styles.text}>{long && !open ? start(post.text) : post.text}</p></AutoHeight>
+      {post.reaction && (
+        <figure className={styles.quote}>
+          <blockquote>{post.reaction.text}</blockquote>
+          <figcaption>— {t(`look.mascot.names.${post.reaction.author}`)}</figcaption>
+        </figure>
+      )}
       {post.titles.length > 0 && (
         <ul className={styles.titles}>
           {post.titles.map((title) => (
