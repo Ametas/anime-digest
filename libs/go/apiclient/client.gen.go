@@ -337,6 +337,7 @@ const (
 	Dull     EditorialSearchVerdict = "dull"
 	FewFacts EditorialSearchVerdict = "few_facts"
 	Found    EditorialSearchVerdict = "found"
+	Known    EditorialSearchVerdict = "known"
 	NoText   EditorialSearchVerdict = "no_text"
 	Unread   EditorialSearchVerdict = "unread"
 )
@@ -349,6 +350,8 @@ func (e EditorialSearchVerdict) Valid() bool {
 	case FewFacts:
 		return true
 	case Found:
+		return true
+	case Known:
 		return true
 	case NoText:
 		return true
@@ -3980,10 +3983,14 @@ type RewardInfo struct {
 // RubricOutlook Что полезно знать о рубрике, планируя неделю.
 type RubricOutlook struct {
 	// NeedsModel Без модели выпуск не соберётся: запасного текста нет.
-	NeedsModel       bool            `json:"needs_model"`
-	Rubric           EditorialRubric `json:"rubric"`
-	StandardMinute   int32           `json:"standard_minute"`
-	StandardWeekdays []int32         `json:"standard_weekdays"`
+	NeedsModel bool `json:"needs_model"`
+
+	// Proposed Предложенные темы, которые ждут решения владельца.
+	Proposed         *int64                `json:"proposed"`
+	Rubric           EditorialRubric       `json:"rubric"`
+	Search           *EditorialSearchState `json:"search"`
+	StandardMinute   int32                 `json:"standard_minute"`
+	StandardWeekdays []int32               `json:"standard_weekdays"`
 
 	// Stock Одобренных тем в запасе; пусто — рубрике темы не нужны.
 	Stock *int64          `json:"stock"`
@@ -3997,6 +4004,12 @@ type RubricPlan struct {
 	Model         *string         `json:"model"`
 	PublishMinute int32           `json:"publish_minute"`
 	Rubric        EditorialRubric `json:"rubric"`
+
+	// TopicsAuto Темы идут в запас без одобрения владельца.
+	TopicsAuto bool `json:"topics_auto"`
+
+	// TopicsTarget Сколько тем держать в запасе; у рубрик без тем не действует.
+	TopicsTarget int32 `json:"topics_target"`
 
 	// Weekdays Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет.
 	Weekdays []int32 `json:"weekdays"`

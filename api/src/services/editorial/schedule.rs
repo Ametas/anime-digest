@@ -36,6 +36,10 @@ pub struct RubricPlan {
     pub publish_minute: i16,
     pub author: Option<String>,
     pub model: Option<String>,
+    /// Сколько тем держать в запасе; у рубрик без тем не действует.
+    pub topics_target: i16,
+    /// Темы идут в запас без одобрения владельца.
+    pub topics_auto: bool,
 }
 
 /// Что полезно знать о рубрике, планируя неделю.
@@ -46,6 +50,10 @@ pub struct RubricOutlook {
     pub needs_model: bool,
     /// Одобренных тем в запасе; пусто — рубрике темы не нужны.
     pub stock: Option<i64>,
+    /// Предложенные темы, которые ждут решения владельца.
+    pub proposed: Option<i64>,
+    /// Чем занят или чем кончился последний поиск тем.
+    pub search: Option<EditorialSearchState>,
     /// Состояние сегодняшнего выпуска.
     pub today: Option<EditorialState>,
     pub standard_weekdays: Vec<i16>,
@@ -84,7 +92,7 @@ pub async fn schedule(
     .fetch_one(db)
     .await?;
     let mut rubrics: Vec<RubricPlan> = sqlx::query_as(
-        "select code as rubric,mode,weekdays,publish_minute,author,model from hub.editorial_rubrics where code=any($1)",
+        "select code as rubric,mode,weekdays,publish_minute,author,model,topics_target,topics_auto from hub.editorial_rubrics where code=any($1)",
     )
     .bind(planned().map(|r| r.code()).collect::<Vec<_>>())
     .fetch_all(db)
@@ -97,8 +105,9 @@ pub async fn schedule(
     .bind(today)
     .fetch_all(db)
     .await?;
-    let stock: Vec<(EditorialRubric, i64)> = sqlx::query_as(
-        "select rubric,count(*) from hub.editorial_topics where state='approved' and post_id is null group by rubric",
+    let stock: Vec<(EditorialRubric, i64, i64)> = sqlx::query_as(
+        "select rubric,count(*) filter(where state='approved'),count(*) filter(where state='proposed')
+        from hub.editorial_topics where post_id is null group by rubric",
     )
     .fetch_all(db)
     .await?;
@@ -111,22 +120,29 @@ pub async fn schedule(
     .bind(channel)
     .fetch_all(db)
     .await?;
-    let find = |list: &[(EditorialRubric, i64)], r| list.iter().find(|x| x.0 == r).map(|x| x.1);
-    let outlook = planned()
-        .map(|rubric| {
-            let (days, minute) = rubric.standard();
-            RubricOutlook {
-                rubric,
-                needs_model: rubric.written(),
-                stock: rubric
-                    .themed()
-                    .then(|| find(&stock, rubric).unwrap_or_default()),
-                today: states.iter().find(|s| s.0 == rubric).map(|s| s.1),
-                standard_weekdays: days.to_vec(),
-                standard_minute: minute,
-            }
-        })
-        .collect();
+    let mut outlook = Vec::new();
+    for rubric in planned() {
+        let (days, minute) = rubric.standard();
+        let (approved, proposed) = stock
+            .iter()
+            .find(|s| s.0 == rubric)
+            .map_or((0, 0), |s| (s.1, s.2));
+        let search = if rubric.themed() {
+            last_search(db, rubric).await?.map(|s| s.state)
+        } else {
+            None
+        };
+        outlook.push(RubricOutlook {
+            rubric,
+            needs_model: rubric.written(),
+            stock: rubric.themed().then_some(approved),
+            proposed: rubric.themed().then_some(proposed),
+            search,
+            today: states.iter().find(|s| s.0 == rubric).map(|s| s.1),
+            standard_weekdays: days.to_vec(),
+            standard_minute: minute,
+        });
+    }
     Ok(ChannelSchedule {
         plan: SchedulePlan {
             digest: DigestPlan {
@@ -184,6 +200,7 @@ pub async fn save_schedule(
         if r.rubric == EditorialRubric::Note
             || seen.contains(&r.rubric)
             || !valid_time(r.publish_minute)
+            || !(1..=10).contains(&r.topics_target)
         {
             return Err(bad());
         }
@@ -204,7 +221,7 @@ pub async fn save_schedule(
     .await?;
     for r in &plan.rubrics {
         sqlx::query(
-            "update hub.editorial_rubrics set mode=$2,weekdays=$3,publish_minute=$4,author=$5,model=$6,checked_at=null where code=$1",
+            "update hub.editorial_rubrics set mode=$2,weekdays=$3,publish_minute=$4,author=$5,model=$6,topics_target=$7,topics_auto=$8,checked_at=null,topics_after=null where code=$1",
         )
         .bind(r.rubric)
         .bind(r.mode)
@@ -212,8 +229,17 @@ pub async fn save_schedule(
         .bind(r.publish_minute)
         .bind(&r.author)
         .bind(&r.model)
+        .bind(r.topics_target)
+        .bind(r.topics_auto)
         .execute(&mut *tx)
         .await?;
+        if r.topics_auto {
+            // темы, которые ещё ждали решения, тоже идут в запас
+            sqlx::query("update hub.editorial_topics set state='approved',decided_at=now() where rubric=$1 and state='proposed'")
+                .bind(r.rubric)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
     events::audit(
         &mut tx,

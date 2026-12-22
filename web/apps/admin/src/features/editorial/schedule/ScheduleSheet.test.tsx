@@ -9,13 +9,13 @@ import { TodayLine } from './TodayLine';
 afterEach(() => vi.unstubAllGlobals());
 
 const rubric = (name: RubricPlan['rubric'], weekdays: number[], extra: Partial<RubricPlan> = {}): RubricPlan =>
-  ({ rubric: name, mode: 'moderated', weekdays, publish_minute: 1140, author: null, model: 'cheap:x', ...extra });
-const outlook = (name: RubricPlan['rubric'], extra: object = {}) => ({ rubric: name, needs_model: false, stock: null, today: null, standard_weekdays: [3], standard_minute: 1140, ...extra });
+  ({ rubric: name, mode: 'moderated', weekdays, publish_minute: 1140, author: null, model: 'cheap:x', topics_target: 5, topics_auto: false, ...extra });
+const outlook = (name: RubricPlan['rubric'], extra: object = {}) => ({ rubric: name, needs_model: false, stock: null, proposed: null, search: null, today: null, standard_weekdays: [3], standard_minute: 1140, ...extra });
 // вторник, 22 декабря
 const base: ChannelSchedule = {
   today: '2026-12-22', day_load: 3, week_load: 18, published: [1, 2, 0, 0, 0, 0, 0], models: ['cheap:x'], authors: ['Ая'],
   plan: { digest: { mode: 'moderated', publish_minute: 540 }, paused_until: null, rubrics: [rubric('news', [2, 5], { publish_minute: 840 }), rubric('details', [2], { model: null }), rubric('hidden', [3])] },
-  outlook: [outlook('news'), outlook('details', { needs_model: true, stock: 0, today: 'waiting' }), outlook('hidden')],
+  outlook: [outlook('news'), outlook('details', { needs_model: true, stock: 0, proposed: 0, today: 'waiting' }), outlook('hidden')],
 };
 
 async function show(schedule = base) {
@@ -37,7 +37,6 @@ it('открывается на сегодняшнем дне: рубрики, �
   const details = within(screen.getByRole('article', { name: 'Особенности тайтлов' }));
   expect(details.getByText('сегодня: ждёт одобрения')).toBeInTheDocument();
   expect(details.getByText(/Не выбрана модель/)).toBeInTheDocument();
-  expect(details.getByText(/Нет одобренных тем/)).toBeInTheDocument();
   expect(within(screen.getByRole('article', { name: 'Новости' })).getByText(/Настройки общие для всех дней рубрики: вт, пт/)).toBeInTheDocument();
   expect(screen.getByText('11 из 18 постов в неделю')).toBeInTheDocument();
   expect(screen.getByText('на этой неделе уже вышло: 3')).toBeInTheDocument();
@@ -87,4 +86,21 @@ it('сегодняшний план одной строкой, на паузе �
   stubApi(() => ({ body: { ...base, plan: { ...base.plan, paused_until: '2026-12-31' } } }));
   await renderApp(<TodayLine />);
   expect(await screen.findByText(/Канал на паузе до 31 дек/)).toBeInTheDocument();
+});
+
+it('запас тем: сколько держать, кто одобряет и чего не хватает', async () => {
+  const thoughts = (extra: object) => ({ ...base, plan: { ...base.plan, rubrics: [rubric('thoughts', [2])] }, outlook: [outlook('thoughts', { needs_model: true, stock: 0, proposed: 2, ...extra })] });
+  const { saved } = await show(thoughts({}));
+  const slot = within(screen.getByRole('article', { name: 'Мысли вслух' }));
+  expect(slot.getByText(/2 ждут вашего решения/)).toBeInTheDocument();
+  await pick('Держать в запасе', '7 тем', slot);
+  await pick('Кто выбирает темы', 'Берутся сами', slot);
+  expect(slot.queryByText(/ждут вашего решения/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Сохранить расписание' }));
+  await vi.waitFor(() => expect(saved()[0]!.rubrics[0]).toMatchObject({ topics_target: 7, topics_auto: true }));
+});
+
+it.each([['running', /поиск уже идёт/], ['model', /последний поиск сорвался/], [null, /Поиск начнётся сам/]] as const)('пустой запас, поиск %s', async (search, text) => {
+  await show({ ...base, plan: { ...base.plan, rubrics: [rubric('thoughts', [2])] }, outlook: [outlook('thoughts', { stock: 0, proposed: 0, search })] });
+  expect(screen.getByText(text)).toBeInTheDocument();
 });

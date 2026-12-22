@@ -9651,6 +9651,7 @@ components:
       - no_text
       - few_facts
       - dull
+      - known
       - unread
     EditorialSettings:
       type: object
@@ -13513,8 +13514,19 @@ components:
         needs_model:
           type: boolean
           description: 'Без модели выпуск не соберётся: запасного текста нет.'
+        proposed:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предложенные темы, которые ждут решения владельца.
         rubric:
           $ref: '#/components/schemas/EditorialRubric'
+        search:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearchState'
+            description: Чем занят или чем кончился последний поиск тем.
+          - type: 'null'
         standard_minute:
           type: integer
           format: int32
@@ -13541,6 +13553,8 @@ components:
       - mode
       - weekdays
       - publish_minute
+      - topics_target
+      - topics_auto
       properties:
         author:
           type:
@@ -13557,6 +13571,13 @@ components:
           format: int32
         rubric:
           $ref: '#/components/schemas/EditorialRubric'
+        topics_auto:
+          type: boolean
+          description: Темы идут в запас без одобрения владельца.
+        topics_target:
+          type: integer
+          format: int32
+          description: Сколько тем держать в запасе; у рубрик без тем не действует.
         weekdays:
           type: array
           items:
