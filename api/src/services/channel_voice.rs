@@ -266,14 +266,35 @@ pub(super) fn numbers_within(text: &str, source: &str) -> bool {
     numbers(text).iter().all(|n| known.contains(n))
 }
 
+/// Метки частей поста, см. `editorial/prose.rs`.
+const MARKS: [&str; 5] = ["Коротко:", "Итог:", "==", "- ", "• "];
+
+/// Абзацы ответа. Делит пустая строка, а помеченная часть всегда начинает новый: модели часто ставят между частями один перенос.
+fn paragraphs(text: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for line in text.lines() {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        let heading = line.starts_with("==");
+        if line.is_empty() || MARKS.iter().any(|m| line.starts_with(m)) {
+            out.push(String::new());
+        }
+        if let Some(last) = out.last_mut() {
+            if !last.is_empty() {
+                last.push(' ');
+            }
+            last.push_str(&line);
+        }
+        if heading {
+            out.push(String::new());
+        }
+    }
+    out.retain(|p| !p.is_empty());
+    out
+}
+
 /// Проверка пересказа: длина, никакой разметки и ссылок, ни одного числа, которого нет в заметках.
 fn faithful(text: &str, notes: &str) -> Option<String> {
-    let text = text
-        .split("\n\n")
-        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    let text = paragraphs(text).join("\n\n");
     ((80..=1700).contains(&text.chars().count())
         && !text.contains(['@', '|', '<', '>', '#'])
         && !text.contains("://")
@@ -346,6 +367,23 @@ mod tests {
         ] {
             assert_eq!(faithful(&bad, notes), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn marked_parts_are_separated_even_by_a_single_line_break() {
+        let text = "Заголовок\nКоротко: суть.\n== Как это ==\nПервая строка\nи вторая.\n- Когда: летом\n- Где: в кино\n\nИтог: Всё.";
+        assert_eq!(
+            paragraphs(text),
+            [
+                "Заголовок",
+                "Коротко: суть.",
+                "== Как это ==",
+                "Первая строка и вторая.",
+                "- Когда: летом",
+                "- Где: в кино",
+                "Итог: Всё."
+            ]
+        );
     }
 
     #[test]
