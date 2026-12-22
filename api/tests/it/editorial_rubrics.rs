@@ -624,6 +624,26 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
         vec![reply(FACTS), reply(PITCH), reply(STORY)],
     );
     let llm = model(&db, &mock, "details").await;
+    // отдельная модель только читает статью, историю выбирает и пост пишет основная
+    let mut cfg = llm.config().clone();
+    let mut cheap = cfg.models[0].clone();
+    (cheap.id, cheap.model) = ("deepseek:cheap".into(), "cheap".into());
+    cfg.models.push(cheap);
+    let llm = llm.with_config(cfg);
+    sqlx::query("update hub.editorial_rubrics set reader='deepseek:cheap' where code='details'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let writers = || -> Vec<String> {
+        let seen = mock.seen();
+        let asked = seen.iter().filter(|s| s.path == "/v1/chat/completions");
+        asked
+            .map(|s| {
+                let body: serde_json::Value = serde_json::from_str(&s.body).unwrap();
+                body["model"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
     let sources = research(&mock).await;
     want_topics(&db, EditorialRubric::Details, "admin")
         .await
@@ -688,6 +708,7 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
             && !proof.contains("piano")
     );
     // пишущая модель видит факты, но не чужие формулировки
+    assert_eq!(writers(), ["cheap", "test", "test"]);
     let last = mock.seen().last().unwrap().body.clone();
     assert!(last.contains("В чём соль: Финал дописывали") && last.contains("показа 7 серии"));
     assert!(!last.contains("episode 7 aired") && !last.contains("микрофоном"));

@@ -22,8 +22,8 @@ const READS: usize = 12;
 /// Какой оценки редактора достаточно. Объяснению приёма не нужно быть байкой, а подробность о тайтле должна зацепить и того, кто его не смотрел.
 const STORY: i32 = 4;
 const EXPLANATION: i32 = 3;
-/// Сколько ждём, пока модель прочтёт статью целиком: выпуски этого не ждут.
-const READING: std::time::Duration = std::time::Duration::from_secs(150);
+/// Сколько ждём каждую модель: поиск идёт в фоне, и выпуски от него не зависят.
+pub(super) const PATIENCE: std::time::Duration = std::time::Duration::from_secs(150);
 
 /// Внешние источники, из которых редакция собирает факты.
 pub struct Research {
@@ -84,7 +84,7 @@ pub(super) async fn microscope(
         ));
     }
     let system = vec![IDEAS.into(), claim.prompt.clone()];
-    let answer = channel_voice::ask(&claim.llm, &claim.model, system, text)
+    let answer = channel_voice::ask_within(PATIENCE, &claim.llm, &claim.model, system, text)
         .await
         .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
     let mut missing = claim.want;
@@ -214,13 +214,13 @@ async fn learn(
     let Some(text) = text else {
         return Ok((None, EditorialSearchVerdict::NoText));
     };
-    let found = facts::extract(&claim.llm, &claim.reader, focus, &text, READING)
+    let found = facts::extract(&claim.llm, &claim.reader, focus, &text, PATIENCE)
         .await
         .map_err(|s| EditorialSearchStep::Reading.trouble(s))?;
     if found.len() < MIN_FACTS {
         return Ok((None, EditorialSearchVerdict::FewFacts));
     }
-    let story = pitch::choose(&claim.llm, &claim.model, subject, &found, least)
+    let story = pitch::choose(&claim.llm, &claim.model, subject, &found, least, PATIENCE)
         .await
         .map_err(|s| EditorialSearchStep::Choosing.trouble(s))?;
     let verdict = if story.is_some() {

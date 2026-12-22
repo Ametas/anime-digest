@@ -243,3 +243,26 @@ async fn deepseek_messages_uses_the_gateway_auth_and_reads_only_text() {
         assert!(body.get("output_config").is_none());
     }
 }
+
+/// Вызывающий с коротким сроком получает настоящую ошибку перегрузки, а не «не успела»: пауза до следующей попытки уже не поместилась бы.
+#[tokio::test]
+async fn an_impatient_caller_sees_the_overload_instead_of_a_timeout() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![Reply {
+            retry_after: Some(30),
+            ..Reply::status(429)
+        }],
+    );
+    let (llm, model) = llm(&mock);
+    let started = std::time::Instant::now();
+    let err = llm
+        .within(std::time::Duration::from_secs(5))
+        .chat(&model, &request())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("429"), "{err}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    assert_eq!(mock.seen().len(), 1);
+}

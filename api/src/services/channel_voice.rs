@@ -19,8 +19,8 @@ pub(super) const RULES: &str = "Одно-два коротких предлож�
 
 /// Сколько прошлых реплик автора показываем модели.
 const RECENT: i64 = 3;
-/// Общий предел ожидания модели вместе с повторами клиента.
-pub(super) const TIMEOUT: Duration = Duration::from_secs(60);
+/// Общий предел ожидания модели вместе с повторами клиента. Модели с размышлениями пишут короткую реплику и минуту.
+pub(super) const TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Внутри текста поста пользовательские данные не должны создавать ссылки, блоки или столбцы таблицы.
 pub(crate) fn escape(s: &str) -> String {
@@ -161,7 +161,8 @@ async fn answer(
             detail,
         }
     };
-    match tokio::time::timeout(patience, llm.tagged("channel").chat(model, &request)).await {
+    let client = llm.tagged("channel").within(patience);
+    match tokio::time::timeout(patience, client.chat(model, &request)).await {
         Ok(Ok(reply)) => {
             tracing::info!(model = %model.id, ms = reply.latency_ms, output = reply.usage.output, "channel voice: model answered");
             Ok(reply.text)
