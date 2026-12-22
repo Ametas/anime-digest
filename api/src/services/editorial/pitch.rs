@@ -1,5 +1,6 @@
 //! Главный редактор: решает, складывается ли из проверенных фактов история. Без этого шага пост превращается в перечень титров:
-//! дешёвая модель честно выписывает, кто поёт и кто лицензировал, а пишущая честно всё это пересказывает.
+//! модель для чтения честно выписывает, кто поёт и кто лицензировал, а пишущая честно всё это пересказывает.
+//! Решает основная модель рубрики: от выбора истории пост зависит сильнее, чем от чтения.
 use super::{
     facts::{self, EditorialFact},
     *,
@@ -28,13 +29,14 @@ struct Choice {
     score: i32,
 }
 
-/// `None` — истории нет или она слабее `least`.
+/// `patience` — сколько ждать: выбор идёт в фоне. `None` — истории нет или она слабее `least`.
 pub(super) async fn choose(
     llm: &Llm,
     model: &ModelSpec,
     subject: &str,
     found: &[EditorialFact],
     least: i32,
+    patience: std::time::Duration,
 ) -> Result<Option<Pitch>, Silent> {
     let list: Vec<_> = found
         .iter()
@@ -42,7 +44,7 @@ pub(super) async fn choose(
         .map(|(i, f)| format!("{}. {}", i + 1, f.fact))
         .collect();
     let text = format!("Тема: {subject}\nФакты:\n{}", list.join("\n"));
-    let answer = channel_voice::ask(llm, model, vec![TASK.into()], text).await?;
+    let answer = channel_voice::ask_within(patience, llm, model, vec![TASK.into()], text).await?;
     let choice = facts::json_items::<Choice>(&answer).into_iter().next();
     Ok(choice.and_then(|c| accept(c, found, least)))
 }

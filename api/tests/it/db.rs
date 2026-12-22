@@ -2023,7 +2023,7 @@ async fn digest_clock_wakes_once_per_slot_and_manual_test_wakes_immediately(pool
     let (first, second) = tokio::join!(digest::tick(&pool), digest::tick(&pool));
     assert_ne!(first.unwrap(), second.unwrap());
     assert_eq!(scalar_i64(&pool, count).await, 0);
-    exec(&pool,"update hub.channel_digest set state='preparing', started_at=now()-interval '3 minutes', revision=1").await;
+    exec(&pool,"update hub.channel_digest set state='preparing', started_at=now()-interval '7 minutes', revision=1").await;
     crate::common::prepare_digest(&pool).await;
     assert_eq!(scalar_i64(&pool, count).await, 1);
     assert_eq!(

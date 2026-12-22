@@ -115,7 +115,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     }) = sqlx::query_as::<_, Job>(
         "update hub.channel_digest set state='preparing',started_at=now(),revision=revision+1
          where id=(select id from hub.channel_digest where (state='queued' and (retry_at is null or retry_at<=now()))
-            or (state='preparing' and started_at<now()-interval '2 minutes')
+            or (state='preparing' and started_at<now()-interval '6 minutes')
             order by channel nulls last,id limit 1 for update skip locked)
          returning id,revision,day,author,draft_rows",
     )

@@ -286,7 +286,7 @@ pub async fn prepare_one(
         from hub.editorial_posts p where v.id=p.id and (v.id,v.revision)=
         (select q.id,q.revision from hub.editorial_versions q join hub.editorial_posts post using(id) where post.rubric=any($1)
         and (state='queued'
-        or (state='preparing' and started_at<now()-interval '2 minutes'))
+        or (state='preparing' and started_at<now()-interval '6 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
         returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
         (select r.reader from hub.editorial_rubrics r where r.code=p.rubric) as reader,

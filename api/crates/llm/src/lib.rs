@@ -152,6 +152,8 @@ pub struct Llm {
     config: Arc<LlmConfig>,
     meter: Option<Meter>,
     purpose: &'static str,
+    /// Сколько ждёт вызывающий: повторы, которые не успеют до этого срока, бессмысленны.
+    patience: Option<Duration>,
 }
 
 /// Запрос в полёте. Если вызывающий перестал ждать и бросил его, учёт всё равно увидит неудачу: поставщик мог успеть посчитать токены.
@@ -182,6 +184,7 @@ impl Llm {
             config: Arc::new(config),
             meter: None,
             purpose: "other",
+            patience: None,
         }
     }
 
@@ -189,6 +192,14 @@ impl Llm {
     pub fn with_meter(mut self, meter: Meter) -> Self {
         self.meter = Some(meter);
         self
+    }
+
+    /// Копия клиента для вызывающего, который ждёт не дольше `patience`: вместо паузы за пределами срока он сразу получает ошибку поставщика.
+    pub fn within(&self, patience: Duration) -> Self {
+        Self {
+            patience: Some(patience),
+            ..self.clone()
+        }
     }
 
     /// Копия клиента, чьи расходы записываются на назначение `purpose`.
@@ -257,7 +268,10 @@ impl Llm {
         let mut reply = match model.provider {
             Provider::Anthropic => anthropic::chat(&self.http, &self.config, model, req).await?,
             Provider::Gemini => gemini::chat(&self.http, &self.config, model, req).await?,
-            Provider::Deepseek => deepseek::chat(&self.http, &self.config, model, req).await?,
+            Provider::Deepseek => {
+                let deadline = self.patience.map(|p| started + p);
+                deepseek::chat(&self.http, &self.config, model, req, deadline).await?
+            }
         };
         flight.landed = true;
         self.record(model, reply.usage, reply.usage.cost(model.price), true);

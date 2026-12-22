@@ -261,6 +261,7 @@ pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<(), s
 /// Право пополнить запас рубрики и всё, что для этого нужно.
 pub(super) struct Claim {
     pub llm: Llm,
+    /// Предлагает темы и выбирает из фактов историю; она же потом пишет пост.
     pub model: ModelSpec,
     /// Читает статьи и выписывает факты.
     pub reader: ModelSpec,
@@ -352,9 +353,10 @@ async fn propose_thoughts(
     let known = known(db, EditorialRubric::Thoughts).await?;
     let system = vec![BRIEF.into(), claim.prompt.clone()];
     let text = brief(claim.want, &known);
-    let answer = channel_voice::ask(&claim.llm, &claim.model, system, text)
-        .await
-        .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
+    let answer =
+        channel_voice::ask_within(research::PATIENCE, &claim.llm, &claim.model, system, text)
+            .await
+            .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
     let ideas = json_items(&answer).into_iter().filter_map(tidy);
     let mut tx = db.begin().await?;
     for idea in ideas.take(claim.want as usize) {
