@@ -412,6 +412,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/channel/digest/test", post(channel_digest::test))
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
+        .route("/admin/editorial/note", post(editorial::note))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",

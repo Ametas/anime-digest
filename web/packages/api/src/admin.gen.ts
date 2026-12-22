@@ -568,6 +568,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/features": {
         parameters: {
             query?: never;
@@ -1652,6 +1668,23 @@ export interface components {
         };
         /** @enum {string} */
         EditorialMode: "manual" | "moderated";
+        EditorialNote: {
+            author?: string | null;
+            headline: string;
+            section: components["schemas"]["NoteSection"];
+            /** @description Первоисточник: `https://…`. */
+            source?: string | null;
+            test: boolean;
+            /** @description Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами. */
+            text: string;
+            /**
+             * Format: int64
+             * @description Тайтл каталога: постер на обложку и ссылка на страницу.
+             */
+            title_id?: number | null;
+            /** @description Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст. */
+            voice: boolean;
+        };
         EditorialPost: {
             author: string;
             caption: string;
@@ -1672,7 +1705,7 @@ export interface components {
             test: boolean;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "weekend";
+        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "weekend";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
@@ -2023,6 +2056,11 @@ export interface components {
             id: string;
             name?: string | null;
         };
+        /**
+         * @description Раздел: заголовок обложки.
+         * @enum {string}
+         */
+        NoteSection: "details" | "microscope" | "news" | "other";
         Overview: {
             money: components["schemas"]["OverviewMoney"];
             /** Format: int64 */
@@ -4341,6 +4379,45 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialNote"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -80,14 +80,76 @@ impl Ask<'_> {
 
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
-        match tokio::time::timeout(TIMEOUT, llm.chat(model, &self.request())).await {
-            Ok(Ok(reply)) => clean(&reply.text),
-            _ => {
-                tracing::warn!(model = %model.id, "channel remark: model unavailable, using template");
-                None
-            }
+        clean(&answer(llm, model, &self.request()).await?)
+    }
+}
+
+async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<String> {
+    match tokio::time::timeout(TIMEOUT, llm.chat(model, request)).await {
+        Ok(Ok(reply)) => Some(reply.text),
+        _ => {
+            tracing::warn!(model = %model.id, "channel voice: model unavailable, using template");
+            None
         }
     }
+}
+
+/// Правила пересказа заметок владельца. Факты берутся только из заметок: проверить другие нам нечем.
+const RETELL: &str = "Перескажи заметки редактора как пост в телеграм-канал об аниме: в твоём характере, твоими словами, по-русски. \
+Два-четыре коротких абзаца, разделённых пустой строкой, всего до девятисот знаков. Используй только факты из заметок: ничего не добавляй от себя \
+о создании, датах, людях, наградах и сюжете, не меняй числа и имена. Не обобщай один случай до правила. Если факт в заметках назван предположением, \
+сохрани это. Свои чувства и шутки можно, выдуманные события нельзя. Не здоровайся, не подписывайся, не повторяй заголовок. Без спойлеров, ссылок, \
+хэштегов, эмодзи и разметки.";
+
+/// Пересказ заметок голосом маскота. `None` — модель недоступна или ответ не прошёл проверку: тогда выходит исходный текст.
+pub(super) async fn retell(
+    llm: &Llm,
+    model: &ModelSpec,
+    author: Mascot,
+    wishes: &str,
+    notes: &str,
+    remark: &str,
+) -> Option<String> {
+    let mut system = vec![voice(author).persona.to_owned(), RETELL.to_owned()];
+    if !wishes.trim().is_empty() {
+        system.insert(1, wishes.to_owned());
+    }
+    let mut text = format!("Заметки редактора:\n{notes}");
+    if !remark.is_empty() {
+        text.push_str(&format!("\n\nЗамечание к прошлому варианту: {remark}"));
+    }
+    let request = ChatRequest {
+        system,
+        turns: vec![Turn {
+            role: Role::User,
+            text,
+        }],
+        max_tokens: 1200,
+        effort: None,
+    };
+    faithful(&answer(llm, model, &request).await?, notes)
+}
+
+/// Проверка пересказа: длина, никакой разметки и ссылок, ни одного числа, которого нет в заметках.
+fn faithful(text: &str, notes: &str) -> Option<String> {
+    let text = text
+        .split("\n\n")
+        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let numbers = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_ascii_digit())
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let known = numbers(notes);
+    ((80..=1500).contains(&text.chars().count())
+        && !text.contains(['@', '|', '<', '>', '#'])
+        && !text.contains("://")
+        && numbers(&text).iter().all(|n| known.contains(n)))
+    .then_some(text)
 }
 
 fn clean(text: &str) -> Option<String> {
@@ -136,6 +198,25 @@ mod tests {
             assert_eq!(clean(bad), None, "{bad}");
         }
         assert_eq!(clean(&"а".repeat(221)), None);
+    }
+
+    #[test]
+    fn a_retelling_cannot_bring_new_numbers_or_links() {
+        let notes = "Фильм рисовали 3 года, вышел в 2006.";
+        let long = "Представь себе упорство людей, которые не сдались и довели дело до конца.";
+        let good = format!("{long}\n\n\n\nЦелых 3   года!");
+        assert_eq!(
+            faithful(&good, notes).as_deref(),
+            Some(format!("{long}\n\nЦелых 3 года!").as_str())
+        );
+        for bad in [
+            format!("{long} Прошло 4 года."),
+            format!("{long} Подробности на https://example.org"),
+            format!("{long} #аниме"),
+            "Коротко.".to_owned(),
+        ] {
+            assert_eq!(faithful(&bad, notes), None, "{bad}");
+        }
     }
 
     #[test]

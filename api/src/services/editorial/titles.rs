@@ -150,6 +150,30 @@ impl Facts {
 }
 
 impl Title {
+    /// Название со ссылкой, строка фактов и описание: простой текст и Rich Markdown.
+    pub fn block(&self, site: Option<&str>, with_year: bool) -> (String, String) {
+        let name = excerpt::cut(&self.name, 140);
+        let line = self.line(with_year);
+        let link = match site {
+            Some(site) => format!(
+                "[{}]({site}{})",
+                escape(&name),
+                page::path(self.id, &slug(&self.orig))
+            ),
+            None => escape(&name),
+        };
+        let (mut plain, mut rich) = (name, format!("**{link}**"));
+        for text in [Some(line.as_str()), self.about.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty())
+        {
+            plain.push_str(&format!("\n{text}"));
+            rich.push_str(&format!("  \n{}", escape(text)));
+        }
+        (plain, rich)
+    }
+
     /// Полное время просмотра, минут.
     pub fn minutes(&self) -> Option<i64> {
         let total = i64::from(self.duration?) * i64::from(self.episodes.unwrap_or(1));
@@ -274,28 +298,9 @@ impl Post<'_> {
             escape(self.remark)
         );
         for t in self.titles {
-            let name = excerpt::cut(&t.name, 140);
-            let line = t.line(self.with_year);
-            let title = match self.site {
-                Some(site) => {
-                    format!(
-                        "[{}]({site}{})",
-                        escape(&name),
-                        page::path(t.id, &slug(&t.orig))
-                    )
-                }
-                None => escape(&name),
-            };
-            plain.push_str(&format!("\n\n{name}"));
-            rich.push_str(&format!("\n\n**{title}**"));
-            for text in [Some(line.as_str()), t.about.as_deref()]
-                .into_iter()
-                .flatten()
-                .filter(|s| !s.is_empty())
-            {
-                plain.push_str(&format!("\n{text}"));
-                rich.push_str(&format!("  \n{}", escape(text)));
-            }
+            let (p, r) = t.block(self.site, self.with_year);
+            plain.push_str(&format!("\n\n{p}"));
+            rich.push_str(&format!("\n\n{r}"));
         }
         if !self.note.is_empty() {
             plain.push_str(&format!("\n\n{}", self.note));

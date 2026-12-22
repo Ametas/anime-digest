@@ -2,6 +2,9 @@
 
 .warn { margin: 0; color: var(--warn); font-size: 0.8125rem; }
 
+/* Длинный текст и группы в сетке формы — на всю ширину */
+.wide { grid-column: 1 / -1; }
+
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .post { display: flex; flex-direction: column; gap: 12px; }

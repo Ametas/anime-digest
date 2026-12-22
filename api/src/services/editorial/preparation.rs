@@ -90,7 +90,9 @@ pub(super) struct Edition {
     pub cover: Option<Vec<u8>>,
     pub plain: String,
     pub rich: String,
-    /// Реплика модели; без неё в посте стоит запасная.
+    /// Текст писала модель, а не шаблон.
+    pub generated: bool,
+    /// Реплика модели для памяти автора; без неё в посте стоит запасная.
     pub remark: Option<String>,
 }
 
@@ -104,6 +106,13 @@ impl Job {
         lines::fallback(self.rubric, author, self.id + i64::from(self.revision))
     }
 
+    /// Выбранная в настройках модель, если она настроена.
+    pub async fn model(&self, db: &PgPool, llm: &Llm) -> Option<(Llm, ModelSpec)> {
+        let llm = registry::load(db, llm).await.ok()?;
+        let model = llm.config().model(self.model.as_ref()?)?.clone();
+        Some((llm, model))
+    }
+
     /// Реплика выбранной в настройках модели. `task` — место реплики в посте, `facts` — сводка без названий.
     pub async fn remark(
         &self,
@@ -112,9 +121,8 @@ impl Job {
         task: &str,
         facts: String,
     ) -> Option<String> {
-        let id = self.model.as_ref()?;
         let author = self.mascot().ok()?;
-        let llm = registry::load(db, llm).await.ok()?;
+        let (llm, model) = self.model(db, llm).await?;
         let recent = channel_voice::recent(db, author).await.ok()?;
         let mut facts = facts;
         if let Some(previous) = &self.previous {
@@ -135,7 +143,7 @@ impl Job {
             facts,
             recent: &recent,
         }
-        .remark(&llm, llm.config().model(id)?)
+        .remark(&llm, &model)
         .await
     }
 }
@@ -175,7 +183,7 @@ pub async fn prepare_one(
     let mut tx = db.begin().await?;
     let updated = sqlx::query(
         "update hub.editorial_versions set state='ready',
-        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$7::text is not null
+        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )
     .bind(job.id)
@@ -185,6 +193,7 @@ pub async fn prepare_one(
     .bind(edition.plain)
     .bind(edition.rich)
     .bind(edition.remark)
+    .bind(edition.generated)
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 1 {

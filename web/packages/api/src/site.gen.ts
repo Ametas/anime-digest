@@ -2627,7 +2627,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "weekend";
+        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {

@@ -1236,6 +1236,35 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/note:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_note
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialNote'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/features:
     get:
       tags:
@@ -8584,6 +8613,43 @@ components:
       enum:
       - manual
       - moderated
+    EditorialNote:
+      type: object
+      required:
+      - section
+      - headline
+      - text
+      - voice
+      - test
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        headline:
+          type: string
+        section:
+          $ref: '#/components/schemas/NoteSection'
+        source:
+          type:
+          - string
+          - 'null'
+          description: 'Первоисточник: `https://…`.'
+        test:
+          type: boolean
+        text:
+          type: string
+          description: Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами.
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Тайтл каталога: постер на обложку и ссылка на страницу.'
+        voice:
+          type: boolean
+          description: Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст.
+      additionalProperties: false
     EditorialPost:
       type: object
       required:
@@ -8681,6 +8747,7 @@ components:
       - binge
       - focus
       - hidden
+      - note
       - weekend
     EditorialSettings:
       type: object
@@ -10467,6 +10534,14 @@ components:
           type: integer
           format: int64
           description: Сколько имён записано (чужие, известные и пустые пропускаются).
+    NoteSection:
+      type: string
+      description: 'Раздел: заголовок обложки.'
+      enum:
+      - details
+      - microscope
+      - news
+      - other
     NotifySettings:
       type: object
       description: Настройки времени уведомления пользователя.

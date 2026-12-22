@@ -84,6 +84,7 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
                 continue;
             }
         }
+        let facts = snapshot(conn, id).await?;
         let Some(next) = flow::delivery(state, test, channel < 0, false) else {
             return Ok(None);
         };
@@ -97,10 +98,17 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         .bind(next)
         .bind(rubric)
         .bind(rubric.topic())
-        .bind(rubric.actions())
+        .bind(rubric.actions(&facts))
         .fetch_optional(conn)
         .await?);
     }
+}
+
+async fn snapshot(conn: &mut PgConnection, id: i64) -> Result<serde_json::Value, sqlx::Error> {
+    sqlx::query_scalar("select facts from hub.editorial_posts where id=$1")
+        .bind(id)
+        .fetch_one(conn)
+        .await
 }
 
 /// Выпуск без выпавших тайтлов: новая версия с тем же автором, одобрять её нужно заново.
@@ -209,7 +217,9 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
         return Ok(false);
     };
     if matches!(r.action.as_str(), "rewrite" | "reselect")
-        && !rubric.actions().contains(&r.action.as_str())
+        && !rubric
+            .actions(&snapshot(conn, r.id).await?)
+            .contains(&r.action.as_str())
     {
         return Ok(false);
     }
