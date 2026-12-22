@@ -808,6 +808,14 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
+    // у третьего тайтла есть вышедшая часть
+    sqlx::query(
+        "with f as (insert into catalog.franchises default values returning id)
+        insert into catalog.franchise_titles(title_id,franchise_id) select t.id,f.id from catalog.titles t,f where t.shikimori_id in (2,23)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let news = serde_json::json!([
         item(1, 1, "анонс", fresh(1)),       // тайтл малоизвестен
         item(2, 23, "трейлер", fresh(1)),    // просто трейлер
@@ -890,6 +898,35 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
         schedule(&db, "news", "moderated").await;
     }
     assert_eq!(taken, [7, 5]);
+    // читающая модель видит и прежнюю новость о том же тайтле, пишущая — справку из каталога
+    let asked: Vec<_> = mock
+        .seen()
+        .into_iter()
+        .filter(|s| s.path == "/v1/chat/completions")
+        .map(|s| s.body)
+        .collect();
+    assert!(
+        asked[0].contains("Новость от") && asked[0].contains("Анонс 2"),
+        "{}",
+        asked[0]
+    );
+    // новость чужого тайтла в контекст не попадает
+    assert!(!asked[0].contains("Анонс 6"), "{}", asked[0]);
+    assert!(
+        asked[2].contains("Новость от") && asked[2].contains("Анонс 4"),
+        "{}",
+        asked[2]
+    );
+    assert!(
+        asked[1].contains("Справка:\\nО чём история: Описание."),
+        "{}",
+        asked[1]
+    );
+    assert!(
+        asked[1].contains("Уже выходило: «Pick 2» (2010, 12 серий)."),
+        "{}",
+        asked[1]
+    );
 }
 
 /// Описания в карточках пишет автор выпуска своим голосом; новый автор пишет свои, а негодное описание заменяет текст каталога.
@@ -1073,6 +1110,22 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "conflict");
+    // общая история: все рубрики и утренний дайджест, закреплённый показан вышедшим
+    sqlx::query("insert into hub.channel_digest(day,channel,state,author,caption,checked_at,remark) values(current_date,$1,'pinning','Ая','Утро',now()+interval '1 minute','Реплика')")
+        .bind(CHANNEL)
+        .execute(&db)
+        .await
+        .unwrap();
+    let all = whole_history(&db).await.unwrap();
+    assert_eq!(
+        all.iter().map(|p| p.rubric).collect::<Vec<_>>(),
+        [None, Some(hidden)]
+    );
+    assert_eq!(
+        (all[0].state, all[0].generated, all[0].removable),
+        (EditorialState::Published, true, false)
+    );
+    assert_eq!(all[1].reason.as_deref(), Some("withdrawn"));
     // автосбор в этот день не настаивает
     sqlx::query("update hub.editorial_rubrics set checked_at=null")
         .execute(&db)

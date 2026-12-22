@@ -584,6 +584,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_editorial_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/editorial/note": {
         parameters: {
             query?: never;
@@ -1778,7 +1794,7 @@ export interface components {
             id: number;
             /** Format: int32 */
             message_id?: number | null;
-            /** @description Модель, которой поручен текст; пусто — без модели. */
+            /** @description Модель, которой поручен текст; пусто — без модели или неизвестна. */
             model?: string | null;
             /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`. */
             reason?: string | null;
@@ -1786,6 +1802,7 @@ export interface components {
             removable: boolean;
             /** Format: int32 */
             revision: number;
+            rubric?: components["schemas"]["EditorialRubric"] | null;
             state: components["schemas"]["EditorialState"];
             test: boolean;
         };
@@ -4647,6 +4664,33 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialPost"][];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

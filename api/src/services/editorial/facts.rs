@@ -94,7 +94,7 @@ pub(super) fn evidence(facts: &[EditorialFact], source: Option<&str>) -> String 
     for f in facts {
         let item = format!("\n\n• {}\n«{}»", f.fact, f.quote);
         // предел сообщения Telegram — 4096 знаков, ниже ещё может стоять пост коллеги
-        if text.chars().count() + item.chars().count() > 3400 {
+        if text.chars().count() + item.chars().count() > 2900 {
             break;
         }
         text.push_str(&item);

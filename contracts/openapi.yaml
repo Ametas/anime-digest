@@ -1267,6 +1267,26 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/history:
+    get:
+      tags:
+      - admin
+      operationId: admin_editorial_history
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EditorialPost'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/editorial/note:
     post:
       tags:
@@ -8961,7 +8981,7 @@ components:
           type:
           - string
           - 'null'
-          description: Модель, которой поручен текст; пусто — без модели.
+          description: Модель, которой поручен текст; пусто — без модели или неизвестна.
         reason:
           type:
           - string
@@ -8973,6 +8993,11 @@ components:
         revision:
           type: integer
           format: int32
+        rubric:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialRubric'
+            description: 'Пусто — утренний дайджест: у него свои таблица, настройки и нумерация.'
+          - type: 'null'
         state:
           $ref: '#/components/schemas/EditorialState'
         test:

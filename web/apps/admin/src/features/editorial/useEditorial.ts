@@ -19,18 +19,33 @@ const key = ['admin', 'editorial'] as const;
 const rubricKey = (rubric: Rubric) => [...key, rubric] as const;
 const params = (rubric: Rubric) => ({ query: { rubric } });
 
+/** Как часто перечитывать: пока пишет модель, видно, сколько ждём; `false` — ничего не происходит. */
+function pace(posts: EditorialPost[] = []) {
+  if (posts.some((p) => p.state === 'preparing')) return 2000;
+  if (posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
+  return posts.some((p) => states[p.state]?.poll === 'moderation') ? 30_000 : false;
+}
+
 export function useEditorial(rubric: Rubric) {
   return useQuery({
     queryKey: rubricKey(rubric),
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial', { signal, params: params(rubric) })).data!,
     refetchInterval: ({ state }) => {
       const current = state.data;
-      // пока пишет модель, показываем, сколько ждём
-      if (current?.posts.some((p) => p.state === 'preparing')) return 2000;
-      if (current?.posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
-      if (current?.posts.some((p) => states[p.state]?.poll === 'moderation')) return 30_000;
-      return current && current.settings.mode !== 'manual' ? 300_000 : false;
+      return pace(current?.posts) || (current && current.settings.mode !== 'manual' ? 300_000 : false);
     },
+  });
+}
+
+const historyKey = [...key, 'history'] as const;
+
+/** История всего канала вместе с утренним дайджестом. Грузится, только когда её открыли. */
+export function useWholeHistory(enabled: boolean) {
+  return useQuery({
+    queryKey: historyKey,
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/history', { signal })).data!,
+    enabled,
+    refetchInterval: ({ state }) => pace(state.data),
   });
 }
 
@@ -47,6 +62,7 @@ function useUpdate() {
     const queryKey = rubricKey(data.rubric);
     await client.cancelQueries({ queryKey });
     client.setQueryData(queryKey, data);
+    void client.invalidateQueries({ queryKey: historyKey });
   };
 }
 

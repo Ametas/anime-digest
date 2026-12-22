@@ -1773,17 +1773,18 @@ type EditorialPost struct {
 	Id        int64  `json:"id"`
 	MessageId *int32 `json:"message_id"`
 
-	// Model Модель, которой поручен текст; пусто — без модели.
+	// Model Модель, которой поручен текст; пусто — без модели или неизвестна.
 	Model *string `json:"model"`
 
 	// Reason Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
 	Reason *string `json:"reason"`
 
 	// Removable Версию ещё можно убрать из очереди.
-	Removable bool           `json:"removable"`
-	Revision  int32          `json:"revision"`
-	State     EditorialState `json:"state"`
-	Test      bool           `json:"test"`
+	Removable bool             `json:"removable"`
+	Revision  int32            `json:"revision"`
+	Rubric    *EditorialRubric `json:"rubric"`
+	State     EditorialState   `json:"state"`
+	Test      bool             `json:"test"`
 }
 
 // EditorialReply defines model for EditorialReply.
@@ -6195,6 +6196,9 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminEditorialHistory performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
+	AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
 	AdminEditorialNoteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8571,6 +8575,19 @@ func (c *Client) AdminEditorialGenerateWithBody(ctx context.Context, params *Adm
 // Takes a body of the `application/json` content type.
 func (c *Client) AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialGenerateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialHistory performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
+func (c *Client) AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialHistoryRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -14093,6 +14110,33 @@ func NewAdminEditorialGenerateRequestWithBody(server string, params *AdminEditor
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminEditorialHistoryRequest constructs an http.Request for the AdminEditorialHistory method
+func NewAdminEditorialHistoryRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/history"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -22276,6 +22320,11 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	AdminEditorialGenerateWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error)
 
+	// AdminEditorialHistoryWithResponse performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialHistoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialHistoryResponse, error)
+
 	// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -26225,6 +26274,54 @@ func (r AdminEditorialGenerateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialGenerateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]EditorialPost
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialHistoryResponse) GetJSON200() *[]EditorialPost {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialHistoryResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialHistoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36518,6 +36615,17 @@ func (c *ClientWithResponses) AdminEditorialGenerateWithResponse(ctx context.Con
 	return ParseAdminEditorialGenerateResponse(rsp)
 }
 
+// AdminEditorialHistoryWithResponse performs a GET /v1/admin/editorial/history (the `AdminEditorialHistory` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialHistoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialHistoryResponse, error) {
+	rsp, err := c.AdminEditorialHistory(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialHistoryResponse(rsp)
+}
+
 // AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 // with any type of body and a specified content type.
 //
@@ -41249,6 +41357,39 @@ func ParseAdminEditorialGenerateResponse(rsp *http.Response) (*AdminEditorialGen
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialHistoryResponse parses an HTTP response from a AdminEditorialHistoryWithResponse call
+func ParseAdminEditorialHistoryResponse(rsp *http.Response) (*AdminEditorialHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []EditorialPost
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

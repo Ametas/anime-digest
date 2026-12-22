@@ -9,7 +9,10 @@ use super::{
     titles::{Title, editorial_title_cols},
     topics, *,
 };
-use crate::services::channel_voice::{self, escape, signature};
+use crate::services::{
+    catalog::excerpt,
+    channel_voice::{self, escape, signature},
+};
 
 /// Снимок выпуска. Тайтл лежит в `titles`, как у остальных рубрик.
 #[derive(Serialize, Deserialize)]
@@ -24,22 +27,40 @@ struct Story {
     #[serde(default)]
     facts: Vec<EditorialFact>,
     source: Option<String>,
-    /// Исходный текст новости.
+    /// Исходный текст новости, за ней — недавние новости о той же истории.
     text: Option<String>,
+    /// Справка из каталога: её собрал код, цитат к ней нет.
+    #[serde(default)]
+    background: Vec<String>,
 }
 
-const FORM: &str = "Первая строка — заголовок поста до восьмидесяти знаков, без точки в конце. Затем пустая строка и два-три коротких абзаца, разделённых пустой строкой, \
-всего до восьмисот знаков, по-русски. Используй только факты из сообщения: ничего не добавляй о создании, датах, людях, наградах и сюжете, не меняй числа и имена, \
-предположение оставляй предположением. Не обязательно брать все факты: лучше меньше, но живо. Чувства, сравнения и шутки можно, выдуманные события нельзя. \
+/// Объём поста; остальные правила общие, см. [`FORM`].
+const SHORT: &str =
+    "два-три коротких абзаца, разделённых пустой строкой, всего до восьмисот знаков";
+const LONG: &str =
+    "три-четыре абзаца, разделённых пустой строкой, всего от шестисот до тысячи двухсот знаков";
+const FORM: &str = "Используй только факты из сообщения: ничего не добавляй о создании, датах, людях, наградах и сюжете, не меняй числа и имена, \
+предположение оставляй предположением. Чувства, сравнения и шутки можно, выдуманные события нельзя. \
 Не здоровайся, не подписывайся, не упоминай источник. Без спойлеров, ссылок, хэштегов, эмодзи и разметки.";
-const NEWS: &str = "Ты пишешь новость в телеграм-канал об аниме в своём характере. Сначала суть: что объявили и когда ждать, потом твоё отношение. ";
+
+fn form(size: &str) -> String {
+    format!(
+        "Первая строка — заголовок поста до восьмидесяти знаков, без точки в конце. Затем пустая строка и {size}, по-русски. {FORM}"
+    )
+}
+const NEWS: &str = "Ты пишешь новость в телеграм-канал об аниме в своём характере. Читатель должен узнать всё, что известно, и не искать подробности сам. \
+Первый абзац — суть: что объявили, где и когда выйдет. Дальше подробности из фактов: кто делает, что показали, какую часть истории возьмут, что стало известно раньше. \
+Потом коротко для тех, кто не следит: о чём эта история и что уже выходило, это есть в справке. Справку не переписывай целиком и список частей не перечисляй подряд. \
+В конце одна-две фразы твоего отношения. Не повторяй одно и то же разными словами: подробностей нет — напиши короче. ";
 const DETAILS: &str = "Ты пишешь пост в рубрику «Особенности тайтлов» телеграм-канала об аниме: одну историю о том, как делали этот тайтл или чем он прославился. \
 Факты уже отобраны под неё, в сообщении сказано, в чём соль. Рассказывай, а не перечисляй: что задумали или что пошло не так, почему и чем обернулось, а потом твоё отношение. \
 Начни с самого неожиданного, пиши так, чтобы зацепило и того, кто тайтл не смотрел. Не больше двух имён на весь пост, остальных называй по роли: режиссёр, композитор. \
 Латиницей имена не пиши. Абзац вида «песню исполняет такой-то, снято на такой-то студии» — провал. ";
 const MICROSCOPE: &str = "Ты пишешь пост в рубрику «Аниме под микроскопом» телеграм-канала об аниме: просто объясни, как что-то устроено и почему. \
-Расскажи в своём характере, понятно для новичка. Веди одну мысль от причины к следствию, не перечисляй факты списком. Не больше двух имён на весь пост. ";
-const NEWS_FOCUS: &str = "Нужны все факты новости: что объявлено, для какого тайтла, дата или сезон, студия, ключевые имена. Названия пиши так, как в источнике.";
+Расскажи в своём характере, понятно для новичка. Веди одну мысль от причины к следствию, не перечисляй факты списком и не старайся вместить все. Не больше двух имён на весь пост. ";
+const NEWS_FOCUS: &str = "Нужны все факты новости, ничего существенного не пропускай: что объявлено и для какого тайтла, дата или сезон, где покажут, студия, режиссёр, \
+сценарист, композитор, актёры и их роли, где об этом объявили, что показали в тизере или на постере, какую часть первоисточника экранизируют, сколько серий. \
+После основной новости могут идти прежние с датой: из них бери только то, чего нет в основной. Если они расходятся, верь более поздней. Названия пиши так, как в источнике.";
 
 /// Новости, о которых пишем: событие, а не очередной трейлер или постер.
 const TAGS: &[&str] = &[
@@ -98,24 +119,27 @@ pub(super) async fn collect_news(
     .bind(day)
     .bind(TAGS)
     .bind(FRESH_DAYS)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(|mut r| {
-        r.title.about = None;
-        Snapshot {
-            news: Some((r.provider, r.news_id)),
-            ..Snapshot::new(
-                vec![],
-                serde_json::json!(Story {
-                    subject: r.news_title,
-                    angle: String::new(),
-                    titles: vec![r.title],
-                    facts: vec![],
-                    source: Some(r.url),
-                    text: Some(r.body),
-                }),
-            )
-        }
+    let Some(mut r) = row else { return Ok(None) };
+    let background = background::of(conn, r.title.id).await?;
+    let earlier = background::earlier(conn, r.title.id, &r.provider, r.news_id, day).await?;
+    r.title.about = None;
+    let text = [vec![r.body], earlier].concat().join("\n\n");
+    Ok(Some(Snapshot {
+        news: Some((r.provider, r.news_id)),
+        ..Snapshot::new(
+            vec![],
+            serde_json::json!(Story {
+                subject: r.news_title,
+                angle: String::new(),
+                titles: vec![r.title],
+                facts: vec![],
+                source: Some(r.url),
+                text: Some(text),
+                background,
+            }),
+        )
     }))
 }
 
@@ -150,6 +174,7 @@ pub(super) async fn collect(
                 facts: topic.facts,
                 source: topic.source,
                 text: None,
+                background: vec![],
             }),
         )
     }))
@@ -162,7 +187,17 @@ pub(super) fn evidence(rubric: EditorialRubric, raw: &serde_json::Value) -> Opti
         return None;
     }
     let story = Story::deserialize(raw).ok()?;
-    Some(facts::evidence(&story.facts, story.source.as_deref()))
+    let mut text = facts::evidence(&story.facts, story.source.as_deref());
+    if !story.background.is_empty() {
+        // описание есть на странице тайтла, модератору хватит начала
+        let lines: Vec<_> = story
+            .background
+            .iter()
+            .map(|l| excerpt::cut(l, 250))
+            .collect();
+        text.push_str(&format!("\n\nИз нашего каталога:\n{}", lines.join("\n")));
+    }
+    Some(text)
 }
 
 pub(super) async fn prepare(
@@ -186,16 +221,16 @@ pub(super) async fn prepare(
     if story.facts.is_empty() {
         return Err(NoVoice.into());
     }
-    let (task, headline) = match job.rubric {
-        EditorialRubric::News => (NEWS, NoteSection::News),
-        EditorialRubric::Microscope => (MICROSCOPE, NoteSection::Microscope),
-        _ => (DETAILS, NoteSection::Details),
+    let (task, size, headline) = match job.rubric {
+        EditorialRubric::News => (NEWS, LONG, NoteSection::News),
+        EditorialRubric::Microscope => (MICROSCOPE, SHORT, NoteSection::Microscope),
+        _ => (DETAILS, SHORT, NoteSection::Details),
     };
     let text = compose(
         db,
         llm,
         job,
-        &format!("{task}{FORM}"),
+        &format!("{task}{}", form(size)),
         story.brief(),
         None,
         |t| split(t).is_some(),
@@ -225,7 +260,11 @@ impl Story {
         if let Some(t) = self.titles.first() {
             text.push_str(&format!("Тайтл: «{}»\n", t.name));
         }
-        format!("{text}Факты:\n{}", facts::brief(&self.facts))
+        text.push_str(&format!("Факты:\n{}", facts::brief(&self.facts)));
+        if !self.background.is_empty() {
+            text.push_str(&format!("\n\nСправка:\n{}", self.background.join("\n")));
+        }
+        text
     }
 }
 
@@ -292,10 +331,17 @@ mod tests {
             }],
             source: Some("https://source.example/1".into()),
             text: None,
+            background: vec!["Уже выходило: «Союз» (2002).".into()],
         };
         let raw = serde_json::json!(story);
         let proof = evidence(EditorialRubric::News, &raw).unwrap();
         assert!(proof.contains("https://source.example/1") && proof.contains("запланирована"));
+        assert!(proof.ends_with("Из нашего каталога:\nУже выходило: «Союз» (2002)."));
+        assert!(
+            story
+                .brief()
+                .ends_with("Справка:\nУже выходило: «Союз» (2002).")
+        );
         assert_eq!(evidence(EditorialRubric::Binge, &raw), None);
         assert!(!story.brief().contains("запланирована") && !story.brief().contains("source"));
         let (_, rich) = render(

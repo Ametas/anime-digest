@@ -18,6 +18,7 @@ const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise
 /** Рубрика, с которой должны уходить запросы. */
 let rubricSeen = 'binge';
 let topicsNow: EditorialTopic[] = [];
+const historyMock = vi.fn<() => Promise<EditorialPost[]>>();
 let searchNow: EditorialSearch | null = null;
 const topicsSeen: string[] = [];
 const withdrawMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
@@ -30,6 +31,7 @@ vi.mock('../../api', () => ({
         topicsSeen.push(params.query.rubric);
         return { data: { items: topicsNow, search: searchNow } };
       }
+      if (path === '/v1/admin/editorial/history') return { data: await historyMock() };
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
       return { data: await fetchMock(signal) };
@@ -63,7 +65,7 @@ const base: EditorialStatus = {
 };
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
-  id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
+  rubric: 'binge', id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
   test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, ...extra,
 });
 
@@ -461,4 +463,22 @@ it('сборка предупреждает о несохранённых нас
   await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
   expect(await screen.findByText(/Текст напишет gpt\/mini/)).toBeInTheDocument();
   expect(screen.queryByText(/Сборка возьмёт прежние/)).toBeNull();
+});
+
+it('история всего канала: рубрики и утренний дайджест в одной таблице', async () => {
+  fetchMock.mockResolvedValue({ ...base, posts: [post({ id: 1 })] });
+  historyMock.mockResolvedValue([
+    post({ rubric: null, id: 1, state: 'published', message_id: 9, caption: 'Утро' }),
+    post({ rubric: 'news', id: 1, state: 'rejected' }),
+  ]);
+  await renderApp(<EditorialScreen />);
+  const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent);
+  await screen.findByRole('table');
+  expect(historyMock).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('radio', { name: 'Весь канал' }));
+  expect(await screen.findByText('Утренний дайджест')).toBeInTheDocument();
+  const rows = screen.getAllByRole('row').slice(1);
+  expect(rows.map((r) => cells(r)[1])).toEqual(['Утренний дайджест', 'Новости']);
+  await userEvent.click(within(rows[0]!).getByRole('button'));
+  expect(await screen.findByText('Утро')).toBeInTheDocument();
 });

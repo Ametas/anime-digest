@@ -416,6 +416,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/editorial/note", post(editorial::note))
+        .route("/admin/editorial/history", get(editorial::history))
         .route("/admin/editorial/withdraw", post(editorial::withdraw))
         .route(
             "/admin/editorial/topics",

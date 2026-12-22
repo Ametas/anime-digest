@@ -1,7 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
-import { Cluster } from '../../shared/Cluster';
+import styles from './Editorial.module.css';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import { NotePanel } from './NotePanel';
 import { PostsPanel } from './PostsPanel';
@@ -34,12 +34,12 @@ export function EditorialScreen() {
   const options = Object.entries(rubrics).map(([value, key]) => ({ value, label: t(key) }));
   return (
     <>
-      <Cluster>
+      <div className={styles.bar}>
         {options.length > 1 && <Select label={t('editorial.rubric')} value={rubric} options={options}
           disabled={busy} onValueChange={(v) => setRubric(v as Rubric)} />}
         <Button variant="outline" loading={q.isFetching} disabled={busy || q.isFetching}
           onClick={() => void q.refetch()}>{t('editorial.refresh')}</Button>
-      </Cluster>
+      </div>
       {q.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
