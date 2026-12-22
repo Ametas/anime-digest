@@ -8578,6 +8578,10 @@ components:
         message_id:
           type: integer
           format: int32
+          description: Сообщение Telegram; 0 — операция не подтверждена.
+        refused:
+          type: boolean
+          description: 'Telegram точно не выполнил операцию: повтор не создаст дубль.'
     DigestSettings:
       type: object
       required:
@@ -8642,6 +8646,12 @@ components:
         message_id:
           type: integer
           format: int32
+        reply_to:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Пост канала, на который отвечает публикация (маскот обратился к коллеге).
         state:
           type: string
     DigestTest:
@@ -9046,7 +9056,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.'
+          description: 'Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт.'
         id:
           type: integer
           format: int64

@@ -1,7 +1,8 @@
 use super::*;
 use crate::services::{
+    channel_memory::{self, Echo},
     channel_runtime::{self, Kit},
-    channel_voice::{self, Ask},
+    channel_voice::{self, Ask, Memory},
 };
 use chrono::Timelike;
 
@@ -148,6 +149,10 @@ pub(super) struct Job {
     pub previous: Option<String>,
     pub model: Option<String>,
     pub prompt: String,
+    pub day: NaiveDate,
+    /// Пост коллеги, на который автор может ответить.
+    #[sqlx(skip)]
+    pub echo: Option<Echo>,
 }
 
 #[derive(Default)]
@@ -159,6 +164,8 @@ pub(super) struct Edition {
     pub generated: bool,
     /// Реплика модели для памяти автора; без неё в посте стоит запасная.
     pub remark: Option<String>,
+    /// Рассуждение модели: по нему видно, ответил ли автор коллеге.
+    pub essay: Option<String>,
     /// Снимок, дополненный при подготовке (факты новости).
     pub facts: Option<serde_json::Value>,
 }
@@ -178,6 +185,14 @@ impl Job {
         let llm = registry::load(db, llm).await.ok()?;
         let model = llm.config().model(self.model.as_ref()?)?.clone();
         Some((llm, model))
+    }
+
+    pub fn memory(&self) -> Memory<'_> {
+        Memory {
+            echo: self.echo.as_ref(),
+            today: self.day,
+            colleague: None,
+        }
     }
 
     /// Реплика выбранной в настройках модели. `task` — место реплики в посте, `facts` — сводка без названий.
@@ -209,6 +224,7 @@ impl Job {
             wishes: &self.prompt,
             facts,
             recent: &recent,
+            memory: self.memory(),
         }
         .remark(&llm, &model)
         .await
@@ -229,15 +245,20 @@ pub async fn prepare_one(
         and (state='queued'
         or (state='preparing' and started_at<now()-interval '2 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
-        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,
+        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
         (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous",
     )
     .bind(codes)
     .fetch_optional(db)
     .await?;
-    let Some(job) = selected else {
+    let Some(mut job) = selected else {
         return Ok(false);
     };
+    if job.rubric.talkative()
+        && let Ok(author) = job.mascot()
+    {
+        job.echo = channel_memory::echo(db, author, job.day).await?;
+    }
     let mut loss = Loss::Preparation;
     let edition = job
         .rubric
@@ -251,10 +272,20 @@ pub async fn prepare_one(
             Edition::default()
         });
     let ready = edition.cover.is_some();
+    // модель решает сама: ответом считаем только текст, где коллега назван
+    let said = edition.remark.as_deref().or(edition.essay.as_deref());
+    let echo = job
+        .echo
+        // тёзка в фактах — не коллега
+        .filter(|e| {
+            !e.author
+                .mentioned(&edition.facts.as_ref().unwrap_or(&job.facts).to_string())
+        })
+        .filter(|e| said.is_some_and(|t| e.author.mentioned(t)));
     let mut tx = db.begin().await?;
     let updated = sqlx::query(
         "update hub.editorial_versions set state='ready',
-        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8
+        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )
     .bind(job.id)
@@ -265,6 +296,7 @@ pub async fn prepare_one(
     .bind(edition.rich)
     .bind(edition.remark)
     .bind(edition.generated)
+    .bind(echo.map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 1 {

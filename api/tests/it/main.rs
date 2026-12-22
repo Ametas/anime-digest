@@ -8,6 +8,7 @@ mod admin_panel;
 mod arena;
 mod catalog;
 mod catalog_admin;
+mod channel_memory;
 mod common;
 mod csp_reports;
 mod db;

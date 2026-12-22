@@ -271,13 +271,13 @@ async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) 
     assert!(mock.seen()[1].body.contains("Суше"));
 }
 
-fn reply(text: &str) -> Reply {
+pub fn reply(text: &str) -> Reply {
     let content =
         serde_json::json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]});
     Reply::json(&content.to_string())
 }
 /// Подключает фальшивую модель и выбирает её для рубрики.
-async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
+pub async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
     sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code=$1")
         .bind(rubric)
         .execute(db)

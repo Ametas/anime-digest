@@ -1504,10 +1504,15 @@ type DigestReply struct {
 
 // DigestRequest defines model for DigestRequest.
 type DigestRequest struct {
-	Action    string `json:"action"`
-	Channel   int64  `json:"channel"`
-	Id        int64  `json:"id"`
-	MessageId int32  `json:"message_id"`
+	Action  string `json:"action"`
+	Channel int64  `json:"channel"`
+	Id      int64  `json:"id"`
+
+	// MessageId Сообщение Telegram; 0 — операция не подтверждена.
+	MessageId int32 `json:"message_id"`
+
+	// Refused Telegram точно не выполнил операцию: повтор не создаст дубль.
+	Refused *bool `json:"refused,omitempty"`
 }
 
 // DigestSettings defines model for DigestSettings.
@@ -1534,7 +1539,10 @@ type DigestTask struct {
 	Id          int64   `json:"id"`
 	Markdown    *string `json:"markdown"`
 	MessageId   int32   `json:"message_id"`
-	State       string  `json:"state"`
+
+	// ReplyTo Пост канала, на который отвечает публикация (маскот обратился к коллеге).
+	ReplyTo *int32 `json:"reply_to"`
+	State   string `json:"state"`
 }
 
 // DigestTest defines model for DigestTest.
@@ -1721,7 +1729,7 @@ type EditorialTask struct {
 	Auto        bool   `json:"auto"`
 	CoverBase64 string `json:"cover_base64"`
 
-	// Evidence Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.
+	// Evidence Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт.
 	Evidence *string        `json:"evidence"`
 	Id       int64          `json:"id"`
 	Markdown string         `json:"markdown"`

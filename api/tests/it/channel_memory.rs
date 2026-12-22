@@ -1,0 +1,359 @@
+//! Память редакции и повторы утреннего дайджеста.
+use super::{
+    editorial::{CHANNEL, notices, poll, req, send},
+    editorial_rubrics::{model, reply},
+};
+use crate::common::{COVER, mock::Mock};
+use anime_api::services::{
+    channel_digest::{self, DigestRequest, DigestSettings, DigestTask},
+    editorial::*,
+};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use sqlx::PgPool;
+
+fn today() -> NaiveDate {
+    (Utc::now() + Duration::hours(3)).date_naive()
+}
+/// Опубликованный пост рубрики: сколько дней назад, автор, текст и сообщение.
+async fn published(
+    db: &PgPool,
+    days: i32,
+    author: &str,
+    text: &str,
+    message: i32,
+    echo: Option<serde_json::Value>,
+) {
+    sqlx::query(
+        "with p as (insert into hub.editorial_posts(rubric,day,channel,facts) values('news',$1::date-$2,$3,'{}') returning id)
+        insert into hub.editorial_versions(id,revision,state,author,prompt,caption,message_id,started_at,echo)
+        select id,1,'published',$4,'',$5,$6,now()-make_interval(days=>$2),$7 from p",
+    )
+    .bind(today())
+    .bind(days)
+    .bind(CHANNEL)
+    .bind(author)
+    .bind(text)
+    .bind(message)
+    .bind(echo)
+    .execute(db)
+    .await
+    .unwrap();
+}
+/// Собирает «Мысли вслух» от лица Рэй с заданным ответом модели.
+async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(text)]);
+    let llm = model(db, &mock, "thoughts").await;
+    sqlx::query("update hub.editorial_rubrics set author='Рэй' where code='thoughts'")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("delete from hub.editorial_posts p where not exists(select from hub.editorial_versions v where v.id=p.id)")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values(md5(random()::text),'Спор','{Да,Нет}','approved')")
+        .execute(db)
+        .await
+        .unwrap();
+    let body = EditorialGenerate {
+        test: true,
+        day: None,
+    };
+    generate(db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(prepare_one(db, &llm, COVER, None).await.unwrap());
+    let body = mock.seen().last().unwrap().body.clone();
+    let task = poll(db)
+        .await
+        .unwrap_or_else(|| panic!("no task for {text}"));
+    (task, body)
+}
+const PLAIN: &str = "Я сравнила оба подхода и составила таблицу. Выводы неутешительны: победителя нет, есть только привычка и немного упрямства.";
+const TEASE: &str = "Кай вчера пообещал посмотреть всё залпом. Восклицательных знаков было больше, чем плана. Я составила план за него, пусть попробует.";
+
+#[sqlx::test]
+async fn a_colleague_is_teased_and_the_moderator_sees_the_original(db: PgPool) {
+    published(&db, 1, "Кай", "Второй сезон! Смотрю всё залпом!", 41, None).await;
+    published(&db, 2, "Рэй", "Мой собственный пост.", 40, None).await;
+    let (task, asked) = think(&db, TEASE).await;
+    // модель знает, кто, когда и что писал, и как Рэй относится к Каю
+    assert!(
+        asked.contains("Вчера Кай писал в рубрике") && asked.contains("Смотрю всё залпом!"),
+        "{asked}"
+    );
+    assert!(asked.contains("красной ручкой") && !asked.contains("Мой собственный пост"));
+    let note = task.evidence.unwrap();
+    assert!(note.contains("Ответ коллеге: Кай, «Новости»"), "{note}");
+    assert_eq!(task.reply_to, None);
+    // не к месту — пост выходит без ответа и без справки
+    assert_eq!(think(&db, PLAIN).await.0.evidence, None);
+}
+
+#[sqlx::test]
+async fn answers_do_not_repeat_and_a_teased_mascot_answers_first(db: PgPool) {
+    let echo = |to: &str, message: i32| {
+        Some(
+            serde_json::json!({"author":to,"message_id":message,"topic":"Новости","day":today(),"text":"","about_me":false}),
+        )
+    };
+    published(
+        &db,
+        3,
+        "Ая",
+        "Рэй опять считает минуты.",
+        50,
+        echo("rei", 49),
+    )
+    .await;
+    published(&db, 1, "Кай", "Свежий пост Кая.", 52, None).await;
+    let (_, asked) = think(&db, PLAIN).await;
+    assert!(
+        asked.contains("Рэй опять считает минуты") && asked.contains("тебя задели"),
+        "{asked}"
+    );
+    assert!(!asked.contains("Свежий пост Кая"));
+    // последний пост канала уже был ответом: подряд не отвечаем
+    published(&db, 0, "Юки", "Кай, тише.", 53, echo("kai", 52)).await;
+    let (_, asked) = think(&db, PLAIN).await;
+    assert!(!asked.contains("Память редакции"), "{asked}");
+}
+
+#[sqlx::test]
+async fn a_made_up_colleague_is_refused(db: PgPool) {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(TEASE)]);
+    let llm = model(&db, &mock, "thoughts").await;
+    sqlx::query("update hub.editorial_rubrics set author='Рэй' where code='thoughts'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values('Залпом или по серии?','Спор','{Да,Нет}','approved')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(prepare_one(&db, &llm, COVER, None).await.unwrap());
+    // Кай ничего не писал: две попытки, и выпуск не собирается
+    assert_eq!(mock.seen().len(), 2);
+    assert!(poll(&db).await.is_none());
+    assert_eq!(notices(&db).await, ["voice"]);
+}
+
+#[sqlx::test]
+async fn a_live_answer_is_published_as_a_reply(db: PgPool) {
+    published(&db, 1, "Кай", "Смотрю всё залпом!", 41, None).await;
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(TEASE)]);
+    let llm = model(&db, &mock, "thoughts").await;
+    sqlx::query("update hub.editorial_rubrics set author='Рэй' where code='thoughts'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values('Залпом или по серии?','Спор','{Да,Нет}','approved')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(prepare_one(&db, &llm, COVER, None).await.unwrap());
+    let t = poll(&db).await.unwrap();
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    assert!(send(&db, req("publish", t.id, 1, 7)).await);
+    let t = poll(&db).await.unwrap();
+    assert_eq!((t.reply_to, t.evidence), (Some(41), None));
+}
+
+// ---- утренний дайджест ----
+
+fn clock(time: &str) -> DateTime<Utc> {
+    format!("{}T{time}:00+03:00", today()).parse().unwrap()
+}
+/// Готовый к проверке утренний выпуск на сегодня.
+async fn morning(db: &PgPool) -> i64 {
+    channel_digest::save(db, "test", DigestSettings { enabled: true })
+        .await
+        .unwrap();
+    sqlx::query_scalar(
+        "insert into hub.channel_digest(day,channel,state,author,caption,markdown,cover,previous_id)
+        values($1,$2,'ready','Ая','Текст','Текст','x',31) returning id",
+    )
+    .bind(today())
+    .bind(CHANNEL)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+async fn digest(
+    db: &PgPool,
+    action: &str,
+    id: i64,
+    message_id: i32,
+    refused: bool,
+    time: &str,
+) -> (bool, Option<DigestTask>) {
+    let r = DigestRequest {
+        action: action.into(),
+        channel: CHANNEL,
+        id,
+        message_id,
+        refused,
+    };
+    let reply = channel_digest::exchange_at(db, r, clock(time))
+        .await
+        .unwrap();
+    (reply.accepted, reply.task)
+}
+async fn state(db: &PgPool, id: i64) -> String {
+    sqlx::query_scalar("select state from hub.channel_digest where id=$1")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+/// Бот берёт задание и не справляется с ним; срок следующей попытки наступает сразу.
+async fn fails(db: &PgPool, id: i64, action: &str, refused: bool, time: &str) {
+    let task = digest(db, "poll", 0, 0, false, time)
+        .await
+        .1
+        .unwrap_or_else(|| panic!("{action}"));
+    assert_eq!(task.state, action);
+    assert!(digest(db, action, id, 0, refused, time).await.0);
+    assert!(
+        digest(db, "poll", 0, 0, false, time).await.1.is_none(),
+        "{action}: пауза до повтора"
+    );
+    sqlx::query("update hub.channel_digest set retry_at=now() where retry_at is not null")
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn the_morning_digest_survives_failures_on_every_step(db: PgPool) {
+    let id = morning(&db).await;
+    fails(&db, id, "reviewing", false, "08:45").await;
+    let task = digest(&db, "poll", 0, 0, false, "08:46").await.1.unwrap();
+    // обложка после неудачи на месте
+    assert!(task.cover_base64.is_some_and(|c| !c.is_empty()));
+    assert!(digest(&db, "reviewing", id, 7, false, "08:46").await.0);
+    assert!(digest(&db, "approve", id, 0, false, "08:50").await.0);
+    // явный отказ публикацию не отменяет
+    fails(&db, id, "publishing", true, "09:01").await;
+    assert_eq!(
+        digest(&db, "poll", 0, 0, false, "09:03")
+            .await
+            .1
+            .unwrap()
+            .state,
+        "publishing"
+    );
+    assert!(digest(&db, "publishing", id, 42, false, "09:03").await.0);
+    fails(&db, id, "pinning", true, "09:04").await;
+    let task = digest(&db, "poll", 0, 0, false, "09:06").await.1.unwrap();
+    assert_eq!((task.state.as_str(), task.message_id), ("pinning", 42));
+    assert!(digest(&db, "pinning", id, 42, false, "09:06").await.0);
+    // прежний закреп снять не вышло пять раз: выпуск всё равно считается вышедшим
+    for _ in 0..5 {
+        fails(&db, id, "unpinning", true, "09:10").await;
+    }
+    assert_eq!(state(&db, id).await, "published");
+    assert_eq!(notices(&db).await, ["digest_unpin"]);
+}
+
+#[sqlx::test]
+async fn an_unconfirmed_morning_publication_is_not_repeated(db: PgPool) {
+    let id = morning(&db).await;
+    digest(&db, "poll", 0, 0, false, "08:45").await;
+    assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
+    assert!(digest(&db, "approve", id, 0, false, "08:50").await.0);
+    digest(&db, "poll", 0, 0, false, "09:01").await;
+    assert_eq!(state(&db, id).await, "publishing");
+    // бот пропал: ответа нет дольше пяти минут
+    sqlx::query("update hub.channel_digest set checked_at=now()-interval '6 minutes'")
+        .execute(&db)
+        .await
+        .unwrap();
+    channel_digest::refresh(&db, Some(CHANNEL), clock("09:08"))
+        .await
+        .unwrap();
+    assert_eq!(state(&db, id).await, "uncertain");
+    assert!(digest(&db, "poll", 0, 0, false, "09:09").await.1.is_none());
+    assert_eq!(notices(&db).await, ["digest_unconfirmed"]);
+}
+
+#[sqlx::test]
+async fn an_unapproved_morning_digest_expires_with_a_notice(db: PgPool) {
+    let id = morning(&db).await;
+    digest(&db, "poll", 0, 0, false, "08:45").await;
+    assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
+    channel_digest::refresh(&db, Some(CHANNEL), clock("09:59"))
+        .await
+        .unwrap();
+    assert_eq!(state(&db, id).await, "waiting");
+    for _ in 0..2 {
+        channel_digest::refresh(&db, Some(CHANNEL), clock("10:00"))
+            .await
+            .unwrap();
+    }
+    assert_eq!(state(&db, id).await, "expired");
+    assert_eq!(notices(&db).await, ["digest_expired"]);
+}
+
+#[sqlx::test]
+async fn the_morning_digest_answers_yesterdays_author(db: PgPool) {
+    let id = morning(&db).await;
+    sqlx::query(
+        "update hub.channel_digest set state='queued',draft_rows='[]',author='Рэй' where id=$1",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    published(&db, 1, "Кай", "Смотрю всё залпом!", 41, None).await;
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(
+            "Кай обещал справиться со всем за вечер. Расписание с ним не согласно.",
+        )],
+    );
+    let llm = model(&db, &mock, "news").await;
+    // обложка не собралась: выпуск возвращается в очередь, а не пропадает
+    assert!(
+        channel_digest::prepare_one(&db, &llm, "missing-cover")
+            .await
+            .unwrap()
+    );
+    assert_eq!(state(&db, id).await, "queued");
+    assert!(!channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    sqlx::query("update hub.channel_digest set retry_at=now()")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    assert!(mock.seen().last().unwrap().body.contains("Вчера Кай писал"));
+    digest(&db, "poll", 0, 0, false, "08:45").await;
+    assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
+    assert!(digest(&db, "approve", id, 0, false, "08:50").await.0);
+    assert_eq!(
+        digest(&db, "poll", 0, 0, false, "09:01")
+            .await
+            .1
+            .unwrap()
+            .reply_to,
+        Some(41)
+    );
+}

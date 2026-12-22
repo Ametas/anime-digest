@@ -2589,8 +2589,13 @@ export interface components {
             channel: number;
             /** Format: int64 */
             id: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Сообщение Telegram; 0 — операция не подтверждена.
+             */
             message_id: number;
+            /** @description Telegram точно не выполнил операцию: повтор не создаст дубль. */
+            refused?: boolean;
         };
         DigestTask: {
             author: string;
@@ -2602,6 +2607,11 @@ export interface components {
             markdown?: string | null;
             /** Format: int32 */
             message_id: number;
+            /**
+             * Format: int32
+             * @description Пост канала, на который отвечает публикация (маскот обратился к коллеге).
+             */
+            reply_to?: number | null;
             state: string;
         };
         /** @description Скрытый тайтл в списке «Скрытое». */
@@ -2681,7 +2691,7 @@ export interface components {
             /** @description Выйдет сам: кнопка «По расписанию» не нужна. */
             auto: boolean;
             cover_base64: string;
-            /** @description Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт. */
+            /** @description Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт. */
             evidence?: string | null;
             /** Format: int64 */
             id: number;

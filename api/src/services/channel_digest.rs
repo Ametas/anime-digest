@@ -2,7 +2,11 @@
 //! Не повторяем отправку вслепую при потере ответа Telegram.
 mod editorial;
 mod preparation;
-use crate::{error::ApiError, services::events};
+mod recovery;
+use crate::{
+    error::ApiError,
+    services::{editorial_flow::Outcome, events},
+};
 use anime_mascots::Mascot;
 use chrono::NaiveDate;
 use editorial::render;
@@ -34,7 +38,11 @@ pub struct DigestRequest {
     pub action: String,
     pub channel: i64,
     pub id: i64,
+    /// Сообщение Telegram; 0 — операция не подтверждена.
     pub message_id: i32,
+    /// Telegram точно не выполнил операцию: повтор не создаст дубль.
+    #[serde(default)]
+    pub refused: bool,
 }
 #[derive(Serialize, ToSchema)]
 pub struct DigestReply {
@@ -51,6 +59,8 @@ pub struct DigestTask {
     pub caption: String,
     pub date_label: String,
     pub message_id: i32,
+    /// Пост канала, на который отвечает публикация (маскот обратился к коллеге).
+    pub reply_to: Option<i32>,
 }
 
 pub async fn status(db: &PgPool) -> Result<DigestStatus, ApiError> {
@@ -183,7 +193,7 @@ pub async fn exchange_at(
             if claim.is_none() {
                 claim = sqlx::query_as(
                     "select id, 'testing'::text from hub.channel_digest
-                     where state='ready' and channel is null order by id limit 1",
+                     where state='ready' and channel is null and (retry_at is null or retry_at<=now()) order by id limit 1",
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -192,7 +202,8 @@ pub async fn exchange_at(
                 task=Some(sqlx::query_as(
                     "update hub.channel_digest set state=$2, checked_at=now() where id=$1
                      returning case when state not in ('pinning','unpinning') then replace(encode(cover,'base64'),chr(10),'') end cover_base64,id, state, author, caption, markdown, to_char(day,'DD.MM.YYYY') date_label,
-                     coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id"
+                     coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id,
+                     case when state='publishing' then (echo->>'message_id')::int end reply_to"
                 ).bind(id).bind(state).fetch_one(&mut *tx).await?);
             }
             true
@@ -228,30 +239,13 @@ pub async fn exchange_at(
 }
 
 async fn acknowledge(db: &mut PgConnection, r: &DigestRequest) -> Result<bool, ApiError> {
-    let next = match r.action.as_str() {
-        "testing" => "tested",
-        "reviewing" => "waiting",
-        "publishing" => "pin",
-        "pinning" => "unpin",
-        "editing" | "unpinning" => "published",
-        _ => return Err(ApiError::invalid("unknown digest action")),
+    let outcome = match r.message_id {
+        1.. => Outcome::Sent,
+        0 if r.refused => Outcome::Refused,
+        0 => Outcome::Unknown,
+        _ => return Ok(false),
     };
-    let result = sqlx::query(
-        "update hub.channel_digest
-         set state=case when $4<=0 then 'failed'
-                        when $3='unpin' and previous_id is null then 'published' else $3 end,
-             message_id=case when state='publishing' and $4>0 then $4 else message_id end,
-             checked_at=now(),draft_rows=null,cover=case when state='testing' or $4<=0 then null else cover end
-         where id=$1 and state=$2 and (channel=$5 or channel is null)",
-    )
-    .bind(r.id)
-    .bind(&r.action)
-    .bind(next)
-    .bind(r.message_id)
-    .bind(r.channel)
-    .execute(db)
-    .await?;
-    Ok(result.rows_affected() == 1)
+    recovery::settle(db, r.id, &r.action, Some(r.channel), outcome, r.message_id).await
 }
 
 async fn daily(
@@ -260,12 +254,14 @@ async fn daily(
     minute: i32,
     channel: i64,
 ) -> Result<Option<(i64, String)>, ApiError> {
-    let row: Option<(i64, String)> =
-        sqlx::query_as("select id,state from hub.channel_digest where day=$1 and channel=$2")
-            .bind(day)
-            .bind(channel)
-            .fetch_optional(db)
-            .await?;
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "select id,state from hub.channel_digest where day=$1 and channel=$2
+            and (retry_at is null or retry_at<=now())",
+    )
+    .bind(day)
+    .bind(channel)
+    .fetch_optional(db)
+    .await?;
     let Some((id, state)) = row else {
         return Ok(None);
     };

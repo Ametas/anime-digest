@@ -103,6 +103,13 @@ impl EditorialRubric {
             Self::Weekend => "weekend",
         }
     }
+    /// Название рубрики по коду из базы.
+    pub(in crate::services) fn title(code: &str) -> Option<&'static str> {
+        Self::ALL
+            .iter()
+            .find(|r| r.code() == code)
+            .map(|r| r.topic())
+    }
     pub(super) fn topic(self) -> &'static str {
         match self {
             Self::Binge => "Залпом",
@@ -126,6 +133,10 @@ impl EditorialRubric {
             Self::News => (11, 14),
             _ => (12, 19),
         }
+    }
+    /// Может ли автор обратиться к коллеге. «Итоги» и так отвечают ему, а «Свой пост» пишет владелец.
+    pub(super) fn talkative(self) -> bool {
+        !matches!(self, Self::Recap | Self::Note)
     }
     /// Необязательные действия модератора: `rewrite` — новая реплика, `reselect` — другой набор тайтлов на тот же день.
     pub(super) fn actions(self, facts: &serde_json::Value) -> &'static [&'static str] {

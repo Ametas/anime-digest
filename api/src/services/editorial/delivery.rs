@@ -1,6 +1,9 @@
 //! Переход фиксируем до вызова Telegram. При неизвестном результате повтор запрещён.
 use super::{rubric::Check, thoughts::EditorialPoll, *};
-use crate::services::editorial_flow::{self as flow, Outcome};
+use crate::services::{
+    channel_memory::Echo,
+    editorial_flow::{self as flow, Outcome},
+};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -33,7 +36,7 @@ pub struct EditorialTask {
     pub auto: bool,
     /// Опрос отдельным сообщением вслед за постом.
     pub poll: Option<EditorialPoll>,
-    /// Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.
+    /// Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт.
     pub evidence: Option<String>,
     /// Пост канала, на который отвечает публикация.
     pub reply_to: Option<i32>,
@@ -99,15 +102,17 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         let Some(next) = flow::delivery(state, test, channel < 0, false) else {
             return Ok(None);
         };
-        let (markdown, cover_base64, auto) = sqlx::query_as(
+        type Sent = (String, String, bool, Option<sqlx::types::Json<Echo>>);
+        let (markdown, cover_base64, auto, echo): Sent = sqlx::query_as(
             "update hub.editorial_versions v set state=$3,started_at=now() from hub.editorial_posts p
-            where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto",
+            where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto,v.echo",
         )
         .bind(id)
         .bind(revision)
         .bind(next)
         .fetch_one(conn)
         .await?;
+        let publishing = next == EditorialState::Publishing;
         return Ok(Some(EditorialTask {
             id,
             revision,
@@ -117,16 +122,29 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             actions: rubric.actions(&facts).iter().map(|a| (*a).into()).collect(),
             auto,
             poll: thoughts::poll(rubric, &facts),
-            evidence: (next != EditorialState::Publishing)
-                .then(|| stories::evidence(rubric, &facts))
+            evidence: (!publishing)
+                .then(|| moderator_note(rubric, &facts, echo.as_ref()))
                 .flatten(),
-            reply_to: (next == EditorialState::Publishing)
-                .then(|| thoughts::reply_to(rubric, &facts))
+            reply_to: publishing
+                .then(|| thoughts::reply_to(rubric, &facts).or(echo.as_ref().map(|e| e.message_id)))
                 .flatten(),
             markdown,
             cover_base64,
         }));
     }
+}
+
+/// Справка под превью: цитаты источника и пост коллеги, на который отвечает автор.
+fn moderator_note(
+    rubric: EditorialRubric,
+    facts: &serde_json::Value,
+    echo: Option<&sqlx::types::Json<Echo>>,
+) -> Option<String> {
+    let parts: Vec<_> = [stories::evidence(rubric, facts), echo.map(|e| e.note())]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 async fn snapshot(conn: &mut PgConnection, id: i64) -> Result<serde_json::Value, sqlx::Error> {
