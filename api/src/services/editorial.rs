@@ -173,6 +173,13 @@ pub(super) async fn wake(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum Target {
+    Live(i64),
+    DatedTest,
+    Preview,
+}
+
 pub async fn generate(
     db: &PgPool,
     rubric: EditorialRubric,
@@ -189,11 +196,19 @@ pub async fn generate(
     }
     let mut tx = db.begin().await?;
     let settings = lock_settings(&mut tx, rubric).await?;
-    let channel = if body.test { None } else { channel };
-    let Some(id) = enqueue(&mut tx, rubric, day, channel, &settings).await? else {
-        return Err(ApiError::Conflict(
-            "no eligible titles or edition already exists".into(),
-        ));
+    let target = match (body.test, body.day, channel) {
+        (true, None, _) => Target::Preview,
+        (true, Some(_), _) => Target::DatedTest,
+        (false, _, Some(ch)) => Target::Live(ch),
+        _ => return Err(ApiError::invalid("missing channel")),
+    };
+    let Some(id) = enqueue(&mut tx, rubric, day, target, &settings).await? else {
+        if !body.test && sqlx::query_scalar::<_, bool>(
+            "select exists(select from hub.editorial_posts where rubric=$1 and day=$2 and channel is not null)"
+        ).bind(rubric).bind(day).fetch_one(&mut *tx).await? {
+            return Err(ApiError::EditorialAlreadyExists);
+        }
+        return Err(ApiError::Conflict("no eligible titles".into()));
     };
     events::audit(
         &mut tx,
@@ -228,10 +243,14 @@ async fn enqueue(
     conn: &mut PgConnection,
     rubric: EditorialRubric,
     day: NaiveDate,
-    channel: Option<i64>,
+    target: Target,
     s: &EditorialSettings,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let Some(snapshot) = rubric.collect(conn, day, channel.is_none()).await? else {
+    let channel = match target {
+        Target::Live(ch) => Some(ch),
+        Target::DatedTest | Target::Preview => None,
+    };
+    let Some(snapshot) = rubric.collect(conn, day, target).await? else {
         return Ok(None);
     };
     let author = s

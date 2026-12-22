@@ -87,6 +87,7 @@ async fn editorial_only_complete_visible_seasons_and_private_tests(db: PgPool) {
     assert_eq!(task.rubric, EditorialRubric::Binge);
     assert_eq!(task.topic, "Залпом");
     assert!(task.markdown.contains("Title 1001") && task.markdown.contains("Title 1002"));
+    assert!(!task.markdown.contains("Тестовый пример"));
     assert!(!task.markdown.contains("1003") && !task.markdown.contains("1004"));
     assert!(task.markdown.contains("1 ч 12 мин"));
     assert!(!send(&db, req("reviewing", task.id, 1, 7)).await);
@@ -107,7 +108,7 @@ async fn editorial_only_complete_visible_seasons_and_private_tests(db: PgPool) {
 async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
     seed(&db, 1010, 3).await;
     create(&db, false).await;
-    assert!(
+    assert_eq!(
         generate(
             &db,
             EditorialRubric::Binge,
@@ -119,7 +120,9 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
             Some(CHANNEL)
         )
         .await
-        .is_err()
+        .unwrap_err()
+        .code(),
+        "editorial_already_exists"
     );
     let (a, b) = tokio::join!(poll(&db), poll(&db));
     assert_ne!(a.is_some(), b.is_some());
@@ -408,4 +411,47 @@ async fn broken_snapshot_does_not_block_next_job(db: PgPool) {
         .unwrap()
         .posts;
     assert_eq!(posts[1].state, EditorialState::Failed);
+}
+
+#[sqlx::test]
+async fn preview_can_use_a_catalog_example_only_without_a_date(db: PgPool) {
+    let title = seed(&db, 2021, 1).await;
+    let today = (Utc::now() + Duration::hours(3)).date_naive();
+    for test in [true, false] {
+        let err = generate(
+            &db,
+            EditorialRubric::Binge,
+            "admin",
+            EditorialGenerate {
+                test,
+                day: Some(today),
+            },
+            Some(CHANNEL),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "conflict");
+    }
+    create(&db, true).await;
+    let task = poll(&db).await.unwrap();
+    assert_eq!(task.state, EditorialState::Testing);
+    assert!(task.markdown.contains("Тестовый пример"));
+    assert!(task.markdown.contains("Title 2021"));
+    assert!(!task.markdown.contains("есть русская озвучка"));
+    assert!(!send(&db, req("publish", task.id, 1, 7)).await);
+    assert!(send(&db, req("testing", task.id, 1, 7)).await);
+    create(&db, true).await;
+    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
+        .bind(title)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(poll(&db).await.is_none());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from hub.editorial_items")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        0
+    );
 }

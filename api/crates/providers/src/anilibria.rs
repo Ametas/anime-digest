@@ -173,6 +173,35 @@ impl Provider for AniLibertyProvider {
         .await
     }
 
+    async fn dub_history(
+        &self,
+        call: Call,
+        external_id: &str,
+    ) -> Result<Vec<ScheduleEvent>, ProviderError> {
+        if !is_numeric_id(external_id, 12) {
+            return Err(ProviderError::NotFound);
+        }
+        let release = self
+            .get(
+                call,
+                &format!("/anime/releases/{external_id}"),
+                &[(
+                    "include",
+                    "id,episodes.ordinal,episodes.published_at".into(),
+                )],
+            )
+            .await?;
+        let id = release["id"]
+            .as_i64()
+            .filter(|id| id.to_string() == external_id);
+        let (Some(id), Some(episodes)) = (id, release["episodes"].as_array()) else {
+            let msg = "anilibria: invalid episode history or release id";
+            self.gate.report_failure(msg).await;
+            return Err(ProviderError::Unavailable(msg.into()));
+        };
+        Ok(episodes.iter().filter_map(|ep| dub_event(id, ep)).collect())
+    }
+
     async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
         // только числовой id релиза: он подставляется в путь запроса
         if !is_numeric_id(external_id, 12) {

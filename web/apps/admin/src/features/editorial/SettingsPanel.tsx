@@ -49,25 +49,29 @@ export function GeneratePanel({ rubric }: { rubric: Rubric }) {
   const run = useGenerateEditorial(rubric);
   const [day, setDay] = useState('');
   const [test, setTest] = useState(true);
+  const conflict = run.error instanceof ApiError && run.error.status === 409
+    ? run.error.code === 'editorial_already_exists' ? 'alreadyExists' : test && !day ? 'emptyCatalog' : test ? 'emptyDay' : 'emptyDraft'
+    : null;
   const submit = () => {
     if (busy) return;
     run.mutate({ day: test && day ? day : null, test }, {
       onSuccess: () => toast(t(test ? 'editorial.generate.testSent' : 'editorial.generate.draftSent')),
-      onError: (e) => toast(t(e instanceof ApiError && e.status === 409 ? 'editorial.generate.conflict' : 'editorial.error')),
+      onError: (e) => { if (!(e instanceof ApiError && e.status === 409)) toast(t('editorial.error')); },
     });
   };
   return (
     <Panel title={t('editorial.generate.title')} flow>
       <FormGrid aria-label={t('editorial.generate.title')} onSubmit={(event) => { event.preventDefault(); submit(); }}
         actions={<Button type="submit" variant={test ? 'outline' : 'fill'} disabled={busy} loading={run.isPending}>{t(test ? 'editorial.generate.test' : 'editorial.generate.draft')}</Button>}>
-        <Field label={t('editorial.generate.day')} type="date" disabled={!test} value={test ? day : ''} onChange={(e) => setDay(e.target.value)} placeholder={t('editorial.generate.dayHint')} />
+        <Field label={t('editorial.generate.day')} type="date" disabled={!test || run.isPending} value={test ? day : ''} onChange={(e) => { run.reset(); setDay(e.target.value); }} placeholder={t('editorial.generate.dayHint')} />
       </FormGrid>
       <div className={styles.toggle}>
-        <Switch aria-label={t('editorial.generate.testLabel')} disabled={run.isPending} checked={test} onCheckedChange={setTest} />
+        <Switch aria-label={t('editorial.generate.testLabel')} disabled={run.isPending} checked={test} onCheckedChange={(checked) => { run.reset(); setTest(checked); }} />
         <span>{t('editorial.generate.testLabel')}</span>
       </div>
       <p className={styles.hint} role="status">{t(test ? 'editorial.generate.testHint' : 'editorial.generate.draftHint')}</p>
-      {!test && <p className={styles.warn} role="alert">{t('editorial.generate.todayOnly')}</p>}
+      {conflict && <p className={styles.warn} role="alert">{t(`editorial.generate.${conflict}`)}</p>}
+      {!test && !conflict && <p className={styles.warn} role="alert">{t('editorial.generate.todayOnly')}</p>}
     </Panel>
   );
 }

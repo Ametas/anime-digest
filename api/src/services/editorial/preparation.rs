@@ -56,7 +56,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                 .fetch_optional(&mut *tx)
                 .await?;
                 if let Some(s) = settings {
-                    enqueue(&mut tx, rubric, day, Some(ch), &s).await?;
+                    enqueue(&mut tx, rubric, day, Target::Live(ch), &s).await?;
                 }
             }
         }

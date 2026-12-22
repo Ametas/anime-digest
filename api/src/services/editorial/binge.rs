@@ -14,9 +14,19 @@ use std::time::Duration;
 pub(super) async fn collect(
     conn: &mut PgConnection,
     day: NaiveDate,
-    test: bool,
+    target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
-    let titles = candidates(conn, day, test).await?;
+    let mut titles = candidates(conn, day, !matches!(target, Target::Live(_))).await?;
+    if titles.is_empty() && matches!(target, Target::Preview) {
+        titles = sqlx::query_as(concat!(
+            "select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,
+             t.episodes_total as episodes,t.duration_min as duration,t.poster_url as poster,
+             true as example from catalog.titles t
+             where t.media_type='anime' and t.release_status='released' and t.episodes_total>1 and ",
+             visible!("t"),
+             " order by (t.poster_url is not null) desc,t.score desc nulls last,t.id limit 1"
+        )).fetch_all(&mut *conn).await?;
+    }
     if titles.is_empty() {
         return Ok(None);
     }
@@ -63,6 +73,8 @@ struct Title {
     episodes: i32,
     duration: Option<i32>,
     pub poster: Option<String>,
+    #[serde(default)]
+    example: bool,
 }
 
 // Финал в последние семь суток. Считаем только различные целые номера 1..N,
@@ -85,7 +97,7 @@ async fn candidates(
         visible!("t"),
         " group by t.id)
       select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,t.episodes_total as episodes,
-      t.duration_min as duration,t.poster_url as poster
+      t.duration_min as duration,t.poster_url as poster,false as example
       from finales f join catalog.titles t on f.id=t.id
       where t.episodes_total=(select count(distinct d.episode) from catalog.schedule_events d
         where d.title_id=t.id and d.kind='dub_ru' and d.at<=now()
@@ -116,7 +128,11 @@ fn render(
     revision: i32,
 ) -> (String, String) {
     let intro = "Теперь можно смотреть залпом";
-    let confirmed = "В расписании есть русская озвучка всех серий.";
+    let confirmed = if titles.iter().any(|t| t.example) {
+        "Тестовый пример из каталога. Полнота озвучки и дата финала не проверялись."
+    } else {
+        "В расписании есть русская озвучка всех серий."
+    };
     let line = remark.unwrap_or(match author {
         Mascot::Aya if revision % 2 == 0 => "Только одну серию перед сном? Конечно, я тебе верю.",
         Mascot::Rei if revision % 2 == 0 => "План на вечер составлен. Осталось освободить вечер.",
@@ -249,10 +265,11 @@ pub(super) async fn valid(conn: &mut PgConnection, id: i64) -> Result<bool, sqlx
         "
              or t.release_status is distinct from 'released'
              or t.episodes_total is distinct from (f->>'episodes')::int
-             or t.episodes_total<>(select count(distinct d.episode)
+             or case when f->>'example'='true' then p.channel is not null
+                     else t.episodes_total<>(select count(distinct d.episode)
                  from catalog.schedule_events d where d.title_id=t.id and d.kind='dub_ru'
                  and d.at<=now() and d.episode between 1 and t.episodes_total
-                 and d.episode=trunc(d.episode))) from hub.editorial_posts p where p.id=$1"
+                 and d.episode=trunc(d.episode)) end) from hub.editorial_posts p where p.id=$1"
     ))
     .bind(id)
     .fetch_one(conn)
@@ -270,6 +287,7 @@ mod tests {
             episodes: 12,
             duration: Some(23),
             poster: None,
+            example: false,
         };
         let (plain, rich) = render(
             Mascot::Aya,

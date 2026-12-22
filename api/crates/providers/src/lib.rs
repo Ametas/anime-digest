@@ -164,6 +164,15 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("schedule"))
     }
 
+    /// История публикаций для уже сопоставленного релиза с русской озвучкой.
+    async fn dub_history(
+        &self,
+        _call: Call,
+        _external_id: &str,
+    ) -> Result<Vec<ScheduleEvent>, ProviderError> {
+        Err(ProviderError::Unsupported("dub_history"))
+    }
+
     /// Состав франшизы, к которой принадлежит тайтл `external_id` (только если `Capabilities::franchises`).
     async fn franchise(&self, _call: Call, _external_id: &str) -> Result<Franchise, ProviderError> {
         Err(ProviderError::Unsupported("franchises"))

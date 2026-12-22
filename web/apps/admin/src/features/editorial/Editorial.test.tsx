@@ -1,3 +1,4 @@
+import { ApiError } from '@anime-hub/api/admin';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +91,25 @@ describe('сборка выпуска', () => {
     expect(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
     expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
+  });
+
+  it('предлагает очистить дату при пустой выборке и убирает подсказку после изменения', async () => {
+    generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
+    await renderApp(<GeneratePanel rubric="binge" />);
+    const day = screen.getByLabelText('Дата по Москве');
+    await userEvent.type(day, '2026-01-02');
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Очистите дату/);
+    await userEvent.clear(day);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('показывает отдельную причину для повторного черновика', async () => {
+    generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'editorial_already_exists'));
+    await renderApp(<GeneratePanel rubric="binge" />);
+    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
+    expect(await screen.findByText(/Выпуск на сегодня уже создан/)).toBeInTheDocument();
   });
 
   it('явно различает реальный черновик только на сегодня и сбрасывает тестовую дату', async () => {
