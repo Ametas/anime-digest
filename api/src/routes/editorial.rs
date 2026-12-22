@@ -4,8 +4,9 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::channel_posts,
     services::editorial::{
-        self, EditorialGenerate, EditorialNote, EditorialPost, EditorialReply, EditorialRequest,
-        EditorialRubric, EditorialSearch, EditorialSettings, EditorialStatus, EditorialTopic,
+        self, ChannelSchedule, EditorialGenerate, EditorialNote, EditorialPost, EditorialReply,
+        EditorialRequest, EditorialRubric, EditorialSearch, EditorialSettings, EditorialStatus,
+        EditorialTopic, SchedulePlan,
     },
     state::AppState,
 };
@@ -58,6 +59,21 @@ pub async fn note(
     editorial::submit(&s.db, &p.name, body, channel).await?;
     let rubric = Some(EditorialRubric::Note);
     get(State(s), ApiQuery(Selection { rubric })).await
+}
+#[utoipa::path(get,path="/v1/admin/editorial/schedule",operation_id="admin_channel_schedule",tag="admin",security(("service_token"=[])),responses((status=200,body=ChannelSchedule),(status=403,body=Problem)))]
+pub async fn schedule(State(s): State<AppState>) -> Result<Json<ChannelSchedule>, ApiError> {
+    Ok(Json(
+        editorial::schedule(&s.db, &s.llm, editorial::channel(&s.config)).await?,
+    ))
+}
+#[utoipa::path(put,path="/v1/admin/editorial/schedule",operation_id="admin_save_channel_schedule",tag="admin",security(("service_token"=[])),request_body=SchedulePlan,responses((status=200,body=ChannelSchedule),(status=400,body=Problem),(status=403,body=Problem)))]
+pub async fn save_schedule(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(body): ApiJson<SchedulePlan>,
+) -> Result<Json<ChannelSchedule>, ApiError> {
+    editorial::save_schedule(&s.db, &s.llm, &p.name, body).await?;
+    schedule(State(s)).await
 }
 #[utoipa::path(get,path="/v1/admin/editorial/history",operation_id="admin_editorial_history",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialPost>),(status=403,body=Problem)))]
 pub async fn history(State(s): State<AppState>) -> Result<Json<Vec<EditorialPost>>, ApiError> {

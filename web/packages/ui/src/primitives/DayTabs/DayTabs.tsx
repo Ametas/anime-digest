@@ -13,6 +13,8 @@ export interface DayTab {
   note: string;
   /** Сегодняшний день: точка у числа, `aria-current="date"`. */
   today?: boolean;
+  /** Загрузка дня делениями: `filled` из `total`, сверх нормы деления добавляются. Украшение: смысл несут число и подпись. */
+  load?: { filled: number; total: number; tone?: 'normal' | 'warn' | 'bad' };
 }
 
 export interface DayTabsProps {
@@ -35,6 +37,11 @@ export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTa
             <span className={styles.w}>{d.weekday}</span>{' '}
             <span className={d.today ? `${styles.d} ${styles.today}` : styles.d}>{d.number}</span>{' '}
             <span className={styles.c}>{d.note}</span>
+            {d.load && (
+              <span className={styles.load} data-tone={d.load.tone} aria-hidden="true">
+                {Array.from({ length: Math.max(d.load.total, d.load.filled) }, (_, i) => <i key={i} data-on={i < d.load!.filled || undefined} />)}
+              </span>
+            )}
           </RadixTabs.Trigger>
         ))}
       </RadixTabs.List>

@@ -680,6 +680,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_channel_schedule"];
+        put: operations["admin_save_channel_schedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/editorial/topics": {
         parameters: {
             query?: never;
@@ -1656,6 +1672,26 @@ export interface components {
             search_japanese_only: boolean;
             user_lists: boolean;
         };
+        ChannelSchedule: {
+            authors: string[];
+            /**
+             * Format: int32
+             * @description Сколько публикаций не утомляет подписчиков: за день и за неделю.
+             */
+            day_load: number;
+            models: string[];
+            outlook: components["schemas"]["RubricOutlook"][];
+            plan: components["schemas"]["SchedulePlan"];
+            /** @description Уже вышло на этой неделе по дням с понедельника, вместе с постами вне расписания. */
+            published: number[];
+            /**
+             * Format: date
+             * @description Сегодня по Москве.
+             */
+            today: string;
+            /** Format: int32 */
+            week_load: number;
+        };
         CoWatchStatus: {
             /** Format: int64 */
             failed: number;
@@ -1779,6 +1815,14 @@ export interface components {
         DigestModel: {
             model?: string | null;
         };
+        DigestPlan: {
+            mode: components["schemas"]["EditorialMode"];
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
+        };
         DigestPublish: {
             /** @description Автор, если выпуск ещё не собран; пусто — маскот дня. */
             author?: string | null;
@@ -1787,9 +1831,16 @@ export interface components {
             enabled: boolean;
         };
         DigestStatus: {
+            /** @description Выходит сам, если превью не отклонили. */
+            auto: boolean;
             daily_state?: string | null;
             enabled: boolean;
             preview?: string | null;
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
             test_generated: boolean;
             /** Format: int32 */
             test_seconds?: number | null;
@@ -1939,21 +1990,27 @@ export interface components {
             mode: components["schemas"]["EditorialMode"];
             model?: string | null;
             prompt: string;
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
             /** @description Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост. */
             reader?: string | null;
-            /** @description Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье. */
+            /** @description Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит. */
             weekdays: number[];
         };
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialStatus: {
             authors: string[];
-            /** Format: int32 */
-            collect_hour: number;
+            /**
+             * Format: int32
+             * @description С какой минуты дня по Москве автосбор ищет материал.
+             */
+            collect_minute: number;
             models: string[];
             posts: components["schemas"]["EditorialPost"][];
-            /** Format: int32 */
-            publish_hour: number;
             rubric: components["schemas"]["EditorialRubric"];
             settings: components["schemas"]["EditorialSettings"];
         };
@@ -2834,6 +2891,31 @@ export interface components {
              */
             telegram_cancel_required: boolean;
         };
+        /** @description Что полезно знать о рубрике, планируя неделю. */
+        RubricOutlook: {
+            /** @description Без модели выпуск не соберётся: запасного текста нет. */
+            needs_model: boolean;
+            rubric: components["schemas"]["EditorialRubric"];
+            /** Format: int32 */
+            standard_minute: number;
+            standard_weekdays: number[];
+            /**
+             * Format: int64
+             * @description Одобренных тем в запасе; пусто — рубрике темы не нужны.
+             */
+            stock?: number | null;
+            today?: components["schemas"]["EditorialState"] | null;
+        };
+        RubricPlan: {
+            author?: string | null;
+            mode: components["schemas"]["EditorialMode"];
+            model?: string | null;
+            /** Format: int32 */
+            publish_minute: number;
+            rubric: components["schemas"]["EditorialRubric"];
+            /** @description Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет. */
+            weekdays: number[];
+        };
         RuleView: {
             /** @description Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`). */
             artwork: string;
@@ -2867,6 +2949,15 @@ export interface components {
             title: string;
             /** @description Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия. */
             titles: components["schemas"]["NamedTitle"][];
+        };
+        SchedulePlan: {
+            digest: components["schemas"]["DigestPlan"];
+            /**
+             * Format: date
+             * @description Пауза всего канала до этого дня включительно: новые выпуски не собираются.
+             */
+            paused_until?: string | null;
+            rubrics: components["schemas"]["RubricPlan"][];
         };
         SecretDetails: {
             condition: string;
@@ -4995,6 +5086,72 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_channel_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSchedule"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_save_channel_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePlan"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSchedule"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

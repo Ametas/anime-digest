@@ -32,7 +32,8 @@ vi.mock('../../api', () => ({
         topicsSeen.push(params.query.rubric);
         return { data: { items: topicsNow, search: searchNow } };
       }
-      if (path === '/v1/admin/channel/digest') return { data: { enabled: false, daily_state: 'published' } };
+      if (path === '/v1/admin/channel/digest') return { data: { enabled: false, auto: false, publish_minute: 540, daily_state: 'published' } };
+      if (path === '/v1/admin/editorial/schedule' || path === '/v1/admin/arena/connections') return { data: undefined };
       if (path === '/v1/admin/editorial/history') return { data: await historyMock() };
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
@@ -60,8 +61,8 @@ vi.mock('../../api', () => ({
 }));
 
 const base: EditorialStatus = {
-  rubric: 'binge', collect_hour: 13, publish_hour: 16,
-  settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6] },
+  rubric: 'binge', collect_minute: 780,
+  settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6], publish_minute: 960 },
   models: ['deepseek/chat', 'gpt/mini'],
   authors: ['Ая', 'Юки'],
   posts: [],
@@ -81,13 +82,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('настройки редакции', () => {
-  it('сохраняет режим, модель, автора и подсказку и показывает правила автосбора', async () => {
-    saveMock.mockResolvedValue({ ...base, settings: { mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче', weekdays: [6] } });
-    await renderApp(<SettingsPanel data={base} />);
-    expect(screen.getByText(/13:00 МСК/)).toBeInTheDocument();
-    expect(screen.getByText(/с 16:00 МСК/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Режим' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Вручную (автосбор выключен)' }));
+  it('сохраняет модель, автора и подсказку, а расписание показывает и не трогает', async () => {
+    saveMock.mockResolvedValue({ ...base, settings: { ...base.settings, model: 'deepseek/chat', author: 'Юки', prompt: 'Короче' } });
+    await renderApp(<SettingsPanel onSchedule={() => {}} data={base} />);
+    expect(screen.getByText('Выходит: сб в 16:00 МСК')).toBeInTheDocument();
+    expect(screen.getByText(/С 13:00 ищем материал/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
     await userEvent.click(await screen.findByRole('option', { name: 'deepseek/chat' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Автор' }));
@@ -97,31 +96,32 @@ describe('настройки редакции', () => {
     await userEvent.clear(prompt);
     await userEvent.type(prompt, 'Короче');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(saveMock).toHaveBeenCalledWith({ mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче', weekdays: [6] });
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче', weekdays: [6], publish_minute: 960 });
   });
 
   it('возвращает пустые модель и автора как null (шаблон и маскот дня)', async () => {
     saveMock.mockResolvedValue(base);
-    await renderApp(<SettingsPanel data={{ ...base, settings: { ...base.settings, model: 'gpt/mini', author: 'Ая' } }} />);
+    await renderApp(<SettingsPanel onSchedule={() => {}} data={{ ...base, settings: { ...base.settings, model: 'gpt/mini', author: 'Ая' } }} />);
     await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Только шаблон (без модели)' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Автор' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Маскот дня' }));
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6] });
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6], publish_minute: 960 });
   });
 });
 
-describe('дни выпуска', () => {
-  it('добавляет день и не даёт снять последний', async () => {
-    saveMock.mockResolvedValue(base);
-    await renderApp(<SettingsPanel data={base} />);
-    const days = within(screen.getByRole('group', { name: 'Дни выпуска' }));
-    expect(days.getByRole('button', { name: /сб/i })).toBeDisabled();
-    await userEvent.click(days.getByRole('button', { name: /вт/i }));
-    expect(days.getByRole('button', { name: /сб/i })).toBeEnabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(saveMock).toHaveBeenCalledWith({ ...base.settings, weekdays: [2, 6] });
+describe('когда выходит рубрика', () => {
+  it('без одобрения предупреждает, что пост выйдет сам; выключенная говорит об этом; кнопка ведёт в расписание', async () => {
+    const open = vi.fn();
+    const view = await renderApp(<SettingsPanel onSchedule={open} data={{ ...base, settings: { ...base.settings, mode: 'auto', weekdays: [2, 6] } }} />);
+    expect(screen.getByText('Выходит: вт, сб в 16:00 МСК')).toBeInTheDocument();
+    expect(screen.getByText(/выйдет в 16:00 сам/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить расписание' }));
+    expect(open).toHaveBeenCalled();
+    view.unmount();
+    await renderApp(<SettingsPanel onSchedule={open} data={{ ...base, settings: { ...base.settings, weekdays: [] } }} />);
+    expect(screen.getByText('По расписанию не выходит')).toBeInTheDocument();
   });
 });
 
@@ -140,16 +140,16 @@ describe('рубрики', () => {
     await renderApp(<EditorialScreen />);
     await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' });
     rubricSeen = 'focus';
-    fetchMock.mockResolvedValue({ ...base, rubric: 'focus', publish_hour: 19 });
+    fetchMock.mockResolvedValue({ ...base, rubric: 'focus', settings: { ...base.settings, publish_minute: 1140 } });
     await userEvent.click(screen.getByRole('combobox', { name: 'Рубрика' }));
     await userEvent.click(await screen.findByRole('option', { name: 'В фокусе недели' }));
     expect(await screen.findByRole('heading', { name: 'В фокусе недели' })).toBeInTheDocument();
-    expect(screen.getByText(/с 19:00 МСК/)).toBeInTheDocument();
+    expect(screen.getByText(/в 19:00 МСК/)).toBeInTheDocument();
   });
 });
 
 describe('свой пост', () => {
-  const data: EditorialStatus = { ...base, rubric: 'note', publish_hour: 19 };
+  const data: EditorialStatus = { ...base, rubric: 'note' };
   const text = 'Фон рисовали вручную почти два года.';
 
   it('тест оставляет форму, черновик её очищает', async () => {
@@ -177,9 +177,8 @@ describe('свой пост', () => {
   });
 
   it('в настройках нет расписания', async () => {
-    await renderApp(<SettingsPanel data={data} />);
-    expect(screen.queryByRole('group', { name: 'Дни выпуска' })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'Режим' })).toBeNull();
+    await renderApp(<SettingsPanel onSchedule={() => {}} data={data} />);
+    expect(screen.queryByRole('button', { name: 'Изменить расписание' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Модель' })).toBeInTheDocument();
   });
 });
@@ -245,13 +244,13 @@ describe('темы «Мыслей вслух»', () => {
   it('модель для чтения выбирается только там, где читают источники', async () => {
     saveMock.mockResolvedValue({ ...base, rubric: 'details' });
     rubricSeen = 'details';
-    const view = await renderApp(<SettingsPanel data={{ ...base, rubric: 'details' }} />);
+    const view = await renderApp(<SettingsPanel onSchedule={() => {}} data={{ ...base, rubric: 'details' }} />);
     await userEvent.click(await screen.findByRole('combobox', { name: 'Модель для чтения источников' }));
     await userEvent.click(await screen.findByRole('option', { name: 'gpt/mini' }));
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
     await vi.waitFor(() => expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ reader: 'gpt/mini', model: null })));
     view.unmount();
-    await renderApp(<SettingsPanel data={base} />);
+    await renderApp(<SettingsPanel onSchedule={() => {}} data={base} />);
     await screen.findByRole('combobox', { name: 'Модель' });
     expect(screen.queryByRole('combobox', { name: 'Модель для чтения источников' })).toBeNull();
   });
@@ -269,14 +268,6 @@ describe('темы «Мыслей вслух»', () => {
     expect(facts).toHaveTextContent('fewer frames');
     expect(screen.getByRole('link', { name: /Открыть статью/ })).toHaveAttribute('href', 'https://source.example/a');
     expect(topicsSeen.at(-1)).toBe('microscope');
-  });
-
-  it('режим без одобрения предупреждает, что пост выйдет сам', async () => {
-    await renderApp(<SettingsPanel data={data} />);
-    expect(screen.queryByText(/выйдет в 16:00 МСК сам/)).toBeNull();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Режим' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Автосбор, выходит без одобрения' }));
-    expect(screen.getByText(/выйдет в 16:00 МСК сам/)).toBeInTheDocument();
   });
 });
 
@@ -519,7 +510,7 @@ it('утренний дайджест открывается в редакции
   await renderApp(<EditorialScreen />);
   await userEvent.click(await screen.findByRole('combobox', { name: 'Рубрика' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Утренний дайджест' }));
-  expect(await screen.findByRole('button', { name: 'Обновить расписание' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Обновить список серий' })).toBeInTheDocument();
   await screen.findByRole('table');
   expect(screen.getAllByRole('row')).toHaveLength(2);
 });

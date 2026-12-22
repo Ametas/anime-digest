@@ -61,9 +61,21 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     recovery::overdue(&mut tx, now).await?;
     recovery::expire(&mut tx, day).await?;
     if let Some(ch) = channel {
+        let minute = i16::try_from(local.hour() * 60 + local.minute())?;
+        let times: std::collections::HashMap<EditorialRubric, i16> =
+            sqlx::query_as::<_, (EditorialRubric, i16)>(
+                "select code,publish_minute from hub.editorial_rubrics where code=any($1)",
+            )
+            .bind(EditorialRubric::codes())
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
         for &rubric in EditorialRubric::ALL {
-            let (start, end) = rubric.hours();
-            if local.hour() >= end {
+            let Some(&end) = times.get(&rubric) else {
+                continue;
+            };
+            if minute >= end {
                 let due = sqlx::query_as::<_, (i64, i32)>(
                     "update hub.editorial_versions v set state='publish_ready'
                     from hub.editorial_posts p where p.id=v.id and p.day=$1 and p.channel=$2 and p.rubric=$3 and v.state='approved'
@@ -78,10 +90,11 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                     delivery::ready(&mut tx, id, rev).await?;
                 }
             }
-            if (start..end).contains(&local.hour()) {
+            if (rubric.collect_minute(end)..end).contains(&minute) {
                 let settings = sqlx::query_as::<_, EditorialSettings>(
                     "update hub.editorial_rubrics set checked_at=$1
                     where code=$3 and mode in ('moderated','auto')
+                    and not exists(select from hub.digest_settings where paused_until>=$2)
                     and extract(isodow from $2::date)::smallint=any(weekdays)
                     and (checked_at is null or checked_at<=$1::timestamptz-interval '15 minutes')
                     and not exists(select from hub.editorial_posts
@@ -90,7 +103,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                         where p.rubric=$3 and p.day=$2 and p.channel is not null and v.reason='withdrawn')
                     and (select count(*) from hub.editorial_posts
                         where rubric=$3 and day=$2 and channel is not null and not forced)<$4
-                    returning mode,model,reader,author,prompt,weekdays",
+                    returning mode,model,reader,author,prompt,weekdays,publish_minute",
                 )
                 .bind(now)
                 .bind(day)
@@ -109,17 +122,21 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     Ok(())
 }
 
-/// Сколько новостей и своих постов в неделю остаётся сверх постоянной сетки. План — 17–18 публикаций: 7 дайджестов, 7 вечерних рубрик,
+/// Сколько новостей и своих постов в неделю остаётся сверх постоянной сетки; если новостям назначено больше дней, решает расписание. План — 17–18 публикаций: 7 дайджестов, 7 вечерних рубрик,
 /// «Залпом» и две дневные, то есть около двух с половиной постов в день.
 const EXTRA_PER_WEEK: i64 = 2;
 
-async fn week_is_full(conn: &mut PgConnection, day: NaiveDate) -> Result<bool, sqlx::Error> {
+async fn week_is_full(
+    conn: &mut PgConnection,
+    day: NaiveDate,
+    planned: usize,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "select count(*)>=$2 from hub.editorial_posts where rubric in ('news','note') and channel is not null
         and closed_at is null and not forced and date_trunc('week',day)=date_trunc('week',$1::date)",
     )
     .bind(day)
-    .bind(EXTRA_PER_WEEK)
+    .bind(EXTRA_PER_WEEK.max(planned as i64))
     .fetch_one(conn)
     .await
 }
@@ -131,7 +148,7 @@ async fn collect_auto(
     channel: i64,
     s: &EditorialSettings,
 ) -> Result<(), sqlx::Error> {
-    if rubric == EditorialRubric::News && week_is_full(conn, day).await? {
+    if rubric == EditorialRubric::News && week_is_full(conn, day, s.weekdays.len()).await? {
         return Ok(());
     }
     let made = enqueue(conn, rubric, day, Target::Live(channel), s).await?;

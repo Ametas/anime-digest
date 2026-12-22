@@ -16,6 +16,9 @@ export type EditorialSearch = Schema['EditorialSearch'];
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
+export const editorialKey = key;
+/** Неделя канала: дни, время и модели рубрик видны и в ней. */
+export const scheduleKey = [...key, 'schedule'] as const;
 const rubricKey = (rubric: Rubric) => [...key, rubric] as const;
 const params = (rubric: Rubric) => ({ query: { rubric } });
 
@@ -63,6 +66,7 @@ function useUpdate() {
     await client.cancelQueries({ queryKey });
     client.setQueryData(queryKey, data);
     void client.invalidateQueries({ queryKey: historyKey });
+    void client.invalidateQueries({ queryKey: scheduleKey });
   };
 }
 

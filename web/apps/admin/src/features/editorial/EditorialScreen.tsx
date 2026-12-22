@@ -6,6 +6,8 @@ import { DigestPanel } from './DigestPanel';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import { NotePanel } from './NotePanel';
 import { PostsPanel } from './PostsPanel';
+import { ScheduleSheet } from './schedule/ScheduleSheet';
+import { TodayLine } from './schedule/TodayLine';
 import { TopicsPanel } from './TopicsPanel';
 import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
 
@@ -32,13 +34,22 @@ export function EditorialScreen() {
   const { t } = useTranslation('admin');
   const [section, setSection] = useState<Rubric | typeof DIGEST>('binge');
   const busy = useEditorialBusy();
+  const [planning, setPlanning] = useState(false);
   const options = [{ value: DIGEST, label: t('editorial.posts.digest') }, ...Object.entries(rubrics).map(([value, key]) => ({ value, label: t(key) }))];
   const select = <Select label={t('editorial.rubric')} value={section} options={options} disabled={busy} onValueChange={(v) => setSection(v as Rubric)} />;
-  if (section === DIGEST) return <><div className={styles.bar}>{select}</div><DigestPanel /><PostsPanel key={DIGEST} /></>;
-  return <RubricSection rubric={section} select={select} />;
+  const plan = () => setPlanning(true);
+  const head = <>{select}<Button variant="fill" onClick={plan}>{t('editorial.plan.button')}</Button></>;
+  return (
+    <>
+      {section === DIGEST
+        ? <><div className={styles.bar}>{head}</div><TodayLine /><DigestPanel onSchedule={plan} /><PostsPanel key={DIGEST} /></>
+        : <RubricSection rubric={section} head={head} onSchedule={plan} />}
+      <ScheduleSheet open={planning} onOpenChange={setPlanning} onOpenRubric={setSection} />
+    </>
+  );
 }
 
-function RubricSection({ rubric, select }: { rubric: Rubric; /** Выбор рубрики: стоит в одном ряду с «Обновить». */ select: ReactNode }) {
+function RubricSection({ rubric, head, onSchedule }: { rubric: Rubric; /** Выбор рубрики и «Расписание»: стоят в одном ряду с «Обновить». */ head: ReactNode; onSchedule: () => void }) {
   const { t } = useTranslation('admin');
   const [dirty, setDirty] = useState(false);
   const q = useEditorial(rubric);
@@ -46,14 +57,15 @@ function RubricSection({ rubric, select }: { rubric: Rubric; /** Выбор ру
   return (
     <>
       <div className={styles.bar}>
-        {select}
+        {head}
         <Button variant="outline" loading={q.isFetching} disabled={busy || q.isFetching}
           onClick={() => void q.refetch()}>{t('editorial.refresh')}</Button>
       </div>
+      <TodayLine />
       {q.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
-        <SettingsPanel key={rubric} data={q.data} onDirty={setDirty} />
+        <SettingsPanel key={rubric} data={q.data} onDirty={setDirty} onSchedule={onSchedule} />
         {withTopics.includes(rubric) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
         {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} model={q.data.settings.model ?? null} unsaved={dirty} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} rubric={rubric} />

@@ -16,6 +16,27 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
+/// Окно утреннего выпуска в минутах от полуночи по Москве: за двадцать минут до выхода превью, час на одобрение и отправку.
+struct Window {
+    preview: i32,
+    publish: i32,
+    close: i32,
+}
+
+impl Window {
+    fn at(publish_minute: i16) -> Self {
+        let publish = i32::from(publish_minute);
+        Self {
+            preview: publish - 20,
+            publish,
+            close: publish + 60,
+        }
+    }
+    fn publishing(&self, minute: i32) -> bool {
+        (self.publish..self.close).contains(&minute)
+    }
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 pub struct DigestSettings {
     pub enabled: bool,
@@ -23,6 +44,10 @@ pub struct DigestSettings {
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct DigestStatus {
     pub enabled: bool,
+    /// Выходит сам, если превью не отклонили.
+    pub auto: bool,
+    /// Время выхода, минуты от полуночи по Москве.
+    pub publish_minute: i16,
     pub test_state: Option<String>,
     pub test_generated: bool,
     pub test_seconds: Option<i32>,
@@ -77,7 +102,7 @@ pub struct DigestTask {
 }
 
 pub async fn status(db: &PgPool) -> Result<DigestStatus, ApiError> {
-    Ok(sqlx::query_as("select enabled, floor(extract(epoch from (coalesce(t.finished_at,now())-t.started_at)))::int test_seconds, t.state test_state,t.caption preview, t.remark is not null test_generated,
+    Ok(sqlx::query_as("select enabled,auto,publish_minute, floor(extract(epoch from (coalesce(t.finished_at,now())-t.started_at)))::int test_seconds, t.state test_state,t.caption preview, t.remark is not null test_generated,
  (select state from hub.channel_digest where day=(now() at time zone 'Europe/Moscow')::date and channel is not null) daily_state
  from hub.digest_settings left join lateral
  (select state,caption,remark,started_at,finished_at from hub.channel_digest where channel is null order by id desc limit 1) t on true").fetch_one(db).await?)
@@ -327,9 +352,9 @@ pub async fn exchange_at(
     let mut tx = db.begin().await?;
     // Все экземпляры бота забирают задания под одной короткой блокировкой.
     // К моменту сетевого запроса в Telegram транзакция уже завершена.
-    let (enabled, day, minute): (bool, NaiveDate, i32) = sqlx::query_as(
+    let (enabled, day, minute, publish_minute): (bool, NaiveDate, i32, i16) = sqlx::query_as(
         "select enabled, local_now::date,
-                (extract(hour from local_now)*60+extract(minute from local_now))::int
+                (extract(hour from local_now)*60+extract(minute from local_now))::int, publish_minute
          from hub.digest_settings,
               lateral (select $1::timestamptz at time zone 'Europe/Moscow' local_now) t
          for update of digest_settings",
@@ -338,13 +363,14 @@ pub async fn exchange_at(
     .fetch_one(&mut *tx)
     .await?;
 
+    let window = Window::at(publish_minute);
     let mut task = None;
     let accepted = match r.action.as_str() {
         "poll" => {
             let mut claim = None;
             if r.channel < 0 {
-                let open = enabled && minute >= 520;
-                claim = daily(&mut tx, day, minute, r.channel, open).await?;
+                let open = enabled && minute >= window.preview;
+                claim = daily(&mut tx, day, minute, r.channel, open, &window).await?;
             }
             if claim.is_none() {
                 claim = sqlx::query_as(
@@ -371,10 +397,10 @@ pub async fn exchange_at(
                 "rejected"
             };
             enabled
-                && minute < 600
+                && minute < window.close
                 && sqlx::query(
                     "update hub.channel_digest set state=$3
-                 where id=$1 and channel=$2 and day=$4 and state='waiting'",
+                 where id=$1 and channel=$2 and day=$4 and (state='waiting' or (state='approved' and $3='rejected' and (select auto from hub.digest_settings)))",
                 )
                 .bind(r.id)
                 .bind(r.channel)
@@ -387,7 +413,7 @@ pub async fn exchange_at(
         }
         _ => acknowledge(&mut tx, &r).await?,
     };
-    if accepted && r.action == "approve" && minute >= 540 {
+    if accepted && r.action == "approve" && minute >= window.publish {
         wake(&mut tx).await?;
     }
     tx.commit().await?;
@@ -410,6 +436,7 @@ async fn daily(
     minute: i32,
     channel: i64,
     open: bool,
+    window: &Window,
 ) -> Result<Option<(i64, String)>, ApiError> {
     let row: Option<(i64, String, bool)> = sqlx::query_as(
         "select id,state,forced from hub.channel_digest where day=$1 and channel=$2
@@ -424,8 +451,8 @@ async fn daily(
         return Ok(None);
     };
     let action = match state.as_str() {
-        "ready" if minute < 600 => "reviewing",
-        "approved" if forced || (540..600).contains(&minute) => "publishing",
+        "ready" if minute < window.close => "reviewing",
+        "approved" if forced || window.publishing(minute) => "publishing",
         "pin" => "pinning",
         "unpin" => "unpinning",
         "edit_ready" => "editing",

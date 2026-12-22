@@ -49,6 +49,22 @@
 
 .day[data-state='active'] .w, .day[data-state='active'] .c { color: color-mix(in srgb, var(--on-fill) 88%, transparent); }
 
+/* загрузка дня: деление на каждый пост */
+.load { display: flex; gap: 3px; width: 100%; margin-top: 8px; }
+
+.load i { flex: 1; height: 5px; border-radius: var(--r-pill); background: var(--track); transition: background-color var(--dur); }
+
+.load i[data-on] { background: var(--accent); }
+
+.load[data-tone='warn'] i[data-on] { background: var(--warn); }
+
+.load[data-tone='bad'] i[data-on] { background: var(--bad); }
+
+/* на залитом акцентом дне (выбран или под курсором) деления рисуем цветом текста */
+.day:is([data-state='active'], :hover) .load i { background: color-mix(in srgb, var(--on-fill) 28%, transparent); }
+
+.day:is([data-state='active'], :hover) .load i[data-on] { background: var(--on-fill); }
+
 @media (max-width: 40rem) {
   .week { gap: 4px; }
 

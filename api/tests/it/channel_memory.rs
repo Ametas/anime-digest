@@ -181,7 +181,7 @@ async fn a_live_answer_is_published_as_a_reply(db: PgPool) {
 
 // ---- утренний дайджест ----
 
-fn clock(time: &str) -> DateTime<Utc> {
+pub fn clock(time: &str) -> DateTime<Utc> {
     format!("{}T{time}:00+03:00", today()).parse().unwrap()
 }
 /// Готовый к проверке утренний выпуск на сегодня.
@@ -199,7 +199,7 @@ pub async fn morning(db: &PgPool) -> i64 {
     .await
     .unwrap()
 }
-async fn digest(
+pub async fn digest(
     db: &PgPool,
     action: &str,
     id: i64,
@@ -219,7 +219,7 @@ async fn digest(
         .unwrap();
     (reply.accepted, reply.task)
 }
-async fn state(db: &PgPool, id: i64) -> String {
+pub async fn state(db: &PgPool, id: i64) -> String {
     sqlx::query_scalar("select state from hub.channel_digest where id=$1")
         .bind(id)
         .fetch_one(db)

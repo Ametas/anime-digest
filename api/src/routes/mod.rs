@@ -425,6 +425,10 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/editorial/note", post(editorial::note))
         .route("/admin/editorial/history", get(editorial::history))
+        .route(
+            "/admin/editorial/schedule",
+            get(editorial::schedule).put(editorial::save_schedule),
+        )
         .route("/admin/editorial/publish", post(editorial::publish))
         .route("/admin/editorial/remove", post(editorial::remove))
         .route("/admin/editorial/withdraw", post(editorial::withdraw))

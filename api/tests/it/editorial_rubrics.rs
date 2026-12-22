@@ -7,7 +7,7 @@ use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
 /// Каталог для подборок: вышедшие тайтлы с жанром, оценкой и числом зрителей.
-async fn shelf(
+pub async fn shelf(
     db: &PgPool,
     genre: &str,
     keys: std::ops::Range<i64>,
@@ -314,7 +314,7 @@ async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
         .unwrap();
 }
 /// Сегодня в указанный час по Москве.
-fn at(hour: u32) -> chrono::DateTime<Utc> {
+pub fn at(hour: u32) -> chrono::DateTime<Utc> {
     let day = (Utc::now() + Duration::hours(3)).date_naive();
     day.and_hms_opt(hour, 0, 0).unwrap().and_utc() - Duration::hours(3)
 }

@@ -1,11 +1,14 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, Field, FormGrid, Panel, Select, SkeletonRows, Switch, toast } from '@anime-hub/ui';
+import { Badge, Button, Field, FormGrid, Panel, Select, SettingRow, SkeletonRows, toast } from '@anime-hub/ui';
 import { useState } from 'react';
 import { Cluster } from '../../shared/Cluster';
 import { SureButton } from '../../shared/SureButton';
+import { DigestChoice } from '../models';
 import styles from './Editorial.module.css';
-import { busy, type DigestStatus, useDigest, usePublishDigest, useSaveDigest, useTestDigest, useUpdateDigest } from './useDigest';
+import { toClock } from './schedule/plan';
+import { useSchedule } from './schedule/useSchedule';
+import { busy, type DigestStatus, useDigest, usePublishDigest, useTestDigest, useUpdateDigest } from './useDigest';
 
 const AUTO = 'auto';
 const authors = ['Ая', 'Юки', 'Кай', 'Рэй'];
@@ -56,18 +59,18 @@ function TodayPanel({ data }: { data: DigestStatus }) {
   );
 }
 
-function SchedulePanel({ data }: { data: DigestStatus }) {
+function SettingsPanel({ data, onSchedule }: { data: DigestStatus; onSchedule: () => void }) {
   const { t } = useTranslation('admin');
-  const save = useSaveDigest();
+  const schedule = useSchedule();
+  const at = toClock(data.publish_minute);
   return (
-    <Panel title={t('digest.scheduleTitle')} flow>
-      <Cluster>
-        <Switch aria-label={t('digest.daily')} checked={data.enabled} disabled={save.isPending}
-          onCheckedChange={(enabled) => save.mutate({ enabled }, { onError: () => toast(t('digest.error')) })} />
-        {t('digest.daily')}
-      </Cluster>
-      <p>{t('digest.schedule')}</p>
-      <p>{t('digest.modelHint')}</p>
+    <Panel title={t('digest.settings')} flow>
+      <SettingRow title={t('digest.scheduleTitle')} hint={data.enabled
+        ? t(data.auto ? 'digest.scheduleAuto' : 'digest.schedule', { at, preview: toClock(data.publish_minute - 20), end: toClock(data.publish_minute + 60) })
+        : t('digest.scheduleOff')}>
+        <Button aria-label={t('editorial.plan.changeLabel')} onClick={onSchedule}>{t('editorial.plan.change')}</Button>
+      </SettingRow>
+      {schedule.data && <DigestChoice models={schedule.data.models} />}
     </Panel>
   );
 }
@@ -97,11 +100,11 @@ function TestPanel({ data }: { data: DigestStatus }) {
   );
 }
 
-/** Утренний дайджест: сегодняшний выпуск, расписание и тесты. */
-export function DigestPanel() {
+/** Утренний дайджест: сегодняшний выпуск, расписание с моделью и тесты. */
+export function DigestPanel({ onSchedule }: { onSchedule: () => void }) {
   const { t } = useTranslation('admin');
   const q = useDigest();
   if (q.isPending) return <SkeletonRows rows={5} aria-label={t('common.loading')} />;
   if (!q.data) return <p role="alert">{t('digest.error')}</p>;
-  return <><TodayPanel data={q.data} /><SchedulePanel data={q.data} /><TestPanel data={q.data} /></>;
+  return <><TodayPanel data={q.data} /><SettingsPanel data={q.data} onSchedule={onSchedule} /><TestPanel data={q.data} /></>;
 }
