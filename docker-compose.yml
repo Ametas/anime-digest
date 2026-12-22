@@ -392,6 +392,7 @@ services:
       <<: *bot-env
       BOT_NAME: announcer
       DIGEST_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.digest
+      EDITORIAL_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.editorial
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
       BOT_TOKEN: ${BOT_ANNOUNCER_TOKEN:?set BOT_ANNOUNCER_TOKEN in .env}

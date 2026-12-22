@@ -1,0 +1,91 @@
+//! Отдельно слушаем расписание и готовим выпуски. Медленная модель не блокирует одобрения.
+use super::llm::Llm;
+use chrono::{DateTime, Utc};
+use sqlx::{PgPool, postgres::PgListener};
+use std::{process::Stdio, time::Duration};
+use tokio::{
+    io::AsyncWriteExt,
+    sync::Notify,
+    time::{sleep, timeout},
+};
+
+pub(super) async fn run(
+    db: PgPool,
+    llm: Llm,
+    channel: Option<i64>,
+    queue: &str,
+    refresh: impl AsyncFn(&PgPool, Option<i64>, DateTime<Utc>) -> anyhow::Result<()>,
+    prepare_one: impl AsyncFn(&PgPool, &Llm, &str) -> anyhow::Result<bool>,
+) {
+    let signal = Notify::new();
+    let producer = async {
+        loop {
+            if let Err(err) = listen(&db, &signal, channel, queue, &refresh).await {
+                tracing::error!(queue,error=%err,"channel listener interrupted");
+                sleep(Duration::from_secs(5)).await;
+            }
+        }
+    };
+    // Долгая генерация не должна задерживать одобрения и обновления закрепа.
+    let consumer = async {
+        loop {
+            signal.notified().await;
+            loop {
+                match prepare_one(&db, &llm, "digest-cover").await {
+                    Ok(false) => break,
+                    Ok(true) => {}
+                    Err(err) => {
+                        tracing::error!(queue,error=%err,"channel preparation interrupted");
+                        sleep(Duration::from_secs(5)).await;
+                    }
+                }
+            }
+        }
+    };
+    tokio::join!(producer, consumer);
+}
+
+async fn listen(
+    db: &PgPool,
+    signal: &Notify,
+    channel: Option<i64>,
+    queue: &str,
+    refresh: &impl AsyncFn(&PgPool, Option<i64>, DateTime<Utc>) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let mut listener = PgListener::connect_with(db).await?;
+    listener.listen(queue).await?;
+    loop {
+        refresh(db, channel, Utc::now()).await?;
+        signal.notify_one();
+        // При потере соединения повторно проверяем очередь после подписки.
+        if timeout(Duration::from_secs(300), listener.try_recv())
+            .await
+            .is_ok_and(|r| !matches!(r, Ok(Some(_))))
+        {
+            anyhow::bail!("digest listener disconnected");
+        }
+    }
+}
+
+pub(super) async fn cover(bin: &str, args: &[&str], data: &[u8]) -> anyhow::Result<Vec<u8>> {
+    timeout(Duration::from_secs(10), async {
+        let mut child = tokio::process::Command::new(bin)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .args(args)
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(data).await?;
+        }
+        let result = child.wait_with_output().await?;
+        anyhow::ensure!(
+            result.status.success() && result.stdout.starts_with(&[0xff, 0xd8]),
+            "invalid editorial JPEG"
+        );
+        Ok(result.stdout)
+    })
+    .await?
+}

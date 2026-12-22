@@ -218,6 +218,99 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for EditorialMode.
+const (
+	Manual    EditorialMode = "manual"
+	Moderated EditorialMode = "moderated"
+)
+
+// Valid indicates whether the value is a known member of the EditorialMode enum.
+func (e EditorialMode) Valid() bool {
+	switch e {
+	case Manual:
+		return true
+	case Moderated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EditorialRubric.
+const (
+	Binge EditorialRubric = "binge"
+)
+
+// Valid indicates whether the value is a known member of the EditorialRubric enum.
+func (e EditorialRubric) Valid() bool {
+	switch e {
+	case Binge:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EditorialState.
+const (
+	EditorialStateApproved     EditorialState = "approved"
+	EditorialStateExpired      EditorialState = "expired"
+	EditorialStateFailed       EditorialState = "failed"
+	EditorialStatePreparing    EditorialState = "preparing"
+	EditorialStatePublishReady EditorialState = "publish_ready"
+	EditorialStatePublished    EditorialState = "published"
+	EditorialStatePublishing   EditorialState = "publishing"
+	EditorialStateQueued       EditorialState = "queued"
+	EditorialStateReady        EditorialState = "ready"
+	EditorialStateRejected     EditorialState = "rejected"
+	EditorialStateReviewing    EditorialState = "reviewing"
+	EditorialStateSuperseded   EditorialState = "superseded"
+	EditorialStateTested       EditorialState = "tested"
+	EditorialStateTesting      EditorialState = "testing"
+	EditorialStateUncertain    EditorialState = "uncertain"
+	EditorialStateWaiting      EditorialState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the EditorialState enum.
+func (e EditorialState) Valid() bool {
+	switch e {
+	case EditorialStateApproved:
+		return true
+	case EditorialStateExpired:
+		return true
+	case EditorialStateFailed:
+		return true
+	case EditorialStatePreparing:
+		return true
+	case EditorialStatePublishReady:
+		return true
+	case EditorialStatePublished:
+		return true
+	case EditorialStatePublishing:
+		return true
+	case EditorialStateQueued:
+		return true
+	case EditorialStateReady:
+		return true
+	case EditorialStateRejected:
+		return true
+	case EditorialStateReviewing:
+		return true
+	case EditorialStateSuperseded:
+		return true
+	case EditorialStateTested:
+		return true
+	case EditorialStateTesting:
+		return true
+	case EditorialStateUncertain:
+		return true
+	case EditorialStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Level.
 const (
 	LevelHistory Level = "history"
@@ -499,19 +592,19 @@ func (e Status) Valid() bool {
 
 // Defines values for StoryStatus.
 const (
-	Archived  StoryStatus = "archived"
-	Draft     StoryStatus = "draft"
-	Published StoryStatus = "published"
+	StoryStatusArchived  StoryStatus = "archived"
+	StoryStatusDraft     StoryStatus = "draft"
+	StoryStatusPublished StoryStatus = "published"
 )
 
 // Valid indicates whether the value is a known member of the StoryStatus enum.
 func (e StoryStatus) Valid() bool {
 	switch e {
-	case Archived:
+	case StoryStatusArchived:
 		return true
-	case Draft:
+	case StoryStatusDraft:
 		return true
-	case Published:
+	case StoryStatusPublished:
 		return true
 	default:
 		return false
@@ -1443,6 +1536,82 @@ type DubSubscriptions struct {
 	Limit     *int64 `json:"limit"`
 	Remaining *int64 `json:"remaining"`
 	Used      int64  `json:"used"`
+}
+
+// EditorialGenerate defines model for EditorialGenerate.
+type EditorialGenerate struct {
+	Day  *openapi_types.Date `json:"day"`
+	Test bool                `json:"test"`
+}
+
+// EditorialMode defines model for EditorialMode.
+type EditorialMode string
+
+// EditorialPost defines model for EditorialPost.
+type EditorialPost struct {
+	Author    string             `json:"author"`
+	Caption   string             `json:"caption"`
+	CreatedAt time.Time          `json:"created_at"`
+	Day       openapi_types.Date `json:"day"`
+	Generated bool               `json:"generated"`
+	Id        int64              `json:"id"`
+	MessageId *int32             `json:"message_id"`
+	Revision  int32              `json:"revision"`
+	State     EditorialState     `json:"state"`
+	Test      bool               `json:"test"`
+}
+
+// EditorialReply defines model for EditorialReply.
+type EditorialReply struct {
+	Accepted bool           `json:"accepted"`
+	Task     *EditorialTask `json:"task"`
+}
+
+// EditorialRequest defines model for EditorialRequest.
+type EditorialRequest struct {
+	Action    string `json:"action"`
+	Actor     int64  `json:"actor"`
+	Channel   int64  `json:"channel"`
+	Id        int64  `json:"id"`
+	MessageId int32  `json:"message_id"`
+	Note      string `json:"note"`
+	Revision  int32  `json:"revision"`
+}
+
+// EditorialRubric defines model for EditorialRubric.
+type EditorialRubric string
+
+// EditorialSettings defines model for EditorialSettings.
+type EditorialSettings struct {
+	Author *string       `json:"author"`
+	Mode   EditorialMode `json:"mode"`
+	Model  *string       `json:"model"`
+	Prompt string        `json:"prompt"`
+}
+
+// EditorialState defines model for EditorialState.
+type EditorialState string
+
+// EditorialStatus defines model for EditorialStatus.
+type EditorialStatus struct {
+	Authors     []string          `json:"authors"`
+	CollectHour int32             `json:"collect_hour"`
+	Models      []string          `json:"models"`
+	Posts       []EditorialPost   `json:"posts"`
+	PublishHour int32             `json:"publish_hour"`
+	Rubric      EditorialRubric   `json:"rubric"`
+	Settings    EditorialSettings `json:"settings"`
+}
+
+// EditorialTask defines model for EditorialTask.
+type EditorialTask struct {
+	CoverBase64 string          `json:"cover_base64"`
+	Id          int64           `json:"id"`
+	Markdown    string          `json:"markdown"`
+	Revision    int32           `json:"revision"`
+	Rubric      EditorialRubric `json:"rubric"`
+	State       EditorialState  `json:"state"`
+	Topic       string          `json:"topic"`
 }
 
 // Entitlements defines model for Entitlements.
@@ -4466,6 +4635,21 @@ type CatalogQuarantineParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// AdminEditorialParams defines parameters for AdminEditorial.
+type AdminEditorialParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminEditorialSaveParams defines parameters for AdminEditorialSave.
+type AdminEditorialSaveParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminEditorialGenerateParams defines parameters for AdminEditorialGenerate.
+type AdminEditorialGenerateParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
 // PaymentsListParams defines parameters for PaymentsList.
 type PaymentsListParams struct {
 	// Status `all` (по умолчанию), `paid`, `refunded`, `failed`.
@@ -4884,6 +5068,12 @@ type AdminSaveDigestJSONRequestBody = DigestSettings
 // AdminTestDigestJSONRequestBody defines body for AdminTestDigest for application/json ContentType.
 type AdminTestDigestJSONRequestBody = DigestTest
 
+// AdminEditorialSaveJSONRequestBody defines body for AdminEditorialSave for application/json ContentType.
+type AdminEditorialSaveJSONRequestBody = EditorialSettings
+
+// AdminEditorialGenerateJSONRequestBody defines body for AdminEditorialGenerate for application/json ContentType.
+type AdminEditorialGenerateJSONRequestBody = EditorialGenerate
+
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
 
@@ -4931,6 +5121,9 @@ type RegisterSelfJSONRequestBody = RegisterSelf
 
 // DigestExchangeJSONRequestBody defines body for DigestExchange for application/json ContentType.
 type DigestExchangeJSONRequestBody = DigestRequest
+
+// EditorialExchangeJSONRequestBody defines body for EditorialExchange for application/json ContentType.
+type EditorialExchangeJSONRequestBody = EditorialRequest
 
 // TestEventJSONRequestBody defines body for TestEvent for application/json ContentType.
 type TestEventJSONRequestBody = TestEventRequest
@@ -5515,6 +5708,25 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
 	AdminCspReports(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminEditorial performs a GET /v1/admin/editorial (the `AdminEditorial` operationId) request.
+	AdminEditorial(ctx context.Context, params *AdminEditorialParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialSaveWithBody performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request,
+	// with any type of body and a specified content type.
+	AdminEditorialSaveWithBody(ctx context.Context, params *AdminEditorialSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialSave performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminEditorialSave(ctx context.Context, params *AdminEditorialSaveParams, body AdminEditorialSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialGenerateWithBody performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request,
+	// with any type of body and a specified content type.
+	AdminEditorialGenerateWithBody(ctx context.Context, params *AdminEditorialGenerateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialGenerate performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
 	// Corresponds with GET /v1/admin/features (the `AdminFeatures` operationId).
@@ -5958,6 +6170,14 @@ type ClientInterface interface {
 	// DigestExchange performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
 	// Takes a body of the `application/json` content type.
 	DigestExchange(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditorialExchangeWithBody performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request,
+	// with any type of body and a specified content type.
+	EditorialExchangeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditorialExchange performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request.
+	// Takes a body of the `application/json` content type.
+	EditorialExchange(ctx context.Context, body EditorialExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -7765,6 +7985,75 @@ func (c *Client) AdminCspReports(ctx context.Context, reqEditors ...RequestEdito
 	return c.Client.Do(req)
 }
 
+// AdminEditorial performs a GET /v1/admin/editorial (the `AdminEditorial` operationId) request.
+func (c *Client) AdminEditorial(ctx context.Context, params *AdminEditorialParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialSaveWithBody performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminEditorialSaveWithBody(ctx context.Context, params *AdminEditorialSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialSaveRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialSave performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminEditorialSave(ctx context.Context, params *AdminEditorialSaveParams, body AdminEditorialSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialSaveRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialGenerateWithBody performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminEditorialGenerateWithBody(ctx context.Context, params *AdminEditorialGenerateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialGenerateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialGenerate performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialGenerateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AdminFeatures Функции, которые переключаются из админки, и их состояние.
 //
 // Corresponds with GET /v1/admin/features (the `AdminFeatures` operationId).
@@ -8939,6 +9228,34 @@ func (c *Client) DigestExchangeWithBody(ctx context.Context, contentType string,
 // Takes a body of the `application/json` content type.
 func (c *Client) DigestExchange(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDigestExchangeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditorialExchangeWithBody performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) EditorialExchangeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditorialExchangeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditorialExchange performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) EditorialExchange(ctx context.Context, body EditorialExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditorialExchangeRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12849,6 +13166,194 @@ func NewAdminCspReportsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewAdminEditorialRequest constructs an http.Request for the AdminEditorial method
+func NewAdminEditorialRequest(server string, params *AdminEditorialParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminEditorialSaveRequest calls the generic AdminEditorialSave builder with application/json body
+func NewAdminEditorialSaveRequest(server string, params *AdminEditorialSaveParams, body AdminEditorialSaveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminEditorialSaveRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAdminEditorialSaveRequestWithBody constructs an http.Request for the AdminEditorialSave method, with any body, and a specified content type
+func NewAdminEditorialSaveRequestWithBody(server string, params *AdminEditorialSaveParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminEditorialGenerateRequest calls the generic AdminEditorialGenerate builder with application/json body
+func NewAdminEditorialGenerateRequest(server string, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminEditorialGenerateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAdminEditorialGenerateRequestWithBody constructs an http.Request for the AdminEditorialGenerate method, with any body, and a specified content type
+func NewAdminEditorialGenerateRequestWithBody(server string, params *AdminEditorialGenerateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/generate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAdminFeaturesRequest constructs an http.Request for the AdminFeatures method
 func NewAdminFeaturesRequest(server string) (*http.Request, error) {
 	var err error
@@ -15417,6 +15922,46 @@ func NewDigestExchangeRequestWithBody(server string, contentType string, body io
 	}
 
 	operationPath := "/v1/channel/digest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEditorialExchangeRequest calls the generic EditorialExchange builder with application/json body
+func NewEditorialExchangeRequest(server string, body EditorialExchangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditorialExchangeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewEditorialExchangeRequestWithBody constructs an http.Request for the EditorialExchange method, with any body, and a specified content type
+func NewEditorialExchangeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/channel/editorial"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20589,6 +21134,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/csp-reports (the `AdminCspReports` operationId).
 	AdminCspReportsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCspReportsResponse, error)
 
+	// AdminEditorialWithResponse performs a GET /v1/admin/editorial (the `AdminEditorial` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialWithResponse(ctx context.Context, params *AdminEditorialParams, reqEditors ...RequestEditorFn) (*AdminEditorialResponse, error)
+
+	// AdminEditorialSaveWithBodyWithResponse performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialSaveWithBodyWithResponse(ctx context.Context, params *AdminEditorialSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialSaveResponse, error)
+
+	// AdminEditorialSaveWithResponse performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminEditorialSaveWithResponse(ctx context.Context, params *AdminEditorialSaveParams, body AdminEditorialSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialSaveResponse, error)
+
+	// AdminEditorialGenerateWithBodyWithResponse performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialGenerateWithBodyWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error)
+
+	// AdminEditorialGenerateWithResponse performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminEditorialGenerateWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error)
+
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -21118,6 +21688,16 @@ type ClientWithResponsesInterface interface {
 	// DigestExchangeWithResponse performs a POST /v1/channel/digest (the `DigestExchange` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	DigestExchangeWithResponse(ctx context.Context, body DigestExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*DigestExchangeResponse, error)
+
+	// EditorialExchangeWithBodyWithResponse performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	EditorialExchangeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditorialExchangeResponse, error)
+
+	// EditorialExchangeWithResponse performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	EditorialExchangeWithResponse(ctx context.Context, body EditorialExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*EditorialExchangeResponse, error)
 
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -24248,6 +24828,171 @@ func (r AdminCspReportsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminCspReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialSaveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialSaveResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminEditorialSaveResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialSaveResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialSaveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialSaveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialSaveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialSaveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialGenerateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialGenerateResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminEditorialGenerateResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialGenerateResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminEditorialGenerateResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialGenerateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialGenerateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialGenerateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialGenerateResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -27424,6 +28169,61 @@ func (r DigestExchangeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DigestExchangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditorialExchangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialReply
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditorialExchangeResponse) GetJSON200() *EditorialReply {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r EditorialExchangeResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r EditorialExchangeResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r EditorialExchangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditorialExchangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditorialExchangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditorialExchangeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -34049,6 +34849,61 @@ func (c *ClientWithResponses) AdminCspReportsWithResponse(ctx context.Context, r
 	return ParseAdminCspReportsResponse(rsp)
 }
 
+// AdminEditorialWithResponse performs a GET /v1/admin/editorial (the `AdminEditorial` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialWithResponse(ctx context.Context, params *AdminEditorialParams, reqEditors ...RequestEditorFn) (*AdminEditorialResponse, error) {
+	rsp, err := c.AdminEditorial(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialResponse(rsp)
+}
+
+// AdminEditorialSaveWithBodyWithResponse performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialSaveWithBodyWithResponse(ctx context.Context, params *AdminEditorialSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialSaveResponse, error) {
+	rsp, err := c.AdminEditorialSaveWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialSaveResponse(rsp)
+}
+
+// AdminEditorialSaveWithResponse performs a PUT /v1/admin/editorial (the `AdminEditorialSave` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialSaveWithResponse(ctx context.Context, params *AdminEditorialSaveParams, body AdminEditorialSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialSaveResponse, error) {
+	rsp, err := c.AdminEditorialSave(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialSaveResponse(rsp)
+}
+
+// AdminEditorialGenerateWithBodyWithResponse performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialGenerateWithBodyWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error) {
+	rsp, err := c.AdminEditorialGenerateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialGenerateResponse(rsp)
+}
+
+// AdminEditorialGenerateWithResponse performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialGenerateWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error) {
+	rsp, err := c.AdminEditorialGenerate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialGenerateResponse(rsp)
+}
+
 // AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -35021,6 +35876,28 @@ func (c *ClientWithResponses) DigestExchangeWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseDigestExchangeResponse(rsp)
+}
+
+// EditorialExchangeWithBodyWithResponse performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) EditorialExchangeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditorialExchangeResponse, error) {
+	rsp, err := c.EditorialExchangeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditorialExchangeResponse(rsp)
+}
+
+// EditorialExchangeWithResponse performs a POST /v1/channel/editorial (the `EditorialExchange` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) EditorialExchangeWithResponse(ctx context.Context, body EditorialExchangeJSONRequestBody, reqEditors ...RequestEditorFn) (*EditorialExchangeResponse, error) {
+	rsp, err := c.EditorialExchange(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditorialExchangeResponse(rsp)
 }
 
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
@@ -38472,6 +39349,126 @@ func ParseAdminCspReportsResponse(rsp *http.Response) (*AdminCspReportsResponse,
 	return response, nil
 }
 
+// ParseAdminEditorialResponse parses an HTTP response from a AdminEditorialWithResponse call
+func ParseAdminEditorialResponse(rsp *http.Response) (*AdminEditorialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialSaveResponse parses an HTTP response from a AdminEditorialSaveWithResponse call
+func ParseAdminEditorialSaveResponse(rsp *http.Response) (*AdminEditorialSaveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialSaveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialGenerateResponse parses an HTTP response from a AdminEditorialGenerateWithResponse call
+func ParseAdminEditorialGenerateResponse(rsp *http.Response) (*AdminEditorialGenerateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialGenerateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAdminFeaturesResponse parses an HTTP response from a AdminFeaturesWithResponse call
 func ParseAdminFeaturesResponse(rsp *http.Response) (*AdminFeaturesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -40778,6 +41775,46 @@ func ParseDigestExchangeResponse(rsp *http.Response) (*DigestExchangeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DigestReply
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditorialExchangeResponse parses an HTTP response from a EditorialExchangeWithResponse call
+func ParseEditorialExchangeResponse(rsp *http.Response) (*EditorialExchangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditorialExchangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialReply
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -1,0 +1,75 @@
+//! Единственная точка выбора правил рубрики. Очередь хранит непрозрачный снимок.
+use super::preparation::{Edition, Job};
+use super::*;
+#[derive(
+    Default,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    utoipa::ToSchema,
+    sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum EditorialRubric {
+    #[default]
+    Binge,
+}
+
+pub(super) struct Snapshot {
+    pub ids: Vec<i64>,
+    pub facts: serde_json::Value,
+}
+
+impl EditorialRubric {
+    pub(super) const ALL: &[Self] = &[Self::Binge];
+    pub(super) fn codes() -> Vec<&'static str> {
+        Self::ALL.iter().map(|r| r.code()).collect()
+    }
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::Binge => "binge",
+        }
+    }
+    pub(super) fn topic(self) -> &'static str {
+        match self {
+            Self::Binge => "Залпом",
+        }
+    }
+    // Начало проверки каталога и час публикации по Москве.
+    pub(super) fn hours(self) -> (u32, u32) {
+        match self {
+            Self::Binge => (13, 16),
+        }
+    }
+    pub(super) async fn collect(
+        self,
+        conn: &mut PgConnection,
+        day: NaiveDate,
+        test: bool,
+    ) -> Result<Option<Snapshot>, sqlx::Error> {
+        match self {
+            Self::Binge => binge::collect(conn, day, test).await,
+        }
+    }
+    pub(super) async fn prepare(
+        self,
+        db: &PgPool,
+        llm: &Llm,
+        bin: &str,
+        job: &Job,
+    ) -> anyhow::Result<Edition> {
+        match self {
+            Self::Binge => binge::prepare(db, llm, bin, job).await,
+        }
+    }
+    pub(super) async fn valid(self, conn: &mut PgConnection, id: i64) -> Result<bool, sqlx::Error> {
+        match self {
+            Self::Binge => binge::valid(conn, id).await,
+        }
+    }
+}

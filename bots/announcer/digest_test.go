@@ -17,6 +17,11 @@ import (
 )
 
 func TestDigestTopics(t *testing.T) {
+	for _, rubric := range []string{"morning", "binge", "other"} {
+		t.Run(rubric, func(t *testing.T) { checkTopics(t, rubric) })
+	}
+}
+func checkTopics(t *testing.T, rubric string) {
 	url := os.Getenv("TEST_REDIS_URL")
 	if url == "" {
 		t.Skip("нужен TEST_REDIS_URL")
@@ -36,6 +41,9 @@ func TestDigestTopics(t *testing.T) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/createForumTopic"):
+			if rubric != "morning" && !strings.HasSuffix(r.FormValue("name"), " · Проверка") {
+				t.Error("topic came from the bot instead of API")
+			}
 			fmt.Fprintf(w, `{"ok":true,"result":{"message_thread_id":%d}}`, 10+topics.Add(1))
 		case strings.HasSuffix(r.URL.Path, "/sendRichMessage"):
 			if !strings.Contains(r.FormValue("rich_message"), "tg://photo?id=cover") || len(r.MultipartForm.File["cover.jpg"]) != 1 {
@@ -61,9 +69,15 @@ func TestDigestTopics(t *testing.T) {
 	}
 	md := "![](tg://photo?id=cover)\n\nТест"
 	for _, state := range []string{"testing", "testing", "reviewing"} {
-		key := fmt.Sprintf("announcer:topic:%d:morning:%s", d.chat, state)
+		key := fmt.Sprintf("announcer:topic:%d:%s:%s", d.chat, rubric, state)
 		defer cache.Del(t.Context(), key)
-		id, err := d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
+		var id int
+		var err error
+		if rubric != "morning" {
+			id, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, Rubric: apiclient.EditorialRubric(rubric), Topic: "Проверка", State: apiclient.EditorialState(state), Markdown: md, CoverBase64: "anBlZw=="})
+		} else {
+			id, err = d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
+		}
 		if err != nil || id != 42 {
 			t.Fatal(id, err)
 		}

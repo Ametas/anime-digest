@@ -2,6 +2,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"os"
 
@@ -9,10 +10,21 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 3 {
+	var data []byte
+	var err error
+	switch {
+	case len(os.Args) == 4 && os.Args[1] == "--binge":
+		poster, readErr := io.ReadAll(io.LimitReader(os.Stdin, digestcover.PosterLimit+1))
+		if readErr != nil {
+			poster = nil
+		}
+		data, err = digestcover.Binge(os.Args[2], os.Args[3], poster)
+	case len(os.Args) == 3:
+		data, err = digestcover.Render(os.Args[1], os.Args[2])
+	default:
 		log.Fatal("expected author and date")
 	}
-	data, err := digestcover.Render(os.Args[1], os.Args[2])
+
 	if err != nil {
 		log.Fatal(err)
 	}

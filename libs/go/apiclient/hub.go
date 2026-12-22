@@ -270,3 +270,12 @@ func (h *Hub) DigestExchange(ctx context.Context, body DigestRequest) (*DigestRe
 	}
 	return decode[DigestReply](r.Body, r.StatusCode())
 }
+
+// EditorialExchange получает версию выпуска или передаёт действие модератора.
+func (h *Hub) EditorialExchange(ctx context.Context, body EditorialRequest) (*EditorialReply, error) {
+	r, err := h.c.EditorialExchangeWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	return decode[EditorialReply](r.Body, r.StatusCode())
+}

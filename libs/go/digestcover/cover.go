@@ -29,6 +29,10 @@ var portraits = map[string]struct {
 
 // Маска задаёт только альфу (общая библиотека контуров `libs/go/mascots`, её же берёт сайт). Цвет линий и фона зависит от автора.
 func Render(author, date string) ([]byte, error) {
+	return render(author, date, "", nil)
+}
+
+func render(author, date, title string, poster image.Image) ([]byte, error) {
 	p, ok := portraits[author]
 	if !ok {
 		return nil, fmt.Errorf("unknown digest author %q", author)
@@ -46,11 +50,15 @@ func Render(author, date string) ([]byte, error) {
 		}
 	}
 	// Плавно гасим линии рядом с заголовком.
+	fadeStart := 90
+	if title != "" {
+		fadeStart = 218
+	}
 	fade := image.NewAlpha(image.Rect(0, 0, 814, 720))
 	for y := 0; y < 720; y++ {
 		for x := 0; x < 814; x++ {
 			_, _, _, alpha := mask.At(x, y).RGBA()
-			fade.SetAlpha(x, y, color.Alpha{uint8(float64(alpha>>8) * min(1, max(0, float64(x-90)/220)))})
+			fade.SetAlpha(x, y, color.Alpha{uint8(float64(alpha>>8) * min(1, max(0, float64(x-fadeStart)/220)))})
 		}
 	}
 	for y := -16; y <= 16; y++ {
@@ -65,19 +73,22 @@ func Render(author, date string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range []struct {
-		text string
-		size float64
-		y    int
-		ink  color.Color
-	}{
-		{"     Anime Digest", 32, 93, a}, {"Утренний", 108, 306, color.White}, {"дайджест", 108, 414, a}, {date, 38, 507, color.White}, {author, 30, 646, a},
-	} {
+	lines := []label{{"     Anime Digest", 32, 76, 93, a}, {author, 30, 76, 646, a}}
+	if title == "" {
+		lines = append(lines, label{"Утренний", 108, 76, 306, color.White}, label{"дайджест", 108, 76, 414, a}, label{date, 38, 76, 507, color.White})
+	} else {
+		extra, err := bingeLabels(canvas, face, a, title, poster)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, extra...)
+	}
+	for _, line := range lines {
 		f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: line.size, DPI: 72})
 		if err != nil {
 			return nil, err
 		}
-		d := font.Drawer{Dst: canvas, Src: image.NewUniform(line.ink), Face: f, Dot: fixed.P(76, line.y)}
+		d := font.Drawer{Dst: canvas, Src: image.NewUniform(line.ink), Face: f, Dot: fixed.P(line.x, line.y)}
 		d.DrawString(line.text)
 		f.Close()
 	}

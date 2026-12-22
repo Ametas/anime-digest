@@ -384,6 +384,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channel/editorial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editorial_exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/test": {
         parameters: {
             query?: never;
@@ -2586,6 +2602,39 @@ export interface components {
             remaining?: number | null;
             /** Format: int64 */
             used: number;
+        };
+        EditorialReply: {
+            accepted: boolean;
+            task?: components["schemas"]["EditorialTask"] | null;
+        };
+        EditorialRequest: {
+            action: string;
+            /** Format: int64 */
+            actor: number;
+            /** Format: int64 */
+            channel: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            message_id: number;
+            note: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        /** @enum {string} */
+        EditorialRubric: "binge";
+        /** @enum {string} */
+        EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
+        EditorialTask: {
+            cover_base64: string;
+            /** Format: int64 */
+            id: number;
+            markdown: string;
+            /** Format: int32 */
+            revision: number;
+            rubric: components["schemas"]["EditorialRubric"];
+            state: components["schemas"]["EditorialState"];
+            topic: string;
         };
         Entitlements: {
             features: components["schemas"]["FeatureState"][];
@@ -5373,6 +5422,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DigestReply"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    editorial_exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialReply"];
                 };
             };
             400: {
