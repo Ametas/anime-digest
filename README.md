@@ -390,7 +390,8 @@ docker compose up -d --build api bot-reminders
 | `NOTIFY_INTERVAL_SECS`, `NOTIFY_BATCH`, `NOTIFY_SYNC_PERIOD_HOURS`, `FRIENDS_INTERVAL_SECS`, `FRIENDS_BATCH` | worker | уведомления о выходе серий и о дружбе: интервал, размер пачки, период сбора расписания |
 | `BOT_<NAME>_TOKEN` | `bot-<name>` | токен Telegram-бота |
 | `SERVICE_TOKEN_<NAME>` | api и `bot-<name>` | токен бота для `X-Service-Token` |
-| `SITE_ADDRESS` | proxy | адрес сайта для Caddy |
+| `SITE_ADDRESS` | proxy, api | адрес сайта для Caddy; домен из него — для ссылок в постах канала |
+| `SITE_PUBLIC_URL` | api | публичный адрес сайта (`https://…`), если `SITE_ADDRESS` — порт за внешним прокси |
 | `BOT_HUB_TOKEN` | `bot-hub` и api | токен бота хаба; API проверяет им подпись виджета входа на сайте и спрашивает у Telegram имя бота (`getMe`) |
 | `TELEGRAM_API_URL` | api | адрес Bot API для `getMe` (пусто — `https://api.telegram.org`); нужен тестам и стендам |
 | `WEB_DEV_LOGIN_TELEGRAM_ID` | api (только dev-compose) | включает `POST /v1/auth/dev-login` для локальной разработки интерфейса; в проде пусто |
