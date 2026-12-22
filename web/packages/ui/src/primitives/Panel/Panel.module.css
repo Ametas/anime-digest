@@ -15,6 +15,7 @@
 /* столбец с ровными промежутками: подпись, фильтры, таблица, форма и кнопки не слипаются */
 .flow { display: flex; flex-direction: column; align-items: stretch; gap: 16px; min-width: 0; }
 
-.flow > p { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
+/* `:where` — вид по умолчанию: абзац со своим классом (предупреждение, ошибка) его перекрывает */
+:where(.flow) > p { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 
 .flow > button, .flow > a { align-self: flex-start; }

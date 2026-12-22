@@ -313,6 +313,7 @@ func (e EditorialSearchState) Valid() bool {
 
 // Defines values for EditorialSearchVerdict.
 const (
+	Dull     EditorialSearchVerdict = "dull"
 	FewFacts EditorialSearchVerdict = "few_facts"
 	Found    EditorialSearchVerdict = "found"
 	NoText   EditorialSearchVerdict = "no_text"
@@ -321,6 +322,8 @@ const (
 // Valid indicates whether the value is a known member of the EditorialSearchVerdict enum.
 func (e EditorialSearchVerdict) Valid() bool {
 	switch e {
+	case Dull:
+		return true
 	case FewFacts:
 		return true
 	case Found:

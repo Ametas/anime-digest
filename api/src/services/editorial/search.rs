@@ -27,6 +27,8 @@ pub enum EditorialSearchVerdict {
     NoText,
     /// Подтверждённых фактов слишком мало.
     FewFacts,
+    /// Факты есть, но истории из них не выходит: одни титры и справка.
+    Dull,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

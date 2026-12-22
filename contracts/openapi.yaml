@@ -9093,6 +9093,7 @@ components:
       - found
       - no_text
       - few_facts
+      - dull
     EditorialSettings:
       type: object
       required:
