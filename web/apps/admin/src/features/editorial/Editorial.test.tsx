@@ -63,7 +63,7 @@ const base: EditorialStatus = {
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
   id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
-  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, removable: false, ...extra,
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, ...extra,
 });
 
 beforeEach(() => {
@@ -122,7 +122,7 @@ describe('рубрики', () => {
   it('у каждой рубрики своё объяснение пустой выборки', async () => {
     rubricSeen = 'weekend';
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
-    await renderApp(<GeneratePanel rubric="weekend" />);
+    await renderApp(<GeneratePanel rubric="weekend" model="deepseek/chat" />);
     expect(screen.queryByText(/пример на завершённом сезоне/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Ни по одной теме/);
@@ -230,7 +230,7 @@ describe('темы «Мыслей вслух»', () => {
 describe('сборка выпуска', () => {
   it('по умолчанию шлёт тест без публикации и без даты', async () => {
     generateMock.mockResolvedValue(base);
-    await renderApp(<GeneratePanel rubric="binge" />);
+    await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
     expect(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
     expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
@@ -238,7 +238,7 @@ describe('сборка выпуска', () => {
 
   it('предлагает очистить дату при пустой выборке и убирает подсказку после изменения', async () => {
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
-    await renderApp(<GeneratePanel rubric="binge" />);
+    await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
     const day = screen.getByLabelText('Дата по Москве');
     await userEvent.type(day, '2026-01-02');
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
@@ -249,7 +249,7 @@ describe('сборка выпуска', () => {
 
   it('показывает отдельную причину для повторного черновика', async () => {
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'editorial_already_exists'));
-    await renderApp(<GeneratePanel rubric="binge" />);
+    await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
     await userEvent.click(screen.getByRole('switch'));
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
     expect(await screen.findByText(/Выпуск на сегодня уже создан/)).toBeInTheDocument();
@@ -257,7 +257,7 @@ describe('сборка выпуска', () => {
 
   it('явно различает реальный черновик только на сегодня и сбрасывает тестовую дату', async () => {
     generateMock.mockResolvedValue(base);
-    await renderApp(<GeneratePanel rubric="binge" />);
+    await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
     await userEvent.type(screen.getByLabelText('Дата по Москве'), '2026-01-02');
     await userEvent.click(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/только на сегодняшний день/);
@@ -392,11 +392,25 @@ describe('очередь выпусков', () => {
   it('видно, какая модель пишет и написала, а где вместо неё шаблон', async () => {
     const model = 'deepseek/chat';
     fetchMock.mockResolvedValue({ ...base, posts: [
-      post({ id: 1, state: 'preparing', generated: false, model }), post({ id: 2, model }),
+      post({ id: 1, state: 'preparing', generated: false, model, elapsed: 12 }), post({ id: 2, model }),
       post({ id: 3, generated: false, model }), post({ id: 4, generated: false }),
     ] });
     await renderApp(<EditorialScreen />);
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[4]!.textContent);
+    expect(screen.getByText('модель пишет, 12 с')).toBeInTheDocument();
     expect(rows).toEqual(['выпускdeepseek/chat', 'выпускdeepseek/chat', 'выпускшаблон, модель не ответила', 'выпускшаблон']);
   });
+});
+
+it('сборка предупреждает о несохранённых настройках и о рубрике без модели', async () => {
+  fetchMock.mockResolvedValue(base);
+  saveMock.mockResolvedValue({ ...base, settings: { ...base.settings, model: 'gpt/mini' } });
+  await renderApp(<EditorialScreen />);
+  expect(await screen.findByText('У этой рубрики модель не выбрана: текст будет запасным.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'gpt/mini' }));
+  expect(screen.getByText(/Сборка возьмёт прежние/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+  expect(await screen.findByText(/Текст напишет gpt\/mini/)).toBeInTheDocument();
+  expect(screen.queryByText(/Сборка возьмёт прежние/)).toBeNull();
 });

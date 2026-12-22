@@ -1767,6 +1767,11 @@ export interface components {
             created_at: string;
             /** Format: date */
             day: string;
+            /**
+             * Format: int32
+             * @description Сколько секунд идёт подготовка; пусто — не готовится.
+             */
+            elapsed?: number | null;
             /** @description Текст написала модель, а не шаблон. */
             generated: boolean;
             /** Format: int64 */

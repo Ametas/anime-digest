@@ -23,7 +23,11 @@ export function PostsPanel({ posts, rubric }: { posts: EditorialPost[]; rubric: 
   const rows = queueOnly ? posts.filter((post) => states[post.state]?.poll != null) : posts;
   const [selected, setOpen] = useState<EditorialPost | null>(null);
   const open = posts.find((p) => p.id === selected?.id && p.revision === selected.revision) ?? selected;
-  const stateLabel = (p: EditorialPost) => t(p.reason === 'withdrawn' ? 'editorial.withdraw.state' : `editorial.state.${p.state}`);
+  const stateLabel = (p: EditorialPost) => {
+    if (p.reason === 'withdrawn') return t('editorial.withdraw.state');
+    if (p.state === 'preparing' && p.model) return t('editorial.posts.writing', { n: p.elapsed ?? 0 });
+    return t(`editorial.state.${p.state}`);
+  };
   return (
     <Panel title={t('editorial.posts.title')} aside={t('editorial.posts.count', { n: rows.length })} flow>
       <p className={styles.hint}>{t('editorial.posts.hint')}</p>

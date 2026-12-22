@@ -28,6 +28,7 @@ const withTopics: Rubric[] = ['thoughts', 'details', 'microscope'];
 export function EditorialScreen() {
   const { t } = useTranslation('admin');
   const [rubric, setRubric] = useState<Rubric>('binge');
+  const [dirty, setDirty] = useState(false);
   const q = useEditorial(rubric);
   const busy = useEditorialBusy();
   const options = Object.entries(rubrics).map(([value, key]) => ({ value, label: t(key) }));
@@ -42,9 +43,9 @@ export function EditorialScreen() {
       {q.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
-        <SettingsPanel key={rubric} data={q.data} />
+        <SettingsPanel key={rubric} data={q.data} onDirty={setDirty} />
         {withTopics.includes(rubric) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
-        {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />}
+        {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} model={q.data.settings.model ?? null} unsaved={dirty} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} rubric={rubric} />
       </>}
     </>

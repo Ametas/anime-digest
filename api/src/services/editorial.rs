@@ -90,6 +90,8 @@ pub struct EditorialPost {
     pub generated: bool,
     /// Модель, которой поручен текст; пусто — без модели.
     pub model: Option<String>,
+    /// Сколько секунд идёт подготовка; пусто — не готовится.
+    pub elapsed: Option<i32>,
     /// Версию ещё можно убрать из очереди.
     #[sqlx(skip)]
     pub removable: bool,
@@ -129,7 +131,8 @@ pub async fn status(
         "select v.id,v.revision,p.day,p.channel is null as test,v.author,
         v.caption,v.state,v.created_at,v.generated,v.message_id,v.reason,
         -- свой пост без пересказа модели не отдаётся
-        case when p.facts->>'voice'='false' then null else v.model end as model
+        case when p.facts->>'voice'='false' then null else v.model end as model,
+        case when v.state='preparing' then greatest(0,extract(epoch from now()-v.started_at))::int end as elapsed
         from hub.editorial_versions v join hub.editorial_posts p using(id)
         where p.rubric=$1 order by v.created_at desc,v.id desc,v.revision desc limit 100",
     )

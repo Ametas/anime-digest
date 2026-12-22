@@ -1663,6 +1663,9 @@ type EditorialPost struct {
 	CreatedAt time.Time          `json:"created_at"`
 	Day       openapi_types.Date `json:"day"`
 
+	// Elapsed Сколько секунд идёт подготовка; пусто — не готовится.
+	Elapsed *int32 `json:"elapsed"`
+
 	// Generated Текст написала модель, а не шаблон.
 	Generated bool   `json:"generated"`
 	Id        int64  `json:"id"`
