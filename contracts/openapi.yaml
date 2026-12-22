@@ -1265,6 +1265,83 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/topics:
+    get:
+      tags:
+      - admin
+      operationId: admin_editorial_topics
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EditorialTopic'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_topics_more
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EditorialTopic'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/topics/{id}:
+    put:
+      tags:
+      - admin
+      operationId: admin_editorial_topic
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialTopicVerdict'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EditorialTopic'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/features:
     get:
       tags:
@@ -3253,6 +3330,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EditorialReply'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/editorial/topic:
+    post:
+      tags:
+      - bots
+      operationId: editorial_topic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialTopicRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialAccepted'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/editorial/votes:
+    post:
+      tags:
+      - bots
+      operationId: editorial_votes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialVotes'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialAccepted'
         '400':
           content:
             application/json:
@@ -8595,6 +8725,13 @@ components:
         used:
           type: integer
           format: int64
+    EditorialAccepted:
+      type: object
+      required:
+      - accepted
+      properties:
+        accepted:
+          type: boolean
     EditorialGenerate:
       type: object
       required:
@@ -8613,6 +8750,7 @@ components:
       enum:
       - manual
       - moderated
+      - auto
     EditorialNote:
       type: object
       required:
@@ -8650,6 +8788,19 @@ components:
           type: boolean
           description: Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст.
       additionalProperties: false
+    EditorialPoll:
+      type: object
+      description: Опрос, который бот отправляет вслед за постом.
+      required:
+      - question
+      - options
+      properties:
+        options:
+          type: array
+          items:
+            type: string
+        question:
+          type: string
     EditorialPost:
       type: object
       required:
@@ -8734,6 +8885,12 @@ components:
           description: Сообщение Telegram; 0 — отправка не подтверждена.
         note:
           type: string
+        poll_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Сообщение с опросом, отправленное вслед за постом.
         refused:
           type: boolean
           description: 'Telegram точно не принял сообщение: повтор не создаст дубль.'
@@ -8748,6 +8905,8 @@ components:
       - focus
       - hidden
       - note
+      - recap
+      - thoughts
       - weekend
     EditorialSettings:
       type: object
@@ -8838,6 +8997,7 @@ components:
       - rubric
       - topic
       - actions
+      - auto
       - markdown
       - cover_base64
       properties:
@@ -8846,6 +9006,9 @@ components:
           items:
             type: string
           description: 'Необязательные кнопки превью: `rewrite`, `reselect`.'
+        auto:
+          type: boolean
+          description: 'Выйдет сам: кнопка «По расписанию» не нужна.'
         cover_base64:
           type: string
         id:
@@ -8853,6 +9016,17 @@ components:
           format: int64
         markdown:
           type: string
+        poll:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialPoll'
+            description: Опрос отдельным сообщением вслед за постом.
+          - type: 'null'
+        reply_to:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Пост канала, на который отвечает публикация.
         revision:
           type: integer
           format: int32
@@ -8862,6 +9036,80 @@ components:
           $ref: '#/components/schemas/EditorialState'
         topic:
           type: string
+    EditorialTopic:
+      type: object
+      required:
+      - id
+      - question
+      - angle
+      - options
+      - state
+      properties:
+        angle:
+          type: string
+          description: 'О чём рассуждать: угол зрения для маскота.'
+        id:
+          type: integer
+          format: int64
+        options:
+          type: array
+          items:
+            type: string
+        question:
+          type: string
+        state:
+          type: string
+          description: '`proposed` — ждёт решения, `approved` — ждёт своего четверга.'
+    EditorialTopicRequest:
+      type: object
+      required:
+      - channel
+      - id
+      - approve
+      - actor
+      properties:
+        actor:
+          type: integer
+          format: int64
+          description: Telegram id администратора чата модерации.
+        approve:
+          type: boolean
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+      additionalProperties: false
+    EditorialTopicVerdict:
+      type: object
+      required:
+      - approve
+      properties:
+        approve:
+          type: boolean
+      additionalProperties: false
+    EditorialVotes:
+      type: object
+      required:
+      - channel
+      - id
+      - votes
+      properties:
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+          description: Пост «Мыслей вслух».
+        votes:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Голоса по вариантам в порядке опроса.
+      additionalProperties: false
     Entitlements:
       type: object
       required:

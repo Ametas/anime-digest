@@ -22,6 +22,14 @@ pub(super) enum Loss {
     Shrunk,
     /// Модератор попросил другой набор, а подходящих тайтлов больше нет. Выпуск не меняется.
     Exhausted,
+    /// Рассуждение пишет только модель, а она не выбрана или не ответила.
+    Voice,
+    /// Пост вышел, а опрос Telegram не принял.
+    Poll,
+    /// Режим без одобрения: выпуск выйдет сам, если не вмешаться.
+    Auto,
+    /// Наступил день выпуска, а одобренной темы нет.
+    Topic,
 }
 
 impl Loss {
@@ -34,8 +42,26 @@ impl Loss {
             Loss::Expired => "expired",
             Loss::Shrunk => "shrunk",
             Loss::Exhausted => "exhausted",
+            Loss::Voice => "voice",
+            Loss::Poll => "poll",
+            Loss::Auto => "auto",
+            Loss::Topic => "topic",
         }
     }
+}
+
+/// Сообщение рубрики без выпуска: собирать было нечего.
+pub(super) async fn remind_rubric(
+    conn: &mut PgConnection,
+    rubric: EditorialRubric,
+    loss: Loss,
+) -> Result<(), sqlx::Error> {
+    let data = serde_json::json!({
+        "id": 0, "revision": 0, "rubric": rubric, "topic": rubric.topic(),
+        "test": false, "reason": loss.code(), "detail": "",
+    });
+    events::emit(conn, "editorial.notice", None, data).await?;
+    Ok(())
 }
 
 /// Сообщение в тему модерации (для теста — в тестовую). `detail` — названия или пусто.
@@ -64,7 +90,7 @@ pub(super) async fn notice(
     Ok(())
 }
 
-/// Освобождает день и тайтлы выпуска, который не вышел.
+/// Освобождает день, тайтлы и тему выпуска, который не вышел.
 async fn close(conn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update hub.editorial_posts set closed_at=now() where id=$1 and channel is not null",
@@ -73,6 +99,11 @@ async fn close(conn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
     .execute(&mut *conn)
     .await?;
     sqlx::query("delete from hub.editorial_items where post_id=$1")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    // тема вернётся в следующий раз
+    sqlx::query("update hub.editorial_topics set post_id=null where post_id=$1")
         .bind(id)
         .execute(conn)
         .await?;
@@ -131,6 +162,9 @@ pub(super) async fn settle(
         if next == EditorialState::Uncertain {
             notice(conn, id, revision, Loss::Unconfirmed, "").await?;
         }
+        if next == EditorialState::Waiting {
+            approve_auto(conn, id, revision).await?;
+        }
         return Ok(true);
     }
     // Паузы между попытками: 1, 2, 4 и 8 минут. Сигнал боту повторяет `delivery::remind`.
@@ -148,6 +182,24 @@ pub(super) async fn settle(
         fail(conn, id, revision, Loss::Delivery).await?;
     }
     Ok(true)
+}
+
+/// В режиме `auto` доставленное превью сразу одобрено: до часа публикации модератор может его отклонить или переписать.
+async fn approve_auto(conn: &mut PgConnection, id: i64, revision: i32) -> Result<(), sqlx::Error> {
+    let rubric: Option<EditorialRubric> = sqlx::query_scalar(
+        "update hub.editorial_versions v set state='approved' from hub.editorial_posts p
+        where p.id=v.id and p.auto and v.id=$1 and v.revision=$2 returning p.rubric",
+    )
+    .bind(id)
+    .bind(revision)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(rubric) = rubric {
+        let at = format!("{}:00", rubric.hours().1);
+        notice(conn, id, revision, Loss::Auto, &at).await?;
+        wake(conn).await?;
+    }
+    Ok(())
 }
 
 /// Отправки без подтверждения дольше пяти минут: бот перезапустился или потерял ответ API.

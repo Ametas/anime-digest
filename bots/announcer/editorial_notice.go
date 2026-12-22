@@ -17,6 +17,10 @@ var notices = map[string]string{
 	"unconfirmed": "Telegram не подтвердил публикацию. Проверьте канал вручную: повторно выпуск не отправляем, чтобы не было дубля.",
 	"expired":     "Выпуск не вышел: до конца дня его не одобрили или не успели отправить. Тайтлы вернулись в отбор.",
 	"exhausted":   "Других подходящих тайтлов на сегодня нет. Выпуск остался прежним.",
+	"voice":       "Модель не выбрана или не прислала пригодный текст, поэтому пост не собран. Проверьте модель в настройках рубрики.",
+	"poll":        "Пост вышел, но опрос Telegram не принял. Итогов по нему не будет.",
+	"topic":       "Сегодня день «Мыслей вслух», а одобренной темы нет. Выберите тему выше или в админке: выпуск соберётся сам.",
+	"auto":        "Выпуск выйдет сам в %s МСК. Чтобы остановить, нажмите «Отклонить». После правки новую версию нужно одобрить.",
 	"shrunk":      "Из одобренного выпуска выпало: %s. Готовим новую версию без этого, её нужно одобрить заново.",
 }
 
@@ -42,9 +46,7 @@ func (d digestTransport) editorialNotice(ctx context.Context, tg *bot.Bot, data 
 		d.log.Warn("editorial notice: unknown reason", "reason", n.Reason, "id", n.ID)
 		return nil
 	}
-	if n.Reason == "shrunk" {
-		text = strings.Replace(text, "%s", n.Detail, 1)
-	}
+	text = strings.Replace(text, "%s", n.Detail, 1)
 	state := apiclient.EditorialStateReviewing
 	if n.Test {
 		state = apiclient.EditorialStateTesting

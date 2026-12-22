@@ -5,14 +5,17 @@ import { Cluster } from '../../shared/Cluster';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import { NotePanel } from './NotePanel';
 import { PostsPanel } from './PostsPanel';
+import { TopicsPanel } from './TopicsPanel';
 import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
 
 // По дням недели. Новый код рубрики без подписи не пройдёт проверку типов.
 const rubrics: Record<Rubric, string> = {
   focus: 'editorial.rubrics.focus',
   hidden: 'editorial.rubrics.hidden',
+  thoughts: 'editorial.rubrics.thoughts',
   weekend: 'editorial.rubrics.weekend',
   binge: 'editorial.rubrics.binge',
+  recap: 'editorial.rubrics.recap',
   note: 'editorial.rubrics.note',
 };
 
@@ -34,6 +37,7 @@ export function EditorialScreen() {
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
         <SettingsPanel key={rubric} data={q.data} />
+        {rubric === 'thoughts' && <TopicsPanel data={q.data} />}
         {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} />
       </>}

@@ -19,6 +19,7 @@ pub fn req(action: &str, id: i64, revision: i32, message_id: i32) -> EditorialRe
         actor: 21,
         note: String::new(),
         refused: false,
+        poll_id: None,
     }
 }
 pub async fn send(db: &PgPool, r: EditorialRequest) -> bool {

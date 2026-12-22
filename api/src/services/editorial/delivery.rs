@@ -1,5 +1,5 @@
 //! Переход фиксируем до вызова Telegram. При неизвестном результате повтор запрещён.
-use super::{rubric::Check, *};
+use super::{rubric::Check, thoughts::EditorialPoll, *};
 use crate::services::editorial_flow::{self as flow, Outcome};
 
 #[derive(Deserialize, ToSchema)]
@@ -16,8 +16,11 @@ pub struct EditorialRequest {
     /// Telegram точно не принял сообщение: повтор не создаст дубль.
     #[serde(default)]
     pub refused: bool,
+    /// Сообщение с опросом, отправленное вслед за постом.
+    #[serde(default)]
+    pub poll_id: Option<i32>,
 }
-#[derive(Serialize, ToSchema, FromRow)]
+#[derive(Serialize, ToSchema)]
 pub struct EditorialTask {
     pub id: i64,
     pub revision: i32,
@@ -26,6 +29,12 @@ pub struct EditorialTask {
     pub topic: String,
     /// Необязательные кнопки превью: `rewrite`, `reselect`.
     pub actions: Vec<String>,
+    /// Выйдет сам: кнопка «По расписанию» не нужна.
+    pub auto: bool,
+    /// Опрос отдельным сообщением вслед за постом.
+    pub poll: Option<EditorialPoll>,
+    /// Пост канала, на который отвечает публикация.
+    pub reply_to: Option<i32>,
     pub markdown: String,
     pub cover_base64: String,
 }
@@ -88,19 +97,30 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         let Some(next) = flow::delivery(state, test, channel < 0, false) else {
             return Ok(None);
         };
-        return Ok(sqlx::query_as(
-            "update hub.editorial_versions set state=$3, started_at=now()
-         where id=$1 and revision=$2 returning id,revision,state,markdown,
-         encode(cover,'base64') as cover_base64,$4::text as rubric,$5::text as topic,$6::text[] as actions",
+        let (markdown, cover_base64, auto) = sqlx::query_as(
+            "update hub.editorial_versions v set state=$3,started_at=now() from hub.editorial_posts p
+            where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto",
         )
         .bind(id)
         .bind(revision)
         .bind(next)
-        .bind(rubric)
-        .bind(rubric.topic())
-        .bind(rubric.actions(&facts))
-        .fetch_optional(conn)
-        .await?);
+        .fetch_one(conn)
+        .await?;
+        return Ok(Some(EditorialTask {
+            id,
+            revision,
+            state: next,
+            rubric,
+            topic: rubric.topic().into(),
+            actions: rubric.actions(&facts).iter().map(|a| (*a).into()).collect(),
+            auto,
+            poll: thoughts::poll(rubric, &facts),
+            reply_to: (next == EditorialState::Publishing)
+                .then(|| thoughts::reply_to(rubric, &facts))
+                .flatten(),
+            markdown,
+            cover_base64,
+        }));
     }
 }
 
@@ -194,7 +214,25 @@ async fn ack(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool, ApiE
         return Ok(false);
     }
     let message = (r.message_id > 0).then_some(r.message_id);
+    if stage == EditorialState::Publishing && outcome == Outcome::Sent {
+        keep_poll(conn, r).await?;
+    }
     Ok(recovery::settle(conn, r.id, r.revision, (stage, test), outcome, message).await?)
+}
+
+/// Запоминает опрос опубликованного поста: по нему потом выходят «Итоги».
+async fn keep_poll(conn: &mut PgConnection, r: &EditorialRequest) -> Result<(), sqlx::Error> {
+    let rubric: EditorialRubric = sqlx::query_scalar(
+        "update hub.editorial_posts set poll_id=$2 where id=$1 returning rubric",
+    )
+    .bind(r.id)
+    .bind(r.poll_id.filter(|id| *id > 0))
+    .fetch_one(&mut *conn)
+    .await?;
+    if rubric == EditorialRubric::Thoughts && r.poll_id.is_none_or(|id| id <= 0) {
+        recovery::notice(conn, r.id, r.revision, Loss::Poll, "").await?;
+    }
+    Ok(())
 }
 
 async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool, ApiError> {
@@ -231,14 +269,16 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     }
     if next == EditorialState::Queued {
         let author = if r.action == "author" {
-            let index = Mascot::ALL
-                .iter()
-                .position(|m| m.name() == by)
-                .ok_or_else(|| ApiError::invalid("invalid author"))?;
-            Some(Mascot::ALL[(index + 1) % Mascot::ALL.len()].name())
+            let now = Mascot::from_name(&by).ok_or_else(|| ApiError::invalid("invalid author"))?;
+            Some(thoughts::following(now).name())
         } else {
             None
         };
+        // человек вмешался: новую версию сам пост без него уже не выпустит
+        sqlx::query("update hub.editorial_posts set auto=false where id=$1")
+            .bind(r.id)
+            .execute(&mut *conn)
+            .await?;
         revise(conn, r.id, r.revision, rubric, author, r.note.trim()).await?;
     } else {
         sqlx::query(

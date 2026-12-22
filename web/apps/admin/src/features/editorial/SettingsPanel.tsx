@@ -39,6 +39,9 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
   const patch = (next: Partial<EditorialSettings>) => setDraft((d) => ({ ...d, ...next }));
   // свой пост не собирается сам: расписание к нему не относится
   const scheduled = data.rubric !== 'note';
+  // рассуждения целиком пишет модель, шаблона у них нет
+  const modelHint = data.rubric === 'thoughts' || data.rubric === 'recap' ? 'editorial.topics.modelHint'
+    : scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint';
   return (
     <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>
       <p className={styles.hint}>{t(scheduled ? 'editorial.settings.schedule' : 'editorial.note.schedule', { start: data.collect_hour, end: data.publish_hour })}</p>
@@ -47,9 +50,10 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
         if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast(t('editorial.settings.saved')); }, onError: () => toast(t('editorial.error')) });
       }} actions={<Button type="submit" variant="fill" disabled={busy} loading={save.isPending}>{t('editorial.settings.save')}</Button>}>
         {scheduled && <Select label={t('editorial.settings.mode.label')} value={draft.mode}
-          onValueChange={(v) => patch({ mode: v === 'moderated' ? 'moderated' : 'manual' })}
+          onValueChange={(v) => patch({ mode: v as EditorialSettings['mode'] })}
           options={[
             { value: 'moderated', label: t('editorial.settings.mode.moderated') },
+            { value: 'auto', label: t('editorial.settings.mode.auto') },
             { value: 'manual', label: t('editorial.settings.mode.manual') },
           ]} />}
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
@@ -62,7 +66,8 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
         <div className={styles.wide}><Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
           value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} /></div>
       </FormGrid>
-      <p className={styles.hint}>{t(scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint')}</p>
+      <p className={styles.hint}>{t(modelHint)}</p>
+      {scheduled && draft.mode === 'auto' && <p className={styles.warn} role="status">{t('editorial.settings.autoHint', { end: data.publish_hour })}</p>}
     </Panel>
   );
 }

@@ -255,12 +255,14 @@ pub(super) fn snapshot(theme: Option<&str>, mut titles: Vec<Title>) -> Option<ru
             .map(|a| excerpt::sentences(&a, ABOUT))
             .filter(|a| !a.is_empty());
     }
-    (!titles.is_empty()).then(|| rubric::Snapshot {
-        ids: titles.iter().map(|t| t.id).collect(),
-        facts: serde_json::json!(Facts {
-            theme: theme.map(str::to_owned),
-            titles,
-        }),
+    (!titles.is_empty()).then(|| {
+        rubric::Snapshot::new(
+            titles.iter().map(|t| t.id).collect(),
+            serde_json::json!(Facts {
+                theme: theme.map(str::to_owned),
+                titles,
+            }),
+        )
     })
 }
 
