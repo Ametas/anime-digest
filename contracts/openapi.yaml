@@ -1454,6 +1454,52 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/schedule:
+    get:
+      tags:
+      - admin
+      operationId: admin_channel_schedule
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelSchedule'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      operationId: admin_save_channel_schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchedulePlan'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelSchedule'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/editorial/topics:
     get:
       tags:
@@ -8486,6 +8532,49 @@ components:
           - 'null'
           format: int32
           description: Опрос, отправленный вслед за постом.
+    ChannelSchedule:
+      type: object
+      required:
+      - plan
+      - outlook
+      - today
+      - day_load
+      - week_load
+      - published
+      - models
+      - authors
+      properties:
+        authors:
+          type: array
+          items:
+            type: string
+        day_load:
+          type: integer
+          format: int32
+          description: 'Сколько публикаций не утомляет подписчиков: за день и за неделю.'
+        models:
+          type: array
+          items:
+            type: string
+        outlook:
+          type: array
+          items:
+            $ref: '#/components/schemas/RubricOutlook'
+        plan:
+          $ref: '#/components/schemas/SchedulePlan'
+        published:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: Уже вышло на этой неделе по дням с понедельника, вместе с постами вне расписания.
+        today:
+          type: string
+          format: date
+          description: Сегодня по Москве.
+        week_load:
+          type: integer
+          format: int32
     ChannelSeen:
       type: object
       description: Пост, который человек написал или поправил в канале.
@@ -8983,6 +9072,19 @@ components:
           - string
           - 'null'
       additionalProperties: false
+    DigestPlan:
+      type: object
+      required:
+      - mode
+      - publish_minute
+      properties:
+        mode:
+          $ref: '#/components/schemas/EditorialMode'
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
+      additionalProperties: false
     DigestPublish:
       type: object
       properties:
@@ -9037,8 +9139,13 @@ components:
       type: object
       required:
       - enabled
+      - auto
+      - publish_minute
       - test_generated
       properties:
+        auto:
+          type: boolean
+          description: Выходит сам, если превью не отклонили.
         daily_state:
           type:
           - string
@@ -9049,6 +9156,10 @@ components:
           type:
           - string
           - 'null'
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
         test_generated:
           type: boolean
         test_seconds:
@@ -9547,6 +9658,7 @@ components:
       - mode
       - prompt
       - weekdays
+      - publish_minute
       properties:
         author:
           type:
@@ -9560,6 +9672,10 @@ components:
           - 'null'
         prompt:
           type: string
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
         reader:
           type:
           - string
@@ -9570,7 +9686,7 @@ components:
           items:
             type: integer
             format: int32
-          description: 'Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.'
+          description: 'Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит.'
       additionalProperties: false
     EditorialState:
       type: string
@@ -9595,8 +9711,7 @@ components:
       type: object
       required:
       - rubric
-      - collect_hour
-      - publish_hour
+      - collect_minute
       - settings
       - authors
       - models
@@ -9606,10 +9721,10 @@ components:
           type: array
           items:
             type: string
-        collect_hour:
+        collect_minute:
           type: integer
           format: int32
-          minimum: 0
+          description: С какой минуты дня по Москве автосбор ищет материал.
         models:
           type: array
           items:
@@ -9618,10 +9733,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EditorialPost'
-        publish_hour:
-          type: integer
-          format: int32
-          minimum: 0
         rubric:
           $ref: '#/components/schemas/EditorialRubric'
         settings:
@@ -13390,6 +13501,69 @@ components:
           type: boolean
         plan:
           type: string
+    RubricOutlook:
+      type: object
+      description: Что полезно знать о рубрике, планируя неделю.
+      required:
+      - rubric
+      - needs_model
+      - standard_weekdays
+      - standard_minute
+      properties:
+        needs_model:
+          type: boolean
+          description: 'Без модели выпуск не соберётся: запасного текста нет.'
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        standard_minute:
+          type: integer
+          format: int32
+        standard_weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+        stock:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Одобренных тем в запасе; пусто — рубрике темы не нужны.
+        today:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialState'
+            description: Состояние сегодняшнего выпуска.
+          - type: 'null'
+    RubricPlan:
+      type: object
+      required:
+      - rubric
+      - mode
+      - weekdays
+      - publish_minute
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        mode:
+          $ref: '#/components/schemas/EditorialMode'
+        model:
+          type:
+          - string
+          - 'null'
+        publish_minute:
+          type: integer
+          format: int32
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет.'
+      additionalProperties: false
     RuleView:
       type: object
       required:
@@ -13545,6 +13719,25 @@ components:
       enum:
       - air_jp
       - dub_ru
+    SchedulePlan:
+      type: object
+      required:
+      - digest
+      - rubrics
+      properties:
+        digest:
+          $ref: '#/components/schemas/DigestPlan'
+        paused_until:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 'Пауза всего канала до этого дня включительно: новые выпуски не собираются.'
+        rubrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/RubricPlan'
+      additionalProperties: false
     SearchItem:
       type: object
       required:

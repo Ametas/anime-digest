@@ -1,0 +1,30 @@
+.week { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+.load { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.loadHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0; color: var(--muted); font-size: 0.8125rem; }
+
+.loadHead strong { color: var(--fg); font-size: 1rem; }
+
+.hint, .warn { margin: 0; font-size: 0.8125rem; line-height: 1.45; }
+
+.hint { color: var(--muted); }
+
+.warn { color: var(--warn); }
+
+.day { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.slot { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s2); }
+
+.slotHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+.slotHead h4 { margin: 0; font-size: 1rem; }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: start; gap: 12px 14px; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+
+/* кнопки сохранения всегда под рукой: неделя длиннее экрана */
+.foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 0 4px; border-top: 1px solid var(--line); background: var(--s1); }
+
+.foot p { flex-basis: 100%; }

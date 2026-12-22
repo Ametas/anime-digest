@@ -1410,6 +1410,24 @@ type ChannelRemoval struct {
 	PollId *int32 `json:"poll_id"`
 }
 
+// ChannelSchedule defines model for ChannelSchedule.
+type ChannelSchedule struct {
+	Authors []string `json:"authors"`
+
+	// DayLoad Сколько публикаций не утомляет подписчиков: за день и за неделю.
+	DayLoad int32           `json:"day_load"`
+	Models  []string        `json:"models"`
+	Outlook []RubricOutlook `json:"outlook"`
+	Plan    SchedulePlan    `json:"plan"`
+
+	// Published Уже вышло на этой неделе по дням с понедельника, вместе с постами вне расписания.
+	Published []int64 `json:"published"`
+
+	// Today Сегодня по Москве.
+	Today    openapi_types.Date `json:"today"`
+	WeekLoad int32              `json:"week_load"`
+}
+
 // ChannelSeen Пост, который человек написал или поправил в канале.
 type ChannelSeen struct {
 	// Buttons У поста есть кнопки: проверять его нельзя, проверка бы их стёрла.
@@ -1677,6 +1695,14 @@ type DigestModel struct {
 	Model *string `json:"model"`
 }
 
+// DigestPlan defines model for DigestPlan.
+type DigestPlan struct {
+	Mode EditorialMode `json:"mode"`
+
+	// PublishMinute Время выхода, минуты от полуночи по Москве.
+	PublishMinute int32 `json:"publish_minute"`
+}
+
 // DigestPublish defines model for DigestPublish.
 type DigestPublish struct {
 	// Author Автор, если выпуск ещё не собран; пусто — маскот дня.
@@ -1709,9 +1735,14 @@ type DigestSettings struct {
 
 // DigestStatus defines model for DigestStatus.
 type DigestStatus struct {
-	DailyState    *string `json:"daily_state"`
-	Enabled       bool    `json:"enabled"`
-	Preview       *string `json:"preview"`
+	// Auto Выходит сам, если превью не отклонили.
+	Auto       bool    `json:"auto"`
+	DailyState *string `json:"daily_state"`
+	Enabled    bool    `json:"enabled"`
+	Preview    *string `json:"preview"`
+
+	// PublishMinute Время выхода, минуты от полуночи по Москве.
+	PublishMinute int32   `json:"publish_minute"`
 	TestGenerated bool    `json:"test_generated"`
 	TestSeconds   *int32  `json:"test_seconds"`
 	TestState     *string `json:"test_state"`
@@ -1973,10 +2004,13 @@ type EditorialSettings struct {
 	Model  *string       `json:"model"`
 	Prompt string        `json:"prompt"`
 
+	// PublishMinute Время выхода, минуты от полуночи по Москве.
+	PublishMinute int32 `json:"publish_minute"`
+
 	// Reader Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост.
 	Reader *string `json:"reader"`
 
-	// Weekdays Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
+	// Weekdays Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит.
 	Weekdays []int32 `json:"weekdays"`
 }
 
@@ -1985,13 +2019,14 @@ type EditorialState string
 
 // EditorialStatus defines model for EditorialStatus.
 type EditorialStatus struct {
-	Authors     []string          `json:"authors"`
-	CollectHour int32             `json:"collect_hour"`
-	Models      []string          `json:"models"`
-	Posts       []EditorialPost   `json:"posts"`
-	PublishHour int32             `json:"publish_hour"`
-	Rubric      EditorialRubric   `json:"rubric"`
-	Settings    EditorialSettings `json:"settings"`
+	Authors []string `json:"authors"`
+
+	// CollectMinute С какой минуты дня по Москве автосбор ищет материал.
+	CollectMinute int32             `json:"collect_minute"`
+	Models        []string          `json:"models"`
+	Posts         []EditorialPost   `json:"posts"`
+	Rubric        EditorialRubric   `json:"rubric"`
+	Settings      EditorialSettings `json:"settings"`
 }
 
 // EditorialTask defines model for EditorialTask.
@@ -3942,6 +3977,31 @@ type RewardInfo struct {
 	Plan    string `json:"plan"`
 }
 
+// RubricOutlook Что полезно знать о рубрике, планируя неделю.
+type RubricOutlook struct {
+	// NeedsModel Без модели выпуск не соберётся: запасного текста нет.
+	NeedsModel       bool            `json:"needs_model"`
+	Rubric           EditorialRubric `json:"rubric"`
+	StandardMinute   int32           `json:"standard_minute"`
+	StandardWeekdays []int32         `json:"standard_weekdays"`
+
+	// Stock Одобренных тем в запасе; пусто — рубрике темы не нужны.
+	Stock *int64          `json:"stock"`
+	Today *EditorialState `json:"today"`
+}
+
+// RubricPlan defines model for RubricPlan.
+type RubricPlan struct {
+	Author        *string         `json:"author"`
+	Mode          EditorialMode   `json:"mode"`
+	Model         *string         `json:"model"`
+	PublishMinute int32           `json:"publish_minute"`
+	Rubric        EditorialRubric `json:"rubric"`
+
+	// Weekdays Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет.
+	Weekdays []int32 `json:"weekdays"`
+}
+
 // RuleView defines model for RuleView.
 type RuleView struct {
 	// Artwork Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
@@ -4021,6 +4081,15 @@ type ScheduleItem struct {
 
 // ScheduleKind Вид события расписания, который можно запросить.
 type ScheduleKind string
+
+// SchedulePlan defines model for SchedulePlan.
+type SchedulePlan struct {
+	Digest DigestPlan `json:"digest"`
+
+	// PausedUntil Пауза всего канала до этого дня включительно: новые выпуски не собираются.
+	PausedUntil *openapi_types.Date `json:"paused_until"`
+	Rubrics     []RubricPlan        `json:"rubrics"`
+}
 
 // SearchItem defines model for SearchItem.
 type SearchItem struct {
@@ -5662,6 +5731,9 @@ type AdminEditorialPublishJSONRequestBody = EditorialVersion
 // AdminEditorialRemoveJSONRequestBody defines body for AdminEditorialRemove for application/json ContentType.
 type AdminEditorialRemoveJSONRequestBody = EditorialRemoval
 
+// AdminSaveChannelScheduleJSONRequestBody defines body for AdminSaveChannelSchedule for application/json ContentType.
+type AdminSaveChannelScheduleJSONRequestBody = SchedulePlan
+
 // AdminEditorialTopicJSONRequestBody defines body for AdminEditorialTopic for application/json ContentType.
 type AdminEditorialTopicJSONRequestBody = EditorialTopicVerdict
 
@@ -6375,6 +6447,17 @@ type ClientInterface interface {
 	// AdminEditorialRemove performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request.
 	// Takes a body of the `application/json` content type.
 	AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
+	AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
+	// with any type of body and a specified content type.
+	AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8916,6 +8999,47 @@ func (c *Client) AdminEditorialRemoveWithBody(ctx context.Context, params *Admin
 // Takes a body of the `application/json` content type.
 func (c *Client) AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialRemoveRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
+func (c *Client) AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminChannelScheduleRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14735,6 +14859,73 @@ func NewAdminEditorialRemoveRequestWithBody(server string, params *AdminEditoria
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminChannelScheduleRequest constructs an http.Request for the AdminChannelSchedule method
+func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/schedule"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminSaveChannelScheduleRequest calls the generic AdminSaveChannelSchedule builder with application/json body
+func NewAdminSaveChannelScheduleRequest(server string, body AdminSaveChannelScheduleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminSaveChannelScheduleRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminSaveChannelScheduleRequestWithBody constructs an http.Request for the AdminSaveChannelSchedule method, with any body, and a specified content type
+func NewAdminSaveChannelScheduleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/schedule"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -23032,6 +23223,21 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	AdminEditorialRemoveWithResponse(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialRemoveResponse, error)
 
+	// AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error)
+
+	// AdminSaveChannelScheduleWithBodyWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+
+	// AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+
 	// AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -27329,6 +27535,109 @@ func (r AdminEditorialRemoveResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialRemoveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminChannelScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChannelSchedule
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminChannelScheduleResponse) GetJSON200() *ChannelSchedule {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminChannelScheduleResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminChannelScheduleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminChannelScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminChannelScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminChannelScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminSaveChannelScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChannelSchedule
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminSaveChannelScheduleResponse) GetJSON200() *ChannelSchedule {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminSaveChannelScheduleResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminSaveChannelScheduleResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminSaveChannelScheduleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminSaveChannelScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminSaveChannelScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminSaveChannelScheduleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37784,6 +38093,39 @@ func (c *ClientWithResponses) AdminEditorialRemoveWithResponse(ctx context.Conte
 	return ParseAdminEditorialRemoveResponse(rsp)
 }
 
+// AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error) {
+	rsp, err := c.AdminChannelSchedule(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminChannelScheduleResponse(rsp)
+}
+
+// AdminSaveChannelScheduleWithBodyWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelScheduleWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveChannelScheduleResponse(rsp)
+}
+
+// AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelSchedule(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminSaveChannelScheduleResponse(rsp)
+}
+
 // AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -42779,6 +43121,79 @@ func ParseAdminEditorialRemoveResponse(rsp *http.Response) (*AdminEditorialRemov
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminChannelScheduleResponse parses an HTTP response from a AdminChannelScheduleWithResponse call
+func ParseAdminChannelScheduleResponse(rsp *http.Response) (*AdminChannelScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminChannelScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChannelSchedule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminSaveChannelScheduleResponse parses an HTTP response from a AdminSaveChannelScheduleWithResponse call
+func ParseAdminSaveChannelScheduleResponse(rsp *http.Response) (*AdminSaveChannelScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminSaveChannelScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChannelSchedule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

@@ -26,6 +26,13 @@ describe('DayTabs', () => {
     expect(onChange).toHaveBeenCalledWith('2026-12-03');
   });
 
+  it('загрузка дня: деления сверх нормы добавляются, скринридер их не читает', () => {
+    const loaded = days.map((d, i) => ({ ...d, load: { filled: i === 0 ? 1 : 4, total: 3 } }));
+    render(<DayTabs aria-label="Неделя" days={loaded} value="2026-12-04" onValueChange={() => {}}>день</DayTabs>);
+    const bars = screen.getAllByRole('tab').map((tab) => tab.querySelector('[aria-hidden="true"]:last-child')!);
+    expect(bars.map((b) => [b.children.length, b.querySelectorAll('[data-on]').length])).toEqual([[3, 1], [4, 4]]);
+  });
+
   it('заглушка недели — семь карточек, скрыта от скринридера', () => {
     const { container } = render(<DayTabsSkeleton />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');

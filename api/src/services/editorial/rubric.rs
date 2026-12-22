@@ -8,6 +8,7 @@ use super::*;
     Copy,
     PartialEq,
     Eq,
+    Hash,
     serde::Serialize,
     serde::Deserialize,
     utoipa::ToSchema,
@@ -124,15 +125,43 @@ impl EditorialRubric {
             Self::Weekend => "На выходных",
         }
     }
-    // Начало проверки каталога и час публикации по Москве.
-    pub(super) fn hours(self) -> (u32, u32) {
+    /// Стандартный план недели: дни и время выхода, к нему можно вернуться из админки.
+    pub(super) fn standard(self) -> (&'static [i16], i16) {
+        const EVENING: i16 = 19 * 60;
         match self {
-            Self::Binge => (13, 16),
-            // собирать нечего, «По расписанию» — вечером
-            Self::Note => (19, 19),
-            Self::News => (11, 14),
-            _ => (12, 19),
+            Self::Binge => (&[6], 16 * 60),
+            Self::News => (&[2, 5], 14 * 60),
+            Self::Focus => (&[1], EVENING),
+            Self::Details => (&[2], EVENING),
+            Self::Hidden => (&[3], EVENING),
+            Self::Thoughts => (&[4], EVENING),
+            Self::Weekend => (&[5], EVENING),
+            Self::Microscope => (&[6], EVENING),
+            Self::Recap => (&[7], EVENING),
+            Self::Note => (&[], EVENING),
         }
+    }
+    /// С какой минуты искать материал к выпуску в `publish`: с запасом на одобрение, но не раньше восьми утра.
+    /// Новостям и «Залпом» хватает трёх часов, чтобы материал был свежим.
+    pub(super) fn collect_minute(self, publish: i16) -> i16 {
+        let ahead = match self {
+            // собирать нечего
+            Self::Note => return publish,
+            Self::Binge | Self::News => 3 * 60,
+            _ => 7 * 60,
+        };
+        (publish - ahead).max(8 * 60).min(publish - 60)
+    }
+    /// Пост целиком пишет модель, запасного текста нет.
+    pub(super) fn written(self) -> bool {
+        matches!(
+            self,
+            Self::Thoughts | Self::Recap | Self::News | Self::Details | Self::Microscope
+        )
+    }
+    /// Рубрике нужен запас тем.
+    pub(super) fn themed(self) -> bool {
+        matches!(self, Self::Thoughts | Self::Details | Self::Microscope)
     }
     /// Может ли автор обратиться к коллеге. «Итоги» и так отвечают ему, а «Свой пост» пишет владелец.
     pub(super) fn talkative(self) -> bool {

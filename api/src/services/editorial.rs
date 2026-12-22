@@ -16,6 +16,7 @@ mod prose;
 mod recovery;
 mod research;
 mod rubric;
+mod schedule;
 mod search;
 mod stories;
 mod thoughts;
@@ -63,9 +64,12 @@ pub use history::{EditorialPost, whole_history};
 pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
-pub(in crate::services) use recovery::release_forced;
 pub use recovery::withdraw;
+pub(in crate::services) use recovery::{clock, release_forced};
 pub use research::Research;
+pub use schedule::{
+    ChannelSchedule, DigestPlan, RubricOutlook, RubricPlan, SchedulePlan, save_schedule, schedule,
+};
 pub use search::{
     EditorialSearch, EditorialSearchItem, EditorialSearchState, EditorialSearchStep,
     EditorialSearchTrouble, EditorialSearchVerdict, last_search,
@@ -87,14 +91,16 @@ pub struct EditorialSettings {
     #[serde(default)]
     pub reader: Option<String>,
     pub prompt: String,
-    /// Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
+    /// Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит.
     pub weekdays: Vec<i16>,
+    /// Время выхода, минуты от полуночи по Москве.
+    pub publish_minute: i16,
 }
 #[derive(Serialize, ToSchema)]
 pub struct EditorialStatus {
     pub rubric: EditorialRubric,
-    pub collect_hour: u32,
-    pub publish_hour: u32,
+    /// С какой минуты дня по Москве автосбор ищет материал.
+    pub collect_minute: i16,
     pub settings: EditorialSettings,
     pub authors: Vec<String>,
     pub models: Vec<String>,
@@ -115,30 +121,59 @@ pub async fn status(
     llm: &Llm,
     rubric: EditorialRubric,
 ) -> Result<EditorialStatus, ApiError> {
-    let settings = sqlx::query_as(
-        "select mode,author,model,reader,prompt,weekdays from hub.editorial_rubrics where code=$1",
+    let settings: EditorialSettings = sqlx::query_as(
+        "select mode,author,model,reader,prompt,weekdays,publish_minute from hub.editorial_rubrics where code=$1",
     )
     .bind(rubric)
     .fetch_one(db)
     .await?;
     let posts = history::of_rubric(db, rubric).await?;
-    let models = registry::load(db, llm)
-        .await?
+    Ok(EditorialStatus {
+        rubric,
+        collect_minute: rubric.collect_minute(settings.publish_minute),
+        settings,
+        posts,
+        models: models(db, llm).await?,
+        authors: authors(),
+    })
+}
+
+fn authors() -> Vec<String> {
+    Mascot::ALL.map(|m| m.name().to_owned()).to_vec()
+}
+
+async fn models(db: &PgPool, llm: &Llm) -> Result<Vec<String>, ApiError> {
+    let active = registry::load(db, llm).await?;
+    Ok(active
         .config()
         .models
         .iter()
         .map(|m| m.id.clone())
-        .collect();
-    let (collect_hour, publish_hour) = rubric.hours();
-    Ok(EditorialStatus {
-        rubric,
-        collect_hour,
-        publish_hour,
-        settings,
-        posts,
-        models,
-        authors: Mascot::ALL.map(|m| m.name().to_owned()).to_vec(),
-    })
+        .collect())
+}
+
+fn known_author(author: Option<&str>) -> Result<(), ApiError> {
+    if author.is_some_and(|a| Mascot::from_name(a).is_none()) {
+        return Err(ApiError::invalid("unknown author"));
+    }
+    Ok(())
+}
+
+/// Все выбранные модели подключены. Пустые — «без модели».
+async fn known_models(
+    db: &PgPool,
+    llm: &Llm,
+    chosen: impl Iterator<Item = Option<&str>>,
+) -> Result<(), ApiError> {
+    let chosen: Vec<_> = chosen.flatten().collect();
+    if chosen.is_empty() {
+        return Ok(());
+    }
+    let active = registry::load(db, llm).await?;
+    if chosen.iter().any(|id| active.config().model(id).is_none()) {
+        return Err(ApiError::invalid("unknown model"));
+    }
+    Ok(())
 }
 
 pub async fn save(
@@ -148,32 +183,25 @@ pub async fn save(
     actor: &str,
     mut s: EditorialSettings,
 ) -> Result<(), ApiError> {
-    s.weekdays.sort_unstable();
-    s.weekdays.dedup();
+    let days = schedule::valid_days(std::mem::take(&mut s.weekdays));
     if s.prompt.chars().count() > 1200
         || s.prompt.contains('\0')
-        || s.author
-            .as_deref()
-            .is_some_and(|a| Mascot::from_name(a).is_none())
-        || s.weekdays.is_empty()
-        || s.weekdays.iter().any(|d| !(1..=7).contains(d))
+        || !schedule::valid_time(s.publish_minute)
     {
         return Err(ApiError::invalid("invalid editorial settings"));
     }
-    if s.model.is_some() || s.reader.is_some() {
-        let active = registry::load(db, llm).await?;
-        let known = |id: &Option<String>| {
-            id.as_deref()
-                .is_none_or(|id| active.config().model(id).is_some())
-        };
-        if !known(&s.model) || !known(&s.reader) {
-            return Err(ApiError::invalid("unknown model"));
-        }
-    }
+    s.weekdays = days.ok_or_else(|| ApiError::invalid("invalid weekdays"))?;
+    known_author(s.author.as_deref())?;
+    known_models(
+        db,
+        llm,
+        [s.model.as_deref(), s.reader.as_deref()].into_iter(),
+    )
+    .await?;
     let mut tx = db.begin().await?;
     sqlx::query(
         "update hub.editorial_rubrics
-        set mode=$1,author=$2,model=$3,prompt=$4,weekdays=$6,reader=$7,checked_at=null
+        set mode=$1,author=$2,model=$3,prompt=$4,weekdays=$6,reader=$7,publish_minute=$8,checked_at=null
         where code=$5",
     )
     .bind(s.mode)
@@ -183,6 +211,7 @@ pub async fn save(
     .bind(rubric)
     .bind(&s.weekdays)
     .bind(&s.reader)
+    .bind(s.publish_minute)
     .execute(&mut *tx)
     .await?;
     events::audit(
@@ -283,7 +312,7 @@ async fn lock_settings(
     rubric: EditorialRubric,
 ) -> Result<EditorialSettings, sqlx::Error> {
     sqlx::query_as(
-        "select mode,author,model,reader,prompt,weekdays from hub.editorial_rubrics where code=$1 for update",
+        "select mode,author,model,reader,prompt,weekdays,publish_minute from hub.editorial_rubrics where code=$1 for update",
     )
     .bind(rubric)
     .fetch_one(conn)

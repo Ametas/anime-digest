@@ -4,6 +4,7 @@ use super::*;
 use crate::services::{
     channel_posts::{self, Origin},
     channel_runtime::{RETRIES, retry_pause},
+    editorial,
     editorial_flow::Outcome,
 };
 use chrono::{DateTime, Utc};
@@ -33,7 +34,12 @@ fn gave_up(action: &str) -> (&'static str, &'static str) {
 }
 
 /// Сообщение в тему «Редакция · Утренний дайджест» (для теста — в тестовую).
-async fn notice(conn: &mut PgConnection, id: i64, reason: &str) -> Result<(), sqlx::Error> {
+async fn notice(
+    conn: &mut PgConnection,
+    id: i64,
+    reason: &str,
+    detail: &str,
+) -> Result<(), sqlx::Error> {
     let test: bool =
         sqlx::query_scalar("select channel is null from hub.channel_digest where id=$1")
             .bind(id)
@@ -41,7 +47,7 @@ async fn notice(conn: &mut PgConnection, id: i64, reason: &str) -> Result<(), sq
             .await?;
     let data = serde_json::json!({
         "id": id, "revision": 0, "rubric": "morning", "topic": "Утренний дайджест",
-        "test": test, "reason": reason, "detail": "",
+        "test": test, "reason": reason, "detail": detail,
     });
     events::emit(conn, "editorial.notice", None, data).await?;
     Ok(())
@@ -84,6 +90,9 @@ pub(super) async fn settle(
         .bind(message_id)
         .execute(&mut *conn)
         .await?;
+        if action == "reviewing" {
+            approve_auto(conn, id).await?;
+        }
         if let ("publishing", Some(channel)) = (action, channel) {
             channel_posts::record(conn, channel, message_id, Origin::Digest(id)).await?;
         }
@@ -112,9 +121,25 @@ pub(super) async fn settle(
     .execute(&mut *conn)
     .await?;
     if let Some(reason) = reason {
-        notice(conn, id, reason).await?;
+        notice(conn, id, reason, "").await?;
     }
     Ok(true)
+}
+
+/// Режим без одобрения: доставленное превью сразу одобрено, до выхода его можно отклонить.
+async fn approve_auto(conn: &mut PgConnection, id: i64) -> Result<(), ApiError> {
+    let minute: Option<i16> = sqlx::query_scalar(
+        "update hub.channel_digest d set state='approved' from hub.digest_settings s
+        where d.id=$1 and d.state='waiting' and s.auto returning s.publish_minute",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(minute) = minute {
+        notice(conn, id, "digest_auto", &editorial::clock(minute)).await?;
+        wake(conn).await?;
+    }
+    Ok(())
 }
 
 /// Не собралась обложка: пробуем снова с той же паузой, потом сдаёмся.
@@ -135,7 +160,7 @@ pub(super) async fn unprepared(
     .fetch_optional(&mut *conn)
     .await?;
     if matches!(state.as_deref(), Some("failed" | "published")) {
-        notice(conn, id, "digest_preparation").await?;
+        notice(conn, id, "digest_preparation", "").await?;
     }
     Ok(())
 }
@@ -160,13 +185,14 @@ pub(super) async fn expire(conn: &mut PgConnection, now: DateTime<Utc>) -> Resul
     let ids: Vec<i64> = sqlx::query_scalar(
         "update hub.channel_digest set state='expired',cover=null,draft_rows=null
         where channel is not null and message_id is null and state in ('queued','ready','waiting','approved')
-        and (day+case when forced then time '24:00' else time '10:00' end) at time zone 'Europe/Moscow'<=$1 returning id",
+        and (day+case when forced then interval '24 hours'
+            else make_interval(mins=>(select publish_minute+60 from hub.digest_settings)) end) at time zone 'Europe/Moscow'<=$1 returning id",
     )
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
     for id in ids {
-        notice(conn, id, "digest_expired").await?;
+        notice(conn, id, "digest_expired", "").await?;
     }
     Ok(())
 }

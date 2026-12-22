@@ -265,18 +265,23 @@ pub(super) async fn settle(
     Ok(true)
 }
 
+/// «19:05» из минут от полуночи.
+pub(in crate::services) fn clock(minute: i16) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
 /// В режиме `auto` доставленное превью сразу одобрено: до часа публикации модератор может его отклонить или переписать.
 async fn approve_auto(conn: &mut PgConnection, id: i64, revision: i32) -> Result<(), sqlx::Error> {
-    let rubric: Option<EditorialRubric> = sqlx::query_scalar(
+    let minute: Option<i16> = sqlx::query_scalar(
         "update hub.editorial_versions v set state='approved' from hub.editorial_posts p
-        where p.id=v.id and p.auto and v.id=$1 and v.revision=$2 returning p.rubric",
+        where p.id=v.id and p.auto and v.id=$1 and v.revision=$2 returning (select r.publish_minute from hub.editorial_rubrics r where r.code=p.rubric)",
     )
     .bind(id)
     .bind(revision)
     .fetch_optional(&mut *conn)
     .await?;
-    if let Some(rubric) = rubric {
-        let at = format!("{}:00", rubric.hours().1);
+    if let Some(minute) = minute {
+        let at = clock(minute);
         notice(conn, id, revision, Loss::Auto, &at).await?;
         wake(conn).await?;
     }

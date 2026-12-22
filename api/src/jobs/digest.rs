@@ -10,13 +10,14 @@ pub async fn tick(db: &PgPool) -> anyhow::Result<bool> {
     let due=sqlx::query(
         "with clock as (
             select date_bin('5 minutes',now(),timestamptz '2000-01-01 00:00Z') slot,
-                   now() at time zone 'Europe/Moscow' msk
+                   now() at time zone 'Europe/Moscow' msk,
+                   extract(epoch from (now() at time zone 'Europe/Moscow')::time)/60 as minute
          )
          update hub.digest_settings s set last_tick=c.slot from clock c
          where (s.last_tick is null or s.last_tick<c.slot)
            and (exists(select 1 from hub.channel_digest where state in ('queued','preparing','ready') and channel is null)
-                or (s.enabled and c.msk::time>=time '08:40'
-                    and (c.msk::time<time '10:00'
+                or (s.enabled and c.minute>=s.publish_minute-20
+                    and (c.minute<s.publish_minute+60
                          or exists(select 1 from hub.channel_digest d
                                    where d.day=c.msk::date and d.state in ('published','edit_ready','pin','unpin')))))"
     ).execute(&mut *tx).await?.rows_affected()>0;

@@ -1,5 +1,5 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
-use super::{Published, editorial, events, recovery, render, schedule};
+use super::{Published, Window, editorial, events, recovery, render, schedule};
 use crate::services::{
     channel_memory,
     channel_runtime::{self, Kit},
@@ -40,7 +40,10 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     let mut tx = db.begin().await?;
     recovery::overdue(&mut tx).await?;
     recovery::expire(&mut tx, now).await?;
-    let enabled: bool = sqlx::query_scalar("select enabled from hub.digest_settings for update")
+    let (enabled, publish_minute, paused): (bool, i16, bool) = sqlx::query_as(
+        "select enabled,publish_minute,coalesce(paused_until>=$1,false) from hub.digest_settings for update",
+    )
+    .bind(day)
         .fetch_one(&mut *tx)
         .await?;
     // Если бот пропустил событие, повторяем сигнал без повторной сборки.
@@ -49,7 +52,9 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
         .fetch_all(&mut *tx).await? {
         ready(&mut tx,id,revision).await?;
     }
-    let open = enabled && minute >= 520;
+    let window = Window::at(publish_minute);
+    let minute = i32::try_from(minute)?;
+    let open = enabled && minute >= window.preview;
     if let Some(channel) = channel {
         #[derive(sqlx::FromRow)]
         struct Daily {
@@ -68,13 +73,13 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                     d.post.reschedule(&mut tx).await?;
                 }
                 "pin" | "unpin" | "edit_ready" => ready(&mut tx, id, revision).await?,
-                "approved" if d.forced || (540..600).contains(&minute) => {
+                "approved" if d.forced || window.publishing(minute) => {
                     ready(&mut tx, id, revision).await?
                 }
-                "ready" if minute < 600 => ready(&mut tx, id, revision).await?,
+                "ready" if minute < window.close => ready(&mut tx, id, revision).await?,
                 _ => {}
             }
-        } else if open && minute < 600 {
+        } else if open && !paused && minute < window.close {
             let rows = schedule(&mut tx, day).await?;
             if !rows.is_empty() {
                 sqlx::query("insert into hub.channel_digest(day,channel,state,author,caption,draft_rows,previous_id)

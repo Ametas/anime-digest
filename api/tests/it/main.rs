@@ -10,6 +10,7 @@ mod catalog;
 mod catalog_admin;
 mod channel_memory;
 mod channel_posts;
+mod channel_schedule;
 mod common;
 mod csp_reports;
 mod db;

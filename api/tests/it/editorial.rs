@@ -195,6 +195,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
             reader: None,
             prompt: String::new(),
             weekdays: vec![7, today.weekday().number_from_monday() as i16, 7],
+            publish_minute: 960,
         },
     )
     .await
@@ -264,7 +265,8 @@ async fn editorial_endpoints_enforce_roles_and_destination(db: PgPool) {
         assert_eq!(r.status, expected);
         if r.status.is_success() {
             assert_eq!(r.body["rubric"], "binge");
-            assert_eq!(r.body["publish_hour"], 16);
+            assert_eq!(r.body["settings"]["publish_minute"], 960);
+            assert_eq!(r.body["collect_minute"], 780);
         }
     }
     for (token, channel, status) in [
@@ -311,6 +313,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
             reader: None,
             prompt: "Теплее".into(),
             weekdays: vec![6],
+            publish_minute: 960,
         },
     )
     .await
@@ -648,6 +651,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
         reader: None,
         prompt: String::new(),
         weekdays,
+        publish_minute: 960,
     };
     let llm = client();
     let set = |weekdays| {
@@ -659,7 +663,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
             settings(weekdays),
         )
     };
-    for bad in [vec![], vec![0], vec![8]] {
+    for bad in [vec![0], vec![8]] {
         assert_eq!(set(bad).await.unwrap_err().code(), "invalid_payload");
     }
     set(vec![iso % 7 + 1]).await.unwrap();

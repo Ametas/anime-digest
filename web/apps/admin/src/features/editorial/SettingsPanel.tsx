@@ -1,43 +1,36 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, Chip, Field, FormGrid, Panel, Segmented, Select, toast } from '@anime-hub/ui';
+import { Button, Field, FormGrid, Panel, Segmented, Select, SettingRow, toast } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { SureButton } from '../../shared/SureButton';
 import styles from './Editorial.module.css';
+import { toClock, WEEK } from './schedule/plan';
 import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
 
 const NONE = '__none__';
-// Дни по ISO: 1 — понедельник. 2024-01-01 — понедельник, подпись дня берём из даты через `Intl`.
-const WEEK = [1, 2, 3, 4, 5, 6, 7].map((iso) => ({ iso, date: `2024-01-0${iso}` }));
-
 /** Рубрики, которые целиком пишет модель. */
 const written: Rubric[] = ['thoughts', 'recap', 'news', 'details', 'microscope'];
 
 /** Рубрики, для которых модель читает источники: статьи или новости. */
 const reading: Rubric[] = ['news', 'details', 'microscope'];
 
-/** Дни недели, в которые автосбор ищет материал. Последний день снять нельзя: для остановки есть ручной режим. */
-function Weekdays({ value, onChange }: { value: number[]; onChange: (next: number[]) => void }) {
+/** Когда рубрика выходит. Меняется это в расписании канала: там видна вся неделя. */
+function Timing({ data, onSchedule }: { data: EditorialStatus; onSchedule: () => void }) {
   const { t } = useTranslation('admin');
   const { weekday } = useFormat();
+  const { mode, weekdays, publish_minute } = data.settings;
+  const days = weekdays.map((iso) => weekday(WEEK[iso - 1]!.date)).join(', ');
+  const off = mode === 'manual' || weekdays.length === 0;
   return (
-    <div role="group" aria-label={t('editorial.settings.weekdays')} className={`${styles.toggle} ${styles.wide}`}>
-      <span className={styles.hint}>{t('editorial.settings.weekdays')}</span>
-      {WEEK.map(({ iso, date }) => {
-        const on = value.includes(iso);
-        return (
-          <Chip key={iso} pressed={on} disabled={on && value.length === 1}
-            onPressedChange={(next) => onChange(next ? [...value, iso].sort() : value.filter((d) => d !== iso))}>
-            {weekday(date)}
-          </Chip>
-        );
-      })}
-    </div>
+    <SettingRow title={off ? t('editorial.settings.timing.off') : t('editorial.settings.timing.on', { days, at: toClock(publish_minute) })}
+      hint={off ? t('editorial.settings.timing.offHint') : t(`editorial.settings.timing.${mode}`, { from: toClock(data.collect_minute), at: toClock(publish_minute) })}>
+      <Button aria-label={t('editorial.plan.changeLabel')} onClick={onSchedule}>{t('editorial.plan.change')}</Button>
+    </SettingRow>
   );
 }
 
-/** Настройки редакции: режим автосбора, модель и автор (шаблон и маскот дня — пустые значения), подсказка модели. */
-export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Есть ли несохранённые правки: сборка берёт только сохранённое. */ onDirty?: (dirty: boolean) => void }) {
+/** Настройки рубрики: модель и автор (шаблон и маскот дня — пустые значения), подсказка модели. */
+export function SettingsPanel({ data, onDirty, onSchedule }: { data: EditorialStatus; onSchedule: () => void; /** Есть ли несохранённые правки: сборка берёт только сохранённое. */ onDirty?: (dirty: boolean) => void }) {
   const busy = useEditorialBusy();
   const { t } = useTranslation('admin');
   const save = useSaveEditorial(data.rubric);
@@ -53,18 +46,11 @@ export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Е
     : scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint';
   return (
     <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>
-      <p className={styles.hint}>{t(scheduled ? 'editorial.settings.schedule' : 'editorial.note.schedule', { start: data.collect_hour, end: data.publish_hour })}</p>
+      {scheduled ? <Timing data={data} onSchedule={onSchedule} /> : <p className={styles.hint}>{t('editorial.note.schedule', { at: toClock(data.settings.publish_minute) })}</p>}
       <FormGrid aria-label={t(`editorial.rubrics.${data.rubric}`)} onSubmit={(event) => {
         event.preventDefault();
         if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast(t('editorial.settings.saved')); }, onError: () => toast(t('editorial.error')) });
       }} actions={<Button type="submit" variant="fill" disabled={busy} loading={save.isPending}>{t('editorial.settings.save')}</Button>}>
-        {scheduled && <Select label={t('editorial.settings.mode.label')} value={draft.mode}
-          onValueChange={(v) => patch({ mode: v as EditorialSettings['mode'] })}
-          options={[
-            { value: 'moderated', label: t('editorial.settings.mode.moderated') },
-            { value: 'auto', label: t('editorial.settings.mode.auto') },
-            { value: 'manual', label: t('editorial.settings.mode.manual') },
-          ]} />}
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
           onValueChange={(v) => patch({ model: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.model.template') }, ...data.models.map((m) => ({ value: m, label: m }))]} />
@@ -74,12 +60,10 @@ export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Е
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE}
           onValueChange={(v) => patch({ author: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.author.mascot') }, ...data.authors.map((a) => ({ value: a, label: a }))]} />
-        {scheduled && <Weekdays value={draft.weekdays} onChange={(weekdays) => patch({ weekdays })} />}
         <div className={styles.wide}><Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
           value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} /></div>
       </FormGrid>
       <p className={styles.hint}>{t(modelHint)}{reading.includes(data.rubric) && ` ${t('editorial.settings.reader.hint')}`}</p>
-      {scheduled && draft.mode === 'auto' && <p className={styles.warn} role="status">{t('editorial.settings.autoHint', { end: data.publish_hour })}</p>}
     </Panel>
   );
 }
