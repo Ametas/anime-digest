@@ -66,6 +66,15 @@ describe('Select', () => {
     expect(rendered[0]).toHaveAttribute('aria-setsize', '2000');
   });
 
+  it('ширину списка задаёт самое длинное название, даже если его нет в окне', async () => {
+    const long = 'Очень длинное название в самом конце списка';
+    const many = [...Array.from({ length: 500 }, (_, i) => ({ value: String(i), label: `Тайтл ${i}` })), { value: 'long', label: long }];
+    render(<Controlled items={many} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Жанр' }));
+    expect(screen.queryByRole('option', { name: long })).toBeNull();
+    expect(screen.getByText(long)).toBeInTheDocument();
+  });
+
   it('недоступный список не открывается', async () => {
     render(<Select label="Жанр" options={options} value="a" onValueChange={() => {}} disabled />);
     await userEvent.click(screen.getByRole('combobox', { name: 'Жанр' }));

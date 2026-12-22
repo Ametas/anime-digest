@@ -12,5 +12,17 @@ function Demo({ count }: { count: number }) {
 }
 
 export const Basic: StoryObj = { render: () => <Demo count={5} /> };
+/** Длинные названия при узкой кнопке: список шире кнопки, значение переносится, ничего не обрезано. */
+export const LongLabels: StoryObj = {
+  render: () => (
+    <div style={{ width: '14rem' }}>
+      <Select label="Режим" value="b" onValueChange={() => {}} options={[
+        { value: 'a', label: 'Автосбор с модерацией' },
+        { value: 'b', label: 'Вручную (автосбор выключен, выпуски собираются кнопкой)' },
+        { value: 'c', label: 'Автосбор, выходит без проверки' },
+      ]} />
+    </div>
+  ),
+};
 /** Десять тысяч пунктов: в дереве лишь видимое окно, открытие мгновенное, выбранный стоит по центру. */
 export const Virtualized: StoryObj = { render: () => <Demo count={10000} /> };
