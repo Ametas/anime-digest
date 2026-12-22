@@ -124,7 +124,7 @@ pub(super) async fn unprepared(
     revision: i64,
 ) -> Result<(), sqlx::Error> {
     let state: Option<String> = sqlx::query_scalar(concat!(
-        "update hub.channel_digest set state=case when attempts+1>=$3 then 'failed' else 'queued' end,
+        "update hub.channel_digest set state=case when attempts+1<$3 then 'queued' when message_id is not null then 'published' else 'failed' end,
             finished_at=now(),attempts=attempts+1,retry_at=",
         retry_pause!(),
         " where id=$1 and revision=$2 and state='preparing' returning state"
@@ -134,7 +134,7 @@ pub(super) async fn unprepared(
     .bind(RETRIES)
     .fetch_optional(&mut *conn)
     .await?;
-    if state.as_deref() == Some("failed") {
+    if matches!(state.as_deref(), Some("failed" | "published")) {
         notice(conn, id, "digest_preparation").await?;
     }
     Ok(())
@@ -159,7 +159,7 @@ pub(super) async fn overdue(conn: &mut PgConnection) -> Result<(), ApiError> {
 pub(super) async fn expire(conn: &mut PgConnection, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
     let ids: Vec<i64> = sqlx::query_scalar(
         "update hub.channel_digest set state='expired',cover=null,draft_rows=null
-        where channel is not null and state in ('queued','ready','waiting','approved')
+        where channel is not null and message_id is null and state in ('queued','ready','waiting','approved')
         and (day+case when forced then time '24:00' else time '10:00' end) at time zone 'Europe/Moscow'<=$1 returning id",
     )
     .bind(now)

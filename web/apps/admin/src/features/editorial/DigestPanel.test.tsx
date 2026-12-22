@@ -11,7 +11,7 @@ it('позволяет собрать тест при выключенном к�
     ? { enabled: false, test_state: 'queued', preview: 'Новый выпуск' }
     : { enabled: false } }));
   await renderApp(<DigestPanel />);
-  await userEvent.click(await screen.findByRole('combobox', { name: 'Автор' }));
+  await userEvent.click((await screen.findAllByRole('combobox', { name: 'Автор' }))[1]!);
   await userEvent.click(await screen.findByRole('option', { name: 'Ая' }));
   await userEvent.click(screen.getByRole('button', { name: /Собрать и отправить/ }));
   expect(await screen.findByText('Новый выпуск')).toBeVisible();
@@ -37,4 +37,12 @@ it('публикует сегодняшний дайджест вне распи
   expect(calls.some((c) => c.method === 'POST')).toBe(false);
   await userEvent.click(screen.getByRole('button', { name: 'Точно опубликовать в канале?' }));
   expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/v1/admin/channel/digest/publish', body: { author: null } });
+});
+
+it.each([['Обновить расписание', false], ['Переписать реплику', true]] as const)('вышедший дайджест обновляется в канале: %s', async (name, rewrite) => {
+  const calls = stubApi(() => ({ body: { enabled: false, daily_state: 'published' } }));
+  await renderApp(<DigestPanel />);
+  await userEvent.click(await screen.findByRole('button', { name }));
+  expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/v1/admin/channel/digest/update', body: { rewrite } });
+  expect(screen.queryByRole('button', { name: 'Опубликовать сейчас' })).toBeNull();
 });

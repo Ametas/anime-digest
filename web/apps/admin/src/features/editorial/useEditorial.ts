@@ -37,7 +37,7 @@ export function useEditorial(rubric: Rubric) {
   });
 }
 
-const historyKey = [...key, 'history'] as const;
+export const historyKey = [...key, 'history'] as const;
 
 /** История всего канала вместе с утренним дайджестом. Грузится, только когда её открыли. */
 export function useWholeHistory(enabled: boolean) {

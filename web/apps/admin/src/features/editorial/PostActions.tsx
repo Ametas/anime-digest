@@ -4,7 +4,7 @@ import { SureButton } from '../../shared/SureButton';
 import { type EditorialPost, type Rubric, useEditorialBusy, usePublish, useRemove, useWithdraw } from './useEditorial';
 
 /** Действия с версией: «Опубликовать», пока она ждёт решения, «Убрать» из очереди и «Удалить» вышедший пост. Тест убирается сразу, остальное — вторым нажатием. */
-export function PostActions({ post, rubric, full = false }: { post: EditorialPost; rubric: Rubric; /** Открытая карточка: показать и «Опубликовать» с «Удалить», в строке таблицы только «Убрать». */ full?: boolean }) {
+export function PostActions({ post, rubric = 'binge', full = false }: { post: EditorialPost; /** У дайджеста её нет: удаление идёт по номеру сообщения, а рубрика нужна только для ответа ручки. */ rubric?: Rubric; /** Открытая карточка: показать и «Опубликовать» с «Удалить», в строке таблицы только «Убрать». */ full?: boolean }) {
   const { t } = useTranslation('admin');
   const withdraw = useWithdraw(rubric);
   const release = usePublish(rubric);

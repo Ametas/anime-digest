@@ -5,7 +5,7 @@ use crate::{
     http::extract::ApiJson,
     services::channel_digest::{
         self as digest, DigestPublish, DigestReply, DigestRequest, DigestSettings, DigestStatus,
-        DigestTest,
+        DigestTest, DigestUpdate,
     },
     state::AppState,
 };
@@ -41,6 +41,16 @@ pub async fn publish(
 ) -> Result<Json<DigestStatus>, ApiError> {
     let channel = crate::services::editorial::channel(&s.config);
     digest::publish(&s.db, &p.name, body, channel).await?;
+    get(State(s)).await
+}
+#[utoipa::path(post,path="/v1/admin/channel/digest/update",operation_id="admin_update_digest",tag="admin",security(("service_token"=[])),request_body=DigestUpdate,responses((status=200,body=DigestStatus),(status=403,body=Problem),(status=409,body=Problem)))]
+pub async fn update(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(body): ApiJson<DigestUpdate>,
+) -> Result<Json<DigestStatus>, ApiError> {
+    let channel = crate::services::editorial::channel(&s.config);
+    digest::update(&s.db, &p.name, body, channel).await?;
     get(State(s)).await
 }
 #[utoipa::path(post,path="/v1/channel/digest",operation_id="digest_exchange",tag="bots",security(("service_token"=[])),request_body=DigestRequest,responses((status=200,body=DigestReply),(status=400,body=Problem),(status=403,body=Problem)))]

@@ -40,6 +40,12 @@ pub struct DigestPublish {
     /// Автор, если выпуск ещё не собран; пусто — маскот дня.
     pub author: Option<String>,
 }
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DigestUpdate {
+    /// Написать реплику заново; иначе обновляется только расписание.
+    pub rewrite: bool,
+}
 #[derive(Deserialize, ToSchema)]
 pub struct DigestRequest {
     pub action: String,
@@ -193,14 +199,17 @@ pub async fn publish(
             (select message_id from hub.channel_digest where channel=$2 and day<$1
              and message_id is not null and state<>'rejected' order by day desc limit 1))
          on conflict (day) where channel is not null do update set forced=true,attempts=0,retry_at=null,message_id=null,
+            author=case when d.state in ('queued','rejected','expired','failed') then coalesce($4,d.author) else d.author end,
             state=case when d.state in ('ready','waiting','approved') then 'approved'
                 when d.state='preparing' then d.state else 'queued' end
          where d.state in ('queued','preparing','ready','waiting','approved','rejected','expired','failed')
+            and (d.message_id is null or d.state='rejected')
          returning id,revision,state",
     )
     .bind(day)
     .bind(channel)
     .bind(author.unwrap_or_else(|| Mascot::of_day(day).name()))
+    .bind(author)
     .fetch_optional(&mut *tx)
     .await?;
     let Some((id, revision, state)) = row else {
@@ -223,6 +232,86 @@ pub async fn publish(
     wake(&mut tx).await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Обновляет сегодняшний вышедший дайджест прямо в канале: расписание сразу, а с `rewrite` ещё и реплику.
+pub async fn update(
+    db: &PgPool,
+    actor: &str,
+    body: DigestUpdate,
+    channel: Option<i64>,
+) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    let post: Option<Published> = sqlx::query_as(
+        "select id,day,revision,author,markdown,remark from hub.channel_digest
+         where channel=$1 and day=(now() at time zone 'Europe/Moscow')::date and state='published' and message_id is not null for update",
+    )
+    .bind(channel)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(post) = post else {
+        return Err(ApiError::Conflict("no published digest today".into()));
+    };
+    if body.rewrite {
+        sqlx::query("update hub.channel_digest set state='queued',attempts=0,retry_at=null,draft_rows=null where id=$1")
+            .bind(post.id)
+            .execute(&mut *tx)
+            .await?;
+    } else if !post.reschedule(&mut tx).await? {
+        return Err(ApiError::Conflict("schedule has not changed".into()));
+    }
+    // правка уйдёт и ночью, и при выключенном расписании
+    sqlx::query("update hub.channel_digest set forced=true where id=$1")
+        .bind(post.id)
+        .execute(&mut *tx)
+        .await?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "digest.update",
+        "channel",
+        "morning",
+        None,
+        Some(serde_json::json!(body)),
+    )
+    .await?;
+    wake(&mut tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Дайджест, который уже стоит в канале.
+#[derive(FromRow)]
+struct Published {
+    id: i64,
+    day: NaiveDate,
+    revision: i64,
+    author: String,
+    markdown: Option<String>,
+    remark: Option<String>,
+}
+
+impl Published {
+    /// Ставит правку в очередь, если расписание изменилось. Реплика прежняя.
+    async fn reschedule(&self, conn: &mut PgConnection) -> Result<bool, ApiError> {
+        let rows = schedule(conn, self.day).await?;
+        let edition = render(self.day, &self.author, &rows, self.remark.as_deref());
+        if rows.is_empty()
+            || self.markdown.is_none()
+            || self.markdown.as_ref() == Some(&edition.markdown)
+        {
+            return Ok(false);
+        }
+        sqlx::query("update hub.channel_digest set state='edit_ready',caption=$2,markdown=$3,revision=revision+1 where id=$1")
+            .bind(self.id)
+            .bind(edition.plain)
+            .bind(edition.markdown)
+            .execute(&mut *conn)
+            .await?;
+        ready(conn, self.id, self.revision + 1).await?;
+        Ok(true)
+    }
 }
 
 pub async fn exchange(db: &PgPool, r: DigestRequest) -> Result<DigestReply, ApiError> {
