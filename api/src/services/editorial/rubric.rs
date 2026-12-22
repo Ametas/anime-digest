@@ -50,10 +50,10 @@ impl EditorialRubric {
         self,
         conn: &mut PgConnection,
         day: NaiveDate,
-        test: bool,
+        target: Target,
     ) -> Result<Option<Snapshot>, sqlx::Error> {
         match self {
-            Self::Binge => binge::collect(conn, day, test).await,
+            Self::Binge => binge::collect(conn, day, target).await,
         }
     }
     pub(super) async fn prepare(

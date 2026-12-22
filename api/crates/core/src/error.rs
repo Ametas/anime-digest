@@ -43,6 +43,8 @@ pub enum ApiError {
     NotFound(String),
     #[error("{0}")]
     Conflict(String),
+    #[error("editorial edition already exists for this day")]
+    EditorialAlreadyExists,
     #[error("you already have an active auto-renewing subscription for this plan")]
     AlreadySubscribed,
     #[error("feature {feature} is not available on the current plan")]
@@ -86,6 +88,7 @@ impl ApiError {
             ApiError::InvalidPayload(_) => "invalid_payload",
             ApiError::NotFound(_) => "not_found",
             ApiError::Conflict(_) => "conflict",
+            ApiError::EditorialAlreadyExists => "editorial_already_exists",
             ApiError::AlreadySubscribed => "already_subscribed",
             ApiError::AccountBlocked => "account_blocked",
             ApiError::LoginRejected { .. } => "login_rejected",
@@ -106,7 +109,9 @@ impl ApiError {
             | ApiError::AccountBlocked => StatusCode::FORBIDDEN,
             ApiError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
             ApiError::NotFound(_) => StatusCode::NOT_FOUND,
-            ApiError::Conflict(_) | ApiError::AlreadySubscribed => StatusCode::CONFLICT,
+            ApiError::Conflict(_)
+            | ApiError::EditorialAlreadyExists
+            | ApiError::AlreadySubscribed => StatusCode::CONFLICT,
             ApiError::LimitExceeded { .. } | ApiError::RateLimited { .. } => {
                 StatusCode::TOO_MANY_REQUESTS
             }
@@ -122,7 +127,7 @@ impl ApiError {
             ApiError::Forbidden(_) => "Forbidden",
             ApiError::InvalidPayload(_) => "Invalid request",
             ApiError::NotFound(_) => "Not found",
-            ApiError::Conflict(_) => "Conflict",
+            ApiError::Conflict(_) | ApiError::EditorialAlreadyExists => "Conflict",
             ApiError::AlreadySubscribed => "Already subscribed",
             ApiError::AccountBlocked => "Account is blocked",
             ApiError::LoginRejected { .. } => "Login rejected",
