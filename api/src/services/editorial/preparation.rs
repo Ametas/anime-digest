@@ -86,6 +86,8 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                     and (checked_at is null or checked_at<=$1::timestamptz-interval '15 minutes')
                     and not exists(select from hub.editorial_posts
                         where rubric=$3 and day=$2 and channel is not null and closed_at is null)
+                    and not exists(select from hub.editorial_versions v join hub.editorial_posts p using(id)
+                        where p.rubric=$3 and p.day=$2 and p.channel is not null and v.reason='withdrawn')
                     and (select count(*) from hub.editorial_posts
                         where rubric=$3 and day=$2 and channel is not null)<$4
                     returning mode,model,author,prompt,weekdays",
@@ -168,6 +170,8 @@ pub(super) struct Job {
     pub facts: serde_json::Value,
     pub note: String,
     pub previous: Option<String>,
+    /// Текст прошлого поста этого автора в рубрике, включая тесты.
+    pub last: Option<String>,
     pub model: Option<String>,
     pub prompt: String,
     pub day: NaiveDate,
@@ -198,7 +202,8 @@ impl Job {
 
     /// Запасная реплика: меняется и от выпуска к выпуску, и при правке.
     pub fn fallback(&self, author: Mascot) -> &'static str {
-        lines::fallback(self.rubric, author, self.id + i64::from(self.revision))
+        let turn = self.id + i64::from(self.revision);
+        lines::fallback(self.rubric, author, turn, self.last.as_deref())
     }
 
     /// Выбранная в настройках модель, если она настроена.
@@ -267,7 +272,10 @@ pub async fn prepare_one(
         or (state='preparing' and started_at<now()-interval '2 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
         returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
-        (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous",
+        (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous,
+        (select c.caption from hub.editorial_versions c join hub.editorial_posts cp using(id)
+            where cp.rubric=p.rubric and c.author=v.author and c.caption<>'' and (c.id,c.revision)<>(v.id,v.revision)
+            order by c.created_at desc,c.id desc limit 1) as last",
     )
     .bind(codes)
     .fetch_optional(db)

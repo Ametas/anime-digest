@@ -60,6 +60,29 @@ pub async fn note(
 }
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct EditorialWithdraw {
+    pub id: i64,
+    pub revision: i32,
+}
+#[utoipa::path(post,path="/v1/admin/editorial/withdraw",operation_id="admin_editorial_withdraw",tag="admin",params(Selection),security(("service_token"=[])),request_body=EditorialWithdraw,responses((status=200,body=EditorialStatus),(status=403,body=Problem),(status=404,body=Problem),(status=409,body=Problem)))]
+pub async fn withdraw(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiQuery(q): ApiQuery<Selection>,
+    ApiJson(b): ApiJson<EditorialWithdraw>,
+) -> Result<Json<EditorialStatus>, ApiError> {
+    editorial::withdraw(
+        &s.db,
+        &p.name,
+        q.rubric.unwrap_or_default(),
+        b.id,
+        b.revision,
+    )
+    .await?;
+    get(State(s), ApiQuery(q)).await
+}
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditorialTopicVerdict {
     pub approve: bool,
 }

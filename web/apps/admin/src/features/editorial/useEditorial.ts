@@ -70,6 +70,18 @@ export function useSendNote() {
   });
 }
 
+/** Убирает версию из очереди. Если её уже забрали в отправку, показываем свежее состояние. */
+export function useWithdraw(rubric: Rubric) {
+  const client = useQueryClient();
+  return useMutation({
+    ...mutation,
+    mutationFn: async ({ id, revision }: Pick<EditorialPost, 'id' | 'revision'>) =>
+      (await adminApi.POST('/v1/admin/editorial/withdraw', { body: { id, revision }, params: params(rubric) })).data!,
+    onSuccess: useUpdate(),
+    onError: () => client.invalidateQueries({ queryKey: rubricKey(rubric), exact: true }),
+  });
+}
+
 const topicsKey = (rubric: Rubric) => [...key, 'topics', rubric] as const;
 
 /** Запас тем рубрики: новые готовит фоновая очередь, поэтому после просьбы ждём их опросом. */

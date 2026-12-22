@@ -30,6 +30,8 @@ pub(super) enum Loss {
     Auto,
     /// Наступил день выпуска, а одобренной темы нет.
     Topic,
+    /// Администратор убрал выпуск из очереди.
+    Withdrawn,
 }
 
 impl Loss {
@@ -46,6 +48,7 @@ impl Loss {
             Loss::Poll => "poll",
             Loss::Auto => "auto",
             Loss::Topic => "topic",
+            Loss::Withdrawn => "withdrawn",
         }
     }
 }
@@ -131,6 +134,54 @@ pub(super) async fn fail(
     .await?;
     close(conn, id).await?;
     notice(conn, id, revision, loss, "").await
+}
+
+/// Убирает версию из очереди по просьбе администратора. Тайтлы и тема возвращаются в отбор, но сам автосбор в этот день нового выпуска не
+/// начнёт: иначе убранное вернулось бы через четверть часа.
+pub async fn withdraw(
+    db: &PgPool,
+    actor: &str,
+    rubric: EditorialRubric,
+    id: i64,
+    revision: i32,
+) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    let state: EditorialState = sqlx::query_scalar(
+        "select v.state from hub.editorial_versions v join hub.editorial_posts p using(id)
+        where v.id=$1 and v.revision=$2 and p.rubric=$3 for update of v",
+    )
+    .bind(id)
+    .bind(revision)
+    .bind(rubric)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("edition is not found".into()))?;
+    if !flow::withdrawable(state) {
+        return Err(ApiError::Conflict("edition is not in the queue".into()));
+    }
+    sqlx::query(
+        "update hub.editorial_versions set state='rejected',cover=null,reason=$3
+        where id=$1 and revision=$2",
+    )
+    .bind(id)
+    .bind(revision)
+    .bind(Loss::Withdrawn.code())
+    .execute(&mut *tx)
+    .await?;
+    close(&mut tx, id).await?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "editorial.withdraw",
+        "post",
+        &id.to_string(),
+        None,
+        Some(serde_json::json!({"revision":revision})),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Итог отправки. `message_id` — сообщение Telegram при успехе.

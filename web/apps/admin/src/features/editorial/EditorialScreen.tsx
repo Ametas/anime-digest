@@ -45,7 +45,7 @@ export function EditorialScreen() {
         <SettingsPanel key={rubric} data={q.data} />
         {withTopics.includes(rubric) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
         {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />}
-        <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} />
+        <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} rubric={rubric} />
       </>}
     </>
   );

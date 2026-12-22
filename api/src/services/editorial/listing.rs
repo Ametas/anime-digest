@@ -52,11 +52,50 @@ impl Listing<'_> {
             cover: Some(cover?),
             plain,
             rich,
-            generated: remark.is_some(),
+            generated: remark.is_some() || titles.iter().any(|t| t.blurb.is_some()),
             remark,
             essay: None,
             facts: Some(serde_json::json!(Facts { theme, titles })),
         })
+    }
+}
+
+/// Что в посте не от модели: иначе запасной текст не отличить от написанного. `None` — всё написала модель или рубрика без списка.
+pub(super) fn written(
+    rubric: EditorialRubric,
+    facts: &serde_json::Value,
+    model: Option<&str>,
+    remarked: bool,
+) -> Option<String> {
+    use EditorialRubric::{Binge, Focus, Hidden, Weekend};
+    if !matches!(rubric, Binge | Focus | Hidden | Weekend) {
+        return None;
+    }
+    let Some(model) = model else {
+        return Some(
+            "⚠️ Модель для рубрики не выбрана: реплика запасная, описания из каталога.".into(),
+        );
+    };
+    let titles = Facts::read(facts).ok()?.titles;
+    let own = titles.iter().filter(|t| t.blurb.is_some()).count();
+    let catalogue = titles
+        .iter()
+        .filter(|t| t.about.is_some() && t.blurb.is_none())
+        .count();
+    match (remarked, catalogue) {
+        (true, 0) => None,
+        (false, 0) => Some(format!(
+            "⚠️ Реплика запасная: {model} не ответила или ответ не прошёл проверку."
+        )),
+        (true, n) => Some(format!(
+            "⚠️ Описаний из каталога: {n}. Ответ {model} для них не прошёл проверку."
+        )),
+        (false, _) if own == 0 => Some(format!(
+            "⚠️ {model} не ответила или ответ не прошёл проверку: реплика запасная, описания из каталога."
+        )),
+        (false, n) => Some(format!(
+            "⚠️ Реплика запасная, описаний из каталога: {n}. Остальное написала {model}."
+        )),
     }
 }
 
@@ -99,6 +138,32 @@ impl Post<'_> {
 #[cfg(test)]
 mod tests {
     use super::{super::titles::tests::title, *};
+
+    #[test]
+    fn the_moderator_learns_what_the_model_did_not_write() {
+        use EditorialRubric::{Focus, News};
+        let note = |own: usize, model, remarked| {
+            let mut titles = vec![title("Первый"), title("Второй")];
+            for t in titles.iter_mut().take(own) {
+                t.blurb = Some(blurbs::Blurb {
+                    author: "Ая".into(),
+                    text: "Своё.".into(),
+                });
+            }
+            let facts = serde_json::json!(Facts {
+                theme: None,
+                titles
+            });
+            written(Focus, &facts, model, remarked).unwrap_or_default()
+        };
+        assert_eq!(note(2, Some("m"), true), "");
+        assert!(note(0, None, false).contains("не выбрана"));
+        assert!(note(0, Some("m"), false).contains("m не ответила"));
+        assert!(note(2, Some("m"), false).contains("Реплика запасная: m"));
+        assert!(note(1, Some("m"), true).contains("из каталога: 1."));
+        assert!(note(1, Some("m"), false).contains("запасная, описаний из каталога: 1"));
+        assert_eq!(written(News, &serde_json::json!({}), None, false), None);
+    }
 
     #[test]
     fn cards_are_separated_and_the_note_and_signature_close_the_post() {

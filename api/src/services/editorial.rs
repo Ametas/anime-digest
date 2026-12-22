@@ -57,6 +57,7 @@ pub use facts::EditorialFact;
 pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
+pub use recovery::withdraw;
 pub use research::Research;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -85,9 +86,15 @@ pub struct EditorialPost {
     pub caption: String,
     pub state: EditorialState,
     pub created_at: DateTime<Utc>,
+    /// Текст написала модель, а не шаблон.
     pub generated: bool,
+    /// Модель, которой поручен текст; пусто — без модели.
+    pub model: Option<String>,
+    /// Версию ещё можно убрать из очереди.
+    #[sqlx(skip)]
+    pub removable: bool,
     pub message_id: Option<i32>,
-    /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.
+    /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
     pub reason: Option<String>,
 }
 #[derive(Serialize, ToSchema)]
@@ -118,15 +125,20 @@ pub async fn status(
     .bind(rubric)
     .fetch_one(db)
     .await?;
-    let posts = sqlx::query_as(
+    let mut posts: Vec<EditorialPost> = sqlx::query_as(
         "select v.id,v.revision,p.day,p.channel is null as test,v.author,
-        v.caption,v.state,v.created_at,v.generated,v.message_id,v.reason
+        v.caption,v.state,v.created_at,v.generated,v.message_id,v.reason,
+        -- свой пост без пересказа модели не отдаётся
+        case when p.facts->>'voice'='false' then null else v.model end as model
         from hub.editorial_versions v join hub.editorial_posts p using(id)
         where p.rubric=$1 order by v.created_at desc,v.id desc,v.revision desc limit 100",
     )
     .bind(rubric)
     .fetch_all(db)
     .await?;
+    for p in &mut posts {
+        p.removable = super::editorial_flow::withdrawable(p.state);
+    }
     let models = registry::load(db, llm)
         .await?
         .config()

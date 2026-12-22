@@ -1390,6 +1390,46 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/withdraw:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_withdraw
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialWithdraw'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/features:
     get:
       tags:
@@ -8894,6 +8934,7 @@ components:
       - state
       - created_at
       - generated
+      - removable
       properties:
         author:
           type: string
@@ -8907,6 +8948,7 @@ components:
           format: date
         generated:
           type: boolean
+          description: Текст написала модель, а не шаблон.
         id:
           type: integer
           format: int64
@@ -8915,11 +8957,19 @@ components:
           - integer
           - 'null'
           format: int32
+        model:
+          type:
+          - string
+          - 'null'
+          description: Модель, которой поручен текст; пусто — без модели.
         reason:
           type:
           - string
           - 'null'
-          description: 'Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.'
+          description: 'Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.'
+        removable:
+          type: boolean
+          description: Версию ещё можно убрать из очереди.
         revision:
           type: integer
           format: int32
@@ -9217,6 +9267,19 @@ components:
             type: integer
             format: int32
           description: Голоса по вариантам в порядке опроса.
+      additionalProperties: false
+    EditorialWithdraw:
+      type: object
+      required:
+      - id
+      - revision
+      properties:
+        id:
+          type: integer
+          format: int64
+        revision:
+          type: integer
+          format: int32
       additionalProperties: false
     Entitlements:
       type: object

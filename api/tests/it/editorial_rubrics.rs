@@ -980,3 +980,87 @@ async fn a_slow_topic_search_does_not_hold_editions(db: PgPool) {
     assert!(wait("select bool_and(state in ('ready','failed')) from hub.editorial_versions").await);
     worker.abort();
 }
+
+/// Администратор убирает выпуск из очереди: тайтлы свободны, автосбор его не возвращает, вручную собрать можно.
+#[sqlx::test]
+async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
+    shelf(&db, "action", 200..210, 7.5, 1000).await;
+    schedule(&db, "hidden", "moderated").await;
+    let hidden = EditorialRubric::Hidden;
+    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    let posts = || async {
+        status(&db, &super::editorial::client(), hidden)
+            .await
+            .unwrap()
+            .posts
+    };
+    let queued = posts().await.remove(0);
+    assert!(queued.removable && queued.state == EditorialState::Queued);
+    // чужая рубрика и чужая версия не подходят
+    for (rubric, revision) in [(EditorialRubric::Binge, 1), (hidden, 2)] {
+        let err = withdraw(&db, "admin", rubric, queued.id, revision)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "not_found");
+    }
+    withdraw(&db, "admin", hidden, queued.id, 1).await.unwrap();
+    let gone = posts().await.remove(0);
+    assert_eq!(
+        (gone.state, gone.reason.as_deref(), gone.removable),
+        (EditorialState::Rejected, Some("withdrawn"), false)
+    );
+    let items: i64 = sqlx::query_scalar("select count(*) from hub.editorial_items")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(items, 0);
+    let err = withdraw(&db, "admin", hidden, queued.id, 1)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "conflict");
+    // автосбор в этот день не настаивает
+    sqlx::query("update hub.editorial_rubrics set checked_at=null")
+        .execute(&db)
+        .await
+        .unwrap();
+    refresh(&db, Some(CHANNEL), at(13)).await.unwrap();
+    assert_eq!(posts().await.len(), 1);
+    // а человек может собрать заново; то, что уже отправляется, убрать нельзя
+    let task = picks(&db, hidden, false).await.unwrap();
+    let err = withdraw(&db, "admin", hidden, task.id, 1)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "conflict");
+    assert!(send(&db, req("reviewing", task.id, 1, 7)).await);
+    withdraw(&db, "admin", hidden, task.id, 1).await.unwrap();
+    // кнопки под прежним превью больше не действуют
+    assert!(!send(&db, req("publish", task.id, 1, 7)).await);
+}
+
+/// Без модели запасная реплика не повторяется в двух выпусках подряд, а модератор видит, что текст запасной.
+#[sqlx::test]
+async fn template_remarks_do_not_repeat_and_are_marked(db: PgPool) {
+    shelf(&db, "action", 200..230, 7.5, 1000).await;
+    sqlx::query("update hub.editorial_rubrics set author='Рэй' where code='hidden'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut last = String::new();
+    for _ in 0..3 {
+        let t = picks(&db, EditorialRubric::Hidden, true).await.unwrap();
+        assert!(
+            t.evidence
+                .unwrap()
+                .contains("Модель для рубрики не выбрана")
+        );
+        let remark = t.markdown.split("\n\n").nth(2).unwrap().to_owned();
+        assert_ne!(remark, last);
+        last = remark;
+        assert!(send(&db, req("testing", t.id, 1, 7)).await);
+        // номера выпусков через один дают одну и ту же очередь
+        sqlx::query("select nextval(pg_get_serial_sequence('hub.editorial_posts','id'))")
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+}
