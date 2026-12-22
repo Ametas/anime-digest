@@ -9,16 +9,25 @@ use chrono::Timelike;
 const AUTO_TRIES: i64 = 3;
 
 /// `site` — публичный адрес сайта для ссылок на тайтлы (`https://host`); без него посты выходят без ссылок.
-pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>, site: Option<String>) {
-    let kit = Kit::new(site);
+pub async fn run(
+    db: PgPool,
+    llm: Llm,
+    channel: Option<i64>,
+    site: Option<String>,
+    research: Research,
+) {
+    let mut kit = Kit::new(site);
+    kit.research = Some(research);
     channel_runtime::run(db, llm, kit, channel, "editorial_queue", refresh, prepare).await
 }
 
 async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
     let busy = prepare_one(db, llm, kit.bin, kit.site.as_deref()).await?;
     if !busy {
-        // темы предлагаем, когда выпусков в очереди нет
-        propose_topics(db, llm).await?;
+        // запас тем пополняем, когда выпусков в очереди нет
+        if let Some(research) = &kit.research {
+            replenish(db, llm, research).await?;
+        }
     }
     Ok(busy)
 }
@@ -76,6 +85,21 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     Ok(())
 }
 
+/// Сколько новостей и своих постов в неделю остаётся сверх постоянной сетки. План — 17–18 публикаций: 7 дайджестов, 7 вечерних рубрик,
+/// «Залпом» и две дневные, то есть около двух с половиной постов в день.
+const EXTRA_PER_WEEK: i64 = 2;
+
+async fn week_is_full(conn: &mut PgConnection, day: NaiveDate) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "select count(*)>=$2 from hub.editorial_posts where rubric in ('news','note') and channel is not null
+        and closed_at is null and date_trunc('week',day)=date_trunc('week',$1::date)",
+    )
+    .bind(day)
+    .bind(EXTRA_PER_WEEK)
+    .fetch_one(conn)
+    .await
+}
+
 async fn collect_auto(
     conn: &mut PgConnection,
     rubric: EditorialRubric,
@@ -83,6 +107,9 @@ async fn collect_auto(
     channel: i64,
     s: &EditorialSettings,
 ) -> Result<(), sqlx::Error> {
+    if rubric == EditorialRubric::News && week_is_full(conn, day).await? {
+        return Ok(());
+    }
     let made = enqueue(conn, rubric, day, Target::Live(channel), s).await?;
     if let Some(id) = made {
         sqlx::query("update hub.editorial_posts set auto=$2 where id=$1")
@@ -90,7 +117,10 @@ async fn collect_auto(
             .bind(s.mode == EditorialMode::Auto)
             .execute(conn)
             .await?;
-    } else if rubric == EditorialRubric::Thoughts {
+    } else if matches!(
+        rubric,
+        EditorialRubric::Thoughts | EditorialRubric::Microscope
+    ) {
         // напоминаем раз в день
         let first = sqlx::query(
             "update hub.editorial_rubrics set reminded_on=$2 where code=$1 and reminded_on is distinct from $2",
@@ -110,7 +140,7 @@ async fn collect_auto(
 pub(super) struct Job {
     id: i64,
     pub revision: i32,
-    rubric: EditorialRubric,
+    pub rubric: EditorialRubric,
     started_at: DateTime<Utc>,
     pub author: String,
     pub facts: serde_json::Value,
@@ -129,6 +159,8 @@ pub(super) struct Edition {
     pub generated: bool,
     /// Реплика модели для памяти автора; без неё в посте стоит запасная.
     pub remark: Option<String>,
+    /// Снимок, дополненный при подготовке (факты новости).
+    pub facts: Option<serde_json::Value>,
 }
 
 impl Job {
@@ -236,6 +268,13 @@ pub async fn prepare_one(
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 1 {
+        if let Some(facts) = edition.facts {
+            sqlx::query("update hub.editorial_posts set facts=$2 where id=$1")
+                .bind(job.id)
+                .bind(facts)
+                .execute(&mut *tx)
+                .await?;
+        }
         if ready {
             delivery::ready(&mut tx, job.id, job.revision).await?;
         } else {

@@ -192,6 +192,10 @@ func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apicl
 	if msg == nil || msg.ID <= 0 {
 		return 0, 0, errors.New("missing editorial message id")
 	}
+	// Канал цитат не видит, даже если API пришлёт их по ошибке.
+	if t.Evidence != nil && t.State != apiclient.EditorialStatePublishing {
+		d.sendEvidence(ctx, tg, params, msg.ID, *t.Evidence)
+	}
 	if t.Poll == nil {
 		return msg.ID, 0, nil
 	}

@@ -2,7 +2,7 @@
 //! Закрывает рубрики, для которых нет проверенного источника фактов: особенности тайтлов, разборы и новости.
 use super::{
     preparation::{Edition, Job},
-    rubric::{Check, Snapshot},
+    rubric::Snapshot,
     titles::{Facts, Title, editorial_title_cols},
     *,
 };
@@ -19,7 +19,7 @@ pub enum NoteSection {
 }
 
 impl NoteSection {
-    fn cover(self) -> [&'static str; 2] {
+    pub(super) fn cover(self) -> [&'static str; 2] {
         match self {
             Self::Details => ["Особенности", "тайтлов"],
             Self::Microscope => ["Аниме", "под микроскопом"],
@@ -197,6 +197,7 @@ pub(super) async fn prepare(
         rich,
         generated: told.is_some(),
         remark: None,
+        facts: None,
     })
 }
 
@@ -234,23 +235,6 @@ fn render(
     plain.push_str(&format!("\n\n{sign}"));
     rich.push_str(&format!("\n\n{table}"));
     (plain, rich)
-}
-
-/// Пост снимается, только если прикреплённый тайтл скрыли.
-pub(super) async fn recheck(conn: &mut PgConnection, id: i64) -> Result<Check, sqlx::Error> {
-    let ids = Facts::load(conn, id).await?.ids();
-    let visible: i64 = sqlx::query_scalar(concat!(
-        "select count(*) from catalog.titles t where t.id=any($1) and ",
-        visible!("t")
-    ))
-    .bind(&ids)
-    .fetch_one(conn)
-    .await?;
-    Ok(if visible == ids.len() as i64 {
-        Check::Valid
-    } else {
-        Check::Invalid
-    })
 }
 
 #[cfg(test)]

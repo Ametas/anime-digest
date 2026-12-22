@@ -315,6 +315,26 @@ impl Post<'_> {
     }
 }
 
+/// Сверка поста с прикреплённым тайтлом или без него: снимается, только если тайтл скрыли.
+pub(super) async fn still_visible(
+    conn: &mut PgConnection,
+    id: i64,
+) -> Result<rubric::Check, sqlx::Error> {
+    let ids = Facts::load(conn, id).await?.ids();
+    let visible: i64 = sqlx::query_scalar(concat!(
+        "select count(*) from catalog.titles t where t.id=any($1) and ",
+        visible!("t")
+    ))
+    .bind(&ids)
+    .fetch_one(conn)
+    .await?;
+    Ok(if visible == ids.len() as i64 {
+        rubric::Check::Valid
+    } else {
+        rubric::Check::Invalid
+    })
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;

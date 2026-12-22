@@ -5,7 +5,7 @@ use anime_mascots::Mascot::{self, *};
 pub(super) fn fallback(rubric: EditorialRubric, author: Mascot, turn: i64) -> &'static str {
     let pair = match (rubric, author) {
         // текст пишет владелец или модель целиком, реплики нет
-        (Note | Recap | Thoughts, _) => [""; 2],
+        (Details | Microscope | News | Note | Recap | Thoughts, _) => [""; 2],
         (Binge, Aya) => [
             "Только одну серию перед сном? Конечно, я тебе верю.",
             "Ждать следующую серию больше не придётся. Какое оправдание придумаешь теперь?",
@@ -82,7 +82,7 @@ mod tests {
     fn every_line_is_short_and_the_pair_alternates() {
         for &rubric in EditorialRubric::ALL
             .iter()
-            .filter(|r| !matches!(r, Note | Recap | Thoughts))
+            .filter(|r| matches!(r, Binge | Focus | Hidden | Weekend))
         {
             for m in Mascot::ALL {
                 let (a, b) = (fallback(rubric, m, 1), fallback(rubric, m, 2));

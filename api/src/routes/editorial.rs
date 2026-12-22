@@ -63,27 +63,35 @@ pub async fn note(
 pub struct EditorialTopicVerdict {
     pub approve: bool,
 }
-#[utoipa::path(get,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
-pub async fn topics(State(s): State<AppState>) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
-    Ok(Json(editorial::topics(&s.db).await?))
+#[utoipa::path(get,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics",tag="admin",params(Selection),security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
+pub async fn topics(
+    State(s): State<AppState>,
+    ApiQuery(q): ApiQuery<Selection>,
+) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
+    Ok(Json(
+        editorial::topics(&s.db, q.rubric.unwrap_or(EditorialRubric::Thoughts)).await?,
+    ))
 }
-#[utoipa::path(post,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics_more",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem),(status=409,body=Problem)))]
+#[utoipa::path(post,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics_more",tag="admin",params(Selection),security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem),(status=409,body=Problem)))]
 pub async fn more_topics(
     State(s): State<AppState>,
     Extension(p): Extension<Principal>,
+    ApiQuery(q): ApiQuery<Selection>,
 ) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
-    editorial::want_topics(&s.db, &p.name).await?;
-    topics(State(s)).await
+    let rubric = q.rubric.unwrap_or(EditorialRubric::Thoughts);
+    editorial::want_topics(&s.db, rubric, &p.name).await?;
+    topics(State(s), ApiQuery(q)).await
 }
-#[utoipa::path(put,path="/v1/admin/editorial/topics/{id}",operation_id="admin_editorial_topic",tag="admin",params(("id"=i64,Path)),security(("service_token"=[])),request_body=EditorialTopicVerdict,responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
+#[utoipa::path(put,path="/v1/admin/editorial/topics/{id}",operation_id="admin_editorial_topic",tag="admin",params(("id"=i64,Path),Selection),security(("service_token"=[])),request_body=EditorialTopicVerdict,responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
 pub async fn topic(
     State(s): State<AppState>,
     Extension(p): Extension<Principal>,
     ApiPath(id): ApiPath<i64>,
+    ApiQuery(q): ApiQuery<Selection>,
     ApiJson(body): ApiJson<EditorialTopicVerdict>,
 ) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
     editorial::decide_topic(&s.db, &p.name, id, body.approve).await?;
-    topics(State(s)).await
+    topics(State(s), ApiQuery(q)).await
 }
 
 /// Обмен рубрики доступен только announcer и только для настроенного канала.

@@ -148,3 +148,52 @@ func TestVotesSurviveALostAcknowledgement(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Цитаты приходят ответом на превью и никогда не попадают в канал.
+func TestEvidenceStaysInModeration(t *testing.T) {
+	cache := testRedis(t)
+	key := "announcer:topic:-7:news:reviewing"
+	cache.Set(t.Context(), key, 31, 0)
+	t.Cleanup(func() { cache.Del(context.Background(), key) })
+	for _, state := range []apiclient.EditorialState{apiclient.EditorialStateReviewing, apiclient.EditorialStatePublishing} {
+		var evidence []string
+		d, tg := editorialPair(t, func(http.ResponseWriter, *http.Request) {}, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+				if r.FormValue("chat_id") != "-7" || r.FormValue("message_thread_id") != "31" || !strings.Contains(r.FormValue("reply_parameters"), `"message_id":50`) || !strings.Contains(r.FormValue("link_preview_options"), "true") {
+					t.Errorf("wrong evidence %v", r.Form)
+				}
+				evidence = append(evidence, r.FormValue("text"))
+			}
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":50}}`)
+		})
+		d.cache = cache
+		quotes := "Цитаты"
+		id, _, err := d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 1, Revision: 1, Rubric: "news", Topic: "Новости", State: state, Markdown: "x", CoverBase64: "YWJj", Evidence: &quotes})
+		if err != nil || id != 50 {
+			t.Fatal(id, err)
+		}
+		if want := state == apiclient.EditorialStateReviewing; (len(evidence) == 1) != want {
+			t.Errorf("%s: %q", state, evidence)
+		}
+	}
+}
+
+func TestTopicCardShowsOptionsOrFacts(t *testing.T) {
+	var poll, scope topicEvent
+	if err := json.Unmarshal([]byte(`{"id":1,"rubric":"thoughts","topic":"Мысли вслух","question":"Опенинг?","angle":"Спор","options":["Да","Нет"],"facts":[],"source":null}`), &poll); err != nil {
+		t.Fatal(err)
+	}
+	if got := poll.text(); got != "Тема · Мысли вслух\n\nОпенинг?\n\nСпор\n\n• Да\n• Нет" {
+		t.Errorf("%q", got)
+	}
+	if err := json.Unmarshal([]byte(`{"id":2,"rubric":"microscope","topic":"Под микроскопом","question":"Кадры","angle":"Почему","options":[],"facts":[{"fact":"Факт","quote":"q"}],"source":"https://source.example"}`), &scope); err != nil {
+		t.Fatal(err)
+	}
+	if got := scope.text(); !strings.HasSuffix(got, "• Факт\n\nhttps://source.example") {
+		t.Errorf("%q", got)
+	}
+	scope.Angle = strings.Repeat("я", 5000)
+	if n := len([]rune(scope.text())); n != telegramText {
+		t.Errorf("длина %d", n)
+	}
+}

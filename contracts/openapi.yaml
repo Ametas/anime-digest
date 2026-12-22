@@ -1270,6 +1270,12 @@ paths:
       tags:
       - admin
       operationId: admin_editorial_topics
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       responses:
         '200':
           content:
@@ -1289,6 +1295,12 @@ paths:
       tags:
       - admin
       operationId: admin_editorial_topics_more
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       responses:
         '200':
           content:
@@ -1321,6 +1333,11 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       requestBody:
         content:
           application/json:
@@ -8732,6 +8749,17 @@ components:
       properties:
         accepted:
           type: boolean
+    EditorialFact:
+      type: object
+      required:
+      - fact
+      - quote
+      properties:
+        fact:
+          type: string
+        quote:
+          type: string
+          description: Дословный отрывок источника, на котором держится факт.
     EditorialGenerate:
       type: object
       required:
@@ -8902,8 +8930,11 @@ components:
       type: string
       enum:
       - binge
+      - details
       - focus
       - hidden
+      - microscope
+      - news
       - note
       - recap
       - thoughts
@@ -9011,6 +9042,11 @@ components:
           description: 'Выйдет сам: кнопка «По расписанию» не нужна.'
         cover_base64:
           type: string
+        evidence:
+          type:
+          - string
+          - 'null'
+          description: 'Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.'
         id:
           type: integer
           format: int64
@@ -9040,14 +9076,21 @@ components:
       type: object
       required:
       - id
+      - rubric
       - question
       - angle
       - options
       - state
+      - facts
       properties:
         angle:
           type: string
           description: 'О чём рассуждать: угол зрения для маскота.'
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialFact'
+          description: Факты с цитатами; у «Мыслей вслух» их нет.
         id:
           type: integer
           format: int64
@@ -9057,9 +9100,21 @@ components:
             type: string
         question:
           type: string
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        source:
+          type:
+          - string
+          - 'null'
+          description: Статья, из которой взяты факты.
         state:
           type: string
-          description: '`proposed` — ждёт решения, `approved` — ждёт своего четверга.'
+          description: '`proposed` — ждёт решения, `approved` — ждёт своего дня.'
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
     EditorialTopicRequest:
       type: object
       required:

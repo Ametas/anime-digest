@@ -33,6 +33,8 @@ pub struct EditorialTask {
     pub auto: bool,
     /// Опрос отдельным сообщением вслед за постом.
     pub poll: Option<EditorialPoll>,
+    /// Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.
+    pub evidence: Option<String>,
     /// Пост канала, на который отвечает публикация.
     pub reply_to: Option<i32>,
     pub markdown: String,
@@ -115,6 +117,9 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             actions: rubric.actions(&facts).iter().map(|a| (*a).into()).collect(),
             auto,
             poll: thoughts::poll(rubric, &facts),
+            evidence: (next != EditorialState::Publishing)
+                .then(|| stories::evidence(rubric, &facts))
+                .flatten(),
             reply_to: (next == EditorialState::Publishing)
                 .then(|| thoughts::reply_to(rubric, &facts))
                 .flatten(),

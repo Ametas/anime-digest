@@ -73,10 +73,12 @@ pub(super) async fn collect(
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
     let test = !matches!(target, Target::Live(_));
-    Ok(topics::next(conn, test).await?.map(|topic| Snapshot {
-        topic: Some(topic.id),
-        ..Snapshot::new(vec![], serde_json::json!(Thought { topic }))
-    }))
+    Ok(topics::next(conn, EditorialRubric::Thoughts, test)
+        .await?
+        .map(|topic| Snapshot {
+            topic: Some(topic.id),
+            ..Snapshot::new(vec![], serde_json::json!(Thought { topic }))
+        }))
 }
 
 /// Последний опубликованный за неделю пост с опросом, на который ещё не отвечали.
@@ -190,19 +192,22 @@ pub async fn save_votes(
 #[error("the model gave no usable text")]
 pub(super) struct NoVoice;
 
-async fn compose(
+pub(super) async fn compose(
     db: &PgPool,
     llm: &Llm,
     job: &Job,
     task: &str,
     facts: String,
+    fits: impl Fn(&str) -> bool,
 ) -> anyhow::Result<String> {
     let author = job.mascot()?;
     let (llm, model) = job.model(db, llm).await.ok_or(NoVoice)?;
     // вторая попытка: ответ мог не пройти проверку длины или чисел
     for _ in 0..2 {
         if let Some(text) =
-            channel_voice::essay(&llm, &model, author, &job.prompt, task, &facts, &job.note).await
+            channel_voice::essay(&llm, &model, author, &job.prompt, task, &facts, &job.note)
+                .await
+                .filter(|t| fits(t))
         {
             return Ok(text);
         }
@@ -219,7 +224,7 @@ pub(super) async fn prepare(
     let Thought { topic } = Thought::deserialize(&job.facts)?;
     let facts = format!("Тема: {}\nВ чём спор: {}", topic.question, topic.angle);
     let cover = titles::cover(bin, job.mascot()?, ["Мысли", "вслух"], &topic.question, &[]);
-    let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts));
+    let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts, |_| true));
     let options = topic
         .options
         .iter()
@@ -252,7 +257,7 @@ pub(super) async fn prepare_recap(
         &recap.topic.question,
         &[],
     );
-    let (cover, text) = tokio::join!(cover, compose(db, llm, job, REACT, facts));
+    let (cover, text) = tokio::join!(cover, compose(db, llm, job, REACT, facts, |_| true));
     let mut plain = results.join("\n");
     let mut rich = results
         .iter()
@@ -304,6 +309,7 @@ fn layout(
         rich: format!("{rich}\n\n{table}"),
         generated: true,
         remark: None,
+        facts: None,
     })
 }
 

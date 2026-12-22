@@ -241,13 +241,16 @@ func (e EditorialMode) Valid() bool {
 
 // Defines values for EditorialRubric.
 const (
-	EditorialRubricBinge    EditorialRubric = "binge"
-	EditorialRubricFocus    EditorialRubric = "focus"
-	EditorialRubricHidden   EditorialRubric = "hidden"
-	EditorialRubricNote     EditorialRubric = "note"
-	EditorialRubricRecap    EditorialRubric = "recap"
-	EditorialRubricThoughts EditorialRubric = "thoughts"
-	EditorialRubricWeekend  EditorialRubric = "weekend"
+	EditorialRubricBinge      EditorialRubric = "binge"
+	EditorialRubricDetails    EditorialRubric = "details"
+	EditorialRubricFocus      EditorialRubric = "focus"
+	EditorialRubricHidden     EditorialRubric = "hidden"
+	EditorialRubricMicroscope EditorialRubric = "microscope"
+	EditorialRubricNews       EditorialRubric = "news"
+	EditorialRubricNote       EditorialRubric = "note"
+	EditorialRubricRecap      EditorialRubric = "recap"
+	EditorialRubricThoughts   EditorialRubric = "thoughts"
+	EditorialRubricWeekend    EditorialRubric = "weekend"
 )
 
 // Valid indicates whether the value is a known member of the EditorialRubric enum.
@@ -255,9 +258,15 @@ func (e EditorialRubric) Valid() bool {
 	switch e {
 	case EditorialRubricBinge:
 		return true
+	case EditorialRubricDetails:
+		return true
 	case EditorialRubricFocus:
 		return true
 	case EditorialRubricHidden:
+		return true
+	case EditorialRubricMicroscope:
+		return true
+	case EditorialRubricNews:
 		return true
 	case EditorialRubricNote:
 		return true
@@ -409,22 +418,22 @@ func (e Mood) Valid() bool {
 
 // Defines values for NoteSection.
 const (
-	Details    NoteSection = "details"
-	Microscope NoteSection = "microscope"
-	News       NoteSection = "news"
-	Other      NoteSection = "other"
+	NoteSectionDetails    NoteSection = "details"
+	NoteSectionMicroscope NoteSection = "microscope"
+	NoteSectionNews       NoteSection = "news"
+	NoteSectionOther      NoteSection = "other"
 )
 
 // Valid indicates whether the value is a known member of the NoteSection enum.
 func (e NoteSection) Valid() bool {
 	switch e {
-	case Details:
+	case NoteSectionDetails:
 		return true
-	case Microscope:
+	case NoteSectionMicroscope:
 		return true
-	case News:
+	case NoteSectionNews:
 		return true
-	case Other:
+	case NoteSectionOther:
 		return true
 	default:
 		return false
@@ -1588,6 +1597,14 @@ type EditorialAccepted struct {
 	Accepted bool `json:"accepted"`
 }
 
+// EditorialFact defines model for EditorialFact.
+type EditorialFact struct {
+	Fact string `json:"fact"`
+
+	// Quote Дословный отрывок источника, на котором держится факт.
+	Quote string `json:"quote"`
+}
+
 // EditorialGenerate defines model for EditorialGenerate.
 type EditorialGenerate struct {
 	Day  *openapi_types.Date `json:"day"`
@@ -1701,11 +1718,14 @@ type EditorialTask struct {
 	Actions []string `json:"actions"`
 
 	// Auto Выйдет сам: кнопка «По расписанию» не нужна.
-	Auto        bool           `json:"auto"`
-	CoverBase64 string         `json:"cover_base64"`
-	Id          int64          `json:"id"`
-	Markdown    string         `json:"markdown"`
-	Poll        *EditorialPoll `json:"poll"`
+	Auto        bool   `json:"auto"`
+	CoverBase64 string `json:"cover_base64"`
+
+	// Evidence Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт.
+	Evidence *string        `json:"evidence"`
+	Id       int64          `json:"id"`
+	Markdown string         `json:"markdown"`
+	Poll     *EditorialPoll `json:"poll"`
 
 	// ReplyTo Пост канала, на который отвечает публикация.
 	ReplyTo  *int32          `json:"reply_to"`
@@ -1718,13 +1738,21 @@ type EditorialTask struct {
 // EditorialTopic defines model for EditorialTopic.
 type EditorialTopic struct {
 	// Angle О чём рассуждать: угол зрения для маскота.
-	Angle    string   `json:"angle"`
-	Id       int64    `json:"id"`
-	Options  []string `json:"options"`
-	Question string   `json:"question"`
+	Angle string `json:"angle"`
 
-	// State `proposed` — ждёт решения, `approved` — ждёт своего четверга.
-	State string `json:"state"`
+	// Facts Факты с цитатами; у «Мыслей вслух» их нет.
+	Facts    []EditorialFact `json:"facts"`
+	Id       int64           `json:"id"`
+	Options  []string        `json:"options"`
+	Question string          `json:"question"`
+	Rubric   EditorialRubric `json:"rubric"`
+
+	// Source Статья, из которой взяты факты.
+	Source *string `json:"source"`
+
+	// State `proposed` — ждёт решения, `approved` — ждёт своего дня.
+	State   string `json:"state"`
+	TitleId *int64 `json:"title_id"`
 }
 
 // EditorialTopicRequest defines model for EditorialTopicRequest.
@@ -4791,6 +4819,21 @@ type AdminEditorialGenerateParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
 }
 
+// AdminEditorialTopicsParams defines parameters for AdminEditorialTopics.
+type AdminEditorialTopicsParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminEditorialTopicsMoreParams defines parameters for AdminEditorialTopicsMore.
+type AdminEditorialTopicsMoreParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminEditorialTopicParams defines parameters for AdminEditorialTopic.
+type AdminEditorialTopicParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
 // PaymentsListParams defines parameters for PaymentsList.
 type PaymentsListParams struct {
 	// Status `all` (по умолчанию), `paid`, `refunded`, `failed`.
@@ -5889,18 +5932,18 @@ type ClientInterface interface {
 	AdminEditorialNote(ctx context.Context, body AdminEditorialNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
-	AdminEditorialTopics(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopicsMore performs a POST /v1/admin/editorial/topics (the `AdminEditorialTopicsMore` operationId) request.
-	AdminEditorialTopicsMore(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminEditorialTopicsMore(ctx context.Context, params *AdminEditorialTopicsMoreParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopicWithBody performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request,
 	// with any type of body and a specified content type.
-	AdminEditorialTopicWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminEditorialTopicWithBody(ctx context.Context, id int64, params *AdminEditorialTopicParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopic performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AdminEditorialTopic(ctx context.Context, id int64, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminEditorialTopic(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
@@ -8274,8 +8317,8 @@ func (c *Client) AdminEditorialNote(ctx context.Context, body AdminEditorialNote
 }
 
 // AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
-func (c *Client) AdminEditorialTopics(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminEditorialTopicsRequest(c.Server)
+func (c *Client) AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialTopicsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8287,8 +8330,8 @@ func (c *Client) AdminEditorialTopics(ctx context.Context, reqEditors ...Request
 }
 
 // AdminEditorialTopicsMore performs a POST /v1/admin/editorial/topics (the `AdminEditorialTopicsMore` operationId) request.
-func (c *Client) AdminEditorialTopicsMore(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminEditorialTopicsMoreRequest(c.Server)
+func (c *Client) AdminEditorialTopicsMore(ctx context.Context, params *AdminEditorialTopicsMoreParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialTopicsMoreRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8301,8 +8344,8 @@ func (c *Client) AdminEditorialTopicsMore(ctx context.Context, reqEditors ...Req
 
 // AdminEditorialTopicWithBody performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AdminEditorialTopicWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminEditorialTopicRequestWithBody(c.Server, id, contentType, body)
+func (c *Client) AdminEditorialTopicWithBody(ctx context.Context, id int64, params *AdminEditorialTopicParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialTopicRequestWithBody(c.Server, id, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8315,8 +8358,8 @@ func (c *Client) AdminEditorialTopicWithBody(ctx context.Context, id int64, cont
 
 // AdminEditorialTopic performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AdminEditorialTopic(ctx context.Context, id int64, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminEditorialTopicRequest(c.Server, id, body)
+func (c *Client) AdminEditorialTopic(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialTopicRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13724,7 +13767,7 @@ func NewAdminEditorialNoteRequestWithBody(server string, contentType string, bod
 }
 
 // NewAdminEditorialTopicsRequest constructs an http.Request for the AdminEditorialTopics method
-func NewAdminEditorialTopicsRequest(server string) (*http.Request, error) {
+func NewAdminEditorialTopicsRequest(server string, params *AdminEditorialTopicsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -13740,6 +13783,33 @@ func NewAdminEditorialTopicsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -13751,7 +13821,7 @@ func NewAdminEditorialTopicsRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminEditorialTopicsMoreRequest constructs an http.Request for the AdminEditorialTopicsMore method
-func NewAdminEditorialTopicsMoreRequest(server string) (*http.Request, error) {
+func NewAdminEditorialTopicsMoreRequest(server string, params *AdminEditorialTopicsMoreParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -13769,6 +13839,33 @@ func NewAdminEditorialTopicsMoreRequest(server string) (*http.Request, error) {
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -13778,18 +13875,18 @@ func NewAdminEditorialTopicsMoreRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminEditorialTopicRequest calls the generic AdminEditorialTopic builder with application/json body
-func NewAdminEditorialTopicRequest(server string, id int64, body AdminEditorialTopicJSONRequestBody) (*http.Request, error) {
+func NewAdminEditorialTopicRequest(server string, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAdminEditorialTopicRequestWithBody(server, id, "application/json", bodyReader)
+	return NewAdminEditorialTopicRequestWithBody(server, id, params, "application/json", bodyReader)
 }
 
 // NewAdminEditorialTopicRequestWithBody constructs an http.Request for the AdminEditorialTopic method, with any body, and a specified content type
-func NewAdminEditorialTopicRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+func NewAdminEditorialTopicRequestWithBody(server string, id int64, params *AdminEditorialTopicParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -13812,6 +13909,33 @@ func NewAdminEditorialTopicRequestWithBody(server string, id int64, contentType 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -21722,22 +21846,22 @@ type ClientWithResponsesInterface interface {
 	// AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminEditorialTopicsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsResponse, error)
+	AdminEditorialTopicsWithResponse(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsResponse, error)
 
 	// AdminEditorialTopicsMoreWithResponse performs a POST /v1/admin/editorial/topics (the `AdminEditorialTopicsMore` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminEditorialTopicsMoreWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsMoreResponse, error)
+	AdminEditorialTopicsMoreWithResponse(ctx context.Context, params *AdminEditorialTopicsMoreParams, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsMoreResponse, error)
 
 	// AdminEditorialTopicWithBodyWithResponse performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminEditorialTopicWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error)
+	AdminEditorialTopicWithBodyWithResponse(ctx context.Context, id int64, params *AdminEditorialTopicParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error)
 
 	// AdminEditorialTopicWithResponse performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AdminEditorialTopicWithResponse(ctx context.Context, id int64, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error)
+	AdminEditorialTopicWithResponse(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error)
 
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
@@ -35838,8 +35962,8 @@ func (c *ClientWithResponses) AdminEditorialNoteWithResponse(ctx context.Context
 // AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminEditorialTopicsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsResponse, error) {
-	rsp, err := c.AdminEditorialTopics(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminEditorialTopicsWithResponse(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsResponse, error) {
+	rsp, err := c.AdminEditorialTopics(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -35849,8 +35973,8 @@ func (c *ClientWithResponses) AdminEditorialTopicsWithResponse(ctx context.Conte
 // AdminEditorialTopicsMoreWithResponse performs a POST /v1/admin/editorial/topics (the `AdminEditorialTopicsMore` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminEditorialTopicsMoreWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsMoreResponse, error) {
-	rsp, err := c.AdminEditorialTopicsMore(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminEditorialTopicsMoreWithResponse(ctx context.Context, params *AdminEditorialTopicsMoreParams, reqEditors ...RequestEditorFn) (*AdminEditorialTopicsMoreResponse, error) {
+	rsp, err := c.AdminEditorialTopicsMore(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -35861,8 +35985,8 @@ func (c *ClientWithResponses) AdminEditorialTopicsMoreWithResponse(ctx context.C
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminEditorialTopicWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error) {
-	rsp, err := c.AdminEditorialTopicWithBody(ctx, id, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AdminEditorialTopicWithBodyWithResponse(ctx context.Context, id int64, params *AdminEditorialTopicParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error) {
+	rsp, err := c.AdminEditorialTopicWithBody(ctx, id, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -35871,8 +35995,8 @@ func (c *ClientWithResponses) AdminEditorialTopicWithBodyWithResponse(ctx contex
 
 // AdminEditorialTopicWithResponse performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminEditorialTopicWithResponse(ctx context.Context, id int64, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error) {
-	rsp, err := c.AdminEditorialTopic(ctx, id, body, reqEditors...)
+func (c *ClientWithResponses) AdminEditorialTopicWithResponse(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error) {
+	rsp, err := c.AdminEditorialTopic(ctx, id, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

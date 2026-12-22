@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
-    ListEntry, ListStatus, NameEntry, NameKind, Page, Provider, ProviderError, ProviderSettings,
-    ReleaseStatus, SourceTitle, read_json, story, text::clean_description, types::canonical_kind,
+    ListEntry, ListStatus, NameEntry, NameKind, NewsItem, Page, Provider, ProviderError,
+    ProviderSettings, ReleaseStatus, SourceTitle, read_json, story, text::clean_description,
+    types::canonical_kind,
 };
 
 const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
@@ -35,20 +36,26 @@ impl ShikimoriProvider {
         })
     }
 
-    async fn graphql(&self, call: Call, args: &str) -> Result<Page<SourceTitle>, ProviderError> {
+    /// Запрос GraphQL: общий для всех выборок разбор статуса и учёт отказов.
+    async fn query(&self, call: Call, query: &str) -> Result<Value, ProviderError> {
         let url = format!("{}/api/graphql", self.settings.base_url);
-        let body = json!({ "query": format!("{{ animes({args}) {{ {FIELDS} }} }}") });
+        let body = json!({ "query": query });
         let response = self
             .gate
             .execute(call.class, call.wait, || self.http.post(&url).json(&body))
             .await?;
-        let status = response.status();
-        if !status.is_success() {
-            let msg = format!("status {status}");
+        if !response.status().is_success() {
+            let msg = format!("status {}", response.status());
             self.gate.report_failure(&msg).await;
             return Err(ProviderError::Unavailable(msg));
         }
-        let json = read_json(&self.gate, response).await?;
+        read_json(&self.gate, response).await
+    }
+
+    async fn graphql(&self, call: Call, args: &str) -> Result<Page<SourceTitle>, ProviderError> {
+        let json = self
+            .query(call, &format!("{{ animes({args}) {{ {FIELDS} }} }}"))
+            .await?;
         match parse_page(&json, &self.settings.base_url) {
             Ok(page) => Ok(page),
             Err(e) => {
@@ -68,22 +75,11 @@ impl ShikimoriProvider {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let url = format!("{}/api/graphql", self.settings.base_url);
         let query = format!(
             "{{ animes(ids: {}, limit: {PAGE}, censored: false) {{ id kind related {{ relationKind anime {{ id }} }} }} }}",
             gql_string(&ids.join(","))
         );
-        let body = json!({ "query": query });
-        let response = self
-            .gate
-            .execute(call.class, call.wait, || self.http.post(&url).json(&body))
-            .await?;
-        if !response.status().is_success() {
-            let msg = format!("status {}", response.status());
-            self.gate.report_failure(&msg).await;
-            return Err(ProviderError::Unavailable(msg));
-        }
-        let json = read_json(&self.gate, response).await?;
+        let json = self.query(call, &query).await?;
         parse_story_nodes(&json).map_err(ProviderError::BadResponse)
     }
 
@@ -123,6 +119,38 @@ impl ShikimoriProvider {
         }
         read_json(&self.gate, response).await
     }
+}
+
+/// Ответ `/api/topics?forum=news` → записи, привязанные к аниме. Записи о манге, ранобэ и без привязки пропускаем.
+pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
+    let list = json.as_array().ok_or("news is not an array")?;
+    Ok(list
+        .iter()
+        .filter(|t| t["linked_type"] == "Anime")
+        .filter_map(|t| {
+            let id = t["id"].as_i64()?;
+            Some(NewsItem {
+                id,
+                title: t["topic_title"].as_str()?.trim().to_owned(),
+                body: clean_description(t["body"].as_str()?),
+                tags: t["tags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(str::to_lowercase))
+                    .collect(),
+                anime_id: t["linked_id"].as_i64()?.to_string(),
+                comments: t["comments_count"]
+                    .as_i64()
+                    .and_then(|n| n.try_into().ok())
+                    .unwrap_or(0),
+                url: format!("{base}/forum/news/{id}"),
+                at: DateTime::parse_from_rfc3339(t["created_at"].as_str()?)
+                    .ok()?
+                    .with_timezone(&Utc),
+            })
+        })
+        .collect())
 }
 
 fn gql_string(s: &str) -> String {
@@ -360,6 +388,31 @@ impl Provider for ShikimoriProvider {
     }
 
     /// «С этим смотрят»: REST `GET /api/animes/{id}/similar`, массив тайтлов в порядке Shikimori.
+    async fn news(&self, call: Call) -> Result<Vec<NewsItem>, ProviderError> {
+        let query = [("forum", "news".into()), ("limit", "30".into())];
+        let json = self.get_json(call, "/api/topics", &query).await?;
+        parse_news(&json, &self.settings.base_url).map_err(ProviderError::BadResponse)
+    }
+
+    async fn articles(&self, call: Call, external_id: &str) -> Result<Vec<String>, ProviderError> {
+        let ids = clean_ids(&[external_id.to_owned()]);
+        let Some(id) = ids.first() else {
+            return Err(ProviderError::NotFound);
+        };
+        let query = format!(
+            "{{ animes(ids: {}, limit: 1, censored: false) {{ externalLinks {{ kind url }} }} }}",
+            gql_string(id)
+        );
+        let json = self.query(call, &query).await?;
+        let links = json["data"]["animes"][0]["externalLinks"].as_array();
+        Ok(links
+            .into_iter()
+            .flatten()
+            .filter(|l| l["kind"] == "wikipedia")
+            .filter_map(|l| l["url"].as_str().map(str::to_owned))
+            .collect())
+    }
+
     async fn similar(&self, call: Call, external_id: &str) -> Result<Vec<String>, ProviderError> {
         if external_id.is_empty() || !external_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err(ProviderError::NotFound);
@@ -912,5 +965,24 @@ mod tests {
             ]),
             ["21", "z5"]
         );
+    }
+
+    #[test]
+    fn news_keep_only_anime_records_without_markup() {
+        let raw = json!([
+            {"id": 5, "topic_title": "Анонс «X»", "linked_type": "Anime", "linked_id": 63751, "comments_count": 38,
+             "body": "Сериал «[anime=63751]Кресло[/anime]» получит [b]второй сезон[/b].\n\n[replies=143]",
+             "tags": ["Аниме", "анонс"], "created_at": "2026-12-21T11:28:43.300+03:00"},
+            {"id": 6, "topic_title": "Манга", "linked_type": "Manga", "linked_id": 1, "body": "x", "created_at": "2026-12-21T11:28:43+03:00"},
+            {"id": 7, "topic_title": "Без привязки", "linked_type": null, "body": "x", "created_at": "2026-12-21T11:28:43+03:00"},
+        ]);
+        let news = parse_news(&raw, "https://source.example").unwrap();
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].body, "Сериал «Кресло» получит второй сезон.");
+        assert_eq!((news[0].anime_id.as_str(), news[0].comments), ("63751", 38));
+        assert_eq!(news[0].tags, ["аниме", "анонс"]);
+        assert_eq!(news[0].url, "https://source.example/forum/news/5");
+        assert_eq!(news[0].at.to_rfc3339(), "2026-12-21T08:28:43.300+00:00");
+        assert!(parse_news(&json!({}), "x").is_err());
     }
 }

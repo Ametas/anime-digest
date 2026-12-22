@@ -9,6 +9,10 @@
 
 .topics { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
 
+.facts { display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: 0.8125rem; line-height: 1.45; }
+
+.facts q { display: block; color: var(--muted); }
+
 .topic { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 
 .post { display: flex; flex-direction: column; gap: 12px; }

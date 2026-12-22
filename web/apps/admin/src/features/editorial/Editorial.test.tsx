@@ -18,12 +18,16 @@ const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise
 /** Рубрика, с которой должны уходить запросы. */
 let rubricSeen = 'binge';
 let topicsNow: EditorialTopic[] = [];
+const topicsSeen: string[] = [];
 const verdictMock = vi.fn<(id: number, approve: boolean) => void>();
 
 vi.mock('../../api', () => ({
   adminApi: {
     GET: async (path: string, { params, signal }: Request & { signal: AbortSignal }) => {
-      if (path === '/v1/admin/editorial/topics') return { data: topicsNow };
+      if (path === '/v1/admin/editorial/topics') {
+        topicsSeen.push(params.query.rubric);
+        return { data: topicsNow };
+      }
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
       return { data: await fetchMock(signal) };
@@ -173,7 +177,7 @@ describe('свой пост', () => {
 
 describe('темы «Мыслей вслух»', () => {
   const data: EditorialStatus = { ...base, rubric: 'thoughts', settings: { ...base.settings, model: 'gpt/mini' } };
-  const topic = (id: number, state = 'proposed'): EditorialTopic => ({ id, question: `Тема ${id}?`, angle: 'Спор', options: ['Да', 'Нет'], state });
+  const topic = (id: number, state = 'proposed'): EditorialTopic => ({ id, rubric: 'thoughts', question: `Тема ${id}?`, angle: 'Спор', options: ['Да', 'Нет'], state, facts: [], source: null, title_id: null });
 
   it('владелец берёт или отклоняет тему, одобренную можно только отклонить', async () => {
     topicsNow = [topic(1, 'approved'), topic(2)];
@@ -195,11 +199,21 @@ describe('темы «Мыслей вслух»', () => {
     const view = await renderApp(<TopicsPanel data={data} />);
     await screen.findByText('Свободных тем нет');
     await userEvent.click(screen.getByRole('button', { name: 'Предложить ещё' }));
-    expect(await screen.findByText(/Модель придумывает темы/)).toBeInTheDocument();
+    expect(await screen.findByText(/Модель готовит темы/)).toBeInTheDocument();
     view.unmount();
     await renderApp(<TopicsPanel data={{ ...data, settings: base.settings }} />);
     expect(screen.getByRole('button', { name: 'Предложить ещё' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(/Выберите модель/);
+  });
+
+  it('у темы по статье видны факты, цитаты и источник', async () => {
+    topicsNow = [{ ...topic(3), rubric: 'microscope', options: [], facts: [{ fact: 'Кадров меньше', quote: 'fewer frames' }], source: 'https://source.example/a' }];
+    await renderApp(<TopicsPanel data={{ ...data, rubric: 'microscope' }} />);
+    const facts = await screen.findByRole('list', { name: 'Факты с цитатами' });
+    expect(facts).toHaveTextContent('Кадров меньше');
+    expect(facts).toHaveTextContent('fewer frames');
+    expect(screen.getByRole('link', { name: /Открыть статью/ })).toHaveAttribute('href', 'https://source.example/a');
+    expect(topicsSeen.at(-1)).toBe('microscope');
   });
 
   it('режим без одобрения предупреждает, что пост выйдет сам', async () => {

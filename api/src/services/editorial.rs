@@ -1,15 +1,19 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
 mod binge;
+mod facts;
 mod focus;
 mod lines;
 mod note;
 mod picks;
 mod posters;
 mod recovery;
+mod research;
 mod rubric;
+mod stories;
 mod thoughts;
 mod titles;
 mod topics;
+mod wikipedia;
 pub use super::editorial_flow::EditorialState;
 pub use rubric::EditorialRubric;
 #[derive(
@@ -46,14 +50,17 @@ use crate::{
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange};
+pub use facts::EditorialFact;
 pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
+pub use research::Research;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 pub use thoughts::{EditorialPoll, save_votes};
-pub use topics::{EditorialTopic, decide_topic, propose_topics, topics, want_topics};
+pub use topics::{EditorialTopic, decide_topic, replenish, topics, want_topics};
 use utoipa::ToSchema;
+pub use wikipedia::Wikipedia;
 
 #[derive(Serialize, Deserialize, FromRow, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -319,6 +326,14 @@ async fn insert(
             .bind(snapshot.topic)
             .execute(&mut *conn)
             .await?;
+        if let Some((provider, news)) = snapshot.news {
+            sqlx::query("update hub.editorial_news set post_id=$1 where provider=$2 and id=$3")
+                .bind(id)
+                .bind(provider)
+                .bind(news)
+                .execute(&mut *conn)
+                .await?;
+        }
     }
     sqlx::query(
         "insert into hub.editorial_versions(id,revision,author,model,prompt) values($1,1,$2,$3,$4)",
