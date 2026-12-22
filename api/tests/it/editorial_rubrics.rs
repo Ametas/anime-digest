@@ -123,7 +123,7 @@ async fn hidden_gems_are_well_rated_but_not_popular(db: PgPool) {
     assert!(shown(&t, &popular).is_empty() && shown(&t, &unknown).is_empty());
     assert!(
         t.markdown
-            .contains("<td align=\"center\">2010 · 12 эп.</td><td align=\"center\">≈ 4 ч 48 мин</td><td align=\"center\">★ 7.5</td>")
+            .contains("<tr><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 48 мин</td><td align=\"center\">★ 7.5</td>")
     );
 }
 
