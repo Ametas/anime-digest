@@ -1984,7 +1984,7 @@ export interface components {
             step: components["schemas"]["EditorialSearchStep"];
         };
         /** @enum {string} */
-        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull" | "unread";
+        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull" | "known" | "unread";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
@@ -2895,7 +2895,13 @@ export interface components {
         RubricOutlook: {
             /** @description Без модели выпуск не соберётся: запасного текста нет. */
             needs_model: boolean;
+            /**
+             * Format: int64
+             * @description Предложенные темы, которые ждут решения владельца.
+             */
+            proposed?: number | null;
             rubric: components["schemas"]["EditorialRubric"];
+            search?: components["schemas"]["EditorialSearchState"] | null;
             /** Format: int32 */
             standard_minute: number;
             standard_weekdays: number[];
@@ -2913,6 +2919,13 @@ export interface components {
             /** Format: int32 */
             publish_minute: number;
             rubric: components["schemas"]["EditorialRubric"];
+            /** @description Темы идут в запас без одобрения владельца. */
+            topics_auto: boolean;
+            /**
+             * Format: int32
+             * @description Сколько тем держать в запасе; у рубрик без тем не действует.
+             */
+            topics_target: number;
             /** @description Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет. */
             weekdays: number[];
         };

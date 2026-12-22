@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addTo, dayLoad, fromClock, isoDay, loadTone, moveTo, neighbours, onDay, replace, type RubricPlan, type SchedulePlan, standard, toClock, weekLoad } from './plan';
 
 const rubric = (name: RubricPlan['rubric'], extra: Partial<RubricPlan> = {}): RubricPlan =>
-  ({ rubric: name, mode: 'moderated', weekdays: [2], publish_minute: 1140, author: null, model: null, ...extra });
+  ({ rubric: name, mode: 'moderated', weekdays: [2], publish_minute: 1140, author: null, model: null, topics_target: 5, topics_auto: false, ...extra });
 const plan = (rubrics: RubricPlan[], mode: SchedulePlan['digest']['mode'] = 'moderated'): SchedulePlan => ({ digest: { mode, publish_minute: 540 }, paused_until: null, rubrics });
 
 describe('план недели', () => {
@@ -33,8 +33,8 @@ describe('план недели', () => {
 
   it('стандартная неделя меняет только дни и время', () => {
     const p = plan([rubric('news', { weekdays: [], publish_minute: 600, author: 'Ая', mode: 'auto' })]);
-    const next = standard(p, [{ rubric: 'news', needs_model: true, stock: null, today: null, standard_weekdays: [2, 5], standard_minute: 840 }]);
-    expect(next.rubrics[0]).toEqual({ rubric: 'news', weekdays: [2, 5], publish_minute: 840, author: 'Ая', mode: 'auto', model: null });
+    const next = standard(p, [{ rubric: 'news', needs_model: true, stock: null, proposed: null, search: null, today: null, standard_weekdays: [2, 5], standard_minute: 840 }]);
+    expect(next.rubrics[0]).toEqual({ rubric: 'news', weekdays: [2, 5], publish_minute: 840, author: 'Ая', mode: 'auto', model: null, topics_target: 5, topics_auto: false });
   });
 
   it('время, день недели и оценка нагрузки', () => {

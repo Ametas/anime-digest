@@ -6,12 +6,13 @@ use super::search::{self, EditorialSearchStep, EditorialSearchTrouble, Progress}
 use super::*;
 use crate::services::channel_voice::{self, Silence};
 
-/// Столько свободных тем держим у каждой рубрики: и предложенных, и одобренных. Больше трёх карточек в теме модерации не копится.
-const STOCK: i64 = 3;
-/// По просьбе владельца запас можно растянуть до стольких.
-const WANTED: i64 = 9;
-/// Сколько прошлых тем показываем модели, чтобы она не повторялась.
-const MEMORY: i64 = 40;
+/// Сколько тем добавить по просьбе владельца, когда запас и так полон, и до скольких его можно растянуть.
+const EXTRA: i64 = 3;
+const WANTED: i64 = 15;
+/// Сколько прошлых тем показываем модели, чтобы она не повторялась: при трёх темах в неделю это больше года.
+const MEMORY: i64 = 200;
+/// С такого сходства вопрос считается прежним, даже если модель его перефразировала. Доля общих троек букв.
+const ALIKE: f32 = 0.55;
 
 /// Рубрики, у которых есть запас тем.
 const RUBRICS: [EditorialRubric; 3] = [
@@ -210,16 +211,35 @@ pub(super) async fn known(
     .await
 }
 
-pub(super) async fn exists(
-    db: &PgPool,
+/// Была ли уже такая тема: сверяем со всеми прошлыми, а не только с теми, что видит модель. Отклонённые и вышедшие тоже считаются.
+pub(super) async fn repeated(
+    conn: &mut PgConnection,
     rubric: EditorialRubric,
     question: &str,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("select exists(select from hub.editorial_topics where rubric=$1 and lower(question)=lower($2))")
-        .bind(rubric)
-        .bind(question)
-        .fetch_one(db)
-        .await
+    sqlx::query_scalar(
+        "select exists(select from hub.editorial_topics where rubric=$1 and similarity(lower(question),lower($2))>=$3)",
+    )
+    .bind(rubric)
+    .bind(question)
+    .bind(ALIKE)
+    .fetch_one(conn)
+    .await
+}
+
+/// Разбирали ли уже эту статью под другим вопросом.
+pub(super) async fn read_before(
+    db: &PgPool,
+    rubric: EditorialRubric,
+    source: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "select exists(select from hub.editorial_topics where rubric=$1 and source=$2)",
+    )
+    .bind(rubric)
+    .bind(source)
+    .fetch_one(db)
+    .await
 }
 
 pub(super) struct NewTopic {
@@ -234,7 +254,8 @@ pub(super) struct NewTopic {
 }
 
 /// Кладёт тему в запас; предложенную показывает владельцу. Повтор вопроса пропускаем.
-pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<(), sqlx::Error> {
+/// `false` — такая уже есть.
+pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<bool, sqlx::Error> {
     let topic: Option<EditorialTopic> = sqlx::query_as(concat!(
         "insert into hub.editorial_topics(rubric,question,angle,options,state,facts,source,title_id)
         values($1,left($2,200),$3,$4,$5,$6,$7,$8) on conflict do nothing returning ",
@@ -250,12 +271,13 @@ pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<(), s
     .bind(t.title_id)
     .fetch_optional(&mut *conn)
     .await?;
+    let added = topic.is_some();
     if let Some(topic) = topic.filter(|t| t.state == "proposed") {
         let mut data = serde_json::json!(topic);
         data["topic"] = topic.rubric.topic().into();
         events::emit(conn, "editorial.topic", None, data).await?;
     }
-    Ok(())
+    Ok(added)
 }
 
 /// Право пополнить запас рубрики и всё, что для этого нужно.
@@ -268,6 +290,8 @@ pub(super) struct Claim {
     pub prompt: String,
     /// Сколько тем не хватает.
     pub want: i64,
+    /// Темы идут в запас без решения владельца.
+    pub auto: bool,
 }
 
 /// `None` — пополнять не нужно. `Some(Err)` — нужно, но выбранной модели больше нет.
@@ -277,20 +301,19 @@ async fn claim(
     rubric: EditorialRubric,
 ) -> anyhow::Result<Option<Result<Claim, EditorialSearchTrouble>>> {
     // Срок ставим до вызова: при недоступной модели или статье повторяем раз в час, а не на каждом тике.
-    let row: Option<(String, Option<String>, String, i64)> = sqlx::query_as(
+    let row: Option<(String, Option<String>, String, i64, i64, bool)> = sqlx::query_as(
         "with stock as (select count(*) as n from hub.editorial_topics
             where rubric=$1 and post_id is null and state in ('proposed','approved'))
         update hub.editorial_rubrics set topics_wanted=false,topics_after=now()+interval '1 hour' from stock
         where code=$1 and model is not null
-        and ((topics_wanted and n<$3) or (mode<>'manual' and n<$2 and (topics_after is null or topics_after<=now())))
-        returning model,reader,prompt,n",
+        and ((topics_wanted and n<$2) or (mode<>'manual' and n<topics_target and (topics_after is null or topics_after<=now())))
+        returning model,reader,prompt,n,topics_target::bigint,topics_auto",
     )
     .bind(rubric)
-    .bind(STOCK)
     .bind(WANTED)
     .fetch_optional(db)
     .await?;
-    let Some((model, reader, prompt, stock)) = row else {
+    let Some((model, reader, prompt, stock, target, auto)) = row else {
         return Ok(None);
     };
     let llm = registry::load(db, llm)
@@ -304,7 +327,12 @@ async fn claim(
         model: model.clone(),
     };
     Ok(Some(found.ok_or_else(missing).map(|model| Claim {
-        want: if stock < STOCK { STOCK - stock } else { STOCK },
+        want: if stock < target {
+            target - stock
+        } else {
+            EXTRA
+        },
+        auto,
         reader: preparation::reader_or(&llm, reader.as_deref(), &model),
         llm,
         model,
@@ -359,19 +387,29 @@ async fn propose_thoughts(
             .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
     let ideas = json_items(&answer).into_iter().filter_map(tidy);
     let mut tx = db.begin().await?;
-    for idea in ideas.take(claim.want as usize) {
+    let mut missing = claim.want;
+    for idea in ideas {
+        if missing <= 0 {
+            break;
+        }
+        if repeated(&mut tx, EditorialRubric::Thoughts, &idea.question).await? {
+            tracing::info!(question = %idea.question, "editorial topic is a repeat");
+            continue;
+        }
         let topic = NewTopic {
             rubric: EditorialRubric::Thoughts,
             question: idea.question,
             angle: idea.angle,
             options: idea.options,
-            state: "proposed",
+            state: if claim.auto { "approved" } else { "proposed" },
             facts: vec![],
             source: None,
             title_id: None,
         };
-        insert(&mut tx, topic).await?;
-        progress.add(1);
+        if insert(&mut tx, topic).await? {
+            progress.add(1);
+            missing -= 1;
+        }
     }
     tx.commit().await?;
     Ok(())

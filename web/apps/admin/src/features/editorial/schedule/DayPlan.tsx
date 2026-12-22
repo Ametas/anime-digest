@@ -8,6 +8,8 @@ import { addTo, type ChannelSchedule, fromClock, isoDay, moveTo, neighbours, onD
 import styles from './Schedule.module.css';
 
 const NONE = '__none__';
+/** Сколько тем держать в запасе; границы те же, что в API. */
+const TARGETS = Array.from({ length: 10 }, (_, i) => i + 1);
 type Mode = RubricPlan['mode'];
 type Edit = { plan: SchedulePlan; onChange: (next: SchedulePlan) => void };
 
@@ -69,16 +71,23 @@ function RubricSlot({ rubric: r, day, schedule, plan, onChange, onOpen }: Edit &
   const state = day === isoDay(schedule.today) ? outlook?.today : null;
   const near = neighbours(plan, day, r);
   const others = plan.rubrics.filter((x) => !x.weekdays.includes(day)).map((x) => ({ value: x.rubric, label: name(x.rubric) }));
+  const themed = outlook?.stock != null;
+  const proposed = outlook?.proposed ?? 0;
+  // без тем выпуску не из чего собраться: говорим, чего именно он ждёт
+  const hungry = outlook?.stock === 0 && r.mode !== 'manual' && Boolean(r.model);
+  const topicState = outlook?.search === 'queued' || outlook?.search === 'running' ? 'searching'
+    : proposed > 0 && !r.topics_auto ? 'decide' : ['model', 'source', 'stopped'].includes(outlook?.search ?? '') ? 'broken' : 'soon';
   const warnings = [
     r.mode === 'manual' && t('editorial.plan.off'),
     outlook?.needs_model && !r.model && t('editorial.plan.needModel'),
-    outlook?.stock === 0 && r.mode !== 'manual' && t('editorial.plan.noTopics'),
+    hungry && t(`editorial.plan.topics.${topicState}`, { count: proposed }),
     near.length > 0 && t('editorial.plan.close', { names: near.map(name).join(', ') }),
   ].filter((w): w is string => Boolean(w));
   return (
     <Slot title={name(r.rubric)} badges={<>
       {state && <Badge tone={states[state].tone}>{t('editorial.plan.todayState', { state: t(`editorial.state.${state}`) })}</Badge>}
       {outlook?.stock != null && <Badge tone={outlook.stock > 0 ? 'neutral' : 'warn'}>{t('editorial.plan.stock', { count: outlook.stock })}</Badge>}
+      {proposed > 0 && <Badge tone="warn">{t('editorial.plan.topics.proposed', { count: proposed })}</Badge>}
     </>}>
       <div className={styles.fields}>
         <TimeField value={r.publish_minute} min={540} max={1380} onChange={(publish_minute) => patch({ publish_minute })} />
@@ -88,6 +97,14 @@ function RubricSlot({ rubric: r, day, schedule, plan, onChange, onOpen }: Edit &
         <Select label={t('editorial.settings.model.label')} value={r.model ?? NONE} onValueChange={(v) => patch({ model: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.model.template') }, ...schedule.models.map((m) => ({ value: m, label: m }))]} />
       </div>
+      {themed && (
+        <div className={styles.fields}>
+          <Select label={t('editorial.plan.topics.target')} value={String(r.topics_target)} onValueChange={(v) => patch({ topics_target: Number(v) })}
+            options={TARGETS.map((n) => ({ value: String(n), label: t('editorial.plan.topics.targetOf', { count: n }) }))} />
+          {r.rubric !== 'details' && <Select label={t('editorial.plan.topics.who')} value={r.topics_auto ? 'auto' : 'owner'} onValueChange={(v) => patch({ topics_auto: v === 'auto' })}
+            options={(['owner', 'auto'] as const).map((who) => ({ value: who, label: t(`editorial.plan.topics.${who}`) }))} />}
+        </div>
+      )}
       {warnings.map((w) => <p key={w} className={styles.warn}>{w}</p>)}
       {r.weekdays.length > 1 && <p className={styles.hint}>{t('editorial.plan.shared', { days: r.weekdays.map(dayName).join(', ') })}</p>}
       <div className={styles.actions}>

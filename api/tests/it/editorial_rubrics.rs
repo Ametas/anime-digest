@@ -282,11 +282,13 @@ pub fn reply(text: &str) -> Reply {
 }
 /// Подключает фальшивую модель и выбирает её для рубрики.
 pub async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
-    sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code=$1")
-        .bind(rubric)
-        .execute(db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "update hub.editorial_rubrics set model='deepseek:test',topics_target=3 where code=$1",
+    )
+    .bind(rubric)
+    .execute(db)
+    .await
+    .unwrap();
     let vars = [
         ("DEEPSEEK_API_KEY", "test"),
         ("DEEPSEEK_MODEL", "test"),
@@ -377,11 +379,10 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
             .body
             .contains("Опенинг: смотреть или мотать? (отклонено)")
     );
-    // единственная просимая тема — повтор отклонённой, поэтому ничего не добавилось
-    assert_eq!(
-        topics(&db, EditorialRubric::Thoughts).await.unwrap().len(),
-        2
-    );
+    // первые идеи — повторы, поэтому место занимает следующая, новая
+    let left = topics(&db, EditorialRubric::Thoughts).await.unwrap();
+    assert_eq!(left.len(), 3);
+    assert_eq!(left[2].question, "Лишняя четвёртая тема?");
 }
 
 /// Доводит «Мысли вслух» до публикации в режиме без одобрения, возвращает id выпуска.
@@ -1253,7 +1254,7 @@ async fn a_fruitless_search_is_explained(db: PgPool) {
     );
     assert!(trouble.detail.contains("400"), "{}", trouble.detail);
     // запас полон: новая просьба отклоняется, а не висит
-    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) select 'Вопрос '||i,'x','{Да,Нет}','approved' from generate_series(1,9) i")
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) select 'Вопрос '||i,'x','{Да,Нет}','approved' from generate_series(1,15) i")
         .execute(&db)
         .await
         .unwrap();
@@ -1400,10 +1401,64 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
     let post = whole_history(&db).await.unwrap().remove(0);
     assert!(post.publishable && post.id == task.id);
     publish(&db, "admin", hidden, task.id, 1).await.unwrap();
-    let err = publish(&db, "admin", hidden, task.id, 1).await.unwrap_err();
-    assert_eq!(err.code(), "conflict");
     assert_eq!(
         poll(&db).await.map(|t| t.state),
         Some(EditorialState::Publishing)
     );
+    let err = publish(&db, "admin", hidden, task.id, 1).await.unwrap_err();
+    assert_eq!(err.code(), "conflict");
+}
+
+/// Запас набирается до заданного числа и без решений владельца, а перефразированный повтор и прежняя статья отбрасываются.
+#[sqlx::test]
+async fn the_stock_fills_itself_and_remembers_old_topics(db: PgPool) {
+    let ideas = r#"[{"question":"Опенинг: смотреть или мотать каждый раз?","angle":"Ритуал.","options":["Да","Нет"]},
+{"question":"Дубляж или субтитры?","angle":"Комфорт.","options":["Дубляж","Субтитры"]},
+{"question":"Перечитывать мангу после экранизации?","angle":"Память.","options":["Да","Нет"]}]"#;
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(ideas)]);
+    let llm = model(&db, &mock, "thoughts").await;
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values('Опенинг: смотреть или мотать?','x','{Да,Нет}','rejected'),
+        ('Филлеры нужны?','x','{Да,Нет}','proposed')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let outlook = || async {
+        let now = schedule_of(&db).await;
+        let thoughts = |o: &&RubricOutlook| o.rubric == EditorialRubric::Thoughts;
+        let o = now.outlook.iter().find(thoughts).unwrap();
+        (o.stock, o.proposed)
+    };
+    assert_eq!(outlook().await, (Some(0), Some(1)));
+    let mut plan = schedule_of(&db).await.plan;
+    for r in &mut plan.rubrics {
+        if r.rubric == EditorialRubric::Thoughts {
+            (r.mode, r.topics_target, r.topics_auto) = (EditorialMode::Moderated, 4, true);
+        }
+    }
+    save_schedule(&db, &llm, "admin", plan).await.unwrap();
+    // ждавшая решения тема уже в запасе
+    assert_eq!(outlook().await, (Some(1), Some(0)));
+    let offline = research(&mock).await;
+    replenish(&db, &llm, &offline).await.unwrap();
+    assert!(mock.seen()[0].body.contains("Нужно тем: 3"));
+    let list = topics(&db, EditorialRubric::Thoughts).await.unwrap();
+    assert_eq!(
+        list.iter()
+            .map(|t| (t.question.as_str(), t.state.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Филлеры нужны?", "approved"),
+            ("Дубляж или субтитры?", "approved"),
+            ("Перечитывать мангу после экранизации?", "approved")
+        ]
+    );
+    // карточки на решение в чат не идут
+    assert_eq!(events(&db, "editorial.topic").await, 0);
+}
+
+async fn schedule_of(db: &PgPool) -> ChannelSchedule {
+    anime_api::services::editorial::schedule(db, &super::editorial::client(), None)
+        .await
+        .unwrap()
 }

@@ -56,7 +56,8 @@ async fn the_plan_starts_as_the_standard_one_and_refuses_nonsense(db: PgPool) {
         );
     }
     type Spoil = fn(&mut SchedulePlan);
-    let spoils: [Spoil; 6] = [
+    let spoils: [Spoil; 7] = [
+        |p| p.rubrics[0].topics_target = 11,
         |p| p.digest.publish_minute = 900,
         |p| p.rubrics[0].publish_minute = 100,
         |p| p.rubrics[0].weekdays = vec![8],

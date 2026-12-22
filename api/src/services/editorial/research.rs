@@ -95,11 +95,18 @@ pub(super) async fn microscope(
         let ok = topics::plain_line(&idea.question, 10, 200)
             && topics::plain_line(&idea.angle, 5, 400)
             && topics::plain_line(&idea.article, 2, 200);
-        if !ok || topics::exists(db, EditorialRubric::Microscope, &idea.question).await? {
+        let rubric = EditorialRubric::Microscope;
+        if !ok || topics::repeated(&mut *db.acquire().await?, rubric, &idea.question).await? {
             continue;
         }
         progress.check(&idea.question).await?;
         let article = r.wiki.article("en", &idea.article).await?;
+        if let Some(a) = &article
+            && topics::read_before(db, rubric, &a.url).await?
+        {
+            progress.verdict(EditorialSearchVerdict::Known).await?;
+            continue;
+        }
         let text = article.as_ref().and_then(|a| a.full());
         let subject = format!("{} {}", idea.question, idea.angle);
         let (found, verdict) = match learn(claim, SCOPE, &subject, EXPLANATION, text).await {
@@ -119,7 +126,7 @@ pub(super) async fn microscope(
             title: None,
             facts: found,
         };
-        store(db, EditorialRubric::Microscope, material).await?;
+        store(db, rubric, claim.auto, material).await?;
         progress.verdict(verdict).await?;
     }
     Ok(())
@@ -172,7 +179,7 @@ pub(super) async fn details(
             title: Some(id),
             facts,
         };
-        store(db, EditorialRubric::Details, material).await?;
+        store(db, EditorialRubric::Details, claim.auto, material).await?;
         progress.verdict(verdict).await?;
     }
     Ok(())
@@ -231,10 +238,17 @@ async fn learn(
     Ok((story, verdict))
 }
 
-async fn store(db: &PgPool, rubric: EditorialRubric, m: Material) -> anyhow::Result<()> {
+async fn store(
+    db: &PgPool,
+    rubric: EditorialRubric,
+    auto: bool,
+    m: Material,
+) -> anyhow::Result<()> {
     let state = match rubric {
         _ if m.facts.is_empty() => "empty",
+        // тайтлы «Особенностей» одобрять нечего: решают по готовому посту
         EditorialRubric::Details => "approved",
+        _ if auto => "approved",
         _ => "proposed",
     };
     tracing::info!(rubric = rubric.code(), state, facts = m.facts.len(), source = %m.source, "editorial research");
