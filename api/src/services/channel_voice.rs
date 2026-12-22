@@ -116,7 +116,10 @@ impl Ask<'_> {
 
 async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<String> {
     match tokio::time::timeout(TIMEOUT, llm.tagged("channel").chat(model, request)).await {
-        Ok(Ok(reply)) => Some(reply.text),
+        Ok(Ok(reply)) => {
+            tracing::info!(model = %model.id, ms = reply.latency_ms, output = reply.usage.output, "channel voice: model answered");
+            Some(reply.text)
+        }
         _ => {
             tracing::warn!(model = %model.id, "channel voice: model unavailable, using template");
             None

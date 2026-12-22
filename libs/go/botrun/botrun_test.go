@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -111,6 +112,13 @@ func TestRegisterSelfRetriesAFailingApiAndThenGivesUp(t *testing.T) {
 
 // Запуск целиком: консьюмер, Telegram, регистрация, готовность. Нужен Redis (TEST_REDIS_URL).
 func TestRunStartsEverythingAndStopsOnCancel(t *testing.T) {
+	for _, unlisted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unlisted=%v", unlisted), func(t *testing.T) { runUntilCancel(t, unlisted) })
+	}
+}
+
+// Служебный бот (unlisted) поднимается так же, но в реестр не просится.
+func runUntilCancel(t *testing.T, unlisted bool) {
 	redisURL := os.Getenv("TEST_REDIS_URL")
 	if redisURL == "" {
 		t.Skip("TEST_REDIS_URL не задан")
@@ -148,6 +156,7 @@ func TestRunStartsEverythingAndStopsOnCancel(t *testing.T) {
 	go func() {
 		done <- Run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), func(rt *Runtime) (*App, error) {
 			return &App{
+				Unlisted:   unlisted,
 				Options:    func(extra ...bot.Option) []bot.Option { return append([]bot.Option{bot.WithSkipGetMe()}, extra...) },
 				Attached:   func(*bot.Bot) { attached.Store(true) },
 				Background: []func(context.Context, *bot.Bot){func(context.Context, *bot.Bot) { background.Store(true) }},
@@ -159,15 +168,18 @@ func TestRunStartsEverythingAndStopsOnCancel(t *testing.T) {
 		mu.Lock()
 		got := registered
 		mu.Unlock()
-		if got != "" && attached.Load() && background.Load() {
+		if (got != "" || unlisted) && attached.Load() && background.Load() {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	if unlisted {
+		time.Sleep(100 * time.Millisecond) // лишняя регистрация успела бы дойти
+	}
 	mu.Lock()
 	got := registered
 	mu.Unlock()
-	if !strings.Contains(got, "run_bot") || !attached.Load() || !background.Load() {
+	if strings.Contains(got, "run_bot") == unlisted || !attached.Load() || !background.Load() {
 		t.Errorf("запуск не дошёл до конца: registered=%q attached=%v background=%v", got, attached.Load(), background.Load())
 	}
 	cancel()
