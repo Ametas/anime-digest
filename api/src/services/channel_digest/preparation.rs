@@ -3,54 +3,10 @@ use super::{editorial, events, render, schedule};
 use crate::services::llm::Llm;
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
-use sqlx::{PgConnection, PgPool, postgres::PgListener};
-use std::time::Duration;
-use tokio::sync::Notify;
-use tokio::time::{sleep, timeout};
-
+use sqlx::{PgConnection, PgPool};
 pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>) {
-    let signal = Notify::new();
-    let producer = async {
-        loop {
-            if let Err(err) = listen(&db, &signal, channel).await {
-                tracing::error!(error=%err,"digest listener interrupted");
-                sleep(Duration::from_secs(5)).await;
-            }
-        }
-    };
-    // Долгая генерация не должна задерживать одобрения и обновления закрепа.
-    let consumer = async {
-        loop {
-            signal.notified().await;
-            loop {
-                match prepare_one(&db, &llm, "digest-cover").await {
-                    Ok(false) => break,
-                    Ok(true) => {}
-                    Err(err) => {
-                        tracing::error!(error=%err,"digest preparation interrupted");
-                        sleep(Duration::from_secs(5)).await;
-                    }
-                }
-            }
-        }
-    };
-    tokio::join!(producer, consumer);
-}
-
-async fn listen(db: &PgPool, signal: &Notify, channel: Option<i64>) -> anyhow::Result<()> {
-    let mut listener = PgListener::connect_with(db).await?;
-    listener.listen("channel_digest").await?;
-    loop {
-        refresh(db, channel, Utc::now()).await?;
-        signal.notify_one();
-        // При потере соединения повторно проверяем очередь после подписки.
-        if timeout(Duration::from_secs(300), listener.try_recv())
-            .await
-            .is_ok_and(|r| !matches!(r, Ok(Some(_))))
-        {
-            anyhow::bail!("digest listener disconnected");
-        }
-    }
+    crate::services::channel_runtime::run(db, llm, channel, "channel_digest", refresh, prepare_one)
+        .await
 }
 
 async fn ready(db: &mut PgConnection, id: i64, revision: i64) -> anyhow::Result<()> {
@@ -126,22 +82,8 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
 }
 
 async fn cover(bin: &str, by: &str, day: NaiveDate) -> anyhow::Result<Vec<u8>> {
-    let result = timeout(
-        Duration::from_secs(10),
-        tokio::process::Command::new(bin)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .arg(by)
-            .arg(day.format("%d.%m.%Y").to_string())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await??;
-    anyhow::ensure!(
-        result.status.success() && result.stdout.starts_with(&[0xff, 0xd8]),
-        "invalid digest cover"
-    );
-    Ok(result.stdout)
+    crate::services::channel_runtime::cover(bin, &[by, &day.format("%d.%m.%Y").to_string()], &[])
+        .await
 }
 
 /// Версия захвата защищает результат от опоздавшего исполнителя. Во время генерации

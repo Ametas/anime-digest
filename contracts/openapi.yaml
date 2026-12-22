@@ -1143,6 +1143,12 @@ paths:
       tags:
       - admin
       operationId: admin_editorial
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       responses:
         '200':
           content:
@@ -1160,6 +1166,12 @@ paths:
       tags:
       - admin
       operationId: admin_editorial_save
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       requestBody:
         content:
           application/json:
@@ -1189,6 +1201,12 @@ paths:
       tags:
       - admin
       operationId: admin_editorial_generate
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
       requestBody:
         content:
           application/json:
@@ -8561,6 +8579,11 @@ components:
         test:
           type: boolean
       additionalProperties: false
+    EditorialMode:
+      type: string
+      enum:
+      - manual
+      - moderated
     EditorialPost:
       type: object
       required:
@@ -8598,7 +8621,7 @@ components:
           type: integer
           format: int32
         state:
-          type: string
+          $ref: '#/components/schemas/EditorialState'
         test:
           type: boolean
     EditorialReply:
@@ -8643,6 +8666,10 @@ components:
           type: integer
           format: int32
       additionalProperties: false
+    EditorialRubric:
+      type: string
+      enum:
+      - binge
     EditorialSettings:
       type: object
       required:
@@ -8654,7 +8681,7 @@ components:
           - string
           - 'null'
         mode:
-          type: string
+          $ref: '#/components/schemas/EditorialMode'
         model:
           type:
           - string
@@ -8662,9 +8689,31 @@ components:
         prompt:
           type: string
       additionalProperties: false
+    EditorialState:
+      type: string
+      enum:
+      - queued
+      - preparing
+      - failed
+      - ready
+      - testing
+      - tested
+      - reviewing
+      - waiting
+      - approved
+      - publish_ready
+      - publishing
+      - published
+      - uncertain
+      - rejected
+      - superseded
+      - expired
     EditorialStatus:
       type: object
       required:
+      - rubric
+      - collect_hour
+      - publish_hour
       - settings
       - authors
       - models
@@ -8674,6 +8723,10 @@ components:
           type: array
           items:
             type: string
+        collect_hour:
+          type: integer
+          format: int32
+          minimum: 0
         models:
           type: array
           items:
@@ -8682,6 +8735,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EditorialPost'
+        publish_hour:
+          type: integer
+          format: int32
+          minimum: 0
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
         settings:
           $ref: '#/components/schemas/EditorialSettings'
     EditorialTask:
@@ -8690,6 +8749,8 @@ components:
       - id
       - revision
       - state
+      - rubric
+      - topic
       - markdown
       - cover_base64
       properties:
@@ -8703,7 +8764,11 @@ components:
         revision:
           type: integer
           format: int32
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
         state:
+          $ref: '#/components/schemas/EditorialState'
+        topic:
           type: string
     Entitlements:
       type: object

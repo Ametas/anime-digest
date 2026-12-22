@@ -1,25 +1,28 @@
 import type { components } from '@anime-hub/api/admin';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { states } from './states';
 import { adminApi } from '../../api';
 
 type Schema = components['schemas'];
 export type EditorialSettings = Schema['EditorialSettings'];
 export type EditorialPost = Schema['EditorialPost'];
 export type EditorialStatus = Schema['EditorialStatus'];
+export type Rubric = Schema['EditorialRubric'];
 type EditorialGenerate = Schema['EditorialGenerate'];
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
-const preparing = new Set(['queued', 'preparing', 'ready', 'testing', 'reviewing', 'publish_ready', 'publishing']);
+const rubricKey = (rubric: Rubric) => [...key, rubric] as const;
+const params = (rubric: Rubric) => ({ query: { rubric } });
 
-export function useEditorial() {
+export function useEditorial(rubric: Rubric) {
   return useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial', { signal })).data!,
+    queryKey: rubricKey(rubric),
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial', { signal, params: params(rubric) })).data!,
     refetchInterval: ({ state }) => {
       const current = state.data;
-      if (current?.posts.some((p) => preparing.has(p.state))) return 5000;
-      if (current?.posts.some((p) => ['approved', 'waiting'].includes(p.state))) return 30_000;
+      if (current?.posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
+      if (current?.posts.some((p) => states[p.state]?.poll === 'moderation')) return 30_000;
       return current?.settings.mode === 'moderated' ? 300_000 : false;
     },
   });
@@ -35,23 +38,24 @@ export function useEditorialBusy() {
 function useUpdate() {
   const client = useQueryClient();
   return async (data: EditorialStatus) => {
-    await client.cancelQueries({ queryKey: key });
-    client.setQueryData(key, data);
+    const queryKey = rubricKey(data.rubric);
+    await client.cancelQueries({ queryKey });
+    client.setQueryData(queryKey, data);
   };
 }
 
-export function useSaveEditorial() {
+export function useSaveEditorial(rubric: Rubric) {
   return useMutation({
     ...mutation,
-    mutationFn: async (body: EditorialSettings) => (await adminApi.PUT('/v1/admin/editorial', { body })).data!,
+    mutationFn: async (body: EditorialSettings) => (await adminApi.PUT('/v1/admin/editorial', { body, params: params(rubric) })).data!,
     onSuccess: useUpdate(),
   });
 }
 
-export function useGenerateEditorial() {
+export function useGenerateEditorial(rubric: Rubric) {
   return useMutation({
     ...mutation,
-    mutationFn: async (body: EditorialGenerate) => (await adminApi.POST('/v1/admin/editorial/generate', { body })).data!,
+    mutationFn: async (body: EditorialGenerate) => (await adminApi.POST('/v1/admin/editorial/generate', { body, params: params(rubric) })).data!,
     onSuccess: useUpdate(),
   });
 }

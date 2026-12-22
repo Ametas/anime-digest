@@ -6,28 +6,33 @@ import { EditorialScreen } from './EditorialScreen';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import type { EditorialPost, EditorialStatus } from './useEditorial';
 
-const fetchMock = vi.fn<() => Promise<EditorialStatus>>();
+type Request = { params: { query: { rubric: string } } };
+const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
 const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
 const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise<EditorialStatus>>();
 
 vi.mock('../../api', () => ({
   adminApi: {
-    GET: async (path: string) => {
+    GET: async (path: string, { params, signal }: Request & { signal: AbortSignal }) => {
+      expect(params.query.rubric).toBe('binge');
       expect(path).toBe('/v1/admin/editorial');
-      return { data: await fetchMock() };
+      return { data: await fetchMock(signal) };
     },
-    PUT: async (path: string, { body }: { body: EditorialStatus['settings'] }) => {
+    PUT: async (path: string, { body, params }: Request & { body: EditorialStatus['settings'] }) => {
       expect(path).toBe('/v1/admin/editorial');
+      expect(params.query.rubric).toBe('binge');
       return { data: await saveMock(body) };
     },
-    POST: async (path: string, { body }: { body: { day: string | null; test: boolean } }) => {
+    POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } }) => {
       expect(path).toBe('/v1/admin/editorial/generate');
+      expect(params.query.rubric).toBe('binge');
       return { data: await generateMock(body) };
     },
   },
 }));
 
 const base: EditorialStatus = {
+  rubric: 'binge', collect_hour: 13, publish_hour: 16,
   settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон' },
   models: ['deepseek/chat', 'gpt/mini'],
   authors: ['Ая', 'Юки'],
@@ -81,7 +86,7 @@ describe('настройки редакции', () => {
 describe('сборка выпуска', () => {
   it('по умолчанию шлёт тест без публикации и без даты', async () => {
     generateMock.mockResolvedValue(base);
-    await renderApp(<GeneratePanel />);
+    await renderApp(<GeneratePanel rubric="binge" />);
     expect(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
     expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
@@ -89,7 +94,7 @@ describe('сборка выпуска', () => {
 
   it('явно различает реальный черновик только на сегодня и сбрасывает тестовую дату', async () => {
     generateMock.mockResolvedValue(base);
-    await renderApp(<GeneratePanel />);
+    await renderApp(<GeneratePanel rubric="binge" />);
     await userEvent.type(screen.getByLabelText('Дата по Москве'), '2026-01-02');
     await userEvent.click(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/только на сегодняшний день/);
@@ -156,6 +161,33 @@ describe('раздел редакции', () => {
     expect(await screen.findByText('тест готов')).toBeInTheDocument();
     expect(prompt).toHaveValue('Тёплый тон!');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('отменяет зависшее обновление после постановки выпуска в очередь', async () => {
+    fetchMock.mockResolvedValueOnce(base).mockImplementationOnce((signal) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')))));
+    generateMock.mockResolvedValue({ ...base, posts: [post({ state: 'tested', test: true })] });
+    await renderApp(<EditorialScreen />);
+    await screen.findByText('Публикаций ещё не было');
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    const signal = fetchMock.mock.calls[1]![0];
+    expect(signal.aborted).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(await screen.findByText('тест готов')).toBeInTheDocument();
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('при сбое обновления пустой истории сохраняет форму и даёт повторить запрос', async () => {
+    fetchMock.mockResolvedValueOnce(base).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(base);
+    await renderApp(<EditorialScreen />);
+    const field = await screen.findByRole('textbox', { name: 'Подсказка модели' });
+    await userEvent.type(field, '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Подсказка модели' })).toHaveValue('Тёплый тон!');
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('при загруженном состоянии показывает все три панели', async () => {

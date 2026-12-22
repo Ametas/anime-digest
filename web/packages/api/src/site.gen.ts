@@ -2621,6 +2621,10 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        /** @enum {string} */
+        EditorialRubric: "binge";
+        /** @enum {string} */
+        EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
             cover_base64: string;
             /** Format: int64 */
@@ -2628,7 +2632,9 @@ export interface components {
             markdown: string;
             /** Format: int32 */
             revision: number;
-            state: string;
+            rubric: components["schemas"]["EditorialRubric"];
+            state: components["schemas"]["EditorialState"];
+            topic: string;
         };
         Entitlements: {
             features: components["schemas"]["FeatureState"][];

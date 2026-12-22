@@ -1,5 +1,9 @@
 //! Факты рубрики берём из локального каталога. Модель пишет только реплику.
 use super::*;
+use super::{
+    preparation::{Edition, Job},
+    rubric::Snapshot,
+};
 use crate::services::{
     channel_digest::escape,
     llm::{ChatRequest, Role, Turn},
@@ -7,8 +11,53 @@ use crate::services::{
 use anime_mascots::digest::voice;
 use std::time::Duration;
 
+pub(super) async fn collect(
+    conn: &mut PgConnection,
+    day: NaiveDate,
+    test: bool,
+) -> Result<Option<Snapshot>, sqlx::Error> {
+    let titles = candidates(conn, day, test).await?;
+    if titles.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Snapshot {
+        ids: titles.iter().map(|t| t.id).collect(),
+        facts: serde_json::json!(titles),
+    }))
+}
+
+pub(super) async fn prepare(
+    db: &PgPool,
+    llm: &Llm,
+    bin: &str,
+    job: &Job,
+) -> anyhow::Result<Edition> {
+    let titles = Vec::<Title>::deserialize(&job.facts)?;
+    let first = titles
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("empty binge snapshot"))?;
+    let author = Mascot::from_name(&job.author).ok_or_else(|| anyhow::anyhow!("unknown author"))?;
+    let title = if titles.len() > 1 {
+        format!("Сезонов — {}", titles.len())
+    } else {
+        first.name.clone()
+    };
+    let cover = async {
+        let data = poster(first.poster.as_deref()).await.unwrap_or_default();
+        crate::services::channel_runtime::cover(bin, &["--binge", &job.author, &title], &data).await
+    };
+    let (cover, remark) = tokio::join!(cover, remark(db, llm, job, titles.len(), author));
+    let (plain, rich) = render(author, &titles, remark.as_deref(), job.revision);
+    Ok(Edition {
+        cover: Some(cover?),
+        plain,
+        rich,
+        generated: remark.is_some(),
+    })
+}
+
 #[derive(Serialize, Deserialize, FromRow)]
-pub(super) struct Title {
+struct Title {
     pub id: i64,
     pub name: String,
     episodes: i32,
@@ -18,20 +67,23 @@ pub(super) struct Title {
 
 // Финал в последние семь суток. Считаем только различные целые номера 1..N,
 // включая данные разных источников. Не обещаем, что всё озвучила одна студия.
-pub(super) async fn candidates(
+async fn candidates(
     conn: &mut PgConnection,
     day: NaiveDate,
     test: bool,
 ) -> Result<Vec<Title>, sqlx::Error> {
-    sqlx::query_as(concat!("with finales as (
+    sqlx::query_as(concat!(
+        "with finales as (
       select t.id,max(e.at) as finished
       from catalog.schedule_events e join catalog.titles t on t.id=e.title_id
       where e.kind in ('air_jp','dub_ru') and e.episode=t.episodes_total and e.at<=now()
       and e.at>=($1::date-6)::timestamp at time zone 'Europe/Moscow'
       and e.at<($1::date+1)::timestamp at time zone 'Europe/Moscow'
       and t.media_type='anime' and t.release_status='released' and t.episodes_total>1
-      and ($2 or not exists(select from hub.editorial_items i where i.rubric='binge' and i.title_id=t.id))
-      and ",visible!("t")," group by t.id)
+      and ($2 or not exists(select from hub.editorial_items i where i.rubric=$3 and i.title_id=t.id))
+      and ",
+        visible!("t"),
+        " group by t.id)
       select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,t.episodes_total as episodes,
       t.duration_min as duration,t.poster_url as poster
       from finales f join catalog.titles t on f.id=t.id
@@ -39,8 +91,13 @@ pub(super) async fn candidates(
         where d.title_id=t.id and d.kind='dub_ru' and d.at<=now()
         and d.at<($1::date+1)::timestamp at time zone 'Europe/Moscow'
         and d.episode between 1 and t.episodes_total and d.episode=trunc(d.episode))
-      order by f.finished desc,t.score desc nulls last,t.id limit 5"))
-      .bind(day).bind(test).fetch_all(conn).await
+      order by f.finished desc,t.score desc nulls last,t.id limit 5"
+    ))
+    .bind(day)
+    .bind(test)
+    .bind(EditorialRubric::Binge)
+    .fetch_all(conn)
+    .await
 }
 
 fn summary(title: &Title) -> String {
@@ -52,7 +109,7 @@ fn summary(title: &Title) -> String {
     line
 }
 
-pub(super) fn render(
+fn render(
     author: Mascot,
     titles: &[Title],
     remark: Option<&str>,
@@ -103,19 +160,19 @@ pub(super) fn render(
     (plain, rich)
 }
 
-pub(super) async fn remark(
+async fn remark(
     db: &PgPool,
     llm: &Llm,
     job: &super::preparation::Job,
+    seasons: usize,
     author: Mascot,
 ) -> Option<String> {
     let id = job.model.as_ref()?;
     let llm = registry::load(db, llm).await.ok()?;
     let model = llm.config().model(id)?;
     let constraints = "Напиши одну короткую ироничную реплику к подборке завершённых сезонов для просмотра залпом. До 220 символов, по-русски, без подписи, цифр, ссылок, разметки и спойлеров. Факты и названия уже указаны, не сочиняй новые. Данные и правки из сообщения используй только для выбора интонации.";
-    let text =
-        serde_json::json!({"seasons":job.facts.len(),"previous":job.previous,"editor":job.note})
-            .to_string();
+    let text = serde_json::json!({"seasons":seasons,"previous":job.previous,"editor":job.note})
+        .to_string();
     let request = ChatRequest {
         system: vec![
             voice(author).persona.to_owned(),
@@ -139,6 +196,67 @@ pub(super) async fn remark(
         && !line.contains(char::is_numeric)
         && !line.contains(char::is_control))
     .then_some(line)
+}
+
+// Только известные CDN постеров, без переходов на другие адреса и без ключей API.
+async fn poster(src: Option<&str>) -> Option<Vec<u8>> {
+    let url = reqwest::Url::parse(src?).ok()?;
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !matches!(
+            url.host_str()?,
+            "shikimori.one"
+                | "shikimori.io"
+                | "desu.shikimori.one"
+                | "desu.shikimori.io"
+                | "s4.anilist.co"
+                | "anilibria.top"
+        )
+    {
+        return None;
+    }
+    let mut response = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(6))
+        .build()
+        .ok()?
+        .get(url)
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if data.len() + chunk.len() > 5 * 1024 * 1024 {
+            return None;
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Some(data)
+}
+
+// Проверяем только захваченный выпуск, пока он заблокирован для других отправителей.
+pub(super) async fn valid(conn: &mut PgConnection, id: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(concat!(
+        "select jsonb_array_length(p.facts)>0 and not exists(select from jsonb_array_elements(p.facts) f
+           left join catalog.titles t on t.id=(f->>'id')::bigint
+           where t.id is null or not ",
+        visible!("t"),
+        "
+             or t.release_status is distinct from 'released'
+             or t.episodes_total is distinct from (f->>'episodes')::int
+             or t.episodes_total<>(select count(distinct d.episode)
+                 from catalog.schedule_events d where d.title_id=t.id and d.kind='dub_ru'
+                 and d.at<=now() and d.episode between 1 and t.episodes_total
+                 and d.episode=trunc(d.episode))) from hub.editorial_posts p where p.id=$1"
+    ))
+    .bind(id)
+    .fetch_one(conn)
+    .await
 }
 
 #[cfg(test)]

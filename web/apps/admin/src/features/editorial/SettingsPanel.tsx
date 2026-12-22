@@ -3,7 +3,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field, FormGrid, Panel, Select, Switch, toast } from '@anime-hub/ui';
 import { useState } from 'react';
 import styles from './Editorial.module.css';
-import { type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
+import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
 
 const NONE = '__none__';
 
@@ -11,14 +11,14 @@ const NONE = '__none__';
 export function SettingsPanel({ data }: { data: EditorialStatus }) {
   const busy = useEditorialBusy();
   const { t } = useTranslation('admin');
-  const save = useSaveEditorial();
+  const save = useSaveEditorial(data.rubric);
   const [changes, setDraft] = useState<Partial<EditorialSettings>>({});
   const draft = { ...data.settings, ...changes };
   const patch = (next: Partial<EditorialSettings>) => setDraft((d) => ({ ...d, ...next }));
   return (
-    <Panel title={t('editorial.settings.title')} aside={t('editorial.settings.aside')} flow>
-      <p className={styles.hint}>{t('editorial.settings.schedule')}</p>
-      <FormGrid aria-label={t('editorial.settings.title')} onSubmit={(event) => {
+    <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>
+      <p className={styles.hint}>{t('editorial.settings.schedule', { start: data.collect_hour, end: data.publish_hour })}</p>
+      <FormGrid aria-label={t(`editorial.rubrics.${data.rubric}`)} onSubmit={(event) => {
         event.preventDefault();
         if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast(t('editorial.settings.saved')); }, onError: () => toast(t('editorial.error')) });
       }} actions={<Button type="submit" variant="fill" disabled={busy} loading={save.isPending}>{t('editorial.settings.save')}</Button>}>
@@ -43,10 +43,10 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
 }
 
 /** Запуск сборки: тест (без публикации) или реальный черновик с модерацией в Telegram. */
-export function GeneratePanel() {
+export function GeneratePanel({ rubric }: { rubric: Rubric }) {
   const busy = useEditorialBusy();
   const { t } = useTranslation('admin');
-  const run = useGenerateEditorial();
+  const run = useGenerateEditorial(rubric);
   const [day, setDay] = useState('');
   const [test, setTest] = useState(true);
   const submit = () => {

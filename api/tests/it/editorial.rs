@@ -51,6 +51,7 @@ async fn seed(db: &PgPool, key: i64, episodes: i32) -> i64 {
 async fn create(db: &PgPool, test: bool) {
     generate(
         db,
+        EditorialRubric::Binge,
         "admin",
         EditorialGenerate { test, day: None },
         Some(CHANNEL),
@@ -82,7 +83,9 @@ async fn editorial_only_complete_visible_seasons_and_private_tests(db: PgPool) {
         .unwrap();
     create(&db, true).await;
     let task = poll(&db).await.unwrap();
-    assert_eq!(task.state, "testing");
+    assert_eq!(task.state, EditorialState::Testing);
+    assert_eq!(task.rubric, EditorialRubric::Binge);
+    assert_eq!(task.topic, "Залпом");
     assert!(task.markdown.contains("Title 1001") && task.markdown.contains("Title 1002"));
     assert!(!task.markdown.contains("1003") && !task.markdown.contains("1004"));
     assert!(task.markdown.contains("1 ч 12 мин"));
@@ -91,8 +94,12 @@ async fn editorial_only_complete_visible_seasons_and_private_tests(db: PgPool) {
     assert!(!send(&db, req("publish", task.id, 1, 7)).await);
     assert!(poll(&db).await.is_none());
     assert_eq!(
-        status(&db, &client()).await.unwrap().posts[0].state,
-        "tested"
+        status(&db, &client(), EditorialRubric::Binge)
+            .await
+            .unwrap()
+            .posts[0]
+            .state,
+        EditorialState::Tested
     );
 }
 
@@ -103,6 +110,7 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
     assert!(
         generate(
             &db,
+            EditorialRubric::Binge,
             "x",
             EditorialGenerate {
                 test: false,
@@ -117,7 +125,7 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
     assert_ne!(a.is_some(), b.is_some());
     let t = a.or(b).unwrap();
     let id = t.id;
-    assert_eq!(t.state, "reviewing");
+    assert_eq!(t.state, EditorialState::Reviewing);
     assert!(!send(&db, req("publish", id, 1, 7)).await);
     assert!(send(&db, req("reviewing", id, 1, 7)).await);
     assert!(!send(&db, req("publish", id, 1, 8)).await);
@@ -130,7 +138,7 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
             .unwrap()
     );
     let next = poll(&db).await.unwrap();
-    assert_eq!((next.revision, next.state.as_str()), (2, "reviewing"));
+    assert_eq!((next.revision, next.state), (2, EditorialState::Reviewing));
     assert!(send(&db, req("reviewing", id, 2, 9)).await);
     assert!(!send(&db, req("publish", id, 1, 7)).await);
     let (a, b) = tokio::join!(
@@ -138,13 +146,16 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
         send(&db, req("publish", id, 2, 9))
     );
     assert_ne!(a, b);
-    assert_eq!(poll(&db).await.unwrap().state, "publishing");
+    assert_eq!(poll(&db).await.unwrap().state, EditorialState::Publishing);
     assert!(send(&db, req("publishing", id, 2, 0)).await);
     assert!(!send(&db, req("publishing", id, 2, 88)).await);
     assert!(poll(&db).await.is_none());
-    let posts = status(&db, &client()).await.unwrap().posts;
-    assert_eq!(posts[0].state, "uncertain");
-    assert_eq!(posts[1].state, "superseded");
+    let posts = status(&db, &client(), EditorialRubric::Binge)
+        .await
+        .unwrap()
+        .posts;
+    assert_eq!(posts[0].state, EditorialState::Uncertain);
+    assert_eq!(posts[1].state, EditorialState::Superseded);
     assert_ne!(posts[0].author, posts[1].author);
 }
 
@@ -155,13 +166,20 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
     let now = today.and_hms_opt(10, 0, 0).unwrap().and_utc();
     let run = |time| refresh(&db, Some(CHANNEL), time);
     run(now).await.unwrap();
-    assert!(status(&db, &client()).await.unwrap().posts.is_empty());
+    assert!(
+        status(&db, &client(), EditorialRubric::Binge)
+            .await
+            .unwrap()
+            .posts
+            .is_empty()
+    );
     save(
         &db,
         &client(),
+        EditorialRubric::Binge,
         "admin",
         EditorialSettings {
-            mode: "moderated".into(),
+            mode: EditorialMode::Moderated,
             author: Some("Рэй".into()),
             model: None,
             prompt: String::new(),
@@ -184,12 +202,15 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
     run(now + Duration::hours(2)).await.unwrap();
     assert!(poll(&db).await.is_none());
     run(now + Duration::hours(3)).await.unwrap();
-    assert_eq!(poll(&db).await.unwrap().state, "publishing");
+    assert_eq!(poll(&db).await.unwrap().state, EditorialState::Publishing);
     assert!(send(&db, req("publishing", t.id, 1, 45)).await);
-    let posts = status(&db, &client()).await.unwrap().posts;
+    let posts = status(&db, &client(), EditorialRubric::Binge)
+        .await
+        .unwrap()
+        .posts;
     assert_eq!(posts.len(), 1);
     assert_eq!(posts[0].message_id, Some(45));
-    assert_eq!(posts[0].state, "published");
+    assert_eq!(posts[0].state, EditorialState::Published);
 }
 
 #[sqlx::test]
@@ -214,6 +235,25 @@ async fn editorial_endpoints_enforce_roles_and_destination(db: PgPool) {
             .call(Method::GET, "/v1/admin/editorial", Some(token), None, None)
             .await;
         assert_eq!(r.status, status, "{:?}", r.body);
+    }
+    for (code, expected) in [
+        ("binge", StatusCode::OK),
+        ("invalid", StatusCode::BAD_REQUEST),
+    ] {
+        let r = app
+            .call(
+                Method::GET,
+                &format!("/v1/admin/editorial?rubric={code}"),
+                Some(TOK_ADMIN),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(r.status, expected);
+        if r.status.is_success() {
+            assert_eq!(r.body["rubric"], "binge");
+            assert_eq!(r.body["publish_hour"], 16);
+        }
     }
     for (token, channel, status) in [
         (TOK_DIARY, -123, StatusCode::FORBIDDEN),
@@ -250,9 +290,10 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
     save(
         &db,
         &llm,
+        EditorialRubric::Binge,
         "admin",
         EditorialSettings {
-            mode: "manual".into(),
+            mode: EditorialMode::Manual,
             author: None,
             model: Some("deepseek:test".into()),
             prompt: "Теплее".into(),
@@ -265,7 +306,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
     assert!(send(&db, r).await);
     assert!(prepare_one(&db, &llm, crate::common::COVER).await.unwrap());
     let t = poll(&db).await.unwrap();
-    assert_eq!((t.state.as_str(), t.revision), ("reviewing", 2));
+    assert_eq!((t.state, t.revision), (EditorialState::Reviewing, 2));
     assert!(
         t.markdown.contains("Title 1012") && t.markdown.contains("чай уже готов"),
         "{}",
@@ -290,7 +331,81 @@ async fn withdrawn_dub_blocks_previously_approved_publication(db: PgPool) {
         .unwrap();
     assert!(poll(&db).await.is_none());
     assert_eq!(
-        status(&db, &client()).await.unwrap().posts[0].state,
-        "failed"
+        status(&db, &client(), EditorialRubric::Binge)
+            .await
+            .unwrap()
+            .posts[0]
+            .state,
+        EditorialState::Failed
     );
+}
+
+#[sqlx::test]
+async fn unrelated_rubric_is_not_prepared_or_scheduled(db: PgPool) {
+    sqlx::query("insert into hub.editorial_rubrics(code,mode) values ('future','moderated')")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("with post as (
+        insert into hub.editorial_posts(rubric,day,channel,facts)
+        values ('future',(now() at time zone 'Europe/Moscow')::date,$1,'{}') returning id)
+        insert into hub.editorial_versions(id,revision,author,prompt) select id,1,'Ая','' from post")
+        .bind(CHANNEL).execute(&db).await.unwrap();
+    assert!(
+        !prepare_one(&db, &client(), crate::common::COVER)
+            .await
+            .unwrap()
+    );
+    sqlx::query("update hub.editorial_versions set state='approved'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let day = (Utc::now() + Duration::hours(3)).date_naive();
+    refresh(
+        &db,
+        Some(CHANNEL),
+        day.and_hms_opt(14, 0, 0).unwrap().and_utc(),
+    )
+    .await
+    .unwrap();
+    let state: EditorialState = sqlx::query_scalar("select state from hub.editorial_versions")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(state, EditorialState::Approved);
+    assert!(poll(&db).await.is_none());
+}
+
+#[sqlx::test]
+async fn broken_snapshot_does_not_block_next_job(db: PgPool) {
+    seed(&db, 1021, 3).await;
+    for _ in 0..2 {
+        generate(
+            &db,
+            EditorialRubric::Binge,
+            "admin",
+            EditorialGenerate {
+                test: true,
+                day: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    sqlx::query("update hub.editorial_posts set facts='[]' where id=(select min(id) from hub.editorial_posts)").execute(&db).await.unwrap();
+    for _ in 0..2 {
+        assert!(
+            prepare_one(&db, &client(), crate::common::COVER)
+                .await
+                .unwrap()
+        );
+    }
+    let task = poll(&db).await.unwrap();
+    assert_eq!(task.state, EditorialState::Testing);
+    let posts = status(&db, &client(), EditorialRubric::Binge)
+        .await
+        .unwrap()
+        .posts;
+    assert_eq!(posts[1].state, EditorialState::Failed);
 }

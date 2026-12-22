@@ -1,5 +1,26 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
 mod binge;
+mod rubric;
+pub use super::editorial_flow::EditorialState;
+pub use rubric::EditorialRubric;
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    utoipa::ToSchema,
+    sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum EditorialMode {
+    Manual,
+    Moderated,
+}
+
 mod delivery;
 mod preparation;
 
@@ -21,7 +42,7 @@ use utoipa::ToSchema;
 #[derive(Serialize, Deserialize, FromRow, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditorialSettings {
-    pub mode: String,
+    pub mode: EditorialMode,
     pub author: Option<String>,
     pub model: Option<String>,
     pub prompt: String,
@@ -34,13 +55,16 @@ pub struct EditorialPost {
     pub test: bool,
     pub author: String,
     pub caption: String,
-    pub state: String,
+    pub state: EditorialState,
     pub created_at: DateTime<Utc>,
     pub generated: bool,
     pub message_id: Option<i32>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct EditorialStatus {
+    pub rubric: EditorialRubric,
+    pub collect_hour: u32,
+    pub publish_hour: u32,
     pub settings: EditorialSettings,
     pub authors: Vec<String>,
     pub models: Vec<String>,
@@ -53,18 +77,23 @@ pub struct EditorialGenerate {
     pub test: bool,
 }
 
-pub async fn status(db: &PgPool, llm: &Llm) -> Result<EditorialStatus, ApiError> {
-    let settings = sqlx::query_as(
-        "select mode,author,model,prompt from hub.editorial_rubrics where code='binge'",
-    )
-    .fetch_one(db)
-    .await?;
+pub async fn status(
+    db: &PgPool,
+    llm: &Llm,
+    rubric: EditorialRubric,
+) -> Result<EditorialStatus, ApiError> {
+    let settings =
+        sqlx::query_as("select mode,author,model,prompt from hub.editorial_rubrics where code=$1")
+            .bind(rubric)
+            .fetch_one(db)
+            .await?;
     let posts = sqlx::query_as(
         "select v.id,v.revision,p.day,p.channel is null as test,v.author,
         v.caption,v.state,v.created_at,v.generated,v.message_id
         from hub.editorial_versions v join hub.editorial_posts p using(id)
-        where p.rubric='binge' order by v.created_at desc,v.id desc,v.revision desc limit 100",
+        where p.rubric=$1 order by v.created_at desc,v.id desc,v.revision desc limit 100",
     )
+    .bind(rubric)
     .fetch_all(db)
     .await?;
     let models = registry::load(db, llm)
@@ -74,7 +103,11 @@ pub async fn status(db: &PgPool, llm: &Llm) -> Result<EditorialStatus, ApiError>
         .iter()
         .map(|m| m.id.clone())
         .collect();
+    let (collect_hour, publish_hour) = rubric.hours();
     Ok(EditorialStatus {
+        rubric,
+        collect_hour,
+        publish_hour,
         settings,
         posts,
         models,
@@ -85,11 +118,11 @@ pub async fn status(db: &PgPool, llm: &Llm) -> Result<EditorialStatus, ApiError>
 pub async fn save(
     db: &PgPool,
     llm: &Llm,
+    rubric: EditorialRubric,
     actor: &str,
     s: EditorialSettings,
 ) -> Result<(), ApiError> {
-    if !matches!(s.mode.as_str(), "manual" | "moderated")
-        || s.prompt.chars().count() > 1200
+    if s.prompt.chars().count() > 1200
         || s.prompt.contains('\0')
         || s.author
             .as_deref()
@@ -107,15 +140,25 @@ pub async fn save(
         return Err(ApiError::invalid("unknown model"));
     }
     let mut tx = db.begin().await?;
-    sqlx::query("update hub.editorial_rubrics set mode=$1,author=$2,model=$3,prompt=$4,checked_at=null where code='binge'")
-        .bind(&s.mode).bind(&s.author).bind(&s.model).bind(&s.prompt).execute(&mut *tx).await?;
+    sqlx::query(
+        "update hub.editorial_rubrics
+        set mode=$1,author=$2,model=$3,prompt=$4,checked_at=null
+        where code=$5",
+    )
+    .bind(s.mode)
+    .bind(&s.author)
+    .bind(&s.model)
+    .bind(&s.prompt)
+    .bind(rubric)
+    .execute(&mut *tx)
+    .await?;
     events::audit(
         &mut tx,
         "admin",
         actor,
         "editorial.settings",
         "rubric",
-        "binge",
+        rubric.code(),
         None,
         Some(serde_json::json!(s)),
     )
@@ -132,6 +175,7 @@ pub(super) async fn wake(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
 
 pub async fn generate(
     db: &PgPool,
+    rubric: EditorialRubric,
     actor: &str,
     body: EditorialGenerate,
     channel: Option<i64>,
@@ -144,9 +188,9 @@ pub async fn generate(
         ));
     }
     let mut tx = db.begin().await?;
-    let settings = lock_settings(&mut tx).await?;
+    let settings = lock_settings(&mut tx, rubric).await?;
     let channel = if body.test { None } else { channel };
-    let Some(id) = enqueue(&mut tx, day, channel, &settings).await? else {
+    let Some(id) = enqueue(&mut tx, rubric, day, channel, &settings).await? else {
         return Err(ApiError::Conflict(
             "no eligible titles or edition already exists".into(),
         ));
@@ -159,7 +203,7 @@ pub async fn generate(
         "post",
         &id.to_string(),
         None,
-        Some(serde_json::json!({"test":body.test,"day":day})),
+        Some(serde_json::json!({"rubric":rubric,"test":body.test,"day":day})),
     )
     .await?;
     wake(&mut tx).await?;
@@ -167,10 +211,14 @@ pub async fn generate(
     Ok(())
 }
 
-async fn lock_settings(conn: &mut PgConnection) -> Result<EditorialSettings, sqlx::Error> {
+async fn lock_settings(
+    conn: &mut PgConnection,
+    rubric: EditorialRubric,
+) -> Result<EditorialSettings, sqlx::Error> {
     sqlx::query_as(
-        "select mode,author,model,prompt from hub.editorial_rubrics where code='binge' for update",
+        "select mode,author,model,prompt from hub.editorial_rubrics where code=$1 for update",
     )
+    .bind(rubric)
     .fetch_one(conn)
     .await
 }
@@ -178,37 +226,39 @@ async fn lock_settings(conn: &mut PgConnection) -> Result<EditorialSettings, sql
 // Все пути создания держат блокировку рубрики до резервирования тайтлов.
 async fn enqueue(
     conn: &mut PgConnection,
+    rubric: EditorialRubric,
     day: NaiveDate,
     channel: Option<i64>,
     s: &EditorialSettings,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let facts = binge::candidates(conn, day, channel.is_none()).await?;
-    if facts.is_empty() {
+    let Some(snapshot) = rubric.collect(conn, day, channel.is_none()).await? else {
         return Ok(None);
-    }
+    };
     let author = s
         .author
         .as_deref()
         .unwrap_or_else(|| Mascot::of_day(day).name());
     let Some(id) = sqlx::query_scalar::<_, i64>(
         "insert into hub.editorial_posts(rubric,day,channel,facts)
-        values('binge',$1,$2,$3) on conflict do nothing returning id",
+        values($4,$1,$2,$3) on conflict do nothing returning id",
     )
     .bind(day)
     .bind(channel)
-    .bind(sqlx::types::Json(&facts))
+    .bind(snapshot.facts)
+    .bind(rubric)
     .fetch_optional(&mut *conn)
     .await?
     else {
         return Ok(None);
     };
     if channel.is_some() {
-        for fact in &facts {
+        for id_to_reserve in snapshot.ids {
             sqlx::query(
-                "insert into hub.editorial_items(rubric,post_id,title_id) values('binge',$1,$2)",
+                "insert into hub.editorial_items(rubric,post_id,title_id) values($3,$1,$2)",
             )
             .bind(id)
-            .bind(fact.id)
+            .bind(id_to_reserve)
+            .bind(rubric)
             .execute(&mut *conn)
             .await?;
         }

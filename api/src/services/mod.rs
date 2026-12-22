@@ -22,6 +22,7 @@ pub mod billing;
 pub mod bots;
 pub mod catalog;
 pub mod channel_digest;
+mod channel_runtime;
 pub mod csp;
 pub mod diary;
 pub mod editorial;

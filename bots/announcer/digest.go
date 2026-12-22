@@ -48,7 +48,7 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	// Одно событие будит обработчик всей очереди. Повтор безопасен благодаря захвату в API.
 	var client *bot.Bot
 	app.Attached = func(tg *bot.Bot) { client = tg }
-	d.attachEditorial(app, &client)
+	d.attachEditorial(app, func() *bot.Bot { return client })
 	app.Extra = append(app.Extra, botrun.Consumer{
 		Stream: config.Get("DIGEST_EVENTS_STREAM", "events.digest"), Broadcast: true,
 		Handler: func(ctx context.Context, ev redisconsumer.Event) error {
@@ -98,9 +98,9 @@ func digestImage(t apiclient.DigestTask) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(*t.CoverBase64)
 }
 
-func richDigest(t apiclient.DigestTask, data []byte) models.InputRichMessage {
+func richPost(markdown string, data []byte) models.InputRichMessage {
 	return models.InputRichMessage{
-		Markdown: *t.Markdown, SkipEntityDetection: true,
+		Markdown: markdown, SkipEntityDetection: true,
 		Media: []models.InputRichMessageMedia{{
 			ID:    "cover",
 			Media: &models.InputMediaPhoto{Media: "attach://cover.jpg", MediaAttachment: bytes.NewReader(data)},
@@ -152,7 +152,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 			if err != nil {
 				return 0, err
 			}
-			rich := richDigest(t, data)
+			rich := richPost(*t.Markdown, data)
 			_, err = tg.EditMessageText(ctx, &bot.EditMessageTextParams{ChatID: d.channel, MessageID: id, RichMessage: &rich})
 			return id, err
 		}
@@ -190,7 +190,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 		// Начатые до миграции выпуски остаются фотографиями.
 		msg, err = tg.SendPhoto(ctx, &bot.SendPhotoParams{ChatID: params.ChatID, MessageThreadID: params.MessageThreadID, ReplyMarkup: params.ReplyMarkup, Photo: &models.InputFileUpload{Filename: "digest.jpg", Data: bytes.NewReader(data)}, Caption: t.Caption})
 	} else {
-		params.RichMessage = richDigest(t, data)
+		params.RichMessage = richPost(*t.Markdown, data)
 		msg, err = tg.SendRichMessage(ctx, params)
 	}
 	if err != nil {

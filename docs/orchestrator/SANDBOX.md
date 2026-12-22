@@ -49,15 +49,15 @@ Rust запускает fmt и тесты lib/bins одного пакета с 
 
 ### Изолированный модуль Rust
 
-Для нового файла без зависимостей от других модулей и внешних крейтов можно проверить форматирование, предупреждения Clippy и тесты без сборки всего API. В первой обкатке обычный `rustc --test` пропустил `option_map_or_none` и `bool_assert_comparison`. Оба ломают CI. Пример команды для файла с переходами редакции
+Для нового файла без зависимостей от других модулей и внешних крейтов можно проверить форматирование, предупреждения Clippy и тесты без сборки всего API. В первой обкатке обычный `rustc --test` пропустил `option_map_or_none` и `bool_assert_comparison`. Оба ломают CI. Пример для автономного файла, путь передаётся через FILE
 
 ```bash
-rustfmt --edition 2024 --check api/src/services/editorial_flow.rs &&
-clippy-driver --edition=2024 --test -Dwarnings api/src/services/editorial_flow.rs -o /tmp/editorial-test &&
+rustfmt --edition 2024 --check "$FILE" &&
+clippy-driver --edition=2024 --test -Dwarnings "$FILE" -o /tmp/editorial-test &&
 /tmp/editorial-test
 ```
 
-Если файл использует импорты проекта, нужен пакетный прогон. Интеграцию модуля с API проверяет оркестратор.
+Для файлов с зависимостями нужен пакетный прогон. Например, переходы редакции теперь используют SQLx, Serde и Utoipa, для них подходит `digest-check rust anime-api`. Интеграцию модуля с API проверяет оркестратор.
 
 ## Приёмка
 

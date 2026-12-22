@@ -1650,6 +1650,8 @@ export interface components {
             day?: string | null;
             test: boolean;
         };
+        /** @enum {string} */
+        EditorialMode: "manual" | "moderated";
         EditorialPost: {
             author: string;
             caption: string;
@@ -1664,19 +1666,28 @@ export interface components {
             message_id?: number | null;
             /** Format: int32 */
             revision: number;
-            state: string;
+            state: components["schemas"]["EditorialState"];
             test: boolean;
         };
+        /** @enum {string} */
+        EditorialRubric: "binge";
         EditorialSettings: {
             author?: string | null;
-            mode: string;
+            mode: components["schemas"]["EditorialMode"];
             model?: string | null;
             prompt: string;
         };
+        /** @enum {string} */
+        EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialStatus: {
             authors: string[];
+            /** Format: int32 */
+            collect_hour: number;
             models: string[];
             posts: components["schemas"]["EditorialPost"][];
+            /** Format: int32 */
+            publish_hour: number;
+            rubric: components["schemas"]["EditorialRubric"];
             settings: components["schemas"]["EditorialSettings"];
         };
         /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
@@ -4218,7 +4229,9 @@ export interface operations {
     };
     admin_editorial: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4245,7 +4258,9 @@ export interface operations {
     };
     admin_editorial_save: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4284,7 +4299,9 @@ export interface operations {
     };
     admin_editorial_generate: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

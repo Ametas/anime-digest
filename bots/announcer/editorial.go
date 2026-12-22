@@ -17,7 +17,7 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-func (d digestTransport) attachEditorial(app *botrun.App, client **bot.Bot) {
+func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot) {
 	options := app.Options
 	app.Options = func(extra ...bot.Option) []bot.Option {
 		return options(append(extra, bot.WithCallbackQueryDataHandler("ed:", bot.MatchTypePrefix, d.editorialButton),
@@ -29,7 +29,7 @@ func (d digestTransport) attachEditorial(app *botrun.App, client **bot.Bot) {
 			if ev.Fields["topic"] != "editorial.ready" {
 				return nil
 			}
-			return d.drainEditorial(ctx, *client)
+			return d.drainEditorial(ctx, client())
 		},
 	})
 	app.Background = append(app.Background, func(ctx context.Context, tg *bot.Bot) {
@@ -54,7 +54,7 @@ func (d digestTransport) drainEditorial(ctx context.Context, tg *bot.Bot) error 
 			d.log.Error("editorial delivery", "id", task.Id, "revision", task.Revision, "state", task.State, "err", err)
 			id = 0
 		}
-		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: task.State, Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id)})
+		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: string(task.State), Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id)})
 		if err != nil {
 			return err
 		}
@@ -83,21 +83,28 @@ func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apicl
 	if err != nil || len(data) == 0 || t.Markdown == "" {
 		return 0, errors.New("invalid editorial content")
 	}
-	params := &bot.SendRichMessageParams{RichMessage: richDigest(apiclient.DigestTask{Markdown: &t.Markdown}, data)}
+	params := &bot.SendRichMessageParams{RichMessage: richPost(t.Markdown, data)}
 	var key string
 	switch t.State {
-	case "publishing":
+	case apiclient.EditorialStatePublishing:
 		if d.channel >= 0 || d.channel == d.chat {
 			return 0, errors.New("missing editorial channel")
 		}
 		params.ChatID = d.channel
-	case "testing", "reviewing":
-		name := "Тесты · Залпом"
-		if t.State == "reviewing" {
-			name = "Редакция · Залпом"
+	case apiclient.EditorialStateTesting, apiclient.EditorialStateReviewing:
+		// До обновления API в очереди была только одна рубрика.
+		if t.Rubric == "" && t.Topic == "" {
+			t.Rubric, t.Topic = apiclient.Binge, "Залпом"
+		}
+		if t.Rubric == "" || strings.TrimSpace(t.Topic) == "" {
+			return 0, errors.New("missing editorial topic")
+		}
+		name := "Тесты · " + t.Topic
+		if t.State == apiclient.EditorialStateReviewing {
+			name = "Редакция · " + t.Topic
 			params.ReplyMarkup = controls(t.Id, t.Revision, false)
 		}
-		key = fmt.Sprintf("announcer:topic:%d:binge:%s", d.chat, t.State)
+		key = fmt.Sprintf("announcer:topic:%d:%s:%s", d.chat, t.Rubric, t.State)
 		thread, err := d.topic(ctx, tg, key, name)
 		if err != nil {
 			return 0, err
