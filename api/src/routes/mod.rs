@@ -420,6 +420,7 @@ pub fn router(state: AppState) -> Router {
             "/admin/channel/digest/publish",
             post(channel_digest::publish),
         )
+        .route("/admin/channel/digest/update", post(channel_digest::update))
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/editorial/note", post(editorial::note))

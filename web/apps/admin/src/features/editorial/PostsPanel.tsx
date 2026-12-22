@@ -21,15 +21,17 @@ const same = (a: EditorialPost, b: EditorialPost) => a.id === b.id && a.revision
 
 const tone = (p: EditorialPost) => (p.deleted || p.removal === 'asked' ? 'off' : states[p.state]?.tone);
 
-/** История выпусков: выбранной рубрики (`posts`) или всего канала. */
-export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rubric: Rubric }) {
+/** История выпусков: выбранной рубрики (`posts`) или всего канала. Без `rubric` — утренний дайджест: он лежит в общей истории. */
+export function PostsPanel({ posts: own = [], rubric }: { posts?: EditorialPost[]; rubric?: Rubric }) {
   const { t } = useTranslation('admin');
   const { dateTime, dayMonth } = useFormat();
   const [queueOnly, setQueueOnly] = useState(false);
   const [scope, setScope] = useState<'rubric' | 'channel'>('rubric');
   const whole = scope === 'channel';
-  const history = useWholeHistory(whole);
-  const posts = whole ? history.data ?? [] : own;
+  const shared = whole || !rubric;
+  const history = useWholeHistory(shared);
+  const all = history.data ?? [];
+  const posts = whole ? all : rubric ? own : all.filter((p) => !p.rubric);
   const rubricLabel = (p: EditorialPost) => t(p.rubric ? `editorial.rubrics.${p.rubric}` : 'editorial.posts.digest');
   const rows = queueOnly ? posts.filter((post) => states[post.state]?.poll != null) : posts;
   const [selected, setOpen] = useState<EditorialPost | null>(null);
@@ -52,9 +54,9 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
           {t('editorial.posts.queue')}
         </Cluster>
       </div>
-      {whole && history.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
-      {whole && history.isError && <p role="alert">{t('editorial.error')}</p>}
-      {!(whole && !history.data) && rows.length === 0 && <EmptyState title={t(queueOnly ? 'editorial.posts.noTasks' : 'editorial.posts.empty')} />}
+      {shared && history.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
+      {shared && history.isError && <p role="alert">{t('editorial.error')}</p>}
+      {!(shared && !history.data) && rows.length === 0 && <EmptyState title={t(queueOnly ? 'editorial.posts.noTasks' : 'editorial.posts.empty')} />}
       {rows.length > 0 && (
         <DataTable
           aria-label={t('editorial.posts.title')}

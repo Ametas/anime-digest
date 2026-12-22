@@ -1184,6 +1184,35 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/channel/digest/update:
+    post:
+      tags:
+      - admin
+      operationId: admin_update_digest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestUpdate'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/csp-reports:
     get:
       tags:
@@ -9081,6 +9110,15 @@ components:
           - string
           - 'null'
           format: date
+    DigestUpdate:
+      type: object
+      required:
+      - rewrite
+      properties:
+        rewrite:
+          type: boolean
+          description: Написать реплику заново; иначе обновляется только расписание.
+      additionalProperties: false
     Dismissed:
       type: object
       description: Скрытый тайтл в списке «Скрытое».

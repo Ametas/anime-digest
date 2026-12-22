@@ -401,4 +401,42 @@ async fn the_morning_digest_can_be_published_off_schedule(db: PgPool) {
     }
     assert_eq!(state(&db, id).await, "published");
     assert_eq!(publish().await, Err("conflict".into()));
+
+    // вышедший пост правится на месте, хотя расписание выключено и уже вечер
+    let update = |rewrite| {
+        let db = &db;
+        async move {
+            let body = channel_digest::DigestUpdate { rewrite };
+            channel_digest::update(db, "admin", body, Some(CHANNEL))
+                .await
+                .map_err(|e| e.code().to_owned())
+        }
+    };
+    assert_eq!(update(false).await, Err("conflict".into()), "всё то же");
+    sqlx::query("update catalog.titles set name_orig='Renamed show'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("update hub.channel_digest set remark='Прежняя реплика'")
+        .execute(&db)
+        .await
+        .unwrap();
+    for rewrite in [false, true] {
+        update(rewrite).await.unwrap();
+        // пока готовится правка, второй пост выпустить нельзя
+        assert_eq!(publish().await, Err("conflict".into()));
+        if rewrite {
+            crate::common::prepare_digest(&db).await;
+        }
+        let task = digest(&db, "poll", 0, 0, false, "21:10").await.1.unwrap();
+        assert_eq!((task.state.as_str(), task.message_id), ("editing", 77));
+        let text = task.markdown.unwrap();
+        // модели нет: остаётся прежняя реплика, а не запасная
+        assert!(
+            text.contains("Renamed show") && text.contains("Прежняя реплика"),
+            "{text}"
+        );
+        assert!(digest(&db, "editing", id, 77, false, "21:10").await.0);
+        assert_eq!(state(&db, id).await, "published");
+    }
 }

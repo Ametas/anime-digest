@@ -32,6 +32,7 @@ vi.mock('../../api', () => ({
         topicsSeen.push(params.query.rubric);
         return { data: { items: topicsNow, search: searchNow } };
       }
+      if (path === '/v1/admin/channel/digest') return { data: { enabled: false, daily_state: 'published' } };
       if (path === '/v1/admin/editorial/history') return { data: await historyMock() };
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
@@ -507,4 +508,18 @@ it('вышедший пост удаляется из канала вторым 
   await userEvent.click(screen.getByRole('button', { name: /^Точно удалить из канала/ }));
   expect(removeMock).toHaveBeenCalledWith({ message_id: 44 });
   expect((await screen.findAllByText('удалён из канала')).length).toBeGreaterThan(0);
+});
+
+it('утренний дайджест открывается в редакции, история показывает только его', async () => {
+  fetchMock.mockResolvedValue(base);
+  historyMock.mockResolvedValue([
+    post({ rubric: null, id: 1, state: 'published', message_id: 9, caption: 'Утро' }),
+    post({ rubric: 'news', id: 2, state: 'published', caption: 'Новость' }),
+  ]);
+  await renderApp(<EditorialScreen />);
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Рубрика' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Утренний дайджест' }));
+  expect(await screen.findByRole('button', { name: 'Обновить расписание' })).toBeInTheDocument();
+  await screen.findByRole('table');
+  expect(screen.getAllByRole('row')).toHaveLength(2);
 });
