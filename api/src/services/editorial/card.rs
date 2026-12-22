@@ -1,4 +1,5 @@
-//! Карточка тайтла в посте — таблица Telegram: название со ссылкой по центру, строка фактов по ячейкам, описание во всю ширину.
+//! Карточка тайтла в посте — таблица Telegram: название со ссылкой, жанры, строка коротких фактов по ячейкам, описание.
+//! На телефоне ширина таблицы равна сумме ячеек, поэтому по ячейкам стоит только короткое: иначе таблица шире экрана и описание уезжает вбок.
 //! Объединения ячеек в Markdown нет, поэтому таблица идёт тегами: Rich Markdown их принимает, но разметку внутри не разбирает.
 use super::{
     blurbs,
@@ -18,7 +19,8 @@ impl Title {
     pub fn card(&self, site: Option<&str>, with_year: bool) -> (String, String) {
         let name = excerpt::cut(&self.name, 140);
         let event = self.event.label();
-        let facts = self.cells(with_year);
+        let kind = self.kind_line(with_year);
+        let facts = self.cells();
         let about = blurbs::about(self);
         let link = match site {
             Some(site) => format!(
@@ -42,8 +44,8 @@ impl Title {
             "<table bordered>{}",
             wide("center", &format!("<b>{link}</b>"))
         );
-        if let Some(event) = &event {
-            rich.push_str(&wide("center", &esc(event)));
+        for line in [&event, &kind].into_iter().flatten() {
+            rich.push_str(&wide("center", &esc(line)));
         }
         if !facts.is_empty() {
             let cells: String = facts
@@ -56,7 +58,7 @@ impl Title {
             rich.push_str(&wide("left", &esc(about)));
         }
         rich.push_str("</table>");
-        let plain = [Some(name), event, Some(facts.join(" · ")), about]
+        let plain = [Some(name), event, kind, Some(facts.join(" · ")), about]
             .into_iter()
             .flatten()
             .filter(|s| !s.is_empty())
@@ -65,30 +67,28 @@ impl Title {
         (plain, rich)
     }
 
-    /// Жанры, объём, время просмотра и оценка — только то, что известно.
-    fn cells(&self, with_year: bool) -> Vec<String> {
+    /// Жанры и год: строка любой длины переносится сама и ширину таблицы не раздувает.
+    fn kind_line(&self, with_year: bool) -> Option<String> {
         let year = self.year.filter(|_| with_year).map(|y| y.to_string());
+        let parts: Vec<String> = [Some(self.genres.join(", ")), year]
+            .into_iter()
+            .flatten()
+            .filter(|p| !p.is_empty())
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
+    /// Объём, время просмотра и оценка — только то, что известно.
+    fn cells(&self) -> Vec<String> {
         let size = match (self.kind.as_deref(), self.episodes) {
             (Some("movie"), _) => Some("фильм".to_owned()),
             (_, Some(n)) if n > 1 => Some(format!("{n} эп.")),
             _ => None,
         };
-        let volume: Vec<String> = [year, size].into_iter().flatten().collect();
-        [
-            self.genres.join(", "),
-            volume.join(" · "),
-            // длительность серии в каталоге средняя, поэтому время примерное
-            self.minutes()
-                .map(|m| format!("≈ {}", duration(m)))
-                .unwrap_or_default(),
-            self.score
-                .filter(|s| *s > 0.0)
-                .map(|s| format!("★ {s:.1}"))
-                .unwrap_or_default(),
-        ]
-        .into_iter()
-        .filter(|c| !c.is_empty())
-        .collect()
+        // длительность серии в каталоге средняя, поэтому время примерное
+        let time = self.minutes().map(|m| format!("≈ {}", duration(m)));
+        let score = self.score.filter(|s| *s > 0.0).map(|s| format!("★ {s:.1}"));
+        [size, time, score].into_iter().flatten().collect()
     }
 }
 
@@ -107,13 +107,14 @@ mod tests {
         assert_eq!(
             rich,
             "<table bordered>\
-<tr><td colspan=\"4\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
-<tr><td align=\"center\">Драма, Фантастика</td><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
-<tr><td colspan=\"4\" align=\"left\">Учёный шлёт письма в прошлое.</td></tr></table>"
+<tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
+<tr><td colspan=\"3\" align=\"center\">Драма, Фантастика</td></tr>\
+<tr><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
+<tr><td colspan=\"3\" align=\"left\">Учёный шлёт письма в прошлое.</td></tr></table>"
         );
         assert_eq!(
             plain,
-            "Врата <Штейна> & \"Ко\"\nДрама, Фантастика · 12 эп. · ≈ 4 ч 36 мин · ★ 8.4\nУчёный шлёт письма в прошлое."
+            "Врата <Штейна> & \"Ко\"\nДрама, Фантастика\n12 эп. · ≈ 4 ч 36 мин · ★ 8.4\nУчёный шлёт письма в прошлое."
         );
     }
 
@@ -132,12 +133,14 @@ mod tests {
         );
         t.kind = Some("movie".into());
         (t.duration, t.episodes) = (Some(120), Some(1));
-        assert_eq!(t.cells(true), ["2011 · фильм", "≈ 2 ч"]);
+        assert_eq!(t.cells(), ["фильм", "≈ 2 ч"]);
+        assert_eq!(t.kind_line(true).as_deref(), Some("2011"));
+        assert_eq!(t.kind_line(false), None);
         // снимок, сохранённый до новых полей, по-прежнему читается
         let old: Title =
             serde_json::from_str(r#"{"id":1,"name":"Т","episodes":3,"duration":24,"poster":null}"#)
                 .unwrap();
-        assert_eq!(old.cells(true), ["3 эп.", "≈ 1 ч 12 мин"]);
+        assert_eq!(old.cells(), ["3 эп.", "≈ 1 ч 12 мин"]);
     }
 
     #[test]
@@ -148,7 +151,7 @@ mod tests {
             premiere: true,
         };
         assert!(t.card(None, false).1.contains(
-            "<tr><td colspan=\"4\" align=\"center\">Премьера во вторник, 22 декабря</td></tr><tr><td align=\"center\">Драма"
+            "<tr><td colspan=\"3\" align=\"center\">Премьера во вторник, 22 декабря</td></tr><tr><td colspan=\"3\" align=\"center\">Драма, Фантастика</td></tr>"
         ));
         t.event.premiere = false;
         assert!(
@@ -156,5 +159,20 @@ mod tests {
                 .0
                 .contains("\nФинал во вторник, 22 декабря\n")
         );
+    }
+
+    /// Ширину на телефоне задаёт сумма ячеек: самые длинные значения должны помещаться в узкий экран.
+    #[test]
+    fn the_cells_stay_narrow_enough_for_a_phone() {
+        let mut t = title("Т");
+        (t.episodes, t.duration) = (Some(148), Some(24));
+        t.genres = vec![
+            "Приключения".into(),
+            "Фантастика".into(),
+            "Сверхъестественное".into(),
+        ];
+        let cells = t.cells();
+        assert_eq!(cells, ["148 эп.", "≈ 59 ч 12 мин", "★ 8.4"]);
+        assert!(cells.concat().chars().count() <= 26, "{cells:?}");
     }
 }
