@@ -87,24 +87,31 @@ pub fn delivery(
     }
 }
 
+/// Чем закончилась отправка сообщения.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Sent,
+    /// Telegram точно не принял сообщение (явный отказ) или до него не дошло: повтор безопасен.
+    Refused,
+    /// Ответа нет: сообщение могло дойти.
+    Unknown,
+}
+
 /// Подтверждение доставки сообщения.
 ///
-/// `message_id == 0` — неизвестный результат отправки: состояние становится `uncertain`,
-/// чтобы автоматический повтор был запрещён. Отрицательный идентификатор недопустим.
-pub fn ack(state: EditorialState, test: bool, message_id: i32) -> Option<EditorialState> {
-    if message_id < 0 {
-        return None;
-    }
-    let delivered = match (state, test) {
-        (Testing, true) => Tested,
-        (Reviewing, false) => Waiting,
-        (Publishing, false) => Published,
+/// Тест и превью при любой неудаче возвращаются в очередь: второе сообщение в теме модерации безвредно. Публикацию повторяем только после
+/// явного отказа; неизвестный результат становится `uncertain`, чтобы в канале не появился дубль.
+pub fn ack(state: EditorialState, test: bool, outcome: Outcome) -> Option<EditorialState> {
+    let (delivered, retry, unknown) = match (state, test) {
+        (Testing, true) => (Tested, Ready, Ready),
+        (Reviewing, false) => (Waiting, Ready, Ready),
+        (Publishing, false) => (Published, PublishReady, Uncertain),
         _ => return None,
     };
-    Some(if message_id == 0 {
-        Uncertain
-    } else {
-        delivered
+    Some(match outcome {
+        Outcome::Sent => delivered,
+        Outcome::Refused => retry,
+        Outcome::Unknown => unknown,
     })
 }
 
@@ -266,24 +273,26 @@ mod tests {
 
     #[test]
     fn ack_table() {
+        use Outcome::*;
         let table = [
-            (Testing, true, Tested),
-            (Reviewing, false, Waiting),
-            (Publishing, false, Published),
+            (Testing, true, [Tested, Ready, Ready]),
+            (Reviewing, false, [Waiting, Ready, Ready]),
+            (Publishing, false, [Published, PublishReady, Uncertain]),
         ];
-        let mut checked = 0;
         for &state in &STATES {
             for test in [false, true] {
-                let (expected, uncertain) = table
+                let expected = table
                     .iter()
                     .find(|&&(s, t, _)| s == state && t == test)
-                    .map_or((None, None), |&(_, _, next)| (Some(next), Some(Uncertain)));
-                assert_eq!(ack(state, test, 42), expected, "ack({state:?}, {test}, 42)");
-                assert_eq!(ack(state, test, 0), uncertain, "ack({state:?}, {test}, 0)");
-                assert_eq!(ack(state, test, -1), None, "ack({state:?}, {test}, -1)");
-                checked += 3;
+                    .map(|&(_, _, next)| next);
+                for (i, outcome) in [Sent, Refused, Unknown].into_iter().enumerate() {
+                    assert_eq!(
+                        ack(state, test, outcome),
+                        expected.map(|next| next[i]),
+                        "ack({state:?}, {test}, {outcome:?})"
+                    );
+                }
             }
         }
-        assert_eq!(checked, STATES.len() * 2 * 3);
     }
 }

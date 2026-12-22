@@ -1,6 +1,6 @@
 //! Переход фиксируем до вызова Telegram. При неизвестном результате повтор запрещён.
-use super::*;
-use crate::services::editorial_flow as flow;
+use super::{rubric::Check, *};
+use crate::services::editorial_flow::{self as flow, Outcome};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -9,9 +9,13 @@ pub struct EditorialRequest {
     pub channel: i64,
     pub id: i64,
     pub revision: i32,
+    /// Сообщение Telegram; 0 — отправка не подтверждена.
     pub message_id: i32,
     pub actor: i64,
     pub note: String,
+    /// Telegram точно не принял сообщение: повтор не создаст дубль.
+    #[serde(default)]
+    pub refused: bool,
 }
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct EditorialTask {
@@ -52,6 +56,7 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             "select v.id,v.revision,v.state,p.channel is null,p.rubric
             from hub.editorial_versions v join hub.editorial_posts p using(id)
             where p.rubric=any($2) and v.state in ('ready','publish_ready')
+            and (v.retry_at is null or v.retry_at<=now())
             and (p.channel is null or (p.channel=$1 and p.day=(now() at time zone 'Europe/Moscow')::date))
             order by (v.state='publish_ready') desc,v.created_at,v.id limit 1 for update of v skip locked",
         )
@@ -62,16 +67,20 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         let Some((id, revision, state, test, rubric)) = selected else {
             return Ok(None);
         };
-        if !rubric.valid(conn, id).await? {
-            sqlx::query(
-                "update hub.editorial_versions set state='failed',cover=null
-                where id=$1 and revision=$2",
-            )
-            .bind(id)
-            .bind(revision)
-            .execute(&mut *conn)
-            .await?;
-            continue;
+        match rubric.recheck(conn, id).await? {
+            Check::Valid => {}
+            Check::Invalid => {
+                recovery::fail(conn, id, revision, Loss::Facts).await?;
+                continue;
+            }
+            Check::Shrunk { facts, lost } => {
+                shrink(conn, id, revision, rubric, facts, &lost).await?;
+                if state == EditorialState::PublishReady {
+                    let names: Vec<_> = lost.iter().map(|(_, name)| name.as_str()).collect();
+                    recovery::notice(conn, id, revision, Loss::Shrunk, &names.join(", ")).await?;
+                }
+                continue;
+            }
         }
         let Some(next) = flow::delivery(state, test, channel < 0, false) else {
             return Ok(None);
@@ -91,6 +100,59 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
     }
 }
 
+/// Выпуск без выпавших тайтлов: новая версия с тем же автором, одобрять её нужно заново.
+async fn shrink(
+    conn: &mut PgConnection,
+    id: i64,
+    revision: i32,
+    rubric: EditorialRubric,
+    facts: serde_json::Value,
+    lost: &[(i64, String)],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("update hub.editorial_posts set facts=$2 where id=$1")
+        .bind(id)
+        .bind(facts)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("delete from hub.editorial_items where post_id=$1 and title_id=any($2)")
+        .bind(id)
+        .bind(lost.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+        .execute(&mut *conn)
+        .await?;
+    revise(conn, id, revision, rubric, None, "").await
+}
+
+/// Заменяет версию следующей. Модель и пожелания — из текущих настроек рубрики, факты и (без `author`) автор прежние.
+async fn revise(
+    conn: &mut PgConnection,
+    id: i64,
+    revision: i32,
+    rubric: EditorialRubric,
+    author: Option<&str>,
+    note: &str,
+) -> Result<(), sqlx::Error> {
+    let by: String = sqlx::query_scalar(
+        "update hub.editorial_versions set state='superseded',cover=null
+        where id=$1 and revision=$2 returning author",
+    )
+    .bind(id)
+    .bind(revision)
+    .fetch_one(&mut *conn)
+    .await?;
+    sqlx::query(
+        "insert into hub.editorial_versions(id,revision,author,model,prompt,note)
+        select $1,$2,$3,model,prompt,$4 from hub.editorial_rubrics where code=$5",
+    )
+    .bind(id)
+    .bind(revision + 1)
+    .bind(author.unwrap_or(&by))
+    .bind(note)
+    .bind(rubric)
+    .execute(&mut *conn)
+    .await?;
+    wake(conn).await
+}
+
 async fn ack(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool, ApiError> {
     let stage = match r.action.as_str() {
         "testing" => EditorialState::Testing,
@@ -98,29 +160,30 @@ async fn ack(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool, ApiE
         "publishing" => EditorialState::Publishing,
         _ => return Ok(false),
     };
-    let test = stage == EditorialState::Testing;
-    let Some(next) = flow::ack(stage, test, r.message_id) else {
-        return Ok(false);
+    let outcome = match r.message_id {
+        1.. => Outcome::Sent,
+        0 if r.refused => Outcome::Refused,
+        0 => Outcome::Unknown,
+        _ => return Ok(false),
     };
-    Ok(sqlx::query(
-        "update hub.editorial_versions v set state=$4,
-        preview_id=case when v.state='reviewing' then nullif($5,0) else preview_id end,
-        message_id=case when v.state<>'reviewing' then nullif($5,0) end,
-        cover=case when $4='waiting' then cover end
-        from hub.editorial_posts p where p.id=v.id and v.id=$1 and v.revision=$2 and v.state=$3
-        and ((p.channel is null and $6) or (not $6 and p.channel=$7))",
+    let test = stage == EditorialState::Testing;
+    let owned: Option<bool> = sqlx::query_scalar(
+        "select true from hub.editorial_versions v join hub.editorial_posts p using(id)
+        where v.id=$1 and v.revision=$2 and v.state=$3
+        and ((p.channel is null and $4) or (not $4 and p.channel=$5)) for update of v",
     )
     .bind(r.id)
     .bind(r.revision)
     .bind(stage)
-    .bind(next)
-    .bind(r.message_id)
     .bind(test)
     .bind(r.channel)
-    .execute(conn)
-    .await?
-    .rows_affected()
-        == 1)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if owned.is_none() {
+        return Ok(false);
+    }
+    let message = (r.message_id > 0).then_some(r.message_id);
+    Ok(recovery::settle(conn, r.id, r.revision, (stage, test), outcome, message).await?)
 }
 
 async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool, ApiError> {
@@ -145,38 +208,25 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     let Some(next) = flow::decision(state, &r.action, &r.note, false) else {
         return Ok(false);
     };
-    let target = if next == EditorialState::Queued {
-        EditorialState::Superseded
-    } else {
-        next
-    };
-    sqlx::query(
-        "update hub.editorial_versions set state=$3,cover=case when $3 not in ('superseded','rejected') then cover end
-        where id=$1 and revision=$2",
-    )
-    .bind(r.id)
-    .bind(r.revision)
-    .bind(target)
-    .execute(&mut *conn)
-    .await?;
     if next == EditorialState::Queued {
-        let mut author = by.as_str();
-        if r.action == "author" {
+        let author = if r.action == "author" {
             let index = Mascot::ALL
                 .iter()
                 .position(|m| m.name() == by)
                 .ok_or_else(|| ApiError::invalid("invalid author"))?;
-            author = Mascot::ALL[(index + 1) % Mascot::ALL.len()].name();
-        }
+            Some(Mascot::ALL[(index + 1) % Mascot::ALL.len()].name())
+        } else {
+            None
+        };
+        revise(conn, r.id, r.revision, rubric, author, r.note.trim()).await?;
+    } else {
         sqlx::query(
-            "insert into hub.editorial_versions(id,revision,author,model,prompt,note)
-            select $1,$2,$3,model,prompt,$4 from hub.editorial_rubrics where code=$5",
+            "update hub.editorial_versions set state=$3,cover=case when $3<>'rejected' then cover end
+            where id=$1 and revision=$2",
         )
         .bind(r.id)
-        .bind(r.revision + 1)
-        .bind(author)
-        .bind(r.note.trim())
-        .bind(rubric)
+        .bind(r.revision)
+        .bind(next)
         .execute(&mut *conn)
         .await?;
     }
@@ -194,7 +244,7 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     if next == EditorialState::PublishReady {
         ready(conn, r.id, r.revision).await?
     }
-    if matches!(next, EditorialState::Queued | EditorialState::Approved) {
+    if next == EditorialState::Approved {
         wake(conn).await?
     }
     Ok(true)
@@ -212,5 +262,20 @@ pub(super) async fn ready(
         serde_json::json!({"id":id,"revision":revision}),
     )
     .await?;
+    Ok(())
+}
+
+/// Повторяет сигнал боту: подошёл срок новой попытки или прежний сигнал потерялся. Одно событие разбирает всю очередь.
+pub(super) async fn remind(conn: &mut PgConnection, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    let stuck: Option<(i64, i32)> = sqlx::query_as(
+        "select id,revision from hub.editorial_versions where state in ('ready','publish_ready')
+        and coalesce(retry_at,started_at+interval '2 minutes')<=$1 order by created_at limit 1",
+    )
+    .bind(now)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((id, revision)) = stuck {
+        ready(conn, id, revision).await?;
+    }
     Ok(())
 }

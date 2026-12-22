@@ -66,6 +66,7 @@ async fn main() -> Result<()> {
         db.clone(),
         llm.clone(),
         anime_api::services::editorial::channel(&config),
+        config.web.site_url.clone(),
     ));
     tokio::spawn(anime_api::services::channel_digest::run(
         db.clone(),

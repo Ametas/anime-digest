@@ -67,7 +67,7 @@ export function PostsPanel({ posts }: { posts: EditorialPost[] }) {
             </p>
             <p className={styles.meta}>{t('editorial.post.by', { author: open.author, date: dateTime(open.created_at) })}</p>
             {open.message_id != null && <p className={styles.meta}>{t('editorial.post.message', { id: open.message_id })}</p>}
-            {open.state === 'uncertain' && <p role="alert">{t('editorial.post.uncertain')}</p>}
+            {open.reason != null && <p role="alert" className={styles.warn}>{t(`editorial.reason.${open.reason}`)}</p>}
             <p className={styles.caption}>{open.caption || t('editorial.post.emptyCaption')}</p>
           </div>
         )}

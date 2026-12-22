@@ -9,13 +9,31 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+/// Чем собирается выпуск, кроме базы и моделей.
+pub(super) struct Kit {
+    /// Утилита обложек.
+    pub bin: &'static str,
+    /// Публичный адрес сайта для ссылок (`https://host`), если известен.
+    pub site: Option<String>,
+}
+
+impl Kit {
+    pub fn new(site: Option<String>) -> Self {
+        Self {
+            bin: "digest-cover",
+            site,
+        }
+    }
+}
+
 pub(super) async fn run(
     db: PgPool,
     llm: Llm,
+    kit: Kit,
     channel: Option<i64>,
     queue: &str,
     refresh: impl AsyncFn(&PgPool, Option<i64>, DateTime<Utc>) -> anyhow::Result<()>,
-    prepare_one: impl AsyncFn(&PgPool, &Llm, &str) -> anyhow::Result<bool>,
+    prepare_one: impl AsyncFn(&PgPool, &Llm, &Kit) -> anyhow::Result<bool>,
 ) {
     let signal = Notify::new();
     let producer = async {
@@ -31,7 +49,7 @@ pub(super) async fn run(
         loop {
             signal.notified().await;
             loop {
-                match prepare_one(&db, &llm, "digest-cover").await {
+                match prepare_one(&db, &llm, &kit).await {
                     Ok(false) => break,
                     Ok(true) => {}
                     Err(err) => {

@@ -1,11 +1,33 @@
 import { ApiError } from '@anime-hub/api/admin';
-import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, FormGrid, Panel, Select, Switch, toast } from '@anime-hub/ui';
+import { useFormat, useTranslation } from '@anime-hub/i18n';
+import { Button, Chip, Field, FormGrid, Panel, Select, Switch, toast } from '@anime-hub/ui';
 import { useState } from 'react';
 import styles from './Editorial.module.css';
 import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
 
 const NONE = '__none__';
+// Дни по ISO: 1 — понедельник. 2024-01-01 — понедельник, подпись дня берём из даты через `Intl`.
+const WEEK = [1, 2, 3, 4, 5, 6, 7].map((iso) => ({ iso, date: `2024-01-0${iso}` }));
+
+/** Дни недели, в которые автосбор ищет материал. Последний день снять нельзя: для остановки есть ручной режим. */
+function Weekdays({ value, onChange }: { value: number[]; onChange: (next: number[]) => void }) {
+  const { t } = useTranslation('admin');
+  const { weekday } = useFormat();
+  return (
+    <div role="group" aria-label={t('editorial.settings.weekdays')} className={styles.toggle}>
+      <span className={styles.hint}>{t('editorial.settings.weekdays')}</span>
+      {WEEK.map(({ iso, date }) => {
+        const on = value.includes(iso);
+        return (
+          <Chip key={iso} pressed={on} disabled={on && value.length === 1}
+            onPressedChange={(next) => onChange(next ? [...value, iso].sort() : value.filter((d) => d !== iso))}>
+            {weekday(date)}
+          </Chip>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Настройки редакции: режим автосбора, модель и автор (шаблон и маскот дня — пустые значения), подсказка модели. */
 export function SettingsPanel({ data }: { data: EditorialStatus }) {
@@ -34,6 +56,7 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE}
           onValueChange={(v) => patch({ author: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.author.mascot') }, ...data.authors.map((a) => ({ value: a, label: a }))]} />
+        <Weekdays value={draft.weekdays} onChange={(weekdays) => patch({ weekdays })} />
         <Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
           value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} />
       </FormGrid>

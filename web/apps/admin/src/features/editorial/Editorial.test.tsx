@@ -34,7 +34,7 @@ vi.mock('../../api', () => ({
 
 const base: EditorialStatus = {
   rubric: 'binge', collect_hour: 13, publish_hour: 16,
-  settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон' },
+  settings: { mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6] },
   models: ['deepseek/chat', 'gpt/mini'],
   authors: ['Ая', 'Юки'],
   posts: [],
@@ -42,7 +42,7 @@ const base: EditorialStatus = {
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
   id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
-  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, ...extra,
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, ...extra,
 });
 
 beforeEach(() => {
@@ -53,7 +53,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('настройки редакции', () => {
   it('сохраняет режим, модель, автора и подсказку и показывает правила автосбора', async () => {
-    saveMock.mockResolvedValue({ ...base, settings: { mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче' } });
+    saveMock.mockResolvedValue({ ...base, settings: { mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче', weekdays: [6] } });
     await renderApp(<SettingsPanel data={base} />);
     expect(screen.getByText(/13:00 МСК/)).toBeInTheDocument();
     expect(screen.getByText(/с 16:00 МСК/)).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('настройки редакции', () => {
     await userEvent.clear(prompt);
     await userEvent.type(prompt, 'Короче');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(saveMock).toHaveBeenCalledWith({ mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче' });
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'manual', model: 'deepseek/chat', author: 'Юки', prompt: 'Короче', weekdays: [6] });
   });
 
   it('возвращает пустые модель и автора как null (шаблон и маскот дня)', async () => {
@@ -80,7 +80,20 @@ describe('настройки редакции', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Автор' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Маскот дня' }));
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон' });
+    expect(saveMock).toHaveBeenCalledWith({ mode: 'moderated', model: null, author: null, prompt: 'Тёплый тон', weekdays: [6] });
+  });
+});
+
+describe('дни выпуска', () => {
+  it('добавляет день и не даёт снять последний', async () => {
+    saveMock.mockResolvedValue(base);
+    await renderApp(<SettingsPanel data={base} />);
+    const days = within(screen.getByRole('group', { name: 'Дни выпуска' }));
+    expect(days.getByRole('button', { name: /сб/i })).toBeDisabled();
+    await userEvent.click(days.getByRole('button', { name: /вт/i }));
+    expect(days.getByRole('button', { name: /сб/i })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+    expect(saveMock).toHaveBeenCalledWith({ ...base.settings, weekdays: [2, 6] });
   });
 });
 
@@ -155,6 +168,14 @@ describe('история публикаций', () => {
     await userEvent.click(await screen.findByRole('switch', { name: 'Только очередь' }));
     expect(screen.getByText('ждёт одобрения')).toBeInTheDocument();
     expect(screen.queryByText('опубликована')).not.toBeInTheDocument();
+  });
+
+  it('объясняет, почему выпуск не вышел', async () => {
+    fetchMock.mockResolvedValue({ ...base, posts: [post({ state: 'expired', reason: 'expired' })] });
+    await renderApp(<EditorialScreen />);
+    const table = await screen.findByRole('table', { name: 'История публикаций' });
+    await userEvent.click(within(within(table).getAllByRole('row')[1]!).getByRole('button'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Тайтлы вернулись в отбор/);
   });
 
   it('для пустой истории показывает пустое состояние', async () => {

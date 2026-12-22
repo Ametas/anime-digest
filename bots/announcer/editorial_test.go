@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -46,7 +47,7 @@ func TestEditorialPublishTimeoutAcknowledgedOnce(t *testing.T) {
 				return
 			}
 		} else {
-			if q.Id != 12 || q.Revision != 3 || q.Action != "publishing" || q.MessageId != 0 {
+			if q.Id != 12 || q.Revision != 3 || q.Action != "publishing" || q.MessageId != 0 || q.Refused == nil || *q.Refused {
 				t.Errorf("bad ack %+v", q)
 			}
 			acks.Add(1)
@@ -101,5 +102,75 @@ func TestEditorialOnlyModeratorReplyToOurPreview(t *testing.T) {
 		if _, ok := parseEditorial(data); ok {
 			t.Errorf("accepted %q", data)
 		}
+	}
+}
+
+// Явный отказ Telegram API различает: такую отправку можно безопасно повторить.
+func TestEditorialRefusalIsReported(t *testing.T) {
+	for _, c := range []struct {
+		name, state, body string
+		refused           bool
+	}{
+		{"лимит", "publishing", `{"ok":false,"error_code":429,"description":"Too Many Requests","parameters":{"retry_after":5}}`, true},
+		{"нет прав", "publishing", `{"ok":false,"error_code":403,"description":"Forbidden"}`, true},
+		{"сбой сервера", "publishing", `{"ok":false,"error_code":502,"description":"Bad Gateway"}`, false},
+		{"неизвестное состояние", "queued", `{"ok":true,"result":{"message_id":1}}`, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var acks atomic.Int32
+			d, tg := editorialPair(t, func(w http.ResponseWriter, r *http.Request) {
+				var q apiclient.EditorialRequest
+				_ = json.NewDecoder(r.Body).Decode(&q)
+				w.Header().Set("Content-Type", "application/json")
+				if q.Action == "poll" {
+					if acks.Load() == 0 {
+						fmt.Fprintf(w, `{"accepted":true,"task":{"id":12,"revision":3,"rubric":"binge","topic":"Залпом","state":"%s","markdown":"x","cover_base64":"YWJj"}}`, c.state)
+						return
+					}
+				} else {
+					acks.Add(1)
+					if q.MessageId != 0 || q.Refused == nil || *q.Refused != c.refused {
+						t.Errorf("bad ack %+v", q)
+					}
+				}
+				fmt.Fprint(w, `{"accepted":true}`)
+			}, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, c.body) })
+			if err := d.drainEditorial(t.Context(), tg); err != nil || acks.Load() != 1 {
+				t.Fatal(err, acks.Load())
+			}
+		})
+	}
+}
+
+func TestEditorialNoticeGoesToTheRubricTopic(t *testing.T) {
+	cache := testRedis(t)
+	var sent []string
+	d, tg := editorialPair(t, func(http.ResponseWriter, *http.Request) { t.Error("API не нужен") }, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/createForumTopic") {
+			sent = append(sent, "тема "+r.FormValue("name"))
+			fmt.Fprint(w, `{"ok":true,"result":{"message_thread_id":31,"name":"x"}}`)
+			return
+		}
+		if r.FormValue("chat_id") != "-7" || r.FormValue("message_thread_id") != "31" {
+			t.Errorf("wrong destination %v", r.Form)
+		}
+		sent = append(sent, r.FormValue("text"))
+		fmt.Fprint(w, `{"ok":true,"result":{"message_id":50}}`)
+	})
+	d.cache = cache
+	forget := func() { cache.Del(context.Background(), "announcer:topic:-7:binge:reviewing") }
+	forget()
+	t.Cleanup(forget)
+	for _, data := range []string{
+		`{"id":1,"revision":2,"rubric":"binge","topic":"Залпом","test":false,"reason":"shrunk","detail":"Тайтл 100%"}`,
+		`{"id":1,"revision":2,"rubric":"binge","topic":"Залпом","test":false,"reason":"future","detail":""}`,
+		`broken`,
+	} {
+		if err := d.editorialNotice(t.Context(), tg, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sent) != 2 || sent[0] != "тема Редакция · Залпом" || !strings.Contains(sent[1], "выпало: Тайтл 100%.") {
+		t.Errorf("отправлено %q", sent)
 	}
 }

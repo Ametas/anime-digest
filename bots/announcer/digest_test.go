@@ -21,7 +21,10 @@ func TestDigestTopics(t *testing.T) {
 		t.Run(rubric, func(t *testing.T) { checkTopics(t, rubric) })
 	}
 }
-func checkTopics(t *testing.T, rubric string) {
+
+// testRedis подключается к Redis из TEST_REDIS_URL; без него тест пропускается.
+func testRedis(t *testing.T) *redis.Client {
+	t.Helper()
 	url := os.Getenv("TEST_REDIS_URL")
 	if url == "" {
 		t.Skip("нужен TEST_REDIS_URL")
@@ -31,7 +34,12 @@ func checkTopics(t *testing.T, rubric string) {
 		t.Fatal(err)
 	}
 	cache := redis.NewClient(opts)
-	defer cache.Close()
+	t.Cleanup(func() { _ = cache.Close() })
+	return cache
+}
+
+func checkTopics(t *testing.T, rubric string) {
+	cache := testRedis(t)
 	d := digestTransport{chat: -time.Now().UnixNano(), channel: -101, cache: cache}
 	var topics, photos atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -2615,9 +2615,14 @@ export interface components {
             channel: number;
             /** Format: int64 */
             id: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Сообщение Telegram; 0 — отправка не подтверждена.
+             */
             message_id: number;
             note: string;
+            /** @description Telegram точно не принял сообщение: повтор не создаст дубль. */
+            refused?: boolean;
             /** Format: int32 */
             revision: number;
         };
