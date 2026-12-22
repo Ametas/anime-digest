@@ -90,7 +90,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                         where p.rubric=$3 and p.day=$2 and p.channel is not null and v.reason='withdrawn')
                     and (select count(*) from hub.editorial_posts
                         where rubric=$3 and day=$2 and channel is not null)<$4
-                    returning mode,model,author,prompt,weekdays",
+                    returning mode,model,reader,author,prompt,weekdays",
                 )
                 .bind(now)
                 .bind(day)
@@ -160,6 +160,14 @@ async fn collect_auto(
     Ok(())
 }
 
+/// Отдельная модель для чтения, если она выбрана и подключена.
+pub(super) fn reader_or(llm: &Llm, reader: Option<&str>, writer: &ModelSpec) -> ModelSpec {
+    reader
+        .and_then(|id| llm.config().model(id))
+        .unwrap_or(writer)
+        .clone()
+}
+
 #[derive(FromRow)]
 pub(super) struct Job {
     id: i64,
@@ -173,6 +181,8 @@ pub(super) struct Job {
     /// Текст прошлого поста этого автора в рубрике, включая тесты.
     pub last: Option<String>,
     pub model: Option<String>,
+    /// Модель для чтения источников из настроек рубрики.
+    pub reader: Option<String>,
     pub prompt: String,
     pub day: NaiveDate,
     /// Пост коллеги, на который автор может ответить.
@@ -211,6 +221,13 @@ impl Job {
         let llm = registry::load(db, llm).await.ok()?;
         let model = llm.config().model(self.model.as_ref()?)?.clone();
         Some((llm, model))
+    }
+
+    /// Модель для чтения источников; отдельная не выбрана или отключена — та же, что пишет пост.
+    pub async fn reader(&self, db: &PgPool, llm: &Llm) -> Option<(Llm, ModelSpec)> {
+        let (llm, model) = self.model(db, llm).await?;
+        let reader = reader_or(&llm, self.reader.as_deref(), &model);
+        Some((llm, reader))
     }
 
     pub fn memory(&self) -> Memory<'_> {
@@ -272,6 +289,7 @@ pub async fn prepare_one(
         or (state='preparing' and started_at<now()-interval '2 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
         returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
+        (select r.reader from hub.editorial_rubrics r where r.code=p.rubric) as reader,
         (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous,
         (select c.caption from hub.editorial_versions c join hub.editorial_posts cp using(id)
             where cp.rubric=p.rubric and c.author=v.author and c.caption<>'' and (c.id,c.revision)<>(v.id,v.revision)
@@ -353,4 +371,29 @@ pub async fn prepare_one(
     }
     tx.commit().await?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::llm::LlmConfig;
+
+    #[test]
+    fn a_missing_reader_falls_back_to_the_writer() {
+        let vars = [
+            ("ANTHROPIC_API_KEY", "k"),
+            ("ARENA_ANTHROPIC_MODELS", "smart,cheap"),
+        ];
+        let get = |k: &str| {
+            vars.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
+        };
+        let llm = Llm::new(LlmConfig::from_vars(&get).unwrap());
+        let smart = llm.config().model("smart").unwrap();
+        let pick = |id| reader_or(&llm, id, smart).id;
+        assert_eq!(pick(Some("cheap")), "cheap");
+        assert_eq!(pick(Some("removed")), "smart");
+        assert_eq!(pick(None), "smart");
+    }
 }

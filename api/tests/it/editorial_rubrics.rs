@@ -635,6 +635,15 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     );
     assert_eq!(list[0].title_id, Some(ids[0]));
     assert_eq!(events(&db, "editorial.topic").await, 0);
+    let search = last_search(&db, EditorialRubric::Details)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (search.state, search.found),
+        (EditorialSearchState::Done, 1)
+    );
+    assert_eq!(search.checked[0].verdict, EditorialSearchVerdict::Found);
     let first = &mock
         .seen()
         .into_iter()
@@ -711,6 +720,13 @@ async fn microscope_topics_reach_the_owner_only_with_facts(db: PgPool) {
         ("Почему кадров так мало?", "proposed")
     );
     assert_eq!(events(&db, "editorial.topic").await, 1);
+    let search = last_search(&db, EditorialRubric::Microscope)
+        .await
+        .unwrap()
+        .unwrap();
+    let verdicts: Vec<_> = search.checked.iter().map(|c| c.verdict).collect();
+    use EditorialSearchVerdict::{Found, NoText};
+    assert_eq!(verdicts, [NoText, NoText, Found]);
     assert!(
         topics(&db, EditorialRubric::Thoughts)
             .await
@@ -1076,4 +1092,74 @@ async fn template_remarks_do_not_repeat_and_are_marked(db: PgPool) {
             .await
             .unwrap();
     }
+}
+
+/// Поиск без находок виден: что проверено и чем кончилось. Без паузы его не повторяем.
+#[sqlx::test]
+async fn a_fruitless_search_is_explained(db: PgPool) {
+    let details = EditorialRubric::Details;
+    shelf(&db, "drama", 500..505, 8.0, 9000).await;
+    shelf(&db, "drama", 600..640, 6.0, 1).await;
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id) select id,'shikimori',shikimori_id::text from catalog.titles")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mock = Mock::start().await;
+    mock.on("POST /api/graphql", vec![Reply::json(r#"{"data":{"animes":[{"externalLinks":[{"kind":"wikipedia","url":"https://en.wikipedia.org/wiki/X"}]}]}}"#)]);
+    mock.on(
+        "GET /w/api.php",
+        vec![Reply::json(r#"{"query":{"pages":[{"extract":"Stub."}]}}"#)],
+    );
+    mock.on("POST /v1/chat/completions", vec![Reply::status(400)]);
+    let llm = model(&db, &mock, "details").await;
+    let sources = research(&mock).await;
+    let last = || async { last_search(&db, details).await.unwrap() };
+    assert!(last().await.is_none());
+    want_topics(&db, details, "admin").await.unwrap();
+    assert_eq!(last().await.unwrap().state, EditorialSearchState::Queued);
+    replenish(&db, &llm, &sources).await.unwrap();
+    let search = last().await.unwrap();
+    assert_eq!(
+        (search.state, search.found, search.checked.len()),
+        (EditorialSearchState::Done, 0, 5)
+    );
+    assert!(
+        search
+            .checked
+            .iter()
+            .all(|c| c.verdict == EditorialSearchVerdict::NoText)
+    );
+    // на заготовках модель не тратится, а следующий самостоятельный поиск не раньше чем через час
+    assert!(mock.seen().iter().all(|s| s.path != "/v1/chat/completions"));
+    let paused: bool = sqlx::query_scalar("select topics_after>now()+interval '50 minutes' from hub.editorial_rubrics where code='details'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(paused);
+    // молчание модели отличается от молчания источника
+    want_topics(&db, EditorialRubric::Thoughts, "admin")
+        .await
+        .unwrap_err();
+    sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code='thoughts'")
+        .execute(&db)
+        .await
+        .unwrap();
+    want_topics(&db, EditorialRubric::Thoughts, "admin")
+        .await
+        .unwrap();
+    replenish(&db, &llm, &sources).await.unwrap();
+    let search = last_search(&db, EditorialRubric::Thoughts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(search.state, EditorialSearchState::Model);
+    // запас полон: новая просьба отклоняется, а не висит
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) select 'Вопрос '||i,'x','{Да,Нет}','approved' from generate_series(1,9) i")
+        .execute(&db)
+        .await
+        .unwrap();
+    let err = want_topics(&db, EditorialRubric::Thoughts, "admin")
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "conflict");
 }

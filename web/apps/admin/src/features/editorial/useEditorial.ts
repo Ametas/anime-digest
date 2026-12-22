@@ -11,6 +11,8 @@ export type Rubric = Schema['EditorialRubric'];
 type EditorialGenerate = Schema['EditorialGenerate'];
 export type EditorialNote = Schema['EditorialNote'];
 export type EditorialTopic = Schema['EditorialTopic'];
+export type EditorialTopics = Schema['EditorialTopics'];
+export type EditorialSearch = Schema['EditorialSearch'];
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
@@ -86,19 +88,21 @@ export function useWithdraw(rubric: Rubric) {
 
 const topicsKey = (rubric: Rubric) => [...key, 'topics', rubric] as const;
 
-/** Запас тем рубрики: новые готовит фоновая очередь, поэтому после просьбы ждём их опросом. */
-export function useTopics(rubric: Rubric, waiting: boolean) {
+export const searching = (s?: EditorialSearch | null) => s?.state === 'queued' || s?.state === 'running';
+
+/** Запас тем рубрики и ход поиска: пока он идёт, перечитываем часто. */
+export function useTopics(rubric: Rubric) {
   return useQuery({
     queryKey: topicsKey(rubric),
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/topics', { signal, params: params(rubric) })).data!,
-    refetchInterval: waiting ? 5000 : false,
+    refetchInterval: ({ state }) => (searching(state.data?.search) ? 2000 : false),
   });
 }
 
 function useTopicsUpdate(rubric: Rubric) {
   const client = useQueryClient();
   const queryKey = topicsKey(rubric);
-  return async (data: EditorialTopic[]) => {
+  return async (data: EditorialTopics) => {
     await client.cancelQueries({ queryKey });
     client.setQueryData(queryKey, data);
   };

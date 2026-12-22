@@ -2,20 +2,30 @@
 //! Правила: https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits — в `User-Agent` нужен контакт, им служит адрес сайта.
 use std::time::Duration;
 
-/// Сколько текста показываем модели.
-const LIMIT: usize = 14_000;
+/// Сколько текста показываем модели: статья почти всегда помещается целиком, список серий на сотню страниц — нет.
+const LIMIT: usize = 60_000;
 
 pub struct Wikipedia {
     http: reqwest::Client,
     /// Замена `https://{язык}.wikipedia.org` в тестах.
     base: Option<String>,
+    /// Пауза перед каждым запросом: представившимся клиентам Wikimedia даёт сотни запросов в минуту, безымянным — десять.
+    pace: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Article {
     pub url: String,
-    /// Разделы верхнего уровня: заголовок (у вступления пустой) и текст.
-    sections: Vec<(String, String)>,
+    sections: Vec<Section>,
+}
+
+/// Кусок статьи между соседними заголовками любого уровня.
+#[derive(Debug, Clone, PartialEq)]
+struct Section {
+    /// Заголовки строчными буквами, от верхнего уровня к своему; у вступления пусто.
+    path: Vec<String>,
+    /// Текст; подраздел начинается со своего заголовка.
+    body: String,
 }
 
 /// Плашки о плохих источниках: такую статью не берём.
@@ -29,7 +39,13 @@ impl Wikipedia {
             Some(site) => format!("AnimeDigestBot/1.0 ({site})"),
             None => "AnimeDigestBot/1.0".to_owned(),
         };
+        let pace = match (&base, site) {
+            (Some(_), _) => Duration::ZERO,
+            (None, Some(_)) => Duration::from_secs(1),
+            (None, None) => Duration::from_millis(6500),
+        };
         Ok(Self {
+            pace,
             http: reqwest::Client::builder()
                 .user_agent(agent)
                 .timeout(Duration::from_secs(20))
@@ -49,6 +65,7 @@ impl Wikipedia {
 
     /// `None` — статьи нет, это страница значений или у неё плохо с источниками. Ошибка — Википедия сейчас не отвечает.
     pub(super) async fn article(&self, lang: &str, title: &str) -> anyhow::Result<Option<Article>> {
+        tokio::time::sleep(self.pace).await;
         let host = format!("https://{lang}.wikipedia.org");
         let base = self.base.as_deref().unwrap_or(&host);
         let response = self
@@ -113,19 +130,37 @@ fn parse_page(page: &serde_json::Value, host: &str) -> Option<Article> {
     })
 }
 
-/// Режет текст по заголовкам `== … ==`; подзаголовки остаются внутри раздела.
-fn sections(text: &str) -> Vec<(String, String)> {
-    let mut out = vec![(String::new(), String::new())];
+/// Уровень и текст заголовка: `=== Conception ===` — (3, «Conception»).
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let line = line.trim();
+    let level = line.chars().take_while(|c| *c == '=').count();
+    let title = line.get(level..line.len().checked_sub(level)?)?;
+    let same = line.ends_with(&"=".repeat(level)) && !title.contains('=');
+    ((2..=6).contains(&level) && same && !title.trim().is_empty()).then_some((level, title.trim()))
+}
+
+/// Режет текст по всем заголовкам: раздел о создании часто лежит внутри «Media» или «Anime».
+fn sections(text: &str) -> Vec<Section> {
+    let mut path: Vec<(usize, String)> = vec![];
+    let mut out = vec![Section {
+        path: vec![],
+        body: String::new(),
+    }];
     for line in text.lines() {
-        let title = line
-            .trim()
-            .strip_prefix("== ")
-            .and_then(|l| l.strip_suffix(" =="));
-        if let Some(title) = title {
-            out.push((title.to_lowercase(), String::new()));
-        } else if let Some((_, body)) = out.last_mut() {
-            body.push_str(line.trim_matches('=').trim());
-            body.push('\n');
+        if let Some((level, title)) = heading(line) {
+            path.retain(|(l, _)| *l < level);
+            path.push((level, title.to_lowercase()));
+            out.push(Section {
+                path: path.iter().map(|(_, t)| t.clone()).collect(),
+                body: if level > 2 {
+                    format!("{title}\n")
+                } else {
+                    String::new()
+                },
+            });
+        } else if let Some(section) = out.last_mut() {
+            section.body.push_str(line.trim());
+            section.body.push('\n');
         }
     }
     out
@@ -147,6 +182,8 @@ const PRODUCTION: &[&str] = &[
     "разработк",
     "музык",
 ];
+/// Пересказ сюжета.
+const PLOT: &[&str] = &["plot", "synopsis", "premise", "сюжет"];
 /// Служебные разделы, в которых нет текста.
 const SERVICE: &[&str] = &[
     "see also",
@@ -163,27 +200,25 @@ const SERVICE: &[&str] = &[
 ];
 
 impl Article {
-    fn collect(&self, keep: impl Fn(&str) -> bool) -> String {
-        let text = self
+    /// Статья целиком: сначала разделы о создании, чтобы длинный хвост их не вытеснил. Без пересказа сюжета (спойлеры) и служебных разделов.
+    /// `None` — заготовка, выписывать нечего.
+    pub fn full(&self) -> Option<String> {
+        let named = |s: &Section, words: &[&str]| {
+            s.path.iter().any(|t| words.iter().any(|w| t.contains(w)))
+        };
+        let (first, rest): (Vec<_>, Vec<_>) = self
             .sections
             .iter()
-            .filter(|(title, _)| keep(title))
-            .map(|(_, body)| body.trim())
-            .filter(|body| !body.is_empty())
+            .filter(|s| !s.path.iter().any(|t| SERVICE.contains(&t.as_str())) && !named(s, PLOT))
+            .filter(|s| !s.body.trim().is_empty())
+            .partition(|s| named(s, PRODUCTION));
+        let text = first
+            .into_iter()
+            .chain(rest)
+            .map(|s| s.body.trim())
             .collect::<Vec<_>>()
             .join("\n\n");
-        text.chars().take(LIMIT).collect()
-    }
-
-    /// Только разделы о производстве; короче полутора абзацев — считаем, что их нет.
-    pub fn production(&self) -> Option<String> {
-        Some(self.collect(|t| PRODUCTION.iter().any(|k| t.contains(k))))
-            .filter(|t| t.chars().count() >= 600)
-    }
-
-    /// Статья целиком без служебных разделов.
-    pub fn full(&self) -> Option<String> {
-        Some(self.collect(|t| !SERVICE.contains(&t))).filter(|t| t.chars().count() >= 1200)
+        (text.chars().count() >= 1200).then(|| text.chars().take(LIMIT).collect())
     }
 }
 
@@ -214,22 +249,22 @@ mod tests {
     }
 
     #[test]
-    fn production_is_cut_out_of_the_article() {
-        let long = "Сценарий дописывали во время показа. ".repeat(30);
+    fn the_whole_article_is_read_starting_with_production() {
+        let long = "Сценарий дописывали во время показа. ".repeat(40);
         let text = format!(
-            "Lead.\n\n== Plot ==\nSecret.\n\n== Background and production ==\n=== Conception ===\n{long}\n\n== References ==\nList."
+            "Lead.\n\n== Plot ==\nSecret.\n=== Arcs ===\nTwist.\n== Media ==\n=== Anime ===\nEpisodes.\n==== Production ====\n{long}\n\
+==== Broadcast ====\nChannel.\n\n== References ==\nList."
         );
         let page = json!({"extract": text, "canonicalurl": "https://en.wikipedia.org/wiki/X"});
-        let article = parse_page(&page, "h").unwrap();
-        let production = article.production().unwrap();
-        assert!(production.starts_with("Conception\nСценарий") && !production.contains("Secret"));
-        let full = article.full();
-        assert!(
-            full.as_deref()
-                .is_none_or(|t| t.contains("Secret") && !t.contains("List."))
-        );
+        let full = parse_page(&page, "h").unwrap().full().unwrap();
+        // раздел о создании найден внутри другого и стоит первым
+        assert!(full.starts_with("Production\nСценарий"), "{full}");
+        assert!(full.contains("Lead.") && full.contains("Channel."));
+        for hidden in ["Secret", "Twist", "List."] {
+            assert!(!full.contains(hidden), "{hidden}");
+        }
         let short = json!({"extract": "Lead.\n== Production ==\nКоротко."});
-        assert_eq!(parse_page(&short, "h").unwrap().production(), None);
+        assert_eq!(parse_page(&short, "h").unwrap().full(), None);
     }
 
     #[test]

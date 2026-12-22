@@ -18,7 +18,7 @@ pub(super) const RULES: &str = "Одно-два коротких предлож�
 /// Сколько прошлых реплик автора показываем модели.
 const RECENT: i64 = 3;
 /// Общий предел ожидания модели вместе с повторами клиента.
-const TIMEOUT: Duration = Duration::from_secs(60);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Внутри текста поста пользовательские данные не должны создавать ссылки, блоки или столбцы таблицы.
 pub(crate) fn escape(s: &str) -> String {
@@ -109,7 +109,7 @@ impl Ask<'_> {
 
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
-        let text = answer(llm, model, &self.request()).await?;
+        let text = answer(TIMEOUT, llm, model, &self.request()).await?;
         let line = clean(&text).filter(|t| self.memory.allows(t, self.author, &self.facts));
         if line.is_none() {
             tracing::warn!(model = %model.id, %text, "channel voice: answer rejected, using template");
@@ -118,8 +118,13 @@ impl Ask<'_> {
     }
 }
 
-async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<String> {
-    match tokio::time::timeout(TIMEOUT, llm.tagged("channel").chat(model, request)).await {
+async fn answer(
+    patience: Duration,
+    llm: &Llm,
+    model: &ModelSpec,
+    request: &ChatRequest,
+) -> Option<String> {
+    match tokio::time::timeout(patience, llm.tagged("channel").chat(model, request)).await {
         Ok(Ok(reply)) => {
             tracing::info!(model = %model.id, ms = reply.latency_ms, output = reply.usage.output, "channel voice: model answered");
             Some(reply.text)
@@ -129,7 +134,7 @@ async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<S
             None
         }
         Err(_) => {
-            tracing::warn!(model = %model.id, secs = TIMEOUT.as_secs(), "channel voice: model is too slow, using template");
+            tracing::warn!(model = %model.id, secs = patience.as_secs(), "channel voice: model is too slow, using template");
             None
         }
     }
@@ -184,6 +189,18 @@ pub(super) async fn ask(
     text: String,
     max_tokens: u32,
 ) -> Option<String> {
+    ask_within(TIMEOUT, llm, model, system, text, max_tokens).await
+}
+
+/// То же с другим пределом ожидания: длинную статью в фоне можно ждать дольше, чем реплику.
+pub(super) async fn ask_within(
+    patience: Duration,
+    llm: &Llm,
+    model: &ModelSpec,
+    system: Vec<String>,
+    text: String,
+    max_tokens: u32,
+) -> Option<String> {
     let request = ChatRequest {
         system: system
             .into_iter()
@@ -196,7 +213,7 @@ pub(super) async fn ask(
         max_tokens,
         effort: None,
     };
-    answer(llm, model, &request).await
+    answer(patience, llm, model, &request).await
 }
 
 /// Все числа текста есть в источнике.

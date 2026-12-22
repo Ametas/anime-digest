@@ -2,6 +2,7 @@
 //! Работает в фоне заранее, поэтому выпуск не ждёт Википедию и не срывается из-за статьи без фактов.
 use super::{
     facts::{self, EditorialFact},
+    search::{Progress, Silent},
     topics::{self, Claim},
     wikipedia::Wikipedia,
     *,
@@ -13,8 +14,12 @@ use crate::services::{
 
 /// Меньше фактов на пост не хватит.
 const MIN_FACTS: usize = 3;
-/// Сколько тайтлов пробуем за проход: у части статей нет раздела о производстве.
-const TRIES: usize = 3;
+/// Сколько тайтлов проверяем за проход: у многих статьи нет, и модель на них не тратится.
+const TRIES: usize = 25;
+/// Сколько статей за проход читает модель: это уже стоит денег.
+const READS: usize = 8;
+/// Сколько ждём, пока модель прочтёт статью целиком: выпуски этого не ждут.
+const READING: std::time::Duration = std::time::Duration::from_secs(150);
 
 /// Внешние источники, из которых редакция собирает факты.
 pub struct Research {
@@ -29,6 +34,7 @@ impl Research {
 }
 
 const DETAILS: &str = "Нужны факты о том, как это аниме создавали: замысел, решения режиссёра и сценаристов, дизайн, анимация, музыка, озвучка, трудности и сроки. \
+Статья длинная, прочти её целиком. Если о создании мало, подойдёт то, чем тайтл известен помимо сюжета: влияние, необычный показ, традиции зрителей. \
 Выбирай конкретные и неожиданные, которые интересно пересказать другу. Имена людей и студий пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
 const SCOPE: &str = "Нужны факты, которые объясняют явление: откуда взялось, как устроено, почему так делают, чем отличается от похожего. Выбирай конкретные и неожиданные. \
 Имена и термины пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
@@ -58,7 +64,12 @@ struct Material {
 }
 
 /// Темы «Под микроскопом»: предлагает модель, но до владельца доходят только подтверждённые статьёй.
-pub(super) async fn microscope(db: &PgPool, claim: &Claim, r: &Research) -> anyhow::Result<()> {
+pub(super) async fn microscope(
+    db: &PgPool,
+    claim: &Claim,
+    r: &Research,
+    progress: &mut Progress<'_>,
+) -> anyhow::Result<()> {
     let known = topics::known(db, EditorialRubric::Microscope).await?;
     let mut text = "Нужно тем: 4.".to_owned();
     if !known.is_empty() {
@@ -70,7 +81,7 @@ pub(super) async fn microscope(db: &PgPool, claim: &Claim, r: &Research) -> anyh
     let system = vec![IDEAS.into(), claim.prompt.clone()];
     let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
     else {
-        return Ok(());
+        return Err(Silent.into());
     };
     let mut missing = claim.want;
     for idea in facts::json_items::<Idea>(&answer).into_iter().take(4) {
@@ -83,9 +94,10 @@ pub(super) async fn microscope(db: &PgPool, claim: &Claim, r: &Research) -> anyh
         if !ok || topics::exists(db, EditorialRubric::Microscope, &idea.question).await? {
             continue;
         }
+        progress.check(&idea.question).await?;
         let article = r.wiki.article("en", &idea.article).await?;
         let text = article.as_ref().and_then(|a| a.full());
-        let found = learn(claim, SCOPE, text).await?;
+        let (found, verdict) = learn(claim, SCOPE, text).await?;
         missing -= i64::from(!found.is_empty());
         let material = Material {
             question: idea.question,
@@ -95,20 +107,28 @@ pub(super) async fn microscope(db: &PgPool, claim: &Claim, r: &Research) -> anyh
             facts: found,
         };
         store(db, EditorialRubric::Microscope, material).await?;
+        progress.verdict(verdict).await?;
     }
     Ok(())
 }
 
 /// Тайтлы «Особенностей» выбирает система: заметные, хорошо оценённые, начало истории. Одобряется сразу готовый пост.
-pub(super) async fn details(db: &PgPool, claim: &Claim, r: &Research) -> anyhow::Result<()> {
+pub(super) async fn details(
+    db: &PgPool,
+    claim: &Claim,
+    r: &Research,
+    progress: &mut Progress<'_>,
+) -> anyhow::Result<()> {
     let Some(provider) = r.sources.get("shikimori") else {
         return Ok(());
     };
     let mut missing = claim.want;
+    let mut reads = 0;
     for (id, name, external) in candidates(db).await? {
-        if missing <= 0 {
+        if missing <= 0 || reads >= READS {
             break;
         }
+        progress.check(&name).await?;
         let links = provider.articles(Call::worker(), &external).await?;
         // английские статьи о производстве подробнее, русская — запасная
         let mut links: Vec<_> = links.into_iter().filter(|l| !l.contains("//ja.")).collect();
@@ -116,13 +136,14 @@ pub(super) async fn details(db: &PgPool, claim: &Claim, r: &Research) -> anyhow:
         let (mut source, mut text) = (String::new(), None);
         for link in links {
             if let Some(article) = r.wiki.by_url(&link).await? {
-                (source, text) = (article.url.clone(), article.production());
+                (source, text) = (article.url.clone(), article.full());
             }
             if text.is_some() {
                 break;
             }
         }
-        let found = learn(claim, DETAILS, text).await?;
+        reads += usize::from(text.is_some());
+        let (found, verdict) = learn(claim, DETAILS, text).await?;
         missing -= i64::from(!found.is_empty());
         let material = Material {
             question: name,
@@ -132,6 +153,7 @@ pub(super) async fn details(db: &PgPool, claim: &Claim, r: &Research) -> anyhow:
             facts: found,
         };
         store(db, EditorialRubric::Details, material).await?;
+        progress.verdict(verdict).await?;
     }
     Ok(())
 }
@@ -166,17 +188,17 @@ async fn learn(
     claim: &Claim,
     focus: &str,
     text: Option<String>,
-) -> anyhow::Result<Vec<EditorialFact>> {
+) -> anyhow::Result<(Vec<EditorialFact>, EditorialSearchVerdict)> {
     let Some(text) = text else {
-        return Ok(vec![]);
+        return Ok((vec![], EditorialSearchVerdict::NoText));
     };
-    let found = facts::extract(&claim.llm, &claim.model, focus, &text)
+    let found = facts::extract(&claim.llm, &claim.reader, focus, &text, READING)
         .await
-        .ok_or_else(|| anyhow::anyhow!("the model did not read the article"))?;
+        .ok_or(Silent)?;
     Ok(if found.len() < MIN_FACTS {
-        vec![]
+        (vec![], EditorialSearchVerdict::FewFacts)
     } else {
-        found
+        (found, EditorialSearchVerdict::Found)
     })
 }
 

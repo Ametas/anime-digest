@@ -1312,9 +1312,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/EditorialTopic'
+                $ref: '#/components/schemas/EditorialTopics'
         '403':
           content:
             application/json:
@@ -1337,9 +1335,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/EditorialTopic'
+                $ref: '#/components/schemas/EditorialTopics'
         '403':
           content:
             application/json:
@@ -1380,9 +1376,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/EditorialTopic'
+                $ref: '#/components/schemas/EditorialTopics'
         '403':
           content:
             application/json:
@@ -9048,6 +9042,57 @@ components:
       - recap
       - thoughts
       - weekend
+    EditorialSearch:
+      type: object
+      required:
+      - state
+      - found
+      - checked
+      - updated_at
+      properties:
+        checked:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialSearchItem'
+        current:
+          type:
+          - string
+          - 'null'
+          description: Что проверяется сейчас; пусто — темы придумывает модель.
+        found:
+          type: integer
+          format: int32
+          description: Сколько тем добавлено.
+        state:
+          $ref: '#/components/schemas/EditorialSearchState'
+        updated_at:
+          type: string
+          format: date-time
+    EditorialSearchItem:
+      type: object
+      required:
+      - name
+      - verdict
+      properties:
+        name:
+          type: string
+        verdict:
+          $ref: '#/components/schemas/EditorialSearchVerdict'
+    EditorialSearchState:
+      type: string
+      enum:
+      - queued
+      - running
+      - done
+      - model
+      - source
+      - stopped
+    EditorialSearchVerdict:
+      type: string
+      enum:
+      - found
+      - no_text
+      - few_facts
     EditorialSettings:
       type: object
       required:
@@ -9067,6 +9112,11 @@ components:
           - 'null'
         prompt:
           type: string
+        reader:
+          type:
+          - string
+          - 'null'
+          description: Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост.
         weekdays:
           type: array
           items:
@@ -9253,6 +9303,20 @@ components:
         approve:
           type: boolean
       additionalProperties: false
+    EditorialTopics:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialTopic'
+        search:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearch'
+            description: 'Последний поиск тем: идёт, закончился или сорвался.'
+          - type: 'null'
     EditorialVotes:
       type: object
       required:

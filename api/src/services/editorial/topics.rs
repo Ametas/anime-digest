@@ -2,6 +2,7 @@
 //! «Мысли вслух» живут одним вопросом, «Под микроскопом» и «Особенности» — ещё и фактами из статьи (`research.rs`).
 use super::facts::{EditorialFact, json_items};
 use super::research::{self, Research};
+use super::search::{self, Progress, Silent};
 use super::*;
 use crate::services::channel_voice;
 
@@ -95,10 +96,28 @@ pub async fn want_topics(
     if settings.model.is_none() {
         return Err(ApiError::Conflict("editorial model is not selected".into()));
     }
+    let stock: i64 = sqlx::query_scalar(
+        "select count(*) from hub.editorial_topics
+        where rubric=$1 and post_id is null and state in ('proposed','approved')",
+    )
+    .bind(rubric)
+    .fetch_one(&mut *tx)
+    .await?;
+    if stock >= WANTED {
+        return Err(ApiError::Conflict("enough topics already".into()));
+    }
     sqlx::query("update hub.editorial_rubrics set topics_wanted=true where code=$1")
         .bind(rubric)
         .execute(&mut *tx)
         .await?;
+    // идущий поиск не сбрасываем: просьба выполнится следующим проходом
+    let running = last_search(db, rubric)
+        .await?
+        .is_some_and(|s| s.state == EditorialSearchState::Running);
+    if !running {
+        let queued = EditorialSearch::new(EditorialSearchState::Queued);
+        search::save(&mut tx, rubric, &queued).await?;
+    }
     events::audit(
         &mut tx,
         "admin",
@@ -243,38 +262,47 @@ pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<(), s
 pub(super) struct Claim {
     pub llm: Llm,
     pub model: ModelSpec,
+    /// Читает статьи и выписывает факты.
+    pub reader: ModelSpec,
     pub prompt: String,
     /// Сколько тем не хватает.
     pub want: i64,
 }
 
-async fn claim(db: &PgPool, llm: &Llm, rubric: EditorialRubric) -> anyhow::Result<Option<Claim>> {
+/// `None` — пополнять не нужно. `Some(Err)` — нужно, но выбранной модели больше нет.
+async fn claim(
+    db: &PgPool,
+    llm: &Llm,
+    rubric: EditorialRubric,
+) -> anyhow::Result<Option<Result<Claim, Silent>>> {
     // Срок ставим до вызова: при недоступной модели или статье повторяем раз в час, а не на каждом тике.
-    let row: Option<(String, String, i64)> = sqlx::query_as(
+    let row: Option<(String, Option<String>, String, i64)> = sqlx::query_as(
         "with stock as (select count(*) as n from hub.editorial_topics
             where rubric=$1 and post_id is null and state in ('proposed','approved'))
         update hub.editorial_rubrics set topics_wanted=false,topics_after=now()+interval '1 hour' from stock
         where code=$1 and model is not null
         and ((topics_wanted and n<$3) or (mode<>'manual' and n<$2 and (topics_after is null or topics_after<=now())))
-        returning model,prompt,n",
+        returning model,reader,prompt,n",
     )
     .bind(rubric)
     .bind(STOCK)
     .bind(WANTED)
     .fetch_optional(db)
     .await?;
-    let Some((model, prompt, stock)) = row else {
+    let Some((model, reader, prompt, stock)) = row else {
         return Ok(None);
     };
     let llm = registry::load(db, llm)
         .await
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    Ok(llm.config().model(&model).cloned().map(|model| Claim {
+    let found = llm.config().model(&model).cloned();
+    Ok(Some(found.ok_or(Silent).map(|model| Claim {
         want: if stock < STOCK { STOCK - stock } else { STOCK },
+        reader: preparation::reader_or(&llm, reader.as_deref(), &model),
         llm,
         model,
         prompt,
-    }))
+    })))
 }
 
 /// Пополняет запасы, когда они кончаются. Вызывается фоновой очередью между выпусками; ни модель, ни Википедия не держат транзакцию.
@@ -283,17 +311,35 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
         let Some(claim) = claim(db, llm, rubric).await? else {
             continue;
         };
-        let done = match rubric {
-            EditorialRubric::Microscope => research::microscope(db, &claim, research).await,
-            EditorialRubric::Details => research::details(db, &claim, research).await,
-            _ => propose_thoughts(db, &claim).await,
+        let mut progress = Progress::start(db, rubric).await?;
+        let done = match (claim, rubric) {
+            (Err(silent), _) => Err(silent.into()),
+            (Ok(claim), EditorialRubric::Microscope) => {
+                research::microscope(db, &claim, research, &mut progress).await
+            }
+            (Ok(claim), EditorialRubric::Details) => {
+                research::details(db, &claim, research, &mut progress).await
+            }
+            (Ok(claim), _) => propose_thoughts(db, &claim, &mut progress).await,
         };
+        let found = progress.found();
         if let Err(err) = done {
-            // источник не отвечает: следующая попытка через час
+            // модель или источник не отвечает: следующая попытка через час
             tracing::warn!(rubric=rubric.code(),error=%err,"editorial topics are not replenished");
+            let state = if err.is::<Silent>() {
+                EditorialSearchState::Model
+            } else {
+                EditorialSearchState::Source
+            };
+            progress.finish(state).await?;
             continue;
         }
-        // Обошлось без сбоя: отклонённую тему можно заменить без часовой паузы.
+        progress.finish(EditorialSearchState::Done).await?;
+        if found == 0 {
+            // ничего не подошло: без паузы опрашивали бы Википедию без конца
+            continue;
+        }
+        // Нашлось: отклонённую тему можно заменить без часовой паузы.
         sqlx::query("update hub.editorial_rubrics set topics_after=now()+interval '5 minutes' where code=$1")
             .bind(rubric)
             .execute(db)
@@ -302,13 +348,17 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
     Ok(())
 }
 
-async fn propose_thoughts(db: &PgPool, claim: &Claim) -> anyhow::Result<()> {
+async fn propose_thoughts(
+    db: &PgPool,
+    claim: &Claim,
+    progress: &mut Progress<'_>,
+) -> anyhow::Result<()> {
     let known = known(db, EditorialRubric::Thoughts).await?;
     let system = vec![BRIEF.into(), claim.prompt.clone()];
     let text = brief(claim.want, &known);
     let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
     else {
-        anyhow::bail!("the model did not answer");
+        return Err(Silent.into());
     };
     let ideas = json_items(&answer).into_iter().filter_map(tidy);
     let mut tx = db.begin().await?;
@@ -324,6 +374,7 @@ async fn propose_thoughts(db: &PgPool, claim: &Claim) -> anyhow::Result<()> {
             title_id: None,
         };
         insert(&mut tx, topic).await?;
+        progress.add(1);
     }
     tx.commit().await?;
     Ok(())

@@ -22,10 +22,11 @@ pub(super) async fn extract(
     model: &ModelSpec,
     focus: &str,
     source: &str,
+    patience: std::time::Duration,
 ) -> Option<Vec<EditorialFact>> {
     let system = vec![BRIEF.into(), focus.into()];
-    let answer =
-        channel_voice::ask(llm, model, system, format!("Источник:\n{source}"), 2500).await?;
+    let text = format!("Источник:\n{source}");
+    let answer = channel_voice::ask_within(patience, llm, model, system, text, 3000).await?;
     Some(confirmed(json_items(&answer), source))
 }
 

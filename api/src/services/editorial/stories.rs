@@ -9,7 +9,7 @@ use super::{
     titles::{Title, editorial_title_cols},
     topics, *,
 };
-use crate::services::channel_voice::{escape, signature};
+use crate::services::channel_voice::{self, escape, signature};
 
 /// Снимок выпуска. Тайтл лежит в `titles`, как у остальных рубрик.
 #[derive(Serialize, Deserialize)]
@@ -173,9 +173,9 @@ pub(super) async fn prepare(
     let mut story = Story::deserialize(&job.facts)?;
     let mut saved = None;
     if let Some(text) = story.text.as_ref().filter(|_| story.facts.is_empty()) {
-        let (llm, model) = job.model(db, llm).await.ok_or(NoVoice)?;
+        let (llm, model) = job.reader(db, llm).await.ok_or(NoVoice)?;
         let source = format!("{}\n{text}", story.subject);
-        story.facts = facts::extract(&llm, &model, NEWS_FOCUS, &source)
+        story.facts = facts::extract(&llm, &model, NEWS_FOCUS, &source, channel_voice::TIMEOUT)
             .await
             .unwrap_or_default();
         // факты сохраняем в снимок: правка и смена автора работают по ним же, и модератор видит цитаты

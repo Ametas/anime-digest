@@ -1,27 +1,43 @@
+import { ApiError } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, EmptyState, ExternalLink, Panel, SkeletonRows, toast } from '@anime-hub/ui';
-import { useEffect, useState } from 'react';
+import { Accordion, AccordionItem, Badge, Button, EmptyState, ExternalLink, Panel, SkeletonRows, toast } from '@anime-hub/ui';
 import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
-import { type EditorialStatus, useDecideTopic, useEditorialBusy, useMoreTopics, useTopics } from './useEditorial';
+import { type EditorialSearch, type EditorialStatus, searching, useDecideTopic, useEditorialBusy, useMoreTopics, useTopics } from './useEditorial';
 
-// Дольше модель не отвечает: перестаём ждать, просьбу можно повторить.
-const PATIENCE_MS = 90_000;
+/** Что сейчас делает поиск тем и чем кончился прошлый: иначе не понять, работает он или ничего не нашёл. */
+function SearchStatus({ search }: { search: EditorialSearch }) {
+  const { t } = useTranslation('admin');
+  const active = searching(search);
+  const n = search.checked.length;
+  const text = search.state === 'running' && search.current ? t('editorial.topics.search.checking', { name: search.current })
+    : search.state === 'done' && search.found === 0 ? t(n > 0 ? 'editorial.topics.search.nothing' : 'editorial.topics.search.noIdeas')
+      : t(`editorial.topics.search.${search.state}`, { count: search.found });
+  const bad = !active && (search.state !== 'done' || search.found === 0);
+  return (
+    <div role="status">
+      <p className={bad ? styles.warn : styles.hint}>{text}{n > 0 && ` ${t('editorial.topics.search.progress', { checked: n, found: search.found })}`}</p>
+      {n > 0 && (
+        <Accordion type="single" collapsible>
+          <AccordionItem value="log" title={t('editorial.topics.search.log')}>
+            <ul className={styles.facts}>
+              {search.checked.map((c, i) => <li key={i}>{c.name}: {t(`editorial.topics.search.verdict.${c.verdict}`)}</li>)}
+            </ul>
+          </AccordionItem>
+        </Accordion>
+      )}
+    </div>
+  );
+}
 
 /** Запас тем рубрики: предлагает модель, решает владелец. Темы на одобрение приходят и в чат модерации. */
 export function TopicsPanel({ data }: { data: EditorialStatus }) {
   const { t } = useTranslation('admin');
   const busy = useEditorialBusy();
-  // Сколько тем было в момент просьбы: пока число не выросло, новые ещё готовятся.
-  const [asked, setAsked] = useState<number | null>(null);
-  const q = useTopics(data.rubric, asked !== null);
-  const topics = q.data ?? [];
-  const waiting = asked !== null && topics.length <= asked;
-  useEffect(() => {
-    if (asked === null) return;
-    const timer = setTimeout(() => setAsked(null), PATIENCE_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
+  const q = useTopics(data.rubric);
+  const topics = q.data?.items ?? [];
+  const search = q.data?.search;
+  const waiting = searching(search);
   const more = useMoreTopics(data.rubric);
   const decide = useDecideTopic(data.rubric);
   const noModel = data.settings.model == null;
@@ -32,9 +48,9 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
       {noModel && <p className={styles.warn} role="alert">{t('editorial.topics.noModel')}</p>}
       <Cluster>
         <Button variant="outline" disabled={busy || noModel || waiting} loading={more.isPending || waiting}
-          onClick={() => more.mutate(undefined, { onSuccess: (list) => setAsked(list.length), ...failed })}>{t('editorial.topics.more')}</Button>
-        {waiting && <span className={styles.hint} role="status">{t('editorial.topics.waiting')}</span>}
+          onClick={() => more.mutate(undefined, { onError: (e) => toast(t(e instanceof ApiError && e.status === 409 ? 'editorial.topics.enough' : 'editorial.error')) })}>{t('editorial.topics.more')}</Button>
       </Cluster>
+      {search && <SearchStatus search={search} />}
       {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && topics.length === 0 && <EmptyState title={t('editorial.topics.empty')} />}
