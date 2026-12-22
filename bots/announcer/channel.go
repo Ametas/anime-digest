@@ -54,12 +54,19 @@ func (d digestTransport) reportChannel(ctx context.Context, tg *bot.Bot) {
 }
 
 // Пост или правка человека. Свои посты бот в событиях не получает: их API знает от публикации.
-func (d digestTransport) channelPost(ctx context.Context, _ *bot.Bot, u *models.Update) {
+func (d digestTransport) channelPost(ctx context.Context, tg *bot.Bot, u *models.Update) {
 	m := u.ChannelPost
 	if m == nil {
 		m = u.EditedChannelPost
 	}
 	if m == nil || m.Chat.ID != d.channel {
+		return
+	}
+	// «Канал закрепил сообщение»: сам закреп остаётся, а строка в ленте только шумит.
+	if m.PinnedMessage != nil {
+		if _, err := tg.DeleteMessage(ctx, &bot.DeleteMessageParams{ChatID: d.channel, MessageID: m.ID}); err != nil {
+			d.log.Error("channel pin notice", "message_id", m.ID, "err", err)
+		}
 		return
 	}
 	text := m.Text

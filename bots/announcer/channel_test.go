@@ -85,3 +85,26 @@ func TestChannelPostOfAPersonIsRemembered(t *testing.T) {
 		t.Fatalf("unexpected posts %+v", seen)
 	}
 }
+
+// Удаляется только служебная строка о закреплении, а не закреплённый пост; в чужом канале бот ничего не трогает.
+func TestChannelPinNoticeIsRemoved(t *testing.T) {
+	var deleted []string
+	d, tg := editorialPair(t, func(http.ResponseWriter, *http.Request) { t.Error("the notice is not a post") }, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/deleteMessage") || r.FormValue("chat_id") != "-8" {
+			t.Errorf("unexpected call %s", r.URL.Path)
+		}
+		deleted = append(deleted, r.FormValue("message_id"))
+		fmt.Fprint(w, `{"ok":true,"result":true}`)
+	})
+	for _, chat := range []int64{-8, -9} {
+		var u models.Update
+		raw := fmt.Sprintf(`{"channel_post":{"message_id":52,"date":1,"chat":{"id":%d,"type":"channel"},"pinned_message":{"message_id":51,"date":1,"chat":{"id":%d,"type":"channel"},"text":"Утро доброе"}}}`, chat, chat)
+		if err := json.Unmarshal([]byte(raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		d.channelPost(t.Context(), tg, &u)
+	}
+	if !slices.Equal(deleted, []string{"52"}) {
+		t.Fatalf("deleted %v", deleted)
+	}
+}
