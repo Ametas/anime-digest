@@ -1,9 +1,10 @@
 //! Подборки по каталогу: «Что посмотреть на выходных» (тема недели) и «За пределами популярного» (высокая оценка, мало зрителей).
 //! Отбирает код по жанрам, оценке и длительности; модель пишет только реплику. Порядок случайный, но постоянный в пределах дня.
 use super::{
+    listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
-    titles::{self, Facts, Post, Title, editorial_title_cols, plural},
+    titles::{self, Facts, Title, editorial_title_cols, plural},
     *,
 };
 use chrono::Datelike;
@@ -242,14 +243,9 @@ pub(super) async fn prepare(
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let snapshot = Facts::read(&job.facts)?;
-    let list = &snapshot.titles;
-    anyhow::ensure!(!list.is_empty(), "empty picks snapshot");
-    let author = job.mascot()?;
-    let count = format!(
-        "{} {}",
-        list.len(),
-        plural(list.len() as i64, "тайтл", "тайтла", "тайтлов")
-    );
+    let n = snapshot.titles.len() as i64;
+    anyhow::ensure!(n > 0, "empty picks snapshot");
+    let count = format!("{n} {}", plural(n, "тайтл", "тайтла", "тайтлов"));
     let (lines, caption, headline, task) = match theme(&snapshot) {
         Some(t) => (
             ["Что посмотреть", "на выходных"],
@@ -264,29 +260,18 @@ pub(super) async fn prepare(
             HIDDEN,
         ),
     };
-    let (cover, remark) = tokio::join!(
-        titles::cover(bin, author, lines, &caption, list),
-        job.remark(db, llm, task, facts(&snapshot))
-    );
-    let (plain, rich) = Post {
+    Listing {
         headline: &headline,
-        remark: remark.as_deref().unwrap_or_else(|| job.fallback(author)),
-        titles: list,
+        cover: lines,
+        label: &caption,
+        task,
+        summary: facts(&snapshot),
         with_year: true,
         note: "",
-        author,
-        site,
+        snapshot,
     }
-    .render();
-    Ok(Edition {
-        cover: Some(cover?),
-        plain,
-        rich,
-        generated: remark.is_some(),
-        remark,
-        essay: None,
-        facts: None,
-    })
+    .edition(db, llm, bin, site, job)
+    .await
 }
 
 /// Подборке достаточно, чтобы тайтл оставался видимым и вышедшим.

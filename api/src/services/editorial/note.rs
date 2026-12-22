@@ -1,6 +1,7 @@
 //! «Свой пост»: владелец пишет готовый текст или заметки, которые модель пересказывает голосом маскота. Обложка, подпись и модерация — общие.
 //! Закрывает рубрики, для которых нет проверенного источника фактов: особенности тайтлов, разборы и новости.
 use super::{
+    card::DIVIDER,
     preparation::{Edition, Job},
     rubric::Snapshot,
     titles::{Facts, Title, editorial_title_cols},
@@ -238,9 +239,9 @@ fn render(
         escape(&draft.headline)
     );
     if let Some(title) = title {
-        let (p, r) = title.block(site, true);
+        let (p, r) = title.card(site, true);
         plain.push_str(&format!("\n\n{p}"));
-        rich.push_str(&format!("\n\n---\n\n{r}"));
+        rich.push_str(&format!("{DIVIDER}{r}"));
     }
     if let Some((link, host)) = draft.source.as_deref().and_then(source) {
         plain.push_str(&format!("\n\nИсточник: {link}"));
@@ -308,7 +309,7 @@ mod tests {
         );
         assert!(rich.contains(r"**Почему \*это\* работает**"), "{rich}");
         assert!(rich.contains("Первый **абзац** с фактом.\n\nВторой абзац."));
-        assert!(rich.contains("---\n\n**[Тайтл](https://site.example/anime/1-steins-gate)**"));
+        assert!(rich.contains("---\n\n<table bordered><tr><td colspan=\"4\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Тайтл</a></b>"));
         assert!(rich.contains("Источник: [example.org](https://www.example.org/a_%28b%29)"));
         assert!(rich.ends_with("| 🖊️ Рэй |\n|:---|"));
         assert!(plain.contains("Источник: https://www.example.org/"));
