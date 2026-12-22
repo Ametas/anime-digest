@@ -37,6 +37,7 @@ mod import_yummyanime;
 mod ingest;
 mod kitsu_catalog;
 mod kitsu_franchise;
+mod llm_usage;
 mod notify;
 mod notify_worker;
 mod personal_sources;

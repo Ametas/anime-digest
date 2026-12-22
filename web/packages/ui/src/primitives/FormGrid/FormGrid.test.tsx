@@ -21,4 +21,11 @@ describe('FormGrid', () => {
     const { container } = render(<FormGrid><input aria-label="Поле" /></FormGrid>);
     expect(container.querySelector('form')?.children).toHaveLength(1);
   });
+
+  it('содержимое под полями стоит между полями и кнопками', () => {
+    render(<FormGrid below={<p>Пояснение</p>} actions={<button type="submit">Сохранить</button>}><input aria-label="Поле" /></FormGrid>);
+    const below = screen.getByText('Пояснение');
+    expect(screen.getByLabelText('Поле').compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(below.compareDocumentPosition(screen.getByRole('button')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

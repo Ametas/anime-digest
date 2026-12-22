@@ -344,6 +344,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
         .route("/admin/arena/connections", get(llm::list).put(llm::save))
+        .route("/admin/arena/usage", get(llm::spent))
         .route("/admin/arena/digest-model", put(llm::digest))
         .route("/admin/arena/site-model", put(arena::put_site_model))
         .route(

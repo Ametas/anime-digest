@@ -158,7 +158,8 @@ impl TestApp {
             config: config.clone(),
             limiter,
             providers: providers.clone(),
-            llm: anime_api::services::llm::Llm::new(config.llm.clone()),
+            llm: anime_api::services::llm::Llm::new(config.llm.clone())
+                .with_meter(anime_api::services::llm::usage::meter(pool.clone())),
             public_cache: Default::default(),
         };
         Self {

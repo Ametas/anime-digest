@@ -279,6 +279,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["llm_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog/franchise-coverage": {
         parameters: {
             query?: never;
@@ -1584,7 +1600,13 @@ export interface components {
             endpoint: string;
             from_env: boolean;
             id: string;
+            /** @description Последние четыре знака ключа, чтобы отличить один от другого. */
+            key_tail: string;
             models: string[];
+            /** @description Цены по названию модели у поставщика. */
+            prices: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            };
             protocol: string;
         };
         Connections: {
@@ -2044,6 +2066,60 @@ export interface components {
              */
             width: number;
         };
+        LlmDay: {
+            /** Format: date */
+            day: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmModelSpend: {
+            connection: string;
+            /** @description Последние знаки ключа; пусто — расход посчитан до появления учёта по ключам. */
+            key_tail: string;
+            model: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmPurposeSpend: {
+            /** @description `arena`, `site`, `channel` или `tags`. */
+            purpose: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmSpend: {
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /**
+             * Format: double
+             * @description Доллары. Включает оценку по нынешней цене для запросов, сделанных до её указания.
+             */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Запросы без ответа: ошибка или истёкшее ожидание.
+             */
+            failures: number;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+            /** Format: int64 */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Запросы, стоимость которых неизвестна: у модели нет цены.
+             */
+            unpriced: number;
+        };
+        LlmUsage: {
+            /** @description Все дни периода подряд, включая пустые. */
+            by_day: components["schemas"]["LlmDay"][];
+            /** Format: int32 */
+            days: number;
+            /** @description По подключению, ключу и модели: дорогие первыми. */
+            models: components["schemas"]["LlmModelSpend"][];
+            purposes: components["schemas"]["LlmPurposeSpend"][];
+            total: components["schemas"]["LlmSpend"];
+        };
         ManualCards: {
             /**
              * Format: int64
@@ -2102,6 +2178,18 @@ export interface components {
         MissingNote: {
             missing: string;
             title: string;
+        };
+        /** @description Цена модели, доллары за миллион токенов. */
+        ModelPrice: {
+            /**
+             * Format: double
+             * @description Вход из кэша; не указана — считаем по цене входа.
+             */
+            cache_read?: number | null;
+            /** Format: double */
+            input: number;
+            /** Format: double */
+            output: number;
         };
         NamedFranchise: {
             /** Format: int64 */
@@ -2420,6 +2508,11 @@ export interface components {
             endpoint: string;
             id: string;
             models: string[];
+            /** @description Прежнее имя, если подключение переименовали. */
+            previous?: string | null;
+            prices?: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            };
             protocol: string;
             remove?: boolean;
         };
@@ -3692,6 +3785,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_usage: {
+        parameters: {
+            query: {
+                /** @description Сколько последних дней по Москве, включая сегодня. */
+                days: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmUsage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

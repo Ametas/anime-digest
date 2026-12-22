@@ -535,12 +535,12 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     assert!(send(&db, req("reviewing", t.id, 2, 8)).await);
     refresh(&db, Some(CHANNEL), at(20)).await.unwrap();
     assert!(poll(&db).await.is_none());
-    // выпуск не одобрили: тема возвращается в очередь
+    // выпуск не одобрили: тема возвращается в очередь (утром: после часа сбора её сразу взял бы новый выпуск)
     sqlx::query("update hub.editorial_posts set day=day-1")
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
+    refresh(&db, Some(CHANNEL), at(8)).await.unwrap();
     assert_eq!(
         topics(&db, EditorialRubric::Thoughts).await.unwrap()[0].id,
         id

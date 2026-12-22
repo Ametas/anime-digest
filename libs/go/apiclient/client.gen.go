@@ -1306,11 +1306,17 @@ type CodeBody struct {
 
 // Connection defines model for Connection.
 type Connection struct {
-	Endpoint string   `json:"endpoint"`
-	FromEnv  bool     `json:"from_env"`
-	Id       string   `json:"id"`
-	Models   []string `json:"models"`
-	Protocol string   `json:"protocol"`
+	Endpoint string `json:"endpoint"`
+	FromEnv  bool   `json:"from_env"`
+	Id       string `json:"id"`
+
+	// KeyTail Последние четыре знака ключа, чтобы отличить один от другого.
+	KeyTail string   `json:"key_tail"`
+	Models  []string `json:"models"`
+
+	// Prices Цены по названию модели у поставщика.
+	Prices   map[string]ModelPrice `json:"prices"`
+	Protocol string                `json:"protocol"`
 }
 
 // Connections defines model for Connections.
@@ -2596,6 +2602,59 @@ type ListView struct {
 	Tracked *bool `json:"tracked,omitempty"`
 }
 
+// LlmDay defines model for LlmDay.
+type LlmDay struct {
+	Day   openapi_types.Date `json:"day"`
+	Spend LlmSpend           `json:"spend"`
+}
+
+// LlmModelSpend defines model for LlmModelSpend.
+type LlmModelSpend struct {
+	Connection string `json:"connection"`
+
+	// KeyTail Последние знаки ключа; пусто — расход посчитан до появления учёта по ключам.
+	KeyTail string   `json:"key_tail"`
+	Model   string   `json:"model"`
+	Spend   LlmSpend `json:"spend"`
+}
+
+// LlmPurposeSpend defines model for LlmPurposeSpend.
+type LlmPurposeSpend struct {
+	// Purpose `arena`, `site`, `channel` или `tags`.
+	Purpose string   `json:"purpose"`
+	Spend   LlmSpend `json:"spend"`
+}
+
+// LlmSpend defines model for LlmSpend.
+type LlmSpend struct {
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
+
+	// Cost Доллары. Включает оценку по нынешней цене для запросов, сделанных до её указания.
+	Cost float64 `json:"cost"`
+
+	// Failures Запросы без ответа: ошибка или истёкшее ожидание.
+	Failures int64 `json:"failures"`
+	Input    int64 `json:"input"`
+	Output   int64 `json:"output"`
+	Requests int64 `json:"requests"`
+
+	// Unpriced Запросы, стоимость которых неизвестна: у модели нет цены.
+	Unpriced int64 `json:"unpriced"`
+}
+
+// LlmUsage defines model for LlmUsage.
+type LlmUsage struct {
+	// ByDay Все дни периода подряд, включая пустые.
+	ByDay []LlmDay `json:"by_day"`
+	Days  int32    `json:"days"`
+
+	// Models По подключению, ключу и модели: дорогие первыми.
+	Models   []LlmModelSpend   `json:"models"`
+	Purposes []LlmPurposeSpend `json:"purposes"`
+	Total    LlmSpend          `json:"total"`
+}
+
 // ManualCards defines model for ManualCards.
 type ManualCards struct {
 	// Count Сколько карточек в этой порции.
@@ -2656,6 +2715,14 @@ type MatchedTag struct {
 type MissingNote struct {
 	Missing string `json:"missing"`
 	Title   string `json:"title"`
+}
+
+// ModelPrice Цена модели, доллары за миллион токенов.
+type ModelPrice struct {
+	// CacheRead Вход из кэша; не указана — считаем по цене входа.
+	CacheRead *float64 `json:"cache_read"`
+	Input     float64  `json:"input"`
+	Output    float64  `json:"output"`
 }
 
 // MonthPoint Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.
@@ -3224,8 +3291,12 @@ type PutConnection struct {
 	Endpoint string   `json:"endpoint"`
 	Id       string   `json:"id"`
 	Models   []string `json:"models"`
-	Protocol string   `json:"protocol"`
-	Remove   *bool    `json:"remove,omitempty"`
+
+	// Previous Прежнее имя, если подключение переименовали.
+	Previous *string                `json:"previous"`
+	Prices   *map[string]ModelPrice `json:"prices,omitempty"`
+	Protocol string                 `json:"protocol"`
+	Remove   *bool                  `json:"remove,omitempty"`
 }
 
 // PutDiarySettings defines model for PutDiarySettings.
@@ -4802,6 +4873,12 @@ type AchievementTitlesParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// LlmUsageParams defines parameters for LlmUsage.
+type LlmUsageParams struct {
+	// Days Сколько последних дней по Москве, включая сегодня.
+	Days int32 `form:"days" json:"days"`
+}
+
 // CatalogQuarantineParams defines parameters for CatalogQuarantine.
 type CatalogQuarantineParams struct {
 	// Status `open` (по умолчанию), `resolved`, `ignored`.
@@ -5766,6 +5843,9 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
 	ArenaStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmUsage performs a GET /v1/admin/arena/usage (the `LlmUsage` operationId) request.
+	LlmUsage(ctx context.Context, params *LlmUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFranchiseCoverage Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 	//
@@ -7822,6 +7902,19 @@ func (c *Client) ArenaPutSiteModel(ctx context.Context, body ArenaPutSiteModelJS
 // Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
 func (c *Client) ArenaStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArenaStatsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmUsage performs a GET /v1/admin/arena/usage (the `LlmUsage` operationId) request.
+func (c *Client) LlmUsage(ctx context.Context, params *LlmUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12887,6 +12980,56 @@ func NewArenaStatsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewLlmUsageRequest constructs an http.Request for the LlmUsage method
+func NewLlmUsageRequest(server string, params *LlmUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -21649,6 +21792,11 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/arena/stats (the `ArenaStats` operationId).
 	ArenaStatsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ArenaStatsResponse, error)
 
+	// LlmUsageWithResponse performs a GET /v1/admin/arena/usage (the `LlmUsage` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	LlmUsageWithResponse(ctx context.Context, params *LlmUsageParams, reqEditors ...RequestEditorFn) (*LlmUsageResponse, error)
+
 	// AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -24660,6 +24808,61 @@ func (r ArenaStatsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArenaStatsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LlmUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LlmUsage
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LlmUsageResponse) GetJSON200() *LlmUsage {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r LlmUsageResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r LlmUsageResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r LlmUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LlmUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LlmUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LlmUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -35573,6 +35776,17 @@ func (c *ClientWithResponses) ArenaStatsWithResponse(ctx context.Context, reqEdi
 	return ParseArenaStatsResponse(rsp)
 }
 
+// LlmUsageWithResponse performs a GET /v1/admin/arena/usage (the `LlmUsage` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LlmUsageWithResponse(ctx context.Context, params *LlmUsageParams, reqEditors ...RequestEditorFn) (*LlmUsageResponse, error) {
+	rsp, err := c.LlmUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmUsageResponse(rsp)
+}
+
 // AdminFranchiseCoverageWithResponse Охват франшиз в каталоге: сколько тайтлов во франшизах, сколько одиночных и у скольких не известна побочность.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -39840,6 +40054,46 @@ func ParseArenaStatsResponse(rsp *http.Response) (*ArenaStatsResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLlmUsageResponse parses an HTTP response from a LlmUsageWithResponse call
+func ParseLlmUsageResponse(rsp *http.Response) (*LlmUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LlmUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LlmUsage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

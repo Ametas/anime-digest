@@ -222,7 +222,7 @@ async fn execute(
                 max_tokens: MAX_TOKENS,
                 effort,
             };
-            let result = llm.chat(&model, &req).await;
+            let result = llm.tagged("tags").chat(&model, &req).await;
             let stored = match result {
                 Ok(reply) => match prompt::parse(&reply.text, &[title.name.as_str(), title.name_orig.as_str()]) {
                     Ok(parsed) => store(&db, run_id, title.id, diary, &parsed, Some(reply.usage), reply.usage.cost(model.price)).await,

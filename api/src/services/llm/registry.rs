@@ -1,11 +1,14 @@
 //! Снимок подключений на один диалоговый ход, запуск разметки или выпуск.
 //! Одноимённая запись в БД всегда сильнее окружения, включая удалённый ключ.
-use super::{Gateway, Llm, LlmConfig, ModelSpec, Protocol, Provider};
+use super::{
+    Gateway, Llm, LlmConfig, ModelSpec, Price, Protocol, Provider, config::key_tail, rename,
+};
 use crate::{error::ApiError, services::events};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool, types::Json};
+use std::collections::HashMap;
 use utoipa::ToSchema;
 
 #[derive(Serialize, ToSchema)]
@@ -14,6 +17,27 @@ pub struct Connections {
     pub items: Vec<Connection>,
     pub digest_model: Option<String>,
 }
+/// Цена модели, доллары за миллион токенов.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelPrice {
+    pub input: f64,
+    pub output: f64,
+    /// Вход из кэша; не указана — считаем по цене входа.
+    #[serde(default)]
+    pub cache_read: Option<f64>,
+}
+impl From<ModelPrice> for Price {
+    fn from(p: ModelPrice) -> Self {
+        Price {
+            input: p.input,
+            output: p.output,
+            cache_read: p.cache_read.unwrap_or(p.input),
+            cache_write: p.input,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct Connection {
     pub id: String,
@@ -21,15 +45,24 @@ pub struct Connection {
     pub protocol: String,
     pub models: Vec<String>,
     pub from_env: bool,
+    /// Последние четыре знака ключа, чтобы отличить один от другого.
+    pub key_tail: String,
+    /// Цены по названию модели у поставщика.
+    pub prices: HashMap<String, ModelPrice>,
 }
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PutConnection {
     pub id: String,
+    /// Прежнее имя, если подключение переименовали.
+    #[serde(default)]
+    pub previous: Option<String>,
     pub endpoint: String,
     pub protocol: String,
     pub models: Vec<String>,
     pub api_key: Option<String>,
+    #[serde(default)]
+    pub prices: HashMap<String, ModelPrice>,
     #[serde(default)]
     pub remove: bool,
 }
@@ -40,6 +73,7 @@ struct Stored {
     protocol: String,
     models: Vec<String>,
     secret: Option<Vec<u8>>,
+    prices: Json<HashMap<String, ModelPrice>>,
 }
 fn vault(cfg: &LlmConfig) -> Result<LessSafeKey, ApiError> {
     cfg.master_key
@@ -97,6 +131,24 @@ fn legacy(cfg: &LlmConfig) -> Vec<Connection> {
         endpoint: url.clone(),
         protocol: protocol.into(),
         from_env: true,
+        key_tail: cfg.key(p).map(key_tail).unwrap_or_default(),
+        prices: cfg
+            .models
+            .iter()
+            // у Claude свой встроенный прайс: в форме он не закрепляется, чтобы обновлялся вместе с кодом
+            .filter(|m| m.provider == p && p != Provider::Anthropic)
+            .filter_map(|m| {
+                let price = m.price?;
+                Some((
+                    m.model.clone(),
+                    ModelPrice {
+                        input: price.input,
+                        output: price.output,
+                        cache_read: Some(price.cache_read),
+                    },
+                ))
+            })
+            .collect(),
         models: cfg
             .models
             .iter()
@@ -108,7 +160,7 @@ fn legacy(cfg: &LlmConfig) -> Vec<Connection> {
 }
 async fn rows(db: &PgPool) -> Result<Vec<Stored>, ApiError> {
     Ok(sqlx::query_as(
-        "select id,endpoint,protocol,models,secret from arena.llm_connections order by id",
+        "select id,endpoint,protocol,models,secret,prices from arena.llm_connections order by id",
     )
     .fetch_all(db)
     .await?)
@@ -123,8 +175,12 @@ pub async fn list(db: &PgPool, base: &Llm) -> Result<Connections, ApiError> {
     let mut items = legacy(cfg);
     for r in rows(db).await? {
         items.retain(|v| v.id != r.id);
+        // мастер-ключ могли сменить: список подключений нужен и тогда, просто без хвоста ключа
+        let key = r.open(cfg).unwrap_or_default();
         if r.secret.is_some() {
             items.push(Connection {
+                key_tail: key.as_deref().map(key_tail).unwrap_or_default(),
+                prices: r.prices.0,
                 id: r.id,
                 endpoint: r.endpoint,
                 protocol: r.protocol,
@@ -189,11 +245,14 @@ pub async fn load(db: &PgPool, base: &Llm) -> Result<Llm, ApiError> {
                     },
                 );
             }
-            let price = if provider == Provider::Anthropic {
-                super::config::anthropic_price(&model)
-            } else {
-                base.config().model(&id).and_then(|m| m.price)
-            };
+            // цена из админки сильнее встроенного прайса и окружения
+            let price = r.prices.get(&model).map(|p| Price::from(*p)).or_else(|| {
+                if provider == Provider::Anthropic {
+                    super::config::anthropic_price(&model)
+                } else {
+                    base.config().model(&id).and_then(|m| m.price)
+                }
+            });
             cfg.models.push(ModelSpec {
                 id,
                 provider,
@@ -268,7 +327,47 @@ fn validate(body: &PutConnection) -> Result<(), ApiError> {
     {
         return Err(ApiError::invalid("invalid or duplicate model"));
     }
+    let sane = |v: f64| (0.0..=10_000.0).contains(&v);
+    if body.prices.iter().any(|(model, p)| {
+        !body.models.contains(model)
+            || !sane(p.input)
+            || !sane(p.output)
+            || !p.cache_read.is_none_or(sane)
+    }) {
+        return Err(ApiError::invalid("invalid model price"));
+    }
     Ok(())
+}
+
+async fn stored(conn: &mut PgConnection, id: &str) -> Result<Option<Stored>, sqlx::Error> {
+    sqlx::query_as(
+        "select id,endpoint,protocol,models,secret,prices from arena.llm_connections where id=$1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Ключ, который остаётся при сохранении с пустым полем: у той же записи, с тем же адресом и форматом. Новому адресу чужой ключ не отправим.
+fn kept_key(
+    cfg: &LlmConfig,
+    old: Option<&Stored>,
+    id: &str,
+    row: &Stored,
+) -> Result<Option<String>, ApiError> {
+    if let Some(old) = old {
+        let same = row.endpoint == old.endpoint && row.protocol == old.protocol;
+        return if same { old.open(cfg) } else { Ok(None) };
+    }
+    let from_env = legacy(cfg)
+        .into_iter()
+        .any(|v| v.id == id && v.endpoint == row.endpoint && v.protocol == row.protocol);
+    let provider = match id {
+        "anthropic" => Provider::Anthropic,
+        "gemini" => Provider::Gemini,
+        _ => Provider::Deepseek,
+    };
+    Ok(cfg.key(provider).filter(|_| from_env).map(str::to_owned))
 }
 
 pub async fn save(
@@ -288,12 +387,28 @@ pub async fn save(
     sqlx::query("select singleton from hub.digest_settings for update")
         .execute(&mut *tx)
         .await?;
-    let old: Option<Stored> = sqlx::query_as(
-        "select id,endpoint,protocol,models,secret from arena.llm_connections where id=$1",
-    )
-    .bind(&body.id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let previous = body
+        .previous
+        .take()
+        .filter(|p| *p != body.id && !body.remove);
+    if let Some(previous) = &previous {
+        if matches!(previous.as_str(), "anthropic" | "gemini") {
+            return Err(ApiError::invalid("native connections keep their names"));
+        }
+        let taken = stored(&mut tx, &body.id).await?;
+        let taken = match taken {
+            Some(row) => row.secret.is_some(),
+            None => legacy(cfg).iter().any(|v| v.id == body.id),
+        };
+        if taken {
+            return Err(ApiError::Conflict("connection name is taken".into()));
+        }
+    }
+    let source = previous.clone().unwrap_or_else(|| body.id.clone());
+    let old = stored(&mut tx, &source).await?;
+    if previous.is_some() && old.is_none() && !legacy(cfg).iter().any(|v| v.id == source) {
+        return Err(ApiError::NotFound("connection is not found".into()));
+    }
     if body.id == "anthropic"
         && sqlx::query_scalar::<_, bool>(
             "select exists(select from catalog.tag_runs where mode='batch' and status='running')",
@@ -309,6 +424,7 @@ pub async fn save(
         endpoint: body.endpoint,
         models: body.models,
         secret: None,
+        prices: Json(body.prices),
     };
     if !body.remove {
         if let Some(key) = body
@@ -321,22 +437,9 @@ pub async fn save(
                 return Err(ApiError::invalid("invalid API key"));
             }
             row.seal(cfg, key)?;
-        } else if let Some(old) = old {
-            if row.endpoint == old.endpoint && row.protocol == old.protocol {
-                row.secret = old.secret
-            }
-        } else if let Some(source) = legacy(cfg)
-            .iter()
-            .find(|v| v.id == row.id && v.endpoint == row.endpoint && v.protocol == row.protocol)
-        {
-            let provider = match source.id.as_str() {
-                "anthropic" => Provider::Anthropic,
-                "gemini" => Provider::Gemini,
-                _ => Provider::Deepseek,
-            };
-            if let Some(key) = cfg.key(provider) {
-                row.seal(cfg, key)?;
-            }
+        } else if let Some(key) = kept_key(cfg, old.as_ref(), &source, &row)? {
+            // шифруем заново: запись привязана к имени, а оно могло измениться
+            row.seal(cfg, &key)?;
         }
         if row.secret.is_none() {
             return Err(ApiError::invalid("new API key required"));
@@ -344,10 +447,26 @@ pub async fn save(
     } else {
         row.models.clear();
         row.endpoint.clear();
+        row.prices.0.clear();
     }
-    sqlx::query("insert into arena.llm_connections(id,endpoint,protocol,models,secret) values($1,$2,$3,$4,$5)
-        on conflict(id) do update set endpoint=excluded.endpoint,protocol=excluded.protocol,models=excluded.models,secret=excluded.secret")
-        .bind(&row.id).bind(&row.endpoint).bind(&row.protocol).bind(&row.models).bind(&row.secret).execute(&mut *tx).await?;
+    sqlx::query("insert into arena.llm_connections(id,endpoint,protocol,models,secret,prices) values($1,$2,$3,$4,$5,$6)
+        on conflict(id) do update set endpoint=excluded.endpoint,protocol=excluded.protocol,models=excluded.models,
+            secret=excluded.secret,prices=excluded.prices")
+        .bind(&row.id).bind(&row.endpoint).bind(&row.protocol).bind(&row.models).bind(&row.secret).bind(&row.prices).execute(&mut *tx).await?;
+    if let Some(previous) = &previous {
+        if legacy(cfg).iter().any(|v| v.id == *previous) {
+            // пустая запись не даёт ключу из окружения вернуться под старым именем
+            sqlx::query("insert into arena.llm_connections(id,endpoint,protocol,models) values($1,'',$2,'{}')
+                on conflict(id) do update set endpoint='',models='{}',secret=null,prices='{}'")
+                .bind(previous).bind(&row.protocol).execute(&mut *tx).await?;
+        } else {
+            sqlx::query("delete from arena.llm_connections where id=$1")
+                .bind(previous)
+                .execute(&mut *tx)
+                .await?;
+        }
+        rename::references(&mut tx, previous, &row.id).await?;
+    }
     events::audit(
         &mut tx,
         "admin",
@@ -357,7 +476,7 @@ pub async fn save(
         &row.id,
         None,
         Some(
-            serde_json::json!({"protocol":row.protocol,"removed":body.remove,"models":row.models}),
+            serde_json::json!({"protocol":row.protocol,"removed":body.remove,"models":row.models,"renamed_from":previous}),
         ),
     )
     .await?;
