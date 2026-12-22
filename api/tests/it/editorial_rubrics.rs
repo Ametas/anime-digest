@@ -289,6 +289,11 @@ pub async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
     .execute(db)
     .await
     .unwrap();
+    // реакции — отдельный запрос к модели: их проверяет `channel_reactions.rs`
+    sqlx::query("update hub.digest_settings set reactions='never'")
+        .execute(db)
+        .await
+        .unwrap();
     let vars = [
         ("DEEPSEEK_API_KEY", "test"),
         ("DEEPSEEK_MODEL", "test"),

@@ -5,7 +5,7 @@ mod preparation;
 mod recovery;
 use crate::{
     error::ApiError,
-    services::{editorial_flow::Outcome, events},
+    services::{channel_reaction::Reaction, editorial_flow::Outcome, events},
 };
 use anime_mascots::Mascot;
 use chrono::NaiveDate;
@@ -268,7 +268,7 @@ pub async fn update(
 ) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
     let post: Option<Published> = sqlx::query_as(
-        "select id,day,revision,author,markdown,remark from hub.channel_digest
+        "select id,day,revision,author,markdown,remark,reaction from hub.channel_digest
          where channel=$1 and day=(now() at time zone 'Europe/Moscow')::date and state='published' and message_id is not null for update",
     )
     .bind(channel)
@@ -315,13 +315,21 @@ struct Published {
     author: String,
     markdown: Option<String>,
     remark: Option<String>,
+    #[sqlx(json(nullable))]
+    reaction: Option<Reaction>,
 }
 
 impl Published {
     /// Ставит правку в очередь, если расписание изменилось. Реплика прежняя.
     async fn reschedule(&self, conn: &mut PgConnection) -> Result<bool, ApiError> {
         let rows = schedule(conn, self.day).await?;
-        let edition = render(self.day, &self.author, &rows, self.remark.as_deref());
+        let edition = render(
+            self.day,
+            &self.author,
+            &rows,
+            self.remark.as_deref(),
+            self.reaction.as_ref(),
+        );
         if rows.is_empty()
             || self.markdown.is_none()
             || self.markdown.as_ref() == Some(&edition.markdown)

@@ -13,6 +13,13 @@
 /* абзацы и списки поста приходят простым текстом с переносами */
 .text { max-width: 75ch; margin: 0; font-size: 0.875rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
 
+/* реакция другого маскота: полоса слева, имя справа, как цитата в канале */
+.quote { max-width: 75ch; margin: 0; padding: 8px 14px; border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 0.8125rem; line-height: 1.5; }
+
+.quote blockquote { margin: 0; }
+
+.quote figcaption { margin-top: 4px; color: var(--muted); text-align: right; }
+
 .titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 4px 12px; margin: 0 -6px; padding: 0; list-style: none; }
 
 /* вся строка открывает тайтл: кнопка растянута на неё */

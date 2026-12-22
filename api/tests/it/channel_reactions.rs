@@ -1,0 +1,195 @@
+//! Реакции коллег под постами и экран памяти маскотов.
+use super::{
+    channel_memory::{PLAIN, digest, morning, published},
+    editorial::{CHANNEL, poll, req, send},
+    editorial_rubrics::{model, reply},
+};
+use crate::common::{COVER, mock::Mock};
+use anime_api::services::{channel_digest, channel_memory, channel_posts, editorial::*};
+use anime_mascots::Mascot;
+use sqlx::PgPool;
+
+const TEASE: &str = "Кай вчера пообещал посмотреть всё залпом. Восклицательных знаков было больше, чем плана. Я составила план за него, пусть попробует.";
+
+async fn reactions(db: &PgPool, mode: &str) {
+    sqlx::query("update hub.digest_settings set reactions=$1")
+        .bind(mode)
+        .execute(db)
+        .await
+        .unwrap();
+}
+/// Выпуск «Мыслей вслух» от лица Рэй: первый ответ модели — пост, следующие — реакция.
+async fn edition(db: &PgPool, answers: &[&str], mode: &str, live: bool) -> (EditorialTask, Mock) {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        answers.iter().map(|a| reply(a)).collect(),
+    );
+    let llm = model(db, &mock, "thoughts").await;
+    reactions(db, mode).await;
+    sqlx::query("update hub.editorial_rubrics set author='Рэй' where code='thoughts'")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values(md5(random()::text),'Спор','{Да,Нет}','approved')")
+        .execute(db)
+        .await
+        .unwrap();
+    let body = EditorialGenerate {
+        test: !live,
+        day: None,
+        now: live,
+    };
+    generate(db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(prepare_one(db, &llm, COVER, None).await.unwrap());
+    (poll(db).await.unwrap(), mock)
+}
+
+#[sqlx::test]
+async fn the_addressed_colleague_answers_for_himself(db: PgPool) {
+    published(&db, 1, "Кай", "Второй сезон! Смотрю всё залпом!", 41, None).await;
+    let (task, mock) = edition(&db, &[TEASE, "План? Мой план — победа!"], "sometimes", true).await;
+    assert!(
+        task.markdown
+            .ends_with("<blockquote>План? Мой план — победа!<cite>— Кай</cite></blockquote>"),
+        "{}",
+        task.markdown
+    );
+    assert_eq!(task.reply_to, Some(41));
+    let asked = &mock.seen()[1].body;
+    assert!(
+        asked.contains("Ты — Кай")
+            && asked.contains("отвечай за себя")
+            && asked.contains("Смотрю всё залпом!"),
+        "{asked}"
+    );
+    assert!(send(&db, req("publishing", task.id, 1, 50)).await);
+    // реакция хранится отдельно и не приписывается автору поста
+    let post = whole_history(&db).await.unwrap().remove(0);
+    let reaction = post.reaction.unwrap();
+    assert_eq!(reaction.author, Mascot::Kai);
+    assert!(!post.caption.contains("победа"));
+    // следующий обычный пост в режиме «через пост» выходит без реакции, и модель о ней не спрашивают
+    let (task, mock) = edition(&db, &[PLAIN], "sometimes", true).await;
+    assert!(!task.markdown.contains("<blockquote>"));
+    assert_eq!(mock.seen().len(), 1);
+}
+
+#[sqlx::test]
+async fn a_reaction_in_the_third_person_is_dropped_but_the_post_survives(db: PgPool) {
+    // кто бы ни реагировал, назвать себя по имени или приплести третьего нельзя
+    let (task, mock) = edition(
+        &db,
+        &[PLAIN, "Ая, Юки и Кай с этим согласны."],
+        "always",
+        false,
+    )
+    .await;
+    assert_eq!(mock.seen().len(), 2);
+    assert!(!task.markdown.contains("<blockquote>") && task.markdown.contains("таблицу"));
+    let (_, mock) = edition(&db, &[PLAIN], "never", false).await;
+    assert_eq!(mock.seen().len(), 1);
+}
+
+#[sqlx::test]
+async fn the_memory_is_visible_and_a_post_can_be_forgotten(db: PgPool) {
+    published(&db, 1, "Кай", "Смотрю всё залпом!", 41, None).await;
+    published(&db, 2, "Юки", "Помню первую серию.", 40, None).await;
+    for id in [40, 41] {
+        sqlx::query("insert into hub.channel_posts(channel,message_id) values($1,$2)")
+            .bind(CHANNEL)
+            .bind(id)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    let next = |m: &channel_memory::MascotMemory, who| {
+        m.mascots.iter().find(|x| x.mascot == who).unwrap().next
+    };
+    let now = channel_memory::overview(&db).await.unwrap();
+    assert_eq!(
+        now.posts.iter().map(|p| p.message_id).collect::<Vec<_>>(),
+        [41, 40]
+    );
+    // свой пост маскоту не предлагают
+    assert_eq!(
+        (next(&now, Mascot::Rei), next(&now, Mascot::Kai)),
+        (Some(41), Some(40))
+    );
+    // память к запросу добавляет немного и предсказуемо
+    assert!(now.mascots.iter().all(|m| (1..2500).contains(&m.size)));
+    let forget = |id, forgotten| channel_memory::forget(&db, "admin", Some(CHANNEL), id, forgotten);
+    forget(41, true).await.unwrap();
+    let now = channel_memory::overview(&db).await.unwrap();
+    assert!(now.posts[0].forgotten);
+    assert_eq!(
+        (next(&now, Mascot::Rei), next(&now, Mascot::Kai)),
+        (Some(40), Some(40))
+    );
+    forget(41, false).await.unwrap();
+    let now = channel_memory::overview(&db).await.unwrap();
+    assert_eq!(next(&now, Mascot::Rei), Some(41));
+    assert_eq!(forget(99, true).await.unwrap_err().code(), "not_found");
+    // удалённого из канала поста нет и в памяти
+    channel_posts::remove(&db, "admin", Some(CHANNEL), 41)
+        .await
+        .unwrap();
+    assert_eq!(channel_memory::overview(&db).await.unwrap().posts.len(), 1);
+}
+
+/// У дайджеста реакция переживает правку расписания.
+#[sqlx::test]
+async fn the_digest_keeps_its_reaction_when_the_schedule_changes(db: PgPool) {
+    let id = morning(&db).await;
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![
+            reply("Кто сегодня рано ляжет, тот проспал."),
+            reply("Я бы не спешила."),
+        ],
+    );
+    let llm = model(&db, &mock, "thoughts").await;
+    reactions(&db, "always").await;
+    sqlx::query("update hub.channel_digest set state='queued'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    let markdown = || async {
+        sqlx::query_scalar::<_, String>("select markdown from hub.channel_digest where id=$1")
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    assert!(
+        markdown()
+            .await
+            .contains("<blockquote>Я бы не спешила.<cite>— ")
+    );
+    sqlx::query("update hub.channel_digest set state='published',message_id=77")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "with t as (insert into catalog.titles(name_orig,release_status,shikimori_id,synced_at) values('Show','ongoing',1,now()) returning id)
+        insert into catalog.schedule_events(title_id,provider,kind,episode,at) select id,'shikimori','air_jp',1,
+            ((now() at time zone 'Europe/Moscow')::date+time '12:00') at time zone 'Europe/Moscow' from t",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let body = channel_digest::DigestUpdate { rewrite: false };
+    channel_digest::update(&db, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    let task = digest(&db, "poll", 0, 0, false, "21:00").await.1.unwrap();
+    let text = task.markdown.unwrap();
+    assert!(
+        text.contains("Show") && text.contains("Я бы не спешила."),
+        "{text}"
+    );
+}

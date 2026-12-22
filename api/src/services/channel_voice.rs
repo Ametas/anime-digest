@@ -17,6 +17,9 @@ pub(super) const RULES: &str = "Одно-два коротких предлож�
 Избегай дежурных оборотов вроде «отличный повод», «не пропустите», «запасайтесь попкорном» и не начинай с «Сегодня». Не повторяй мысль \
 и обороты своих прошлых реплик.";
 
+/// Иначе маскот рассказывал бы о себе как о ком-то другом, особенно когда отвечает на обращение коллеги.
+pub(super) const SELF: &str = "О себе говори только от первого лица и по имени себя не называй.";
+
 /// Сколько прошлых реплик автора показываем модели.
 const RECENT: i64 = 3;
 /// Общий предел ожидания модели вместе с повторами клиента. Модели с размышлениями пишут короткую реплику и минуту.
@@ -82,7 +85,7 @@ impl Ask<'_> {
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
             voice(self.author).persona.to_owned(),
-            format!("{} {RULES}", self.task),
+            format!("{} {SELF} {RULES}", self.task),
         ];
         if !self.wishes.trim().is_empty() {
             system.insert(1, self.wishes.to_owned());
@@ -204,7 +207,7 @@ impl Essay<'_> {
         let system = vec![
             voice(self.author).persona.into(),
             self.wishes.into(),
-            self.task.into(),
+            format!("{} {SELF}", self.task),
         ];
         let mut text = self.facts.to_owned();
         if let Some(invite) = self.memory.invite(self.author, self.facts) {
@@ -302,7 +305,7 @@ fn faithful(text: &str, notes: &str) -> Option<String> {
     .then_some(text)
 }
 
-fn clean(text: &str) -> Option<String> {
+pub(super) fn clean(text: &str) -> Option<String> {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     ((8..=220).contains(&line.chars().count())
         && !line.contains(['@', '/', '|', '<', '>'])
@@ -404,7 +407,7 @@ mod tests {
         let req = ask.request();
         assert_eq!(req.system[0], voice(Mascot::Rei).persona);
         assert_eq!(req.system[1], "Теплее");
-        assert!(req.system[2].starts_with("Реплика к подборке. Одно-два"));
+        assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} Одно-два")));
         assert!(
             req.turns[0]
                 .text

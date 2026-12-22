@@ -6,8 +6,9 @@ use crate::{
     error::ApiError,
     services::{
         channel_memory::Echo,
+        channel_reaction::Reaction,
         channel_voice::{self, Ask, Memory, escape},
-        llm::{Llm, Provider},
+        llm::{Llm, ModelSpec, Provider, registry},
     },
 };
 use anime_mascots::{
@@ -32,7 +33,13 @@ pub(super) struct Edition {
     pub markdown: String,
 }
 
-pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<&str>) -> Edition {
+pub(super) fn render(
+    day: NaiveDate,
+    by: &str,
+    rows: &[Episode],
+    remark: Option<&str>,
+    reaction: Option<&Reaction>,
+) -> Edition {
     let m = mascot(by);
     let v = voice(m);
     let greeting = greeting(day, v);
@@ -127,6 +134,9 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
     let (sign, table) = channel_voice::signature(m);
     markdown.push_str(&format!("\n\n{table}"));
     plain.push_str(&format!("\n\n{sign}"));
+    if let Some(r) = reaction {
+        markdown.push_str(&format!("\n\n{}", r.markdown()));
+    }
     Edition { plain, markdown }
 }
 
@@ -165,32 +175,32 @@ fn summary(day: NaiveDate, v: &Voice, rows: &[Episode]) -> String {
     facts
 }
 
-pub(super) async fn personalize(
-    db: &PgPool,
-    llm: &Llm,
-    id: i64,
-    day: NaiveDate,
-    by: &str,
-    rows: &[Episode],
-    echo: Option<&Echo>,
-) -> Result<Option<String>, ApiError> {
-    let Ok(llm) = crate::services::llm::registry::load(db, llm).await else {
-        tracing::warn!(
-            id,
-            "digest: model configuration unavailable, using template"
-        );
+/// Модель дайджеста: выбранная в настройках или первая у подключения deepseek.
+pub(super) async fn model(db: &PgPool, llm: &Llm) -> Result<Option<(Llm, ModelSpec)>, ApiError> {
+    let Ok(llm) = registry::load(db, llm).await else {
+        tracing::warn!("digest: model configuration unavailable, using template");
         return Ok(None);
     };
     let cfg = llm.config();
-    let Some(model) = (match &crate::services::llm::registry::selected(db).await? {
+    let model = match &registry::selected(db).await? {
         Some(id) => cfg.model(id),
         None => cfg
             .models
             .iter()
             .find(|m| m.provider == Provider::Deepseek && m.id.starts_with("deepseek:")),
-    }) else {
-        return Ok(None);
-    };
+    }
+    .cloned();
+    Ok(model.map(|m| (llm, m)))
+}
+
+pub(super) async fn personalize(
+    db: &PgPool,
+    (llm, model): &(Llm, ModelSpec),
+    day: NaiveDate,
+    by: &str,
+    rows: &[Episode],
+    echo: Option<&Echo>,
+) -> Result<Option<String>, ApiError> {
     let author = mascot(by);
     let ask = Ask {
         author,
@@ -204,7 +214,7 @@ pub(super) async fn personalize(
             colleague: None,
         },
     };
-    Ok(ask.remark(&llm, model).await)
+    Ok(ask.remark(llm, model).await)
 }
 
 #[cfg(test)]
@@ -229,7 +239,7 @@ mod tests {
         ];
         for m in Mascot::ALL {
             let v = voice(m);
-            let md = render(day, m.name(), &rows, Some("Тестовая реплика")).markdown;
+            let md = render(day, m.name(), &rows, Some("Тестовая реплика"), None).markdown;
             // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
                 "![](tg://photo?id=cover)\n\n{}\n\nТестовая реплика\n\n---\n\n**",

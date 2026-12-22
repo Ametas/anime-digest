@@ -2,6 +2,7 @@
 use super::{Published, Window, editorial, events, recovery, render, schedule};
 use crate::services::{
     channel_memory,
+    channel_reaction::{self, Reaction},
     channel_runtime::{self, Kit},
     llm::Llm,
 };
@@ -63,7 +64,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
             #[sqlx(flatten)]
             post: Published,
         }
-        let row=sqlx::query_as::<_,Daily>("select id,day,state,revision,forced,author,markdown,remark from hub.channel_digest where day=$1 and channel=$2 for update")
+        let row=sqlx::query_as::<_,Daily>("select id,day,state,revision,forced,author,markdown,remark,reaction from hub.channel_digest where day=$1 and channel=$2 for update")
             .bind(day).bind(channel).fetch_optional(&mut *tx).await?;
         if let Some(d) = row {
             let (id, revision) = (d.post.id, d.post.revision);
@@ -111,6 +112,9 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         draft_rows: Option<sqlx::types::Json<Vec<super::Episode>>>,
         /// Реплика поста, который уже стоит в канале.
         published: Option<String>,
+        /// Реакция под ним.
+        kept: Option<sqlx::types::Json<Reaction>>,
+        live: bool,
     }
     let Some(Job {
         id,
@@ -119,12 +123,15 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         author: by,
         draft_rows,
         published,
+        kept,
+        live,
     }) = sqlx::query_as::<_, Job>(
         "update hub.channel_digest set state='preparing',started_at=now(),revision=revision+1
          where id=(select id from hub.channel_digest where (state='queued' and (retry_at is null or retry_at<=now()))
             or (state='preparing' and started_at<now()-interval '6 minutes')
             order by channel nulls last,id limit 1 for update skip locked)
-         returning id,revision,day,author,draft_rows,case when message_id is not null then remark end as published",
+         returning id,revision,day,author,draft_rows,case when message_id is not null then remark end as published,
+            case when message_id is not null then reaction end as kept,channel is not null as live",
     )
     .fetch_optional(db)
     .await?
@@ -137,10 +144,14 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     };
     let author = Mascot::from_name(&by).ok_or_else(|| anyhow::anyhow!("unknown author"))?;
     let echo = channel_memory::echo(db, author, day).await?;
-    let (jpeg, remark) = tokio::join!(
-        cover(bin, &by, day),
-        editorial::personalize(db, llm, id, day, &by, &rows, echo.as_ref())
-    );
+    let model = editorial::model(db, llm).await?;
+    let speak = async {
+        match &model {
+            Some(model) => editorial::personalize(db, model, day, &by, &rows, echo.as_ref()).await,
+            None => Ok(None),
+        }
+    };
+    let (jpeg, remark) = tokio::join!(cover(bin, &by, day), speak);
     let jpeg = match jpeg {
         Ok(bytes) => bytes,
         Err(err) => {
@@ -152,14 +163,33 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         }
     };
     // модель не ответила — у вышедшего поста остаётся прежняя реплика
-    let remark = remark?.or(published);
+    let fresh = remark?;
+    let written = fresh.is_some();
+    let remark = fresh.or(published);
     // ответом коллеге выпуск считаем, только если автор его назвал
     let echo = echo.filter(|e| remark.as_deref().is_some_and(|t| e.author.mentioned(t)));
-    let edition = render(day, &by, &rows, remark.as_deref());
+    // реакция идёт к новой реплике; без неё у вышедшего поста остаётся прежняя
+    let mut reaction = kept.map(|r| r.0);
+    if let Some((llm, model)) = model.as_ref().filter(|_| written) {
+        let text = render(day, &by, &rows, remark.as_deref(), None).plain;
+        let post = channel_reaction::Post {
+            author,
+            topic: "Утренний дайджест",
+            text: &text,
+            echo: echo.as_ref(),
+            about: None,
+            live,
+            turn: id,
+        };
+        reaction = channel_reaction::react(db, llm, model, post)
+            .await?
+            .or(reaction);
+    }
+    let edition = render(day, &by, &rows, remark.as_deref(), reaction.as_ref());
     let mut tx = db.begin().await?;
     if sqlx::query(
         "update hub.channel_digest set state=case when message_id is not null then 'edit_ready' when forced then 'approved' else 'ready' end,finished_at=now(),checked_at=now(),
-        caption=$3,markdown=$4,remark=$5,cover=$6,echo=case when message_id is null then $7 else coalesce($7,echo) end,draft_rows=null,attempts=0,retry_at=null
+        caption=$3,markdown=$4,remark=$5,cover=$6,echo=case when message_id is null then $7 else coalesce($7,echo) end,reaction=$8,draft_rows=null,attempts=0,retry_at=null
         where id=$1 and revision=$2 and state='preparing'",
     )
     .bind(id)
@@ -169,6 +199,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     .bind(remark)
     .bind(jpeg)
     .bind(echo.map(sqlx::types::Json))
+    .bind(reaction.map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?
     .rows_affected()

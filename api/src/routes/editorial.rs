@@ -2,6 +2,7 @@ use crate::{
     auth::Principal,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::channel_memory::{self, MascotMemory},
     services::channel_posts,
     services::editorial::{
         self, ChannelSchedule, EditorialGenerate, EditorialNote, EditorialPost, EditorialReply,
@@ -112,6 +113,28 @@ pub async fn publish(
     let rubric = q.rubric.unwrap_or_default();
     editorial::publish(&s.db, &p.name, rubric, b.id, b.revision).await?;
     get(State(s), ApiQuery(q)).await
+}
+#[utoipa::path(get,path="/v1/admin/editorial/memory",operation_id="admin_mascot_memory",tag="admin",security(("service_token"=[])),responses((status=200,body=MascotMemory),(status=403,body=Problem)))]
+pub async fn memory(State(s): State<AppState>) -> Result<Json<MascotMemory>, ApiError> {
+    Ok(Json(channel_memory::overview(&s.db).await?))
+}
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MascotForget {
+    /// Номер сообщения в канале.
+    pub message_id: i32,
+    /// `false` — вспомнить снова.
+    pub forgotten: bool,
+}
+#[utoipa::path(post,path="/v1/admin/editorial/memory",operation_id="admin_mascot_forget",tag="admin",security(("service_token"=[])),request_body=MascotForget,responses((status=200,body=MascotMemory),(status=403,body=Problem),(status=404,body=Problem)))]
+pub async fn forget(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(b): ApiJson<MascotForget>,
+) -> Result<Json<MascotMemory>, ApiError> {
+    let channel = editorial::channel(&s.config);
+    channel_memory::forget(&s.db, &p.name, channel, b.message_id, b.forgotten).await?;
+    memory(State(s)).await
 }
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

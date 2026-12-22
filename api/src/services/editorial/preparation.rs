@@ -1,6 +1,7 @@
 use super::*;
 use crate::services::{
     channel_memory::{self, Echo},
+    channel_reaction::{self, Reaction},
     channel_runtime::{self, Kit},
     channel_voice::{self, Ask, Memory},
 };
@@ -202,6 +203,8 @@ pub(super) struct Job {
     pub reader: Option<String>,
     pub prompt: String,
     pub day: NaiveDate,
+    /// Идёт в канал, а не в тестовую тему.
+    live: bool,
     /// Пост коллеги, на который автор может ответить.
     #[sqlx(skip)]
     pub echo: Option<Echo>,
@@ -255,6 +258,30 @@ impl Job {
         }
     }
 
+    /// Реакция коллеги под готовым постом.
+    async fn reaction(
+        &self,
+        db: &PgPool,
+        llm: &Llm,
+        text: &str,
+        echo: Option<&Echo>,
+    ) -> anyhow::Result<Option<Reaction>> {
+        let Some((llm, model)) = self.model(db, llm).await else {
+            return Ok(None);
+        };
+        let post = channel_reaction::Post {
+            author: self.mascot()?,
+            topic: self.rubric.topic(),
+            text,
+            echo,
+            // «Итоги» целиком о посте коллеги
+            about: self.facts["colleague"].as_str().and_then(Mascot::from_name),
+            live: self.live,
+            turn: self.id,
+        };
+        Ok(channel_reaction::react(db, &llm, &model, post).await?)
+    }
+
     /// Реплика выбранной в настройках модели. `task` — место реплики в посте, `facts` — сводка без названий.
     pub async fn remark(
         &self,
@@ -305,7 +332,7 @@ pub async fn prepare_one(
         and (state='queued'
         or (state='preparing' and started_at<now()-interval '6 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
-        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
+        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,p.channel is not null as live,
         (select r.reader from hub.editorial_rubrics r where r.code=p.rubric) as reader,
         (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous,
         (select c.caption from hub.editorial_versions c join hub.editorial_posts cp using(id)
@@ -349,17 +376,26 @@ pub async fn prepare_one(
     let said = edition.remark.as_deref().or(edition.essay.as_deref());
     let echo = job
         .echo
+        .take()
         // тёзка в фактах — не коллега
         .filter(|e| {
             !e.author
                 .mentioned(&edition.facts.as_ref().unwrap_or(&job.facts).to_string())
         })
         .filter(|e| said.is_some_and(|t| e.author.mentioned(t)));
+    let reaction = if ready && edition.generated {
+        job.reaction(db, llm, &edition.plain, echo.as_ref()).await?
+    } else {
+        None
+    };
+    let rich = reaction.iter().fold(edition.rich, |text, r| {
+        format!("{text}\n\n{}", r.markdown())
+    });
     let mut tx = db.begin().await?;
     let updated = sqlx::query(
         "update hub.editorial_versions
         set state=(select case when p.forced then 'publish_ready' else 'ready' end from hub.editorial_posts p where p.id=$1),
-        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9
+        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9,reaction=$10
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )
     .bind(job.id)
@@ -367,10 +403,11 @@ pub async fn prepare_one(
     .bind(job.started_at)
     .bind(&edition.cover)
     .bind(edition.plain)
-    .bind(edition.rich)
+    .bind(rich)
     .bind(edition.remark)
     .bind(edition.generated)
     .bind(echo.map(sqlx::types::Json))
+    .bind(reaction.map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 1 {

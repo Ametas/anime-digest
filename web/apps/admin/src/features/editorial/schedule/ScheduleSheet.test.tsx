@@ -14,7 +14,7 @@ const outlook = (name: RubricPlan['rubric'], extra: object = {}) => ({ rubric: n
 // вторник, 22 декабря
 const base: ChannelSchedule = {
   today: '2026-12-22', day_load: 3, week_load: 18, published: [1, 2, 0, 0, 0, 0, 0], models: ['cheap:x'], authors: ['Ая'],
-  plan: { digest: { mode: 'moderated', publish_minute: 540 }, paused_until: null, rubrics: [rubric('news', [2, 5], { publish_minute: 840 }), rubric('details', [2], { model: null }), rubric('hidden', [3])] },
+  plan: { digest: { mode: 'moderated', publish_minute: 540 }, paused_until: null, reactions: 'sometimes', rubrics: [rubric('news', [2, 5], { publish_minute: 840 }), rubric('details', [2], { model: null }), rubric('hidden', [3])] },
   outlook: [outlook('news'), outlook('details', { needs_model: true, stock: 0, proposed: 0, today: 'waiting' }), outlook('hidden')],
 };
 

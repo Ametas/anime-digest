@@ -1,6 +1,6 @@
 //! История канала: версии выпусков одной рубрики или всех сразу вместе с утренним дайджестом.
 use super::*;
-use crate::services::editorial_flow;
+use crate::services::{channel_reaction::Reaction, editorial_flow};
 
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct EditorialPost {
@@ -27,6 +27,9 @@ pub struct EditorialPost {
     #[sqlx(skip)]
     pub publishable: bool,
     pub message_id: Option<i32>,
+    /// Реакция другого маскота под постом.
+    #[sqlx(json(nullable))]
+    pub reaction: Option<Reaction>,
     /// Пост есть в канале, и его можно оттуда удалить.
     #[sqlx(skip)]
     pub deletable: bool,
@@ -44,7 +47,7 @@ macro_rules! versions {
         "select p.rubric,v.id,v.revision,p.day,p.channel is null as test,v.author,v.caption,v.state,v.created_at,v.generated,
         case when p.facts->>'voice'='false' then null else v.model end as model,
         case when v.state='preparing' then greatest(0,extract(epoch from now()-v.started_at))::int end as elapsed,
-        v.message_id,c.deleted_at is not null as deleted,c.removal,v.reason
+        v.message_id,c.deleted_at is not null as deleted,c.removal,v.reason,v.reaction
         from hub.editorial_versions v join hub.editorial_posts p using(id)
         left join hub.channel_posts c on c.channel=p.channel and c.message_id=v.message_id"
     };
@@ -57,7 +60,7 @@ macro_rules! digests {
         case when d.state in ('pin','pinning','unpin','unpinning','editing','edit_ready') then 'published' else d.state end,
         coalesce(d.finished_at,d.started_at,d.checked_at),d.remark is not null,null::text,
         case when d.state='preparing' then greatest(0,extract(epoch from now()-d.started_at))::int end,
-        d.message_id,c.deleted_at is not null,c.removal,null::text
+        d.message_id,c.deleted_at is not null,c.removal,null::text,d.reaction
         from hub.channel_digest d left join hub.channel_posts c on c.channel=d.channel and c.message_id=d.message_id"
     };
 }

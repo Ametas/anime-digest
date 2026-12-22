@@ -42,7 +42,7 @@ it('показывает дайджест, посты с рубрикой и г�
   const text = `${'слово '.repeat(90)}конец`;
   const calls = await show({
     '': {
-      digest: post(9, { rubric: null, author: 'yuki', title: 'Доброе утро', text: 'Сегодня тихо.' }), next: 7,
+      digest: post(9, { rubric: null, author: 'yuki', title: 'Доброе утро', text: 'Сегодня тихо.', reaction: { author: 'kai', text: 'Тихо? Сейчас разгоним!' } }), next: 7,
       posts: [post(8, { text, titles: [{ id: 5, name: 'Монстр', sources: [] }] }), post(7, { rubric: null, author: null, title: null, text: 'Пишу сам' })],
     },
     '?before=7': { digest: null, next: null, posts: [post(6)] },
@@ -50,6 +50,7 @@ it('показывает дайджест, посты с рубрикой и г�
   const digest = (await screen.findByText('Доброе утро')).closest('article')!;
   expect(within(digest).getByText('Утренний дайджест')).toBeInTheDocument();
   expect(within(digest).getByText('Юки')).toBeInTheDocument();
+  expect(within(digest).getByRole('figure')).toHaveTextContent('Тихо? Сейчас разгоним!— Кай');
   // оба блока берут один ответ
   expect(calls).toEqual(['']);
   const news = screen.getByText('Пост 8').closest('article')!;

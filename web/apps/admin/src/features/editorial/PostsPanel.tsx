@@ -5,6 +5,7 @@ import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
 import { states } from './states';
 import { type EditorialPost, type Rubric, useWholeHistory } from './useEditorial';
+import { Quote } from './memory/Quote';
 import { PostActions } from './PostActions';
 
 /** Чей текст: название модели, пока она пишет и когда написала; «шаблон», если модели нет или она не ответила. */
@@ -111,6 +112,7 @@ export function PostsPanel({ posts: own = [], rubric }: { posts?: EditorialPost[
             {open.removal === 'refused' && <p role="alert" className={styles.warn}>{t('editorial.remove.refused')}</p>}
             {(open.removable || open.deletable) && <Cluster><PostActions key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} full /></Cluster>}
             <p className={styles.caption}>{open.caption || t('editorial.post.emptyCaption')}</p>
+            {open.reaction && <Quote reaction={open.reaction} />}
           </div>
         )}
       </Sheet>

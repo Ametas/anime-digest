@@ -142,6 +142,11 @@ async fn a_service_that_never_recovers_gives_a_transient_error_after_the_attempt
 
 #[sqlx::test]
 async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
+    // реакции проверяет `channel_reactions.rs`
+    sqlx::query("update hub.digest_settings set reactions='never'")
+        .execute(&pool)
+        .await
+        .unwrap();
     use anime_api::services::channel_digest::{
         DigestRequest, DigestTest, enqueue, exchange, prepare_one, status,
     };
