@@ -12,6 +12,7 @@ mod posters;
 mod recovery;
 mod research;
 mod rubric;
+mod search;
 mod stories;
 mod thoughts;
 mod titles;
@@ -59,6 +60,9 @@ pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
 pub use recovery::withdraw;
 pub use research::Research;
+pub use search::{
+    EditorialSearch, EditorialSearchItem, EditorialSearchState, EditorialSearchVerdict, last_search,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 pub use thoughts::{EditorialPoll, save_votes};
@@ -72,6 +76,9 @@ pub struct EditorialSettings {
     pub mode: EditorialMode,
     pub author: Option<String>,
     pub model: Option<String>,
+    /// Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост.
+    #[serde(default)]
+    pub reader: Option<String>,
     pub prompt: String,
     /// Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
     pub weekdays: Vec<i16>,
@@ -122,7 +129,7 @@ pub async fn status(
     rubric: EditorialRubric,
 ) -> Result<EditorialStatus, ApiError> {
     let settings = sqlx::query_as(
-        "select mode,author,model,prompt,weekdays from hub.editorial_rubrics where code=$1",
+        "select mode,author,model,reader,prompt,weekdays from hub.editorial_rubrics where code=$1",
     )
     .bind(rubric)
     .fetch_one(db)
@@ -180,19 +187,20 @@ pub async fn save(
     {
         return Err(ApiError::invalid("invalid editorial settings"));
     }
-    if let Some(model) = &s.model
-        && registry::load(db, llm)
-            .await?
-            .config()
-            .model(model)
-            .is_none()
-    {
-        return Err(ApiError::invalid("unknown model"));
+    if s.model.is_some() || s.reader.is_some() {
+        let active = registry::load(db, llm).await?;
+        let known = |id: &Option<String>| {
+            id.as_deref()
+                .is_none_or(|id| active.config().model(id).is_some())
+        };
+        if !known(&s.model) || !known(&s.reader) {
+            return Err(ApiError::invalid("unknown model"));
+        }
     }
     let mut tx = db.begin().await?;
     sqlx::query(
         "update hub.editorial_rubrics
-        set mode=$1,author=$2,model=$3,prompt=$4,weekdays=$6,checked_at=null
+        set mode=$1,author=$2,model=$3,prompt=$4,weekdays=$6,reader=$7,checked_at=null
         where code=$5",
     )
     .bind(s.mode)
@@ -201,6 +209,7 @@ pub async fn save(
     .bind(&s.prompt)
     .bind(rubric)
     .bind(&s.weekdays)
+    .bind(&s.reader)
     .execute(&mut *tx)
     .await?;
     events::audit(
@@ -284,7 +293,7 @@ async fn lock_settings(
     rubric: EditorialRubric,
 ) -> Result<EditorialSettings, sqlx::Error> {
     sqlx::query_as(
-        "select mode,author,model,prompt,weekdays from hub.editorial_rubrics where code=$1 for update",
+        "select mode,author,model,reader,prompt,weekdays from hub.editorial_rubrics where code=$1 for update",
     )
     .bind(rubric)
     .fetch_one(conn)

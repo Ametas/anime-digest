@@ -12,6 +12,9 @@ const WEEK = [1, 2, 3, 4, 5, 6, 7].map((iso) => ({ iso, date: `2024-01-0${iso}` 
 /** Рубрики, которые целиком пишет модель. */
 const written: Rubric[] = ['thoughts', 'recap', 'news', 'details', 'microscope'];
 
+/** Рубрики, для которых модель читает источники: статьи или новости. */
+const reading: Rubric[] = ['news', 'details', 'microscope'];
+
 /** Дни недели, в которые автосбор ищет материал. Последний день снять нельзя: для остановки есть ручной режим. */
 function Weekdays({ value, onChange }: { value: number[]; onChange: (next: number[]) => void }) {
   const { t } = useTranslation('admin');
@@ -64,6 +67,9 @@ export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Е
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
           onValueChange={(v) => patch({ model: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.model.template') }, ...data.models.map((m) => ({ value: m, label: m }))]} />
+        {reading.includes(data.rubric) && <Select label={t('editorial.settings.reader.label')} value={draft.reader ?? NONE}
+          onValueChange={(v) => patch({ reader: v === NONE ? null : v })}
+          options={[{ value: NONE, label: t('editorial.settings.reader.same') }, ...data.models.map((m) => ({ value: m, label: m }))]} />}
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE}
           onValueChange={(v) => patch({ author: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.author.mascot') }, ...data.authors.map((a) => ({ value: a, label: a }))]} />
@@ -71,7 +77,7 @@ export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Е
         <div className={styles.wide}><Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
           value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} /></div>
       </FormGrid>
-      <p className={styles.hint}>{t(modelHint)}</p>
+      <p className={styles.hint}>{t(modelHint)}{reading.includes(data.rubric) && ` ${t('editorial.settings.reader.hint')}`}</p>
       {scheduled && draft.mode === 'auto' && <p className={styles.warn} role="status">{t('editorial.settings.autoHint', { end: data.publish_hour })}</p>}
     </Panel>
   );

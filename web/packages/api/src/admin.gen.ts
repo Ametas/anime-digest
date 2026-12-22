@@ -1791,11 +1791,34 @@ export interface components {
         };
         /** @enum {string} */
         EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialSearch: {
+            checked: components["schemas"]["EditorialSearchItem"][];
+            /** @description Что проверяется сейчас; пусто — темы придумывает модель. */
+            current?: string | null;
+            /**
+             * Format: int32
+             * @description Сколько тем добавлено.
+             */
+            found: number;
+            state: components["schemas"]["EditorialSearchState"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        EditorialSearchItem: {
+            name: string;
+            verdict: components["schemas"]["EditorialSearchVerdict"];
+        };
+        /** @enum {string} */
+        EditorialSearchState: "queued" | "running" | "done" | "model" | "source" | "stopped";
+        /** @enum {string} */
+        EditorialSearchVerdict: "found" | "no_text" | "few_facts";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
             model?: string | null;
             prompt: string;
+            /** @description Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост. */
+            reader?: string | null;
             /** @description Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье. */
             weekdays: number[];
         };
@@ -1831,6 +1854,10 @@ export interface components {
         };
         EditorialTopicVerdict: {
             approve: boolean;
+        };
+        EditorialTopics: {
+            items: components["schemas"]["EditorialTopic"][];
+            search?: components["schemas"]["EditorialSearch"] | null;
         };
         EditorialWithdraw: {
             /** Format: int64 */
@@ -4663,7 +4690,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditorialTopic"][];
+                    "application/json": components["schemas"]["EditorialTopics"];
                 };
             };
             403: {
@@ -4692,7 +4719,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditorialTopic"][];
+                    "application/json": components["schemas"]["EditorialTopics"];
                 };
             };
             403: {
@@ -4735,7 +4762,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditorialTopic"][];
+                    "application/json": components["schemas"]["EditorialTopics"];
                 };
             };
             403: {

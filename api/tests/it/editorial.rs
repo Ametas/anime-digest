@@ -187,6 +187,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
             mode: EditorialMode::Moderated,
             author: Some("Рэй".into()),
             model: None,
+            reader: None,
             prompt: String::new(),
             weekdays: vec![7, today.weekday().number_from_monday() as i16, 7],
         },
@@ -302,6 +303,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
             mode: EditorialMode::Manual,
             author: None,
             model: Some("deepseek:test".into()),
+            reader: None,
             prompt: "Теплее".into(),
             weekdays: vec![6],
         },
@@ -635,6 +637,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
         mode: EditorialMode::Moderated,
         author: None,
         model: None,
+        reader: None,
         prompt: String::new(),
         weekdays,
     };

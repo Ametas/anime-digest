@@ -281,6 +281,57 @@ func (e EditorialRubric) Valid() bool {
 	}
 }
 
+// Defines values for EditorialSearchState.
+const (
+	EditorialSearchStateDone    EditorialSearchState = "done"
+	EditorialSearchStateModel   EditorialSearchState = "model"
+	EditorialSearchStateQueued  EditorialSearchState = "queued"
+	EditorialSearchStateRunning EditorialSearchState = "running"
+	EditorialSearchStateSource  EditorialSearchState = "source"
+	EditorialSearchStateStopped EditorialSearchState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the EditorialSearchState enum.
+func (e EditorialSearchState) Valid() bool {
+	switch e {
+	case EditorialSearchStateDone:
+		return true
+	case EditorialSearchStateModel:
+		return true
+	case EditorialSearchStateQueued:
+		return true
+	case EditorialSearchStateRunning:
+		return true
+	case EditorialSearchStateSource:
+		return true
+	case EditorialSearchStateStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EditorialSearchVerdict.
+const (
+	FewFacts EditorialSearchVerdict = "few_facts"
+	Found    EditorialSearchVerdict = "found"
+	NoText   EditorialSearchVerdict = "no_text"
+)
+
+// Valid indicates whether the value is a known member of the EditorialSearchVerdict enum.
+func (e EditorialSearchVerdict) Valid() bool {
+	switch e {
+	case FewFacts:
+		return true
+	case Found:
+		return true
+	case NoText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EditorialState.
 const (
 	EditorialStateApproved     EditorialState = "approved"
@@ -1712,12 +1763,40 @@ type EditorialRequest struct {
 // EditorialRubric defines model for EditorialRubric.
 type EditorialRubric string
 
+// EditorialSearch defines model for EditorialSearch.
+type EditorialSearch struct {
+	Checked []EditorialSearchItem `json:"checked"`
+
+	// Current Что проверяется сейчас; пусто — темы придумывает модель.
+	Current *string `json:"current"`
+
+	// Found Сколько тем добавлено.
+	Found     int32                `json:"found"`
+	State     EditorialSearchState `json:"state"`
+	UpdatedAt time.Time            `json:"updated_at"`
+}
+
+// EditorialSearchItem defines model for EditorialSearchItem.
+type EditorialSearchItem struct {
+	Name    string                 `json:"name"`
+	Verdict EditorialSearchVerdict `json:"verdict"`
+}
+
+// EditorialSearchState defines model for EditorialSearchState.
+type EditorialSearchState string
+
+// EditorialSearchVerdict defines model for EditorialSearchVerdict.
+type EditorialSearchVerdict string
+
 // EditorialSettings defines model for EditorialSettings.
 type EditorialSettings struct {
 	Author *string       `json:"author"`
 	Mode   EditorialMode `json:"mode"`
 	Model  *string       `json:"model"`
 	Prompt string        `json:"prompt"`
+
+	// Reader Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост.
+	Reader *string `json:"reader"`
 
 	// Weekdays Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
 	Weekdays []int32 `json:"weekdays"`
@@ -1792,6 +1871,12 @@ type EditorialTopicRequest struct {
 // EditorialTopicVerdict defines model for EditorialTopicVerdict.
 type EditorialTopicVerdict struct {
 	Approve bool `json:"approve"`
+}
+
+// EditorialTopics defines model for EditorialTopics.
+type EditorialTopics struct {
+	Items  []EditorialTopic `json:"items"`
+	Search *EditorialSearch `json:"search"`
 }
 
 // EditorialVotes defines model for EditorialVotes.
@@ -26131,13 +26216,13 @@ type AdminEditorialTopicsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]EditorialTopic
+	JSON200 *EditorialTopics
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AdminEditorialTopicsResponse) GetJSON200() *[]EditorialTopic {
+func (r AdminEditorialTopicsResponse) GetJSON200() *EditorialTopics {
 	return r.JSON200
 }
 
@@ -26179,7 +26264,7 @@ type AdminEditorialTopicsMoreResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]EditorialTopic
+	JSON200 *EditorialTopics
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *Problem
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -26187,7 +26272,7 @@ type AdminEditorialTopicsMoreResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AdminEditorialTopicsMoreResponse) GetJSON200() *[]EditorialTopic {
+func (r AdminEditorialTopicsMoreResponse) GetJSON200() *EditorialTopics {
 	return r.JSON200
 }
 
@@ -26234,13 +26319,13 @@ type AdminEditorialTopicResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]EditorialTopic
+	JSON200 *EditorialTopics
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AdminEditorialTopicResponse) GetJSON200() *[]EditorialTopic {
+func (r AdminEditorialTopicResponse) GetJSON200() *EditorialTopics {
 	return r.JSON200
 }
 
@@ -41151,7 +41236,7 @@ func ParseAdminEditorialTopicsResponse(rsp *http.Response) (*AdminEditorialTopic
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []EditorialTopic
+		var dest EditorialTopics
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -41184,7 +41269,7 @@ func ParseAdminEditorialTopicsMoreResponse(rsp *http.Response) (*AdminEditorialT
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []EditorialTopic
+		var dest EditorialTopics
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -41224,7 +41309,7 @@ func ParseAdminEditorialTopicResponse(rsp *http.Response) (*AdminEditorialTopicR
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []EditorialTopic
+		var dest EditorialTopics
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

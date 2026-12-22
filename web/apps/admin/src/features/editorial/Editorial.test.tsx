@@ -7,7 +7,7 @@ import { EditorialScreen } from './EditorialScreen';
 import { TopicsPanel } from './TopicsPanel';
 import { NotePanel } from './NotePanel';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
-import type { EditorialPost, EditorialStatus, EditorialTopic } from './useEditorial';
+import type { EditorialPost, EditorialSearch, EditorialStatus, EditorialTopic } from './useEditorial';
 
 type Request = { params: { query: { rubric: string } } };
 const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
@@ -18,6 +18,7 @@ const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise
 /** Рубрика, с которой должны уходить запросы. */
 let rubricSeen = 'binge';
 let topicsNow: EditorialTopic[] = [];
+let searchNow: EditorialSearch | null = null;
 const topicsSeen: string[] = [];
 const withdrawMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
 const verdictMock = vi.fn<(id: number, approve: boolean) => void>();
@@ -27,7 +28,7 @@ vi.mock('../../api', () => ({
     GET: async (path: string, { params, signal }: Request & { signal: AbortSignal }) => {
       if (path === '/v1/admin/editorial/topics') {
         topicsSeen.push(params.query.rubric);
-        return { data: topicsNow };
+        return { data: { items: topicsNow, search: searchNow } };
       }
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
@@ -36,14 +37,14 @@ vi.mock('../../api', () => ({
     PUT: async (path: string, { body, params }: { params: { query: { rubric: string }; path?: { id: number } }; body: EditorialStatus['settings'] & { approve: boolean } }) => {
       if (path === '/v1/admin/editorial/topics/{id}') {
         verdictMock(params.path!.id, body.approve);
-        return { data: topicsNow };
+        return { data: { items: topicsNow, search: searchNow } };
       }
       expect(path).toBe('/v1/admin/editorial');
       expect(params.query.rubric).toBe(rubricSeen);
       return { data: await saveMock(body) };
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } } = {} as never) => {
-      if (path === '/v1/admin/editorial/topics') return { data: topicsNow };
+      if (path === '/v1/admin/editorial/topics') return { data: { items: topicsNow, search: searchNow } };
       if (path === '/v1/admin/editorial/withdraw') return { data: await withdrawMock(body) };
       if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
       expect(path).toBe('/v1/admin/editorial/generate');
@@ -69,6 +70,7 @@ const post = (extra: Partial<EditorialPost>): EditorialPost => ({
 beforeEach(() => {
   rubricSeen = 'binge';
   vi.clearAllMocks();
+  searchNow = null;
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -200,12 +202,44 @@ describe('темы «Мыслей вслух»', () => {
     topicsNow = [];
     const view = await renderApp(<TopicsPanel data={data} />);
     await screen.findByText('Свободных тем нет');
+    searchNow = { state: 'queued', current: null, found: 0, checked: [], updated_at: '2026-12-22T10:00:00Z' };
     await userEvent.click(screen.getByRole('button', { name: 'Предложить ещё' }));
-    expect(await screen.findByText(/Модель готовит темы/)).toBeInTheDocument();
+    expect(await screen.findByText(/поиск вот-вот начнётся/)).toBeInTheDocument();
     view.unmount();
+    searchNow = null;
     await renderApp(<TopicsPanel data={{ ...data, settings: base.settings }} />);
     expect(screen.getByRole('button', { name: 'Предложить ещё' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(/Выберите модель/);
+  });
+
+  it('видно, что изучается сейчас, что проверено и почему ничего не нашлось', async () => {
+    topicsNow = [];
+    const checked = [{ name: 'Pop Team Epic', verdict: 'few_facts' as const }, { name: 'Принцесса', verdict: 'no_text' as const }];
+    const search = { current: null, found: 0, checked, updated_at: '2026-12-22T10:00:00Z' };
+    searchNow = { ...search, state: 'running', current: 'Стальной алхимик' };
+    const view = await renderApp(<TopicsPanel data={{ ...data, rubric: 'details' }} />);
+    expect(await screen.findByText(/Изучаю: Стальной алхимик. Проверено: 2, подошло: 0/)).toBeInTheDocument();
+    view.unmount();
+    searchNow = { ...search, state: 'done' };
+    await renderApp(<TopicsPanel data={{ ...data, rubric: 'details' }} />);
+    expect(await screen.findByText(/Подходящего не нашлось/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Что проверено' }));
+    expect(screen.getByText('Pop Team Epic: меньше трёх подтверждённых фактов')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Предложить ещё' })).toBeEnabled();
+  });
+
+  it('модель для чтения выбирается только там, где читают источники', async () => {
+    saveMock.mockResolvedValue({ ...base, rubric: 'details' });
+    rubricSeen = 'details';
+    const view = await renderApp(<SettingsPanel data={{ ...base, rubric: 'details' }} />);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Модель для чтения источников' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'gpt/mini' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+    await vi.waitFor(() => expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ reader: 'gpt/mini', model: null })));
+    view.unmount();
+    await renderApp(<SettingsPanel data={base} />);
+    await screen.findByRole('combobox', { name: 'Модель' });
+    expect(screen.queryByRole('combobox', { name: 'Модель для чтения источников' })).toBeNull();
   });
 
   it('у темы по статье видны факты, цитаты и источник', async () => {
