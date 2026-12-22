@@ -1,5 +1,14 @@
 /* поля сеткой: колонка не уже 14rem, на узком экране — одна колонка; кнопки — своей строкой на всю ширину сетки */
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-items: start; gap: 14px 16px; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 7px 16px; min-width: 0; }
+
+/* поля одного ряда держат общие линии: подписи прижаты к своим полям, а поля одной высоты, даже если где-то подпись или значение в две строки.
+   Поле занимает три строки сетки (подпись, ввод, ошибка); промежутки между рядами складываются из двух по 7px */
+.grid > [data-field] { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+
+.grid > [data-field] > :first-child { align-self: end; }
+
+/* остальное (переключатели, широкие блоки) добирает такой же отступ сверху */
+.grid > :not([data-field]) { margin-block-start: 7px; }
 
 .below { display: flex; flex-direction: column; gap: 14px; grid-column: 1 / -1; min-width: 0; }
 

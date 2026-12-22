@@ -274,7 +274,7 @@ fn faithful(text: &str, notes: &str) -> Option<String> {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
-    ((80..=1500).contains(&text.chars().count())
+    ((80..=1700).contains(&text.chars().count())
         && !text.contains(['@', '|', '<', '>', '#'])
         && !text.contains("://")
         && numbers_within(&text, notes))

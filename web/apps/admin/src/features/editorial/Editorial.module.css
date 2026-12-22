@@ -8,6 +8,11 @@
 /* кнопка в строке таблицы: выше растянутой кнопки открытия */
 .above { position: relative; z-index: 1; }
 
+/* выбор рубрики с подписью и кнопка: равняем по нижнему краю */
+.bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* что именно ответил поставщик: чужой текст, поэтому моноширинно и с переносом */

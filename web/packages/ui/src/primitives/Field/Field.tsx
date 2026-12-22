@@ -30,7 +30,7 @@ export function Field(props: FieldProps) {
   const errId = `${id}-err`;
   const common = { id, 'aria-invalid': error ? (true as const) : undefined, 'aria-describedby': error ? errId : undefined };
   return (
-    <div className={clsx(styles.field, className)}>
+    <div data-field={hideLabel ? undefined : ''} className={clsx(styles.field, className)}>
       <label htmlFor={id} className={hideLabel ? styles.sr : styles.label}>{label}</label>
       {multiline
         ? <textarea ref={area} className={clsx(styles.input, styles.multiline, autoGrow && styles.grow)} rows={autoGrow ? 1 : undefined} {...common} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />

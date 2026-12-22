@@ -3,8 +3,8 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::editorial::{
-        self, EditorialGenerate, EditorialNote, EditorialReply, EditorialRequest, EditorialRubric,
-        EditorialSearch, EditorialSettings, EditorialStatus, EditorialTopic,
+        self, EditorialGenerate, EditorialNote, EditorialPost, EditorialReply, EditorialRequest,
+        EditorialRubric, EditorialSearch, EditorialSettings, EditorialStatus, EditorialTopic,
     },
     state::AppState,
 };
@@ -57,6 +57,10 @@ pub async fn note(
     editorial::submit(&s.db, &p.name, body, channel).await?;
     let rubric = Some(EditorialRubric::Note);
     get(State(s), ApiQuery(Selection { rubric })).await
+}
+#[utoipa::path(get,path="/v1/admin/editorial/history",operation_id="admin_editorial_history",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialPost>),(status=403,body=Problem)))]
+pub async fn history(State(s): State<AppState>) -> Result<Json<Vec<EditorialPost>>, ApiError> {
+    Ok(Json(editorial::whole_history(&s.db).await?))
 }
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

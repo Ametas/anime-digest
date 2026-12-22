@@ -1,9 +1,11 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
+mod background;
 mod binge;
 mod blurbs;
 mod card;
 mod facts;
 mod focus;
+mod history;
 mod lines;
 mod listing;
 mod note;
@@ -56,6 +58,7 @@ use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange};
 pub use facts::EditorialFact;
+pub use history::{EditorialPost, whole_history};
 pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
@@ -85,29 +88,6 @@ pub struct EditorialSettings {
     /// Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
     pub weekdays: Vec<i16>,
 }
-#[derive(Serialize, ToSchema, FromRow)]
-pub struct EditorialPost {
-    pub id: i64,
-    pub revision: i32,
-    pub day: NaiveDate,
-    pub test: bool,
-    pub author: String,
-    pub caption: String,
-    pub state: EditorialState,
-    pub created_at: DateTime<Utc>,
-    /// Текст написала модель, а не шаблон.
-    pub generated: bool,
-    /// Модель, которой поручен текст; пусто — без модели.
-    pub model: Option<String>,
-    /// Сколько секунд идёт подготовка; пусто — не готовится.
-    pub elapsed: Option<i32>,
-    /// Версию ещё можно убрать из очереди.
-    #[sqlx(skip)]
-    pub removable: bool,
-    pub message_id: Option<i32>,
-    /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
-    pub reason: Option<String>,
-}
 #[derive(Serialize, ToSchema)]
 pub struct EditorialStatus {
     pub rubric: EditorialRubric,
@@ -136,21 +116,7 @@ pub async fn status(
     .bind(rubric)
     .fetch_one(db)
     .await?;
-    let mut posts: Vec<EditorialPost> = sqlx::query_as(
-        "select v.id,v.revision,p.day,p.channel is null as test,v.author,
-        v.caption,v.state,v.created_at,v.generated,v.message_id,v.reason,
-        -- свой пост без пересказа модели не отдаётся
-        case when p.facts->>'voice'='false' then null else v.model end as model,
-        case when v.state='preparing' then greatest(0,extract(epoch from now()-v.started_at))::int end as elapsed
-        from hub.editorial_versions v join hub.editorial_posts p using(id)
-        where p.rubric=$1 order by v.created_at desc,v.id desc,v.revision desc limit 100",
-    )
-    .bind(rubric)
-    .fetch_all(db)
-    .await?;
-    for p in &mut posts {
-        p.removable = super::editorial_flow::withdrawable(p.state);
-    }
+    let posts = history::of_rubric(db, rubric).await?;
     let models = registry::load(db, llm)
         .await?
         .config()
