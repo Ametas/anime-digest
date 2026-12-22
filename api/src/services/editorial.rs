@@ -1,6 +1,9 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
 mod binge;
+mod posters;
+mod recovery;
 mod rubric;
+mod titles;
 pub use super::editorial_flow::EditorialState;
 pub use rubric::EditorialRubric;
 #[derive(
@@ -35,6 +38,7 @@ use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange};
 pub use preparation::{prepare_one, refresh, run};
+use recovery::Loss;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
@@ -46,6 +50,8 @@ pub struct EditorialSettings {
     pub author: Option<String>,
     pub model: Option<String>,
     pub prompt: String,
+    /// Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
+    pub weekdays: Vec<i16>,
 }
 #[derive(Serialize, ToSchema, FromRow)]
 pub struct EditorialPost {
@@ -59,6 +65,8 @@ pub struct EditorialPost {
     pub created_at: DateTime<Utc>,
     pub generated: bool,
     pub message_id: Option<i32>,
+    /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.
+    pub reason: Option<String>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct EditorialStatus {
@@ -82,14 +90,15 @@ pub async fn status(
     llm: &Llm,
     rubric: EditorialRubric,
 ) -> Result<EditorialStatus, ApiError> {
-    let settings =
-        sqlx::query_as("select mode,author,model,prompt from hub.editorial_rubrics where code=$1")
-            .bind(rubric)
-            .fetch_one(db)
-            .await?;
+    let settings = sqlx::query_as(
+        "select mode,author,model,prompt,weekdays from hub.editorial_rubrics where code=$1",
+    )
+    .bind(rubric)
+    .fetch_one(db)
+    .await?;
     let posts = sqlx::query_as(
         "select v.id,v.revision,p.day,p.channel is null as test,v.author,
-        v.caption,v.state,v.created_at,v.generated,v.message_id
+        v.caption,v.state,v.created_at,v.generated,v.message_id,v.reason
         from hub.editorial_versions v join hub.editorial_posts p using(id)
         where p.rubric=$1 order by v.created_at desc,v.id desc,v.revision desc limit 100",
     )
@@ -120,13 +129,17 @@ pub async fn save(
     llm: &Llm,
     rubric: EditorialRubric,
     actor: &str,
-    s: EditorialSettings,
+    mut s: EditorialSettings,
 ) -> Result<(), ApiError> {
+    s.weekdays.sort_unstable();
+    s.weekdays.dedup();
     if s.prompt.chars().count() > 1200
         || s.prompt.contains('\0')
         || s.author
             .as_deref()
             .is_some_and(|a| Mascot::from_name(a).is_none())
+        || s.weekdays.is_empty()
+        || s.weekdays.iter().any(|d| !(1..=7).contains(d))
     {
         return Err(ApiError::invalid("invalid editorial settings"));
     }
@@ -142,7 +155,7 @@ pub async fn save(
     let mut tx = db.begin().await?;
     sqlx::query(
         "update hub.editorial_rubrics
-        set mode=$1,author=$2,model=$3,prompt=$4,checked_at=null
+        set mode=$1,author=$2,model=$3,prompt=$4,weekdays=$6,checked_at=null
         where code=$5",
     )
     .bind(s.mode)
@@ -150,6 +163,7 @@ pub async fn save(
     .bind(&s.model)
     .bind(&s.prompt)
     .bind(rubric)
+    .bind(&s.weekdays)
     .execute(&mut *tx)
     .await?;
     events::audit(
@@ -204,7 +218,7 @@ pub async fn generate(
     };
     let Some(id) = enqueue(&mut tx, rubric, day, target, &settings).await? else {
         if !body.test && sqlx::query_scalar::<_, bool>(
-            "select exists(select from hub.editorial_posts where rubric=$1 and day=$2 and channel is not null)"
+            "select exists(select from hub.editorial_posts where rubric=$1 and day=$2 and channel is not null and closed_at is null)"
         ).bind(rubric).bind(day).fetch_one(&mut *tx).await? {
             return Err(ApiError::EditorialAlreadyExists);
         }
@@ -231,7 +245,7 @@ async fn lock_settings(
     rubric: EditorialRubric,
 ) -> Result<EditorialSettings, sqlx::Error> {
     sqlx::query_as(
-        "select mode,author,model,prompt from hub.editorial_rubrics where code=$1 for update",
+        "select mode,author,model,prompt,weekdays from hub.editorial_rubrics where code=$1 for update",
     )
     .bind(rubric)
     .fetch_one(conn)

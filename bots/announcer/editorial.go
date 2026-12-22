@@ -26,10 +26,13 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 	app.Extra = append(app.Extra, botrun.Consumer{
 		Stream: config.Get("EDITORIAL_EVENTS_STREAM", "events.editorial"), Broadcast: true,
 		Handler: func(ctx context.Context, ev redisconsumer.Event) error {
-			if ev.Fields["topic"] != "editorial.ready" {
-				return nil
+			switch ev.Fields["topic"] {
+			case "editorial.ready":
+				return d.drainEditorial(ctx, client())
+			case "editorial.notice":
+				return d.editorialNotice(ctx, client(), ev.Fields["data"])
 			}
-			return d.drainEditorial(ctx, client())
+			return nil
 		},
 	})
 	app.Background = append(app.Background, func(ctx context.Context, tg *bot.Bot) {
@@ -50,11 +53,13 @@ func (d digestTransport) drainEditorial(ctx context.Context, tg *bot.Bot) error 
 		}
 		task := *r.Task
 		id, err := d.sendEditorial(ctx, tg, task)
+		refused := false
 		if err != nil {
-			d.log.Error("editorial delivery", "id", task.Id, "revision", task.Revision, "state", task.State, "err", err)
+			refused = notDelivered(err)
+			d.log.Error("editorial delivery", "id", task.Id, "revision", task.Revision, "state", task.State, "refused", refused, "err", err)
 			id = 0
 		}
-		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: string(task.State), Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id)})
+		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: string(task.State), Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id), Refused: &refused})
 		if err != nil {
 			return err
 		}
@@ -78,47 +83,78 @@ func controls(id int64, rev int32, approved bool) models.InlineKeyboardMarkup {
 	}}
 }
 
-func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apiclient.EditorialTask) (int, error) {
+// Сообщение не ушло: ошибка до обращения к Telegram за отправкой.
+var errNotSent = errors.New("editorial message was not sent")
+
+// Точно ли сообщения нет в чате. Обрыв связи и ответы 5xx такой уверенности не дают.
+func notDelivered(err error) bool {
+	for _, known := range []error{errNotSent, bot.ErrorBadRequest, bot.ErrorForbidden, bot.ErrorUnauthorized, bot.ErrorNotFound, bot.ErrorConflict} {
+		if errors.Is(err, known) {
+			return true
+		}
+	}
+	return bot.IsTooManyRequestsError(err) || bot.IsMigrateError(err)
+}
+
+// Тема модерации рубрики. Ключ прежний: бот продолжает писать в уже созданные темы.
+func (d digestTransport) editorialTopic(ctx context.Context, tg *bot.Bot, rubric, name string, state apiclient.EditorialState) (int, string, error) {
+	title := "Редакция · " + name
+	if state == apiclient.EditorialStateTesting {
+		title = "Тесты · " + name
+	}
+	key := fmt.Sprintf("announcer:topic:%d:%s:%s", d.chat, rubric, state)
+	thread, err := d.topic(ctx, tg, key, title)
+	return thread, key, err
+}
+
+// Удалённую вручную тему создаём заново при следующей попытке.
+func (d digestTransport) forgetTopic(ctx context.Context, key string, err error) {
+	if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
+		d.cache.Del(ctx, key)
+	}
+}
+
+// Адрес сообщения: канал для публикации, тема чата модерации для теста и превью.
+func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t apiclient.EditorialTask) (*bot.SendRichMessageParams, string, error) {
 	data, err := base64.StdEncoding.DecodeString(t.CoverBase64)
 	if err != nil || len(data) == 0 || t.Markdown == "" {
-		return 0, errors.New("invalid editorial content")
+		return nil, "", errors.New("invalid editorial content")
 	}
 	params := &bot.SendRichMessageParams{RichMessage: richPost(t.Markdown, data)}
-	var key string
 	switch t.State {
 	case apiclient.EditorialStatePublishing:
 		if d.channel >= 0 || d.channel == d.chat {
-			return 0, errors.New("missing editorial channel")
+			return nil, "", errors.New("missing editorial channel")
 		}
 		params.ChatID = d.channel
+		return params, "", nil
 	case apiclient.EditorialStateTesting, apiclient.EditorialStateReviewing:
-		// До обновления API в очереди была только одна рубрика.
-		if t.Rubric == "" && t.Topic == "" {
-			t.Rubric, t.Topic = apiclient.Binge, "Залпом"
-		}
 		if t.Rubric == "" || strings.TrimSpace(t.Topic) == "" {
-			return 0, errors.New("missing editorial topic")
+			return nil, "", errors.New("missing editorial topic")
 		}
-		name := "Тесты · " + t.Topic
-		if t.State == apiclient.EditorialStateReviewing {
-			name = "Редакция · " + t.Topic
-			params.ReplyMarkup = controls(t.Id, t.Revision, false)
-		}
-		key = fmt.Sprintf("announcer:topic:%d:%s:%s", d.chat, t.Rubric, t.State)
-		thread, err := d.topic(ctx, tg, key, name)
+		thread, key, err := d.editorialTopic(ctx, tg, string(t.Rubric), t.Topic, t.State)
 		if err != nil {
-			return 0, err
+			return nil, "", err
 		}
 		params.ChatID = d.chat
 		params.MessageThreadID = thread
+		if t.State == apiclient.EditorialStateReviewing {
+			params.ReplyMarkup = controls(t.Id, t.Revision, false)
+		}
+		return params, key, nil
 	default:
-		return 0, errors.New("unknown editorial state")
+		return nil, "", errors.New("unknown editorial state")
+	}
+}
+
+func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apiclient.EditorialTask) (int, error) {
+	params, key, err := d.editorialParams(ctx, tg, t)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", errNotSent, err)
 	}
 	msg, err := tg.SendRichMessage(ctx, params)
 	if err != nil {
-		if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
-			d.cache.Del(ctx, key)
-		}
+		d.forgetTopic(ctx, key, err)
 		return 0, err
 	}
 	if msg == nil || msg.ID <= 0 {

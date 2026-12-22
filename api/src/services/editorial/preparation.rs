@@ -1,29 +1,29 @@
 use super::*;
+use crate::services::{
+    channel_runtime::{self, Kit},
+    channel_voice::{self, Ask},
+};
 use chrono::Timelike;
-pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>) {
-    crate::services::channel_runtime::run(db, llm, channel, "editorial_queue", refresh, prepare_one)
-        .await
+
+/// Сколько раз за день автосбор может начать выпуск заново, если предыдущий не вышел.
+const AUTO_TRIES: i64 = 3;
+
+/// `site` — публичный адрес сайта для ссылок на тайтлы (`https://host`); без него посты выходят без ссылок.
+pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>, site: Option<String>) {
+    let kit = Kit::new(site);
+    channel_runtime::run(db, llm, kit, channel, "editorial_queue", refresh, prepare).await
+}
+
+async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
+    prepare_one(db, llm, kit.bin, kit.site.as_deref()).await
 }
 
 pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> anyhow::Result<()> {
     let local = now + chrono::Duration::hours(3);
     let day = local.date_naive();
     let mut tx = db.begin().await?;
-    sqlx::query(
-        "update hub.editorial_versions set state='uncertain',cover=null
-        where state in ('reviewing','publishing','testing') and started_at<$1::timestamptz-interval '5 minutes'",
-    )
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "update hub.editorial_versions v set state='expired',cover=null from hub.editorial_posts p
-        where v.id=p.id and p.channel is not null and p.day<$1
-        and v.state in ('queued','preparing','ready','waiting','approved','publish_ready')",
-    )
-    .bind(day)
-    .execute(&mut *tx)
-    .await?;
+    recovery::overdue(&mut tx, now).await?;
+    recovery::expire(&mut tx, day).await?;
     if let Some(ch) = channel {
         for &rubric in EditorialRubric::ALL {
             let (start, end) = rubric.hours();
@@ -46,13 +46,18 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                 let settings = sqlx::query_as::<_, EditorialSettings>(
                     "update hub.editorial_rubrics set checked_at=$1
                     where code=$3 and mode='moderated'
+                    and extract(isodow from $2::date)::smallint=any(weekdays)
                     and (checked_at is null or checked_at<=$1::timestamptz-interval '15 minutes')
-                    and not exists(select from hub.editorial_posts where rubric=$3 and day=$2 and channel is not null)
-                    returning mode,model,author,prompt",
+                    and not exists(select from hub.editorial_posts
+                        where rubric=$3 and day=$2 and channel is not null and closed_at is null)
+                    and (select count(*) from hub.editorial_posts
+                        where rubric=$3 and day=$2 and channel is not null)<$4
+                    returning mode,model,author,prompt,weekdays",
                 )
                 .bind(now)
                 .bind(day)
                 .bind(rubric)
+                .bind(AUTO_TRIES)
                 .fetch_optional(&mut *tx)
                 .await?;
                 if let Some(s) = settings {
@@ -61,6 +66,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
             }
         }
     }
+    delivery::remind(&mut tx, now).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -84,10 +90,62 @@ pub(super) struct Edition {
     pub cover: Option<Vec<u8>>,
     pub plain: String,
     pub rich: String,
-    pub generated: bool,
+    /// Реплика модели; без неё в посте стоит запасная.
+    pub remark: Option<String>,
 }
 
-pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bool> {
+impl Job {
+    pub fn mascot(&self) -> anyhow::Result<Mascot> {
+        Mascot::from_name(&self.author).ok_or_else(|| anyhow::anyhow!("unknown author"))
+    }
+
+    /// Номер очереди запасной реплики: меняется и от выпуска к выпуску, и при правке.
+    pub fn turn(&self) -> i64 {
+        self.id + i64::from(self.revision)
+    }
+
+    /// Реплика выбранной в настройках модели. `task` — место реплики в посте, `facts` — сводка без названий.
+    pub async fn remark(
+        &self,
+        db: &PgPool,
+        llm: &Llm,
+        task: &str,
+        facts: String,
+    ) -> Option<String> {
+        let id = self.model.as_ref()?;
+        let author = self.mascot().ok()?;
+        let llm = registry::load(db, llm).await.ok()?;
+        let recent = channel_voice::recent(db, author).await.ok()?;
+        let mut facts = facts;
+        if let Some(previous) = &self.previous {
+            facts.push_str(&format!(
+                "\nПрошлый вариант реплики: «{previous}». Напиши другой."
+            ));
+        }
+        if !self.note.is_empty() {
+            facts.push_str(&format!(
+                "\nЗамечание редактора (учитывай его в тоне и содержании реплики): {}",
+                self.note
+            ));
+        }
+        Ask {
+            author,
+            task,
+            wishes: &self.prompt,
+            facts,
+            recent: &recent,
+        }
+        .remark(&llm, llm.config().model(id)?)
+        .await
+    }
+}
+
+pub async fn prepare_one(
+    db: &PgPool,
+    llm: &Llm,
+    bin: &str,
+    site: Option<&str>,
+) -> anyhow::Result<bool> {
     let codes = EditorialRubric::codes();
     let selected = sqlx::query_as::<_, Job>(
         "update hub.editorial_versions v set state='preparing',started_at=now()
@@ -97,7 +155,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         or (state='preparing' and started_at<now()-interval '2 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
         returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,
-        (select old.caption from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous",
+        (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous",
     )
     .bind(codes)
     .fetch_optional(db)
@@ -107,16 +165,17 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     };
     let edition = job
         .rubric
-        .prepare(db, llm, bin, &job)
+        .prepare(db, llm, bin, site, &job)
         .await
         .unwrap_or_else(|err| {
             tracing::error!(id=job.id,error=%err,"editorial preparation failed");
             Edition::default()
         });
+    let ready = edition.cover.is_some();
     let mut tx = db.begin().await?;
     let updated = sqlx::query(
-        "update hub.editorial_versions set state=case when $4::bytea is null then 'failed' else 'ready' end,
-        cover=$4,caption=$5,markdown=$6,generated=$7
+        "update hub.editorial_versions set state='ready',
+        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$7::text is not null
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )
     .bind(job.id)
@@ -125,11 +184,15 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     .bind(&edition.cover)
     .bind(edition.plain)
     .bind(edition.rich)
-    .bind(edition.generated)
+    .bind(edition.remark)
     .execute(&mut *tx)
     .await?;
-    if updated.rows_affected() == 1 && edition.cover.is_some() {
-        delivery::ready(&mut tx, job.id, job.revision).await?;
+    if updated.rows_affected() == 1 {
+        if ready {
+            delivery::ready(&mut tx, job.id, job.revision).await?;
+        } else {
+            recovery::fail(&mut tx, job.id, job.revision, Loss::Preparation).await?;
+        }
     }
     tx.commit().await?;
     Ok(true)

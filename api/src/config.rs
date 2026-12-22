@@ -69,6 +69,28 @@ pub struct WebConfig {
     /// Вход-заглушка для разработки (`WEB_DEV_LOGIN_TELEGRAM_ID`): Telegram id, под которым входит `POST /v1/auth/dev-login`.
     /// Работает только для запросов на loopback-адрес; пусто — выключен.
     pub dev_login_telegram_id: Option<i64>,
+    /// Публичный адрес сайта (`https://host`) для ссылок в постах канала: `SITE_PUBLIC_URL`, а без него — домен из `SITE_ADDRESS`.
+    /// Нет домена — посты выходят без ссылок.
+    pub site_url: Option<String>,
+}
+
+/// `SITE_ADDRESS` за внешним прокси — просто порт (`:80`), поэтому адрес можно задать отдельно. Только `https:` и настоящий домен.
+fn site_url(public: Option<String>, address: Option<String>) -> Option<String> {
+    let raw = public
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| address?.split([',', ' ']).next().map(str::to_owned))?;
+    let raw = raw.trim();
+    let url = if raw.contains("://") {
+        reqwest::Url::parse(raw)
+    } else {
+        reqwest::Url::parse(&format!("https://{raw}"))
+    }
+    .ok()?;
+    let host = url.domain().filter(|h| h.contains('.'))?;
+    (url.scheme() == "https").then(|| match url.port() {
+        Some(port) => format!("https://{host}:{port}"),
+        None => format!("https://{host}"),
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +247,7 @@ impl Config {
                     .map(|v| v.parse::<i64>())
                     .transpose()
                     .context("WEB_DEV_LOGIN_TELEGRAM_ID must be a Telegram id")?,
+                site_url: site_url(get("SITE_PUBLIC_URL"), get("SITE_ADDRESS")),
             },
             llm: LlmConfig::from_vars(&get)?,
             identify: IdentifyConfig::from_lookup(&get)?,
@@ -349,6 +372,34 @@ mod tests {
             ]))
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_site_url_is_a_public_https_domain() {
+        let url = |public: &str, address: &str| {
+            super::site_url(Some(public.into()), Some(address.into()))
+        };
+        assert_eq!(
+            url("", "site.example").as_deref(),
+            Some("https://site.example")
+        );
+        assert_eq!(
+            url("https://Site.example/", ":80").as_deref(),
+            Some("https://site.example")
+        );
+        assert_eq!(
+            url("", "a.example, b.example").as_deref(),
+            Some("https://a.example")
+        );
+        for (public, address) in [
+            ("", ":80"),
+            ("", ""),
+            ("http://site.example", ":80"),
+            ("", "localhost"),
+            ("", "127.0.0.1"),
+        ] {
+            assert_eq!(url(public, address), None, "{public} {address}");
+        }
     }
 
     #[test]

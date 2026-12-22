@@ -8617,6 +8617,11 @@ components:
           - integer
           - 'null'
           format: int32
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.'
         revision:
           type: integer
           format: int32
@@ -8660,8 +8665,12 @@ components:
         message_id:
           type: integer
           format: int32
+          description: Сообщение Telegram; 0 — отправка не подтверждена.
         note:
           type: string
+        refused:
+          type: boolean
+          description: 'Telegram точно не принял сообщение: повтор не создаст дубль.'
         revision:
           type: integer
           format: int32
@@ -8675,6 +8684,7 @@ components:
       required:
       - mode
       - prompt
+      - weekdays
       properties:
         author:
           type:
@@ -8688,6 +8698,12 @@ components:
           - 'null'
         prompt:
           type: string
+        weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.'
       additionalProperties: false
     EditorialState:
       type: string

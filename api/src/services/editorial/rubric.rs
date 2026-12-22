@@ -25,6 +25,17 @@ pub(super) struct Snapshot {
     pub facts: serde_json::Value,
 }
 
+/// Сверка снимка с базой перед отправкой.
+pub(super) enum Check {
+    Valid,
+    /// Часть материала больше не годится: выпуск пересобирается из оставшегося и снова идёт на одобрение.
+    Shrunk {
+        facts: serde_json::Value,
+        lost: Vec<(i64, String)>,
+    },
+    Invalid,
+}
+
 impl EditorialRubric {
     pub(super) const ALL: &[Self] = &[Self::Binge];
     pub(super) fn codes() -> Vec<&'static str> {
@@ -61,15 +72,20 @@ impl EditorialRubric {
         db: &PgPool,
         llm: &Llm,
         bin: &str,
+        site: Option<&str>,
         job: &Job,
     ) -> anyhow::Result<Edition> {
         match self {
-            Self::Binge => binge::prepare(db, llm, bin, job).await,
+            Self::Binge => binge::prepare(db, llm, bin, site, job).await,
         }
     }
-    pub(super) async fn valid(self, conn: &mut PgConnection, id: i64) -> Result<bool, sqlx::Error> {
+    pub(super) async fn recheck(
+        self,
+        conn: &mut PgConnection,
+        id: i64,
+    ) -> Result<Check, sqlx::Error> {
         match self {
-            Self::Binge => binge::valid(conn, id).await,
+            Self::Binge => binge::recheck(conn, id).await,
         }
     }
 }

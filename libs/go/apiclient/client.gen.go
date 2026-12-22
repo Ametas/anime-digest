@@ -1556,9 +1556,12 @@ type EditorialPost struct {
 	Generated bool               `json:"generated"`
 	Id        int64              `json:"id"`
 	MessageId *int32             `json:"message_id"`
-	Revision  int32              `json:"revision"`
-	State     EditorialState     `json:"state"`
-	Test      bool               `json:"test"`
+
+	// Reason Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.
+	Reason   *string        `json:"reason"`
+	Revision int32          `json:"revision"`
+	State    EditorialState `json:"state"`
+	Test     bool           `json:"test"`
 }
 
 // EditorialReply defines model for EditorialReply.
@@ -1569,13 +1572,18 @@ type EditorialReply struct {
 
 // EditorialRequest defines model for EditorialRequest.
 type EditorialRequest struct {
-	Action    string `json:"action"`
-	Actor     int64  `json:"actor"`
-	Channel   int64  `json:"channel"`
-	Id        int64  `json:"id"`
+	Action  string `json:"action"`
+	Actor   int64  `json:"actor"`
+	Channel int64  `json:"channel"`
+	Id      int64  `json:"id"`
+
+	// MessageId Сообщение Telegram; 0 — отправка не подтверждена.
 	MessageId int32  `json:"message_id"`
 	Note      string `json:"note"`
-	Revision  int32  `json:"revision"`
+
+	// Refused Telegram точно не принял сообщение: повтор не создаст дубль.
+	Refused  *bool `json:"refused,omitempty"`
+	Revision int32 `json:"revision"`
 }
 
 // EditorialRubric defines model for EditorialRubric.
@@ -1587,6 +1595,9 @@ type EditorialSettings struct {
 	Mode   EditorialMode `json:"mode"`
 	Model  *string       `json:"model"`
 	Prompt string        `json:"prompt"`
+
+	// Weekdays Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье.
+	Weekdays []int32 `json:"weekdays"`
 }
 
 // EditorialState defines model for EditorialState.

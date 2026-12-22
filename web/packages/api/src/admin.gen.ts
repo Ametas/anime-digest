@@ -1664,6 +1664,8 @@ export interface components {
             id: number;
             /** Format: int32 */
             message_id?: number | null;
+            /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`. */
+            reason?: string | null;
             /** Format: int32 */
             revision: number;
             state: components["schemas"]["EditorialState"];
@@ -1676,6 +1678,8 @@ export interface components {
             mode: components["schemas"]["EditorialMode"];
             model?: string | null;
             prompt: string;
+            /** @description Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье. */
+            weekdays: number[];
         };
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";

@@ -1,12 +1,19 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
 use super::{editorial, events, render, schedule};
-use crate::services::llm::Llm;
+use crate::services::{
+    channel_runtime::{self, Kit},
+    llm::Llm,
+};
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use sqlx::{PgConnection, PgPool};
 pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>) {
-    crate::services::channel_runtime::run(db, llm, channel, "channel_digest", refresh, prepare_one)
-        .await
+    let kit = Kit::new(None);
+    channel_runtime::run(db, llm, kit, channel, "channel_digest", refresh, prepare).await
+}
+
+async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
+    prepare_one(db, llm, kit.bin).await
 }
 
 async fn ready(db: &mut PgConnection, id: i64, revision: i64) -> anyhow::Result<()> {
@@ -82,8 +89,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
 }
 
 async fn cover(bin: &str, by: &str, day: NaiveDate) -> anyhow::Result<Vec<u8>> {
-    crate::services::channel_runtime::cover(bin, &[by, &day.format("%d.%m.%Y").to_string()], &[])
-        .await
+    channel_runtime::cover(bin, &[by, &day.format("%d.%m.%Y").to_string()], &[]).await
 }
 
 /// Версия захвата защищает результат от опоздавшего исполнителя. Во время генерации

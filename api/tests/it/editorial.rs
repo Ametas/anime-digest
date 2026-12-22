@@ -2,7 +2,7 @@ use anime_api::services::{
     editorial::*,
     llm::{Llm, LlmConfig},
 };
-use chrono::{Duration, Utc};
+use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
 const CHANNEL: i64 = -123;
@@ -18,6 +18,7 @@ fn req(action: &str, id: i64, revision: i32, message_id: i32) -> EditorialReques
         message_id,
         actor: 21,
         note: String::new(),
+        refused: false,
     }
 }
 async fn send(db: &PgPool, r: EditorialRequest) -> bool {
@@ -59,7 +60,7 @@ async fn create(db: &PgPool, test: bool) {
     .await
     .unwrap();
     assert!(
-        prepare_one(db, &client(), crate::common::COVER)
+        prepare_one(db, &client(), crate::common::COVER, None)
             .await
             .unwrap()
     );
@@ -136,7 +137,7 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
     assert!(send(&db, req("author", id, 1, 7)).await);
     assert!(!send(&db, req("approve", id, 1, 7)).await);
     assert!(
-        prepare_one(&db, &client(), crate::common::COVER)
+        prepare_one(&db, &client(), crate::common::COVER, None)
             .await
             .unwrap()
     );
@@ -186,6 +187,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
             author: Some("Рэй".into()),
             model: None,
             prompt: String::new(),
+            weekdays: vec![7, today.weekday().number_from_monday() as i16, 7],
         },
     )
     .await
@@ -193,7 +195,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
     run(now).await.unwrap();
     run(now).await.unwrap();
     assert!(
-        prepare_one(&db, &client(), crate::common::COVER)
+        prepare_one(&db, &client(), crate::common::COVER, None)
             .await
             .unwrap()
     );
@@ -300,6 +302,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
             author: None,
             model: Some("deepseek:test".into()),
             prompt: "Теплее".into(),
+            weekdays: vec![6],
         },
     )
     .await
@@ -307,7 +310,11 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
     let mut r = req("rewrite", id, 1, 7);
     r.note = "Про чай".into();
     assert!(send(&db, r).await);
-    assert!(prepare_one(&db, &llm, crate::common::COVER).await.unwrap());
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
     let t = poll(&db).await.unwrap();
     assert_eq!((t.state, t.revision), (EditorialState::Reviewing, 2));
     assert!(
@@ -355,7 +362,7 @@ async fn unrelated_rubric_is_not_prepared_or_scheduled(db: PgPool) {
         insert into hub.editorial_versions(id,revision,author,prompt) select id,1,'Ая','' from post")
         .bind(CHANNEL).execute(&db).await.unwrap();
     assert!(
-        !prepare_one(&db, &client(), crate::common::COVER)
+        !prepare_one(&db, &client(), crate::common::COVER, None)
             .await
             .unwrap()
     );
@@ -399,7 +406,7 @@ async fn broken_snapshot_does_not_block_next_job(db: PgPool) {
     sqlx::query("update hub.editorial_posts set facts='[]' where id=(select min(id) from hub.editorial_posts)").execute(&db).await.unwrap();
     for _ in 0..2 {
         assert!(
-            prepare_one(&db, &client(), crate::common::COVER)
+            prepare_one(&db, &client(), crate::common::COVER, None)
                 .await
                 .unwrap()
         );
@@ -437,7 +444,7 @@ async fn preview_can_use_a_catalog_example_only_without_a_date(db: PgPool) {
     assert_eq!(task.state, EditorialState::Testing);
     assert!(task.markdown.contains("Тестовый пример"));
     assert!(task.markdown.contains("Title 2021"));
-    assert!(!task.markdown.contains("есть русская озвучка"));
+    assert!(!task.markdown.contains("Русская озвучка есть"));
     assert!(!send(&db, req("publish", task.id, 1, 7)).await);
     assert!(send(&db, req("testing", task.id, 1, 7)).await);
     create(&db, true).await;
@@ -454,4 +461,211 @@ async fn preview_can_use_a_catalog_example_only_without_a_date(db: PgPool) {
             .unwrap(),
         0
     );
+}
+
+async fn live(db: &PgPool) -> Result<(), String> {
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(db, EditorialRubric::Binge, "admin", body, Some(CHANNEL))
+        .await
+        .map_err(|e| e.code().to_owned())
+}
+async fn prepare(db: &PgPool) {
+    assert!(
+        prepare_one(
+            db,
+            &client(),
+            crate::common::COVER,
+            Some("https://site.example")
+        )
+        .await
+        .unwrap()
+    );
+}
+async fn last(db: &PgPool) -> EditorialPost {
+    status(db, &client(), EditorialRubric::Binge)
+        .await
+        .unwrap()
+        .posts
+        .remove(0)
+}
+/// Причины сообщений в тему модерации по порядку.
+async fn notices(db: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "select payload->'data'->>'reason' from hub.outbox where topic='editorial.notice' order by created_at,id",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+/// Подошёл срок новой попытки.
+async fn retry_now(db: &PgPool) {
+    sqlx::query("update hub.editorial_versions set retry_at=now() where retry_at is not null")
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn an_expired_edition_returns_its_titles_and_a_rejected_one_does_not(db: PgPool) {
+    seed(&db, 3001, 3).await;
+    for reject in [false, true] {
+        assert_eq!(live(&db).await, Ok(()));
+        prepare(&db).await;
+        let t = poll(&db).await.unwrap();
+        assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+        if reject {
+            assert!(send(&db, req("reject", t.id, 1, 7)).await);
+        }
+        sqlx::query("update hub.editorial_posts set day=day-1 where id=$1")
+            .bind(t.id)
+            .execute(&db)
+            .await
+            .unwrap();
+        refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
+    }
+    assert_eq!(notices(&db).await, ["expired"]);
+    assert_eq!(live(&db).await, Err("conflict".into()));
+}
+
+#[sqlx::test]
+async fn an_undelivered_preview_is_retried_and_then_frees_the_day(db: PgPool) {
+    seed(&db, 3011, 3).await;
+    live(&db).await.unwrap();
+    prepare(&db).await;
+    let id = poll(&db).await.unwrap().id;
+    for attempt in 1..=5 {
+        let mut r = req("reviewing", id, 1, 0);
+        r.refused = attempt % 2 == 0;
+        assert!(send(&db, r).await);
+        // до срока повтора задание не выдаётся
+        assert!(poll(&db).await.is_none());
+        retry_now(&db).await;
+        assert_eq!(poll(&db).await.is_some(), attempt < 5, "{attempt}");
+    }
+    let post = last(&db).await;
+    assert_eq!(post.state, EditorialState::Failed);
+    assert_eq!(post.reason.as_deref(), Some("delivery"));
+    assert_eq!(notices(&db).await, ["delivery"]);
+    assert_eq!(live(&db).await, Ok(()));
+}
+
+#[sqlx::test]
+async fn a_publication_is_repeated_only_after_an_explicit_refusal(db: PgPool) {
+    seed(&db, 3021, 3).await;
+    live(&db).await.unwrap();
+    prepare(&db).await;
+    let id = poll(&db).await.unwrap().id;
+    assert!(send(&db, req("reviewing", id, 1, 7)).await);
+    assert!(send(&db, req("publish", id, 1, 7)).await);
+    assert_eq!(poll(&db).await.unwrap().state, EditorialState::Publishing);
+    let mut refusal = req("publishing", id, 1, 0);
+    refusal.refused = true;
+    assert!(send(&db, refusal).await);
+    retry_now(&db).await;
+    let task = poll(&db).await.unwrap();
+    assert_eq!(task.state, EditorialState::Publishing);
+    assert!(!task.cover_base64.is_empty());
+    // ответа нет дольше пяти минут: сообщение могло выйти
+    refresh(&db, Some(CHANNEL), Utc::now() + Duration::minutes(6))
+        .await
+        .unwrap();
+    assert_eq!(last(&db).await.state, EditorialState::Uncertain);
+    assert_eq!(notices(&db).await, ["unconfirmed"]);
+    assert!(poll(&db).await.is_none());
+    assert_eq!(live(&db).await, Err("editorial_already_exists".into()));
+}
+
+#[sqlx::test]
+async fn popular_titles_come_first_and_one_lost_title_does_not_cancel_the_edition(db: PgPool) {
+    let mut ids = vec![];
+    for key in 3031..3037 {
+        ids.push(seed(&db, key, 3).await);
+    }
+    // самый отслеживаемый сезон закончился раньше остальных
+    sqlx::query("update catalog.titles set members=case when id=$1 then 9000 when id=$2 then 0 else 10 end where id=any($3)")
+        .bind(ids[0]).bind(ids[1]).bind(&ids).execute(&db).await.unwrap();
+    sqlx::query("update catalog.schedule_events set at=at-interval '9 days' where title_id=$1")
+        .bind(ids[0])
+        .execute(&db)
+        .await
+        .unwrap();
+    live(&db).await.unwrap();
+    prepare(&db).await;
+    let t = poll(&db).await.unwrap();
+    let at = |s: &str| t.markdown.find(s);
+    assert!(at("Title 3031").unwrap() < at("Title 3033").unwrap());
+    assert_eq!(at("Title 3032"), None);
+    assert!(
+        t.markdown.contains(&format!(
+            "(https://site.example/anime/{}-title-3031)",
+            ids[0]
+        )),
+        "{}",
+        t.markdown
+    );
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    assert!(send(&db, req("publish", t.id, 1, 7)).await);
+    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
+        .bind(ids[2])
+        .execute(&db)
+        .await
+        .unwrap();
+    // одобренный состав изменился: в канал ничего не уходит, новая версия снова идёт на одобрение
+    assert!(poll(&db).await.is_none());
+    prepare(&db).await;
+    let next = poll(&db).await.unwrap();
+    assert_eq!((next.id, next.revision), (t.id, 2));
+    assert_eq!(next.state, EditorialState::Reviewing);
+    assert!(!next.markdown.contains("Title 3033") && next.markdown.contains("Title 3031"));
+    assert_eq!(notices(&db).await, ["shrunk"]);
+}
+
+#[sqlx::test]
+async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tries(db: PgPool) {
+    seed(&db, 3041, 3).await;
+    let today = (Utc::now() + Duration::hours(3)).date_naive();
+    let iso = today.weekday().number_from_monday() as i16;
+    let at = |minutes| today.and_hms_opt(10, 0, 0).unwrap().and_utc() + Duration::minutes(minutes);
+    let settings = |weekdays| EditorialSettings {
+        mode: EditorialMode::Moderated,
+        author: None,
+        model: None,
+        prompt: String::new(),
+        weekdays,
+    };
+    let llm = client();
+    let set = |weekdays| {
+        save(
+            &db,
+            &llm,
+            EditorialRubric::Binge,
+            "admin",
+            settings(weekdays),
+        )
+    };
+    for bad in [vec![], vec![0], vec![8]] {
+        assert_eq!(set(bad).await.unwrap_err().code(), "invalid_payload");
+    }
+    set(vec![iso % 7 + 1]).await.unwrap();
+    refresh(&db, Some(CHANNEL), at(0)).await.unwrap();
+    assert!(
+        !prepare_one(&db, &client(), "missing-cover", None)
+            .await
+            .unwrap()
+    );
+    set(vec![iso]).await.unwrap();
+    for attempt in 0..5 {
+        refresh(&db, Some(CHANNEL), at(attempt * 16)).await.unwrap();
+        // обложка не собирается: выпуск закрывается, следующая проверка пробует снова
+        assert_eq!(
+            prepare_one(&db, &client(), "missing-cover", None)
+                .await
+                .unwrap(),
+            attempt < 3
+        );
+    }
+    assert_eq!(notices(&db).await, ["preparation"; 3]);
 }
