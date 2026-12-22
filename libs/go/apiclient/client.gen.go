@@ -1662,15 +1662,23 @@ type EditorialPost struct {
 	Caption   string             `json:"caption"`
 	CreatedAt time.Time          `json:"created_at"`
 	Day       openapi_types.Date `json:"day"`
-	Generated bool               `json:"generated"`
-	Id        int64              `json:"id"`
-	MessageId *int32             `json:"message_id"`
 
-	// Reason Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`.
-	Reason   *string        `json:"reason"`
-	Revision int32          `json:"revision"`
-	State    EditorialState `json:"state"`
-	Test     bool           `json:"test"`
+	// Generated Текст написала модель, а не шаблон.
+	Generated bool   `json:"generated"`
+	Id        int64  `json:"id"`
+	MessageId *int32 `json:"message_id"`
+
+	// Model Модель, которой поручен текст; пусто — без модели.
+	Model *string `json:"model"`
+
+	// Reason Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
+	Reason *string `json:"reason"`
+
+	// Removable Версию ещё можно убрать из очереди.
+	Removable bool           `json:"removable"`
+	Revision  int32          `json:"revision"`
+	State     EditorialState `json:"state"`
+	Test      bool           `json:"test"`
 }
 
 // EditorialReply defines model for EditorialReply.
@@ -1792,6 +1800,12 @@ type EditorialVotes struct {
 
 	// Votes Голоса по вариантам в порядке опроса.
 	Votes []int32 `json:"votes"`
+}
+
+// EditorialWithdraw defines model for EditorialWithdraw.
+type EditorialWithdraw struct {
+	Id       int64 `json:"id"`
+	Revision int32 `json:"revision"`
 }
 
 // Entitlements defines model for Entitlements.
@@ -4919,6 +4933,11 @@ type AdminEditorialTopicParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
 }
 
+// AdminEditorialWithdrawParams defines parameters for AdminEditorialWithdraw.
+type AdminEditorialWithdrawParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
 // PaymentsListParams defines parameters for PaymentsList.
 type PaymentsListParams struct {
 	// Status `all` (по умолчанию), `paid`, `refunded`, `failed`.
@@ -5348,6 +5367,9 @@ type AdminEditorialNoteJSONRequestBody = EditorialNote
 
 // AdminEditorialTopicJSONRequestBody defines body for AdminEditorialTopic for application/json ContentType.
 type AdminEditorialTopicJSONRequestBody = EditorialTopicVerdict
+
+// AdminEditorialWithdrawJSONRequestBody defines body for AdminEditorialWithdraw for application/json ContentType.
+type AdminEditorialWithdrawJSONRequestBody = EditorialWithdraw
 
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
@@ -6032,6 +6054,14 @@ type ClientInterface interface {
 	// AdminEditorialTopic performs a PUT /v1/admin/editorial/topics/{id} (the `AdminEditorialTopic` operationId) request.
 	// Takes a body of the `application/json` content type.
 	AdminEditorialTopic(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialWithdrawWithBody performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request,
+	// with any type of body and a specified content type.
+	AdminEditorialWithdrawWithBody(ctx context.Context, params *AdminEditorialWithdrawParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialWithdraw performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminEditorialWithdraw(ctx context.Context, params *AdminEditorialWithdrawParams, body AdminEditorialWithdrawJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
@@ -8461,6 +8491,34 @@ func (c *Client) AdminEditorialTopicWithBody(ctx context.Context, id int64, para
 // Takes a body of the `application/json` content type.
 func (c *Client) AdminEditorialTopic(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialTopicRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialWithdrawWithBody performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminEditorialWithdrawWithBody(ctx context.Context, params *AdminEditorialWithdrawParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialWithdrawRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialWithdraw performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminEditorialWithdraw(ctx context.Context, params *AdminEditorialWithdrawParams, body AdminEditorialWithdrawJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialWithdrawRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14090,6 +14148,73 @@ func NewAdminEditorialTopicRequestWithBody(server string, id int64, params *Admi
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminEditorialWithdrawRequest calls the generic AdminEditorialWithdraw builder with application/json body
+func NewAdminEditorialWithdrawRequest(server string, params *AdminEditorialWithdrawParams, body AdminEditorialWithdrawJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminEditorialWithdrawRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAdminEditorialWithdrawRequestWithBody constructs an http.Request for the AdminEditorialWithdraw method, with any body, and a specified content type
+func NewAdminEditorialWithdrawRequestWithBody(server string, params *AdminEditorialWithdrawParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/withdraw"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -22019,6 +22144,16 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	AdminEditorialTopicWithResponse(ctx context.Context, id int64, params *AdminEditorialTopicParams, body AdminEditorialTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialTopicResponse, error)
 
+	// AdminEditorialWithdrawWithBodyWithResponse performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialWithdrawWithBodyWithResponse(ctx context.Context, params *AdminEditorialWithdrawParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialWithdrawResponse, error)
+
+	// AdminEditorialWithdrawWithResponse performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminEditorialWithdrawWithResponse(ctx context.Context, params *AdminEditorialWithdrawParams, body AdminEditorialWithdrawJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialWithdrawResponse, error)
+
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -26134,6 +26269,68 @@ func (r AdminEditorialTopicResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialTopicResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialWithdrawResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialWithdrawResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialWithdrawResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminEditorialWithdrawResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminEditorialWithdrawResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialWithdrawResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialWithdrawResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialWithdrawResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialWithdrawResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36225,6 +36422,28 @@ func (c *ClientWithResponses) AdminEditorialTopicWithResponse(ctx context.Contex
 	return ParseAdminEditorialTopicResponse(rsp)
 }
 
+// AdminEditorialWithdrawWithBodyWithResponse performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialWithdrawWithBodyWithResponse(ctx context.Context, params *AdminEditorialWithdrawParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialWithdrawResponse, error) {
+	rsp, err := c.AdminEditorialWithdrawWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialWithdrawResponse(rsp)
+}
+
+// AdminEditorialWithdrawWithResponse performs a POST /v1/admin/editorial/withdraw (the `AdminEditorialWithdraw` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialWithdrawWithResponse(ctx context.Context, params *AdminEditorialWithdrawParams, body AdminEditorialWithdrawJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialWithdrawResponse, error) {
+	rsp, err := c.AdminEditorialWithdraw(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialWithdrawResponse(rsp)
+}
+
 // AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -41014,6 +41233,53 @@ func ParseAdminEditorialTopicResponse(rsp *http.Response) (*AdminEditorialTopicR
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialWithdrawResponse parses an HTTP response from a AdminEditorialWithdrawWithResponse call
+func ParseAdminEditorialWithdrawResponse(rsp *http.Response) (*AdminEditorialWithdrawResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialWithdrawResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

@@ -19,6 +19,7 @@ const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise
 let rubricSeen = 'binge';
 let topicsNow: EditorialTopic[] = [];
 const topicsSeen: string[] = [];
+const withdrawMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
 const verdictMock = vi.fn<(id: number, approve: boolean) => void>();
 
 vi.mock('../../api', () => ({
@@ -43,6 +44,7 @@ vi.mock('../../api', () => ({
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } } = {} as never) => {
       if (path === '/v1/admin/editorial/topics') return { data: topicsNow };
+      if (path === '/v1/admin/editorial/withdraw') return { data: await withdrawMock(body) };
       if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
       expect(path).toBe('/v1/admin/editorial/generate');
       expect(params.query.rubric).toBe(rubricSeen);
@@ -61,7 +63,7 @@ const base: EditorialStatus = {
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
   id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
-  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, ...extra,
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, removable: false, ...extra,
 });
 
 beforeEach(() => {
@@ -365,5 +367,36 @@ describe('раздел редакции', () => {
     expect(await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Сборка выпуска' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'История публикаций' })).toBeInTheDocument();
+  });
+});
+
+describe('очередь выпусков', () => {
+  it('тест убирается сразу, у выпуска нужен второй клик', async () => {
+    const test = post({ id: 5, state: 'queued', test: true, removable: true });
+    const live = post({ id: 6, state: 'approved', removable: true });
+    fetchMock.mockResolvedValue({ ...base, posts: [test, live, post({ id: 7, state: 'publishing' })] });
+    withdrawMock.mockResolvedValueOnce({ ...base, posts: [live] }).mockResolvedValueOnce({ ...base, posts: [{ ...live, state: 'rejected', reason: 'withdrawn', removable: false }] });
+    await renderApp(<EditorialScreen />);
+    const [first] = await screen.findAllByRole('button', { name: /^Убрать из очереди/ });
+    expect(screen.getAllByRole('button', { name: /^Убрать из очереди/ })).toHaveLength(2);
+    await userEvent.click(first!);
+    await vi.waitFor(() => expect(withdrawMock).toHaveBeenCalledWith({ id: 5, revision: 1 }));
+    await vi.waitFor(() => expect(screen.getAllByRole('button', { name: /^Убрать из очереди/ })).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: /^Убрать из очереди/ }));
+    expect(withdrawMock).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: /^Точно убрать/ }));
+    await vi.waitFor(() => expect(withdrawMock).toHaveBeenCalledWith({ id: 6, revision: 1 }));
+    expect(await screen.findByText('убрана')).toBeInTheDocument();
+  });
+
+  it('видно, какая модель пишет и написала, а где вместо неё шаблон', async () => {
+    const model = 'deepseek/chat';
+    fetchMock.mockResolvedValue({ ...base, posts: [
+      post({ id: 1, state: 'preparing', generated: false, model }), post({ id: 2, model }),
+      post({ id: 3, generated: false, model }), post({ id: 4, generated: false }),
+    ] });
+    await renderApp(<EditorialScreen />);
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[4]!.textContent);
+    expect(rows).toEqual(['выпускdeepseek/chat', 'выпускdeepseek/chat', 'выпускшаблон, модель не ответила', 'выпускшаблон']);
   });
 });

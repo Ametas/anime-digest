@@ -5,6 +5,9 @@
 /* Длинный текст и группы в сетке формы — на всю ширину */
 .wide { grid-column: 1 / -1; }
 
+/* кнопка в строке таблицы: выше растянутой кнопки открытия */
+.above { position: relative; z-index: 1; }
+
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .topics { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }

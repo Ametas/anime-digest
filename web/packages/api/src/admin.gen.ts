@@ -632,6 +632,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/features": {
         parameters: {
             query?: never;
@@ -1751,13 +1767,18 @@ export interface components {
             created_at: string;
             /** Format: date */
             day: string;
+            /** @description Текст написала модель, а не шаблон. */
             generated: boolean;
             /** Format: int64 */
             id: number;
             /** Format: int32 */
             message_id?: number | null;
-            /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`. */
+            /** @description Модель, которой поручен текст; пусто — без модели. */
+            model?: string | null;
+            /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`. */
             reason?: string | null;
+            /** @description Версию ещё можно убрать из очереди. */
+            removable: boolean;
             /** Format: int32 */
             revision: number;
             state: components["schemas"]["EditorialState"];
@@ -1805,6 +1826,12 @@ export interface components {
         };
         EditorialTopicVerdict: {
             approve: boolean;
+        };
+        EditorialWithdraw: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            revision: number;
         };
         /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
         ErrorReason: {
@@ -4707,6 +4734,55 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_withdraw: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialWithdraw"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

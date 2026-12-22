@@ -102,10 +102,18 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         let Some(next) = flow::delivery(state, test, channel < 0, false) else {
             return Ok(None);
         };
-        type Sent = (String, String, bool, Option<sqlx::types::Json<Echo>>);
-        let (markdown, cover_base64, auto, echo): Sent = sqlx::query_as(
+        type Sent = (
+            String,
+            String,
+            bool,
+            Option<sqlx::types::Json<Echo>>,
+            Option<String>,
+            bool,
+        );
+        let (markdown, cover_base64, auto, echo, model, remarked): Sent = sqlx::query_as(
             "update hub.editorial_versions v set state=$3,started_at=now() from hub.editorial_posts p
-            where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto,v.echo",
+            where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto,v.echo,
+            v.model,v.remark is not null",
         )
         .bind(id)
         .bind(revision)
@@ -123,7 +131,10 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             auto,
             poll: thoughts::poll(rubric, &facts),
             evidence: (!publishing)
-                .then(|| moderator_note(rubric, &facts, echo.as_ref()))
+                .then(|| {
+                    let written = listing::written(rubric, &facts, model.as_deref(), remarked);
+                    moderator_note(rubric, &facts, echo.as_ref(), written)
+                })
                 .flatten(),
             reply_to: publishing
                 .then(|| thoughts::reply_to(rubric, &facts).or(echo.as_ref().map(|e| e.message_id)))
@@ -134,16 +145,21 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
     }
 }
 
-/// Справка под превью: цитаты источника и пост коллеги, на который отвечает автор.
+/// Справка под превью: цитаты источника, пост коллеги, на который отвечает автор, и что в тексте не от модели.
 fn moderator_note(
     rubric: EditorialRubric,
     facts: &serde_json::Value,
     echo: Option<&sqlx::types::Json<Echo>>,
+    written: Option<String>,
 ) -> Option<String> {
-    let parts: Vec<_> = [stories::evidence(rubric, facts), echo.map(|e| e.note())]
-        .into_iter()
-        .flatten()
-        .collect();
+    let parts: Vec<_> = [
+        stories::evidence(rubric, facts),
+        echo.map(|e| e.note()),
+        written,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 

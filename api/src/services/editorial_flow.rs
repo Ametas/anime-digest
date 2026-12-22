@@ -65,6 +65,14 @@ pub fn decision(
     }
 }
 
+/// Можно ли убрать версию из очереди: она ждёт сборки, отправки или решения. Пока бот отправляет сообщение, поздно.
+pub fn withdrawable(state: EditorialState) -> bool {
+    matches!(
+        state,
+        Queued | Preparing | Ready | Waiting | Approved | PublishReady
+    )
+}
+
 /// Следующее состояние перед доставкой выпуска.
 ///
 /// Тестовый выпуск уходит в `testing` сразу, без канала. Боевой — в `reviewing` при готовом канале,

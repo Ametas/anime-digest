@@ -109,8 +109,12 @@ impl Ask<'_> {
 
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
-        clean(&answer(llm, model, &self.request()).await?)
-            .filter(|t| self.memory.allows(t, self.author, &self.facts))
+        let text = answer(llm, model, &self.request()).await?;
+        let line = clean(&text).filter(|t| self.memory.allows(t, self.author, &self.facts));
+        if line.is_none() {
+            tracing::warn!(model = %model.id, %text, "channel voice: answer rejected, using template");
+        }
+        line
     }
 }
 
@@ -120,8 +124,12 @@ async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<S
             tracing::info!(model = %model.id, ms = reply.latency_ms, output = reply.usage.output, "channel voice: model answered");
             Some(reply.text)
         }
-        _ => {
-            tracing::warn!(model = %model.id, "channel voice: model unavailable, using template");
+        Ok(Err(error)) => {
+            tracing::warn!(model = %model.id, %error, "channel voice: model failed, using template");
+            None
+        }
+        Err(_) => {
+            tracing::warn!(model = %model.id, secs = TIMEOUT.as_secs(), "channel voice: model is too slow, using template");
             None
         }
     }
