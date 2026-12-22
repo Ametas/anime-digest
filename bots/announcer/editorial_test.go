@@ -89,7 +89,7 @@ func TestEditorialOnlyModeratorReplyToOurPreview(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"ok":true,"result":{"message_id":50}}`)
 	})
-	kb := controls(12, 2, false)
+	kb := controls(12, 2, false, []string{"rewrite"})
 	for _, c := range []struct{ chat, who, author int64 }{{-7, 54, 123}, {-6, 55, 123}, {-7, 55, 124}, {-7, 55, 123}} {
 		message := &models.Message{Chat: models.Chat{ID: c.chat}, From: &models.User{ID: c.who}, Text: "Без пафоса",
 			ReplyToMessage: &models.Message{ID: 49, Chat: models.Chat{ID: -7}, From: &models.User{ID: c.author, IsBot: true}, ReplyMarkup: &kb}}
@@ -172,5 +172,37 @@ func TestEditorialNoticeGoesToTheRubricTopic(t *testing.T) {
 	}
 	if len(sent) != 2 || sent[0] != "тема Редакция · Залпом" || !strings.Contains(sent[1], "выпало: Тайтл 100%.") {
 		t.Errorf("отправлено %q", sent)
+	}
+}
+
+func TestReselectButtonSurvivesApproval(t *testing.T) {
+	var edited string
+	d, tg := editorialPair(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"accepted":true}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getChatMember") {
+			fmt.Fprint(w, `{"ok":true,"result":{"status":"administrator"}}`)
+			return
+		}
+		edited = r.FormValue("reply_markup")
+		fmt.Fprint(w, `{"ok":true,"result":true}`)
+	})
+	for _, reselect := range []bool{true, false} {
+		extra := []string{"rewrite"}
+		if reselect {
+			extra = append(extra, "reselect")
+		}
+		kb := controls(12, 2, false, extra)
+		m := &models.Message{ID: 49, Chat: models.Chat{ID: -7}, From: &models.User{ID: 123, IsBot: true}, ReplyMarkup: &kb}
+		if got := d.moderateEditorial(t.Context(), tg, m, &models.User{ID: 55}, "ed:approve:12:2", ""); got != "Одобрено по расписанию" {
+			t.Fatal(got)
+		}
+		if strings.Contains(edited, "ed:reselect:12:2") != reselect || strings.Contains(edited, "ed:approve") {
+			t.Errorf("reselect=%v: %s", reselect, edited)
+		}
+	}
+	if _, ok := parseEditorial("ed:reselect:12:2"); !ok {
+		t.Error("действие не распознано")
 	}
 }

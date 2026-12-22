@@ -8679,6 +8679,9 @@ components:
       type: string
       enum:
       - binge
+      - focus
+      - hidden
+      - weekend
     EditorialSettings:
       type: object
       required:
@@ -8767,9 +8770,15 @@ components:
       - state
       - rubric
       - topic
+      - actions
       - markdown
       - cover_base64
       properties:
+        actions:
+          type: array
+          items:
+            type: string
+          description: 'Необязательные кнопки превью: `rewrite`, `reselect`.'
         cover_base64:
           type: string
         id:

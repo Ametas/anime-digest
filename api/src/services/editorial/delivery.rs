@@ -24,6 +24,8 @@ pub struct EditorialTask {
     pub state: EditorialState,
     pub rubric: EditorialRubric,
     pub topic: String,
+    /// Необязательные кнопки превью: `rewrite`, `reselect`.
+    pub actions: Vec<String>,
     pub markdown: String,
     pub cover_base64: String,
 }
@@ -88,13 +90,14 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
         return Ok(sqlx::query_as(
             "update hub.editorial_versions set state=$3, started_at=now()
          where id=$1 and revision=$2 returning id,revision,state,markdown,
-         encode(cover,'base64') as cover_base64,$4::text as rubric,$5::text as topic",
+         encode(cover,'base64') as cover_base64,$4::text as rubric,$5::text as topic,$6::text[] as actions",
         )
         .bind(id)
         .bind(revision)
         .bind(next)
         .bind(rubric)
         .bind(rubric.topic())
+        .bind(rubric.actions())
         .fetch_optional(conn)
         .await?);
     }
@@ -205,9 +208,17 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     else {
         return Ok(false);
     };
+    if matches!(r.action.as_str(), "rewrite" | "reselect")
+        && !rubric.actions().contains(&r.action.as_str())
+    {
+        return Ok(false);
+    }
     let Some(next) = flow::decision(state, &r.action, &r.note, false) else {
         return Ok(false);
     };
+    if r.action == "reselect" && !reselect(conn, r, rubric).await? {
+        return Ok(false);
+    }
     if next == EditorialState::Queued {
         let author = if r.action == "author" {
             let index = Mascot::ALL
@@ -263,6 +274,30 @@ pub(super) async fn ready(
     )
     .await?;
     Ok(())
+}
+
+/// Другой набор тайтлов на тот же день. Прежние остаются занятыми за выпуском, поэтому повторно не выпадут.
+async fn reselect(
+    conn: &mut PgConnection,
+    r: &EditorialRequest,
+    rubric: EditorialRubric,
+) -> Result<bool, ApiError> {
+    lock_settings(conn, rubric).await?;
+    let day: NaiveDate = sqlx::query_scalar("select day from hub.editorial_posts where id=$1")
+        .bind(r.id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let Some(snapshot) = rubric.collect(conn, day, Target::Live(r.channel)).await? else {
+        recovery::notice(conn, r.id, r.revision, Loss::Exhausted, "").await?;
+        return Ok(false);
+    };
+    reserve(conn, rubric, r.id, &snapshot.ids).await?;
+    sqlx::query("update hub.editorial_posts set facts=$2 where id=$1")
+        .bind(r.id)
+        .bind(snapshot.facts)
+        .execute(conn)
+        .await?;
+    Ok(true)
 }
 
 /// Повторяет сигнал боту: подошёл срок новой попытки или прежний сигнал потерялся. Одно событие разбирает всю очередь.

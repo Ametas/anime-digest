@@ -5,11 +5,11 @@ use anime_api::services::{
 use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
-const CHANNEL: i64 = -123;
-fn client() -> Llm {
+pub const CHANNEL: i64 = -123;
+pub fn client() -> Llm {
     Llm::new(LlmConfig::from_vars(&|_| None).unwrap())
 }
-fn req(action: &str, id: i64, revision: i32, message_id: i32) -> EditorialRequest {
+pub fn req(action: &str, id: i64, revision: i32, message_id: i32) -> EditorialRequest {
     EditorialRequest {
         action: action.into(),
         channel: CHANNEL,
@@ -21,10 +21,10 @@ fn req(action: &str, id: i64, revision: i32, message_id: i32) -> EditorialReques
         refused: false,
     }
 }
-async fn send(db: &PgPool, r: EditorialRequest) -> bool {
+pub async fn send(db: &PgPool, r: EditorialRequest) -> bool {
     exchange(db, r).await.unwrap().accepted
 }
-async fn poll(db: &PgPool) -> Option<EditorialTask> {
+pub async fn poll(db: &PgPool) -> Option<EditorialTask> {
     exchange(db, req("poll", 0, 0, 0)).await.unwrap().task
 }
 async fn seed(db: &PgPool, key: i64, episodes: i32) -> i64 {
@@ -472,7 +472,7 @@ async fn live(db: &PgPool) -> Result<(), String> {
         .await
         .map_err(|e| e.code().to_owned())
 }
-async fn prepare(db: &PgPool) {
+pub async fn prepare(db: &PgPool) {
     assert!(
         prepare_one(
             db,
@@ -492,7 +492,7 @@ async fn last(db: &PgPool) -> EditorialPost {
         .remove(0)
 }
 /// Причины сообщений в тему модерации по порядку.
-async fn notices(db: &PgPool) -> Vec<String> {
+pub async fn notices(db: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
         "select payload->'data'->>'reason' from hub.outbox where topic='editorial.notice' order by created_at,id",
     )

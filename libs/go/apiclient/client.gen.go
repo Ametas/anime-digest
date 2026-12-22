@@ -40,40 +40,40 @@ func (e AchievementAction) Valid() bool {
 
 // Defines values for AchievementMetric.
 const (
-	ActiveDays         AchievementMetric = "active_days"
-	ActiveMonths       AchievementMetric = "active_months"
-	BestStreak         AchievementMetric = "best_streak"
-	CompletedEcchi     AchievementMetric = "completed_ecchi"
-	CompletedFranchise AchievementMetric = "completed_franchise"
-	CompletedSeasons   AchievementMetric = "completed_seasons"
-	DroppedEarly       AchievementMetric = "dropped_early"
-	Hidden             AchievementMetric = "hidden"
-	PlannedPile        AchievementMetric = "planned_pile"
-	Returned           AchievementMetric = "returned"
+	AchievementMetricActiveDays         AchievementMetric = "active_days"
+	AchievementMetricActiveMonths       AchievementMetric = "active_months"
+	AchievementMetricBestStreak         AchievementMetric = "best_streak"
+	AchievementMetricCompletedEcchi     AchievementMetric = "completed_ecchi"
+	AchievementMetricCompletedFranchise AchievementMetric = "completed_franchise"
+	AchievementMetricCompletedSeasons   AchievementMetric = "completed_seasons"
+	AchievementMetricDroppedEarly       AchievementMetric = "dropped_early"
+	AchievementMetricHidden             AchievementMetric = "hidden"
+	AchievementMetricPlannedPile        AchievementMetric = "planned_pile"
+	AchievementMetricReturned           AchievementMetric = "returned"
 )
 
 // Valid indicates whether the value is a known member of the AchievementMetric enum.
 func (e AchievementMetric) Valid() bool {
 	switch e {
-	case ActiveDays:
+	case AchievementMetricActiveDays:
 		return true
-	case ActiveMonths:
+	case AchievementMetricActiveMonths:
 		return true
-	case BestStreak:
+	case AchievementMetricBestStreak:
 		return true
-	case CompletedEcchi:
+	case AchievementMetricCompletedEcchi:
 		return true
-	case CompletedFranchise:
+	case AchievementMetricCompletedFranchise:
 		return true
-	case CompletedSeasons:
+	case AchievementMetricCompletedSeasons:
 		return true
-	case DroppedEarly:
+	case AchievementMetricDroppedEarly:
 		return true
-	case Hidden:
+	case AchievementMetricHidden:
 		return true
-	case PlannedPile:
+	case AchievementMetricPlannedPile:
 		return true
-	case Returned:
+	case AchievementMetricReturned:
 		return true
 	default:
 		return false
@@ -238,13 +238,22 @@ func (e EditorialMode) Valid() bool {
 
 // Defines values for EditorialRubric.
 const (
-	Binge EditorialRubric = "binge"
+	EditorialRubricBinge   EditorialRubric = "binge"
+	EditorialRubricFocus   EditorialRubric = "focus"
+	EditorialRubricHidden  EditorialRubric = "hidden"
+	EditorialRubricWeekend EditorialRubric = "weekend"
 )
 
 // Valid indicates whether the value is a known member of the EditorialRubric enum.
 func (e EditorialRubric) Valid() bool {
 	switch e {
-	case Binge:
+	case EditorialRubricBinge:
+		return true
+	case EditorialRubricFocus:
+		return true
+	case EditorialRubricHidden:
+		return true
+	case EditorialRubricWeekend:
 		return true
 	default:
 		return false
@@ -1616,6 +1625,8 @@ type EditorialStatus struct {
 
 // EditorialTask defines model for EditorialTask.
 type EditorialTask struct {
+	// Actions Необязательные кнопки превью: `rewrite`, `reselect`.
+	Actions     []string        `json:"actions"`
 	CoverBase64 string          `json:"cover_base64"`
 	Id          int64           `json:"id"`
 	Markdown    string          `json:"markdown"`

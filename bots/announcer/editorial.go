@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -70,7 +71,8 @@ func (d digestTransport) drainEditorial(ctx context.Context, tg *bot.Bot) error 
 	return ctx.Err()
 }
 
-func controls(id int64, rev int32, approved bool) models.InlineKeyboardMarkup {
+// Кнопки превью. extra — необязательные действия рубрики, их присылает API.
+func controls(id int64, rev int32, approved bool, extra []string) models.InlineKeyboardMarkup {
 	btn := func(title, action string) models.InlineKeyboardButton {
 		return models.InlineKeyboardButton{Text: title, CallbackData: fmt.Sprintf("ed:%s:%d:%d", action, id, rev)}
 	}
@@ -78,9 +80,30 @@ func controls(id int64, rev int32, approved bool) models.InlineKeyboardMarkup {
 	if !approved {
 		top = append(top, btn("По расписанию", "approve"))
 	}
-	return models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
-		top, {btn("Переписать", "rewrite"), btn("Сменить автора", "author")}, {btn("Отклонить", "reject")},
-	}}
+	middle := []models.InlineKeyboardButton{btn("Сменить автора", "author")}
+	last := []models.InlineKeyboardButton{btn("Отклонить", "reject")}
+	if slices.Contains(extra, "rewrite") {
+		middle = append([]models.InlineKeyboardButton{btn("Переписать", "rewrite")}, middle...)
+	}
+	if slices.Contains(extra, "reselect") {
+		last = append([]models.InlineKeyboardButton{btn("Другие тайтлы", "reselect")}, last...)
+	}
+	return models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{top, middle, last}}
+}
+
+// Есть ли в клавиатуре сообщения кнопка действия.
+func hasAction(kb *models.InlineKeyboardMarkup, action string) (string, bool) {
+	if kb == nil {
+		return "", false
+	}
+	for _, row := range kb.InlineKeyboard {
+		for _, button := range row {
+			if strings.HasPrefix(button.CallbackData, "ed:"+action+":") {
+				return button.CallbackData, true
+			}
+		}
+	}
+	return "", false
 }
 
 // Сообщение не ушло: ошибка до обращения к Telegram за отправкой.
@@ -139,7 +162,7 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 		params.ChatID = d.chat
 		params.MessageThreadID = thread
 		if t.State == apiclient.EditorialStateReviewing {
-			params.ReplyMarkup = controls(t.Id, t.Revision, false)
+			params.ReplyMarkup = controls(t.Id, t.Revision, false, t.Actions)
 		}
 		return params, key, nil
 	default:
@@ -170,7 +193,7 @@ func parseEditorial(data string) (apiclient.EditorialRequest, bool) {
 		return r, false
 	}
 	switch parts[1] {
-	case "approve", "publish", "rewrite", "author", "reject":
+	case "approve", "publish", "rewrite", "author", "reselect", "reject":
 		r.Action = parts[1]
 	default:
 		return r, false
@@ -208,10 +231,16 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 	}
 	edit := &bot.EditMessageReplyMarkupParams{ChatID: d.chat, MessageID: m.ID}
 	if r.Action == "approve" {
-		edit.ReplyMarkup = controls(r.Id, r.Revision, true)
+		var extra []string
+		for _, action := range []string{"rewrite", "reselect"} {
+			if _, ok := hasAction(m.ReplyMarkup, action); ok {
+				extra = append(extra, action)
+			}
+		}
+		edit.ReplyMarkup = controls(r.Id, r.Revision, true, extra)
 	}
 	_, _ = tg.EditMessageReplyMarkup(ctx, edit)
-	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора"}[r.Action]
+	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора", "reselect": "Подбираем другие тайтлы"}[r.Action]
 }
 
 func (d digestTransport) editorialButton(ctx context.Context, tg *bot.Bot, u *models.Update) {
@@ -229,20 +258,16 @@ func (d digestTransport) editorialNote(ctx context.Context, tg *bot.Bot, u *mode
 		return
 	}
 	preview := m.ReplyToMessage
-	if preview == nil || preview.ReplyMarkup == nil || preview.From == nil || preview.From.ID != tg.ID() || preview.Chat.ID != d.chat {
+	if preview == nil || preview.From == nil || preview.From.ID != tg.ID() || preview.Chat.ID != d.chat {
 		return
 	}
-	for _, row := range preview.ReplyMarkup.InlineKeyboard {
-		for _, button := range row {
-			if !strings.HasPrefix(button.CallbackData, "ed:rewrite:") {
-				continue
-			}
-			text := "До 500 символов на замечание"
-			if utf8.RuneCountInString(m.Text) <= 500 {
-				text = d.moderateEditorial(ctx, tg, preview, m.From, button.CallbackData, strings.TrimSpace(m.Text))
-			}
-			_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: d.chat, MessageThreadID: m.MessageThreadID, Text: text})
-			return
-		}
+	data, ok := hasAction(preview.ReplyMarkup, "rewrite")
+	if !ok {
+		return
 	}
+	text := "До 500 символов на замечание"
+	if utf8.RuneCountInString(m.Text) <= 500 {
+		text = d.moderateEditorial(ctx, tg, preview, m.From, data, strings.TrimSpace(m.Text))
+	}
+	_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: d.chat, MessageThreadID: m.MessageThreadID, Text: text})
 }

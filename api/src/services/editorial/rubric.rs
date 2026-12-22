@@ -18,6 +18,12 @@ use super::*;
 pub enum EditorialRubric {
     #[default]
     Binge,
+    /// «В фокусе недели».
+    Focus,
+    /// «За пределами популярного».
+    Hidden,
+    /// «Что посмотреть на выходных».
+    Weekend,
 }
 
 pub(super) struct Snapshot {
@@ -37,24 +43,38 @@ pub(super) enum Check {
 }
 
 impl EditorialRubric {
-    pub(super) const ALL: &[Self] = &[Self::Binge];
+    pub(super) const ALL: &[Self] = &[Self::Binge, Self::Focus, Self::Hidden, Self::Weekend];
     pub(super) fn codes() -> Vec<&'static str> {
         Self::ALL.iter().map(|r| r.code()).collect()
     }
     pub(super) fn code(self) -> &'static str {
         match self {
             Self::Binge => "binge",
+            Self::Focus => "focus",
+            Self::Hidden => "hidden",
+            Self::Weekend => "weekend",
         }
     }
     pub(super) fn topic(self) -> &'static str {
         match self {
             Self::Binge => "Залпом",
+            Self::Focus => "В фокусе недели",
+            Self::Hidden => "За пределами популярного",
+            Self::Weekend => "На выходных",
         }
     }
     // Начало проверки каталога и час публикации по Москве.
     pub(super) fn hours(self) -> (u32, u32) {
         match self {
             Self::Binge => (13, 16),
+            Self::Focus | Self::Hidden | Self::Weekend => (12, 19),
+        }
+    }
+    /// Необязательные действия модератора: `rewrite` — новая реплика, `reselect` — другой набор тайтлов на тот же день.
+    pub(super) fn actions(self) -> &'static [&'static str] {
+        match self {
+            Self::Binge | Self::Focus => &["rewrite"],
+            Self::Hidden | Self::Weekend => &["rewrite", "reselect"],
         }
     }
     pub(super) async fn collect(
@@ -65,6 +85,9 @@ impl EditorialRubric {
     ) -> Result<Option<Snapshot>, sqlx::Error> {
         match self {
             Self::Binge => binge::collect(conn, day, target).await,
+            Self::Focus => focus::collect(conn, day).await,
+            Self::Hidden => picks::hidden(conn, day, target).await,
+            Self::Weekend => picks::weekend(conn, day, target).await,
         }
     }
     pub(super) async fn prepare(
@@ -77,6 +100,8 @@ impl EditorialRubric {
     ) -> anyhow::Result<Edition> {
         match self {
             Self::Binge => binge::prepare(db, llm, bin, site, job).await,
+            Self::Focus => focus::prepare(db, llm, bin, site, job).await,
+            Self::Hidden | Self::Weekend => picks::prepare(db, llm, bin, site, job).await,
         }
     }
     pub(super) async fn recheck(
@@ -86,6 +111,8 @@ impl EditorialRubric {
     ) -> Result<Check, sqlx::Error> {
         match self {
             Self::Binge => binge::recheck(conn, id).await,
+            Self::Focus => focus::recheck(conn, id).await,
+            Self::Hidden | Self::Weekend => picks::recheck(conn, id).await,
         }
     }
 }

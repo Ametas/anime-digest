@@ -73,7 +73,9 @@ export function GeneratePanel({ rubric }: { rubric: Rubric }) {
   const [day, setDay] = useState('');
   const [test, setTest] = useState(true);
   const conflict = run.error instanceof ApiError && run.error.status === 409
-    ? run.error.code === 'editorial_already_exists' ? 'alreadyExists' : test && !day ? 'emptyCatalog' : test ? 'emptyDay' : 'emptyDraft'
+    ? run.error.code === 'editorial_already_exists' ? 'alreadyExists'
+      : rubric !== 'binge' ? `none.${rubric}`
+        : test && !day ? 'emptyCatalog' : test ? 'emptyDay' : 'emptyDraft'
     : null;
   const submit = () => {
     if (busy) return;
@@ -92,7 +94,7 @@ export function GeneratePanel({ rubric }: { rubric: Rubric }) {
         <Switch aria-label={t('editorial.generate.testLabel')} disabled={run.isPending} checked={test} onCheckedChange={(checked) => { run.reset(); setTest(checked); }} />
         <span>{t('editorial.generate.testLabel')}</span>
       </div>
-      <p className={styles.hint} role="status">{t(test ? 'editorial.generate.testHint' : 'editorial.generate.draftHint')}</p>
+      <p className={styles.hint} role="status">{t(test ? 'editorial.generate.testHint' : 'editorial.generate.draftHint')}{test && rubric === 'binge' && ` ${t('editorial.generate.exampleHint')}`}</p>
       {conflict && <p className={styles.warn} role="alert">{t(`editorial.generate.${conflict}`)}</p>}
       {!test && !conflict && <p className={styles.warn} role="alert">{t('editorial.generate.todayOnly')}</p>}
     </Panel>

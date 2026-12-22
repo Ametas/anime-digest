@@ -41,7 +41,7 @@ const MAX_NOTE_CHARS: usize = 500;
 
 /// Следующее состояние очереди по действию модератора.
 ///
-/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`.
+/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`, `reselect`.
 pub fn decision(
     state: EditorialState,
     action: &str,
@@ -56,11 +56,11 @@ pub fn decision(
         (Waiting, "approve") => Some(Approved),
         (Waiting, "publish") => Some(PublishReady),
         (Waiting, "reject") => Some(Rejected),
-        (Waiting, "author" | "rewrite") => Some(Queued),
+        (Waiting, "author" | "rewrite" | "reselect") => Some(Queued),
         // Одобренный набор: отмена или новая версия аннулируют одобрение, можно опубликовать сразу.
         (Approved, "reject") => Some(Rejected),
         (Approved, "publish") => Some(PublishReady),
-        (Approved, "author" | "rewrite") => Some(Queued),
+        (Approved, "author" | "rewrite" | "reselect") => Some(Queued),
         _ => None,
     }
 }
@@ -149,7 +149,9 @@ mod tests {
         Superseded,
         Expired,
     ];
-    const ACTIONS: [&str; 6] = ["approve", "publish", "reject", "author", "rewrite", "bogus"];
+    const ACTIONS: [&str; 7] = [
+        "approve", "publish", "reject", "author", "rewrite", "reselect", "bogus",
+    ];
 
     fn check_decision(
         table: &[(EditorialState, &str, Option<EditorialState>)],
@@ -185,10 +187,12 @@ mod tests {
             (Waiting, "reject", Some(Rejected)),
             (Waiting, "author", Some(Queued)),
             (Waiting, "rewrite", Some(Queued)),
+            (Waiting, "reselect", Some(Queued)),
             (Approved, "reject", Some(Rejected)),
             (Approved, "publish", Some(PublishReady)),
             (Approved, "author", Some(Queued)),
             (Approved, "rewrite", Some(Queued)),
+            (Approved, "reselect", Some(Queued)),
         ];
         let live = check_decision(&table, false);
         let test = check_decision(&table, true);
@@ -218,7 +222,7 @@ mod tests {
             );
         }
         // Заметка разрешена только для rewrite: у остальных действий она должна быть пустой.
-        for action in ["approve", "publish", "reject", "author"] {
+        for action in ["approve", "publish", "reject", "author", "reselect"] {
             assert_eq!(
                 decision(Waiting, action, "заметка", false),
                 None,

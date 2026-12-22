@@ -4,6 +4,7 @@ use crate::services::{
     catalog::{excerpt, public::page, slug::slug},
     channel_voice::{escape, signature},
 };
+use chrono::Datelike;
 
 /// Колонки [`Title`] для тайтла с псевдонимом `t`.
 macro_rules! editorial_title_cols {
@@ -44,6 +45,108 @@ pub(super) struct Title {
     #[serde(default)]
     #[sqlx(default)]
     pub example: bool,
+    #[serde(default)]
+    #[sqlx(flatten)]
+    pub event: Event,
+}
+
+/// Премьера или финал в ближайшие дни (рубрика «В фокусе недели»); у остальных рубрик пусто.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
+pub(super) struct Event {
+    #[sqlx(default)]
+    pub day: Option<NaiveDate>,
+    #[sqlx(default)]
+    pub premiere: bool,
+}
+
+impl Event {
+    /// «Премьера в четверг, 25 декабря».
+    fn label(&self) -> Option<String> {
+        const DAYS: [&str; 7] = [
+            "в понедельник",
+            "во вторник",
+            "в среду",
+            "в четверг",
+            "в пятницу",
+            "в субботу",
+            "в воскресенье",
+        ];
+        const MONTHS: [&str; 12] = [
+            "января",
+            "февраля",
+            "марта",
+            "апреля",
+            "мая",
+            "июня",
+            "июля",
+            "августа",
+            "сентября",
+            "октября",
+            "ноября",
+            "декабря",
+        ];
+        let day = self.day?;
+        Some(format!(
+            "{} {}, {} {}",
+            if self.premiere {
+                "Премьера"
+            } else {
+                "Финал"
+            },
+            DAYS[day.weekday().num_days_from_monday() as usize],
+            day.day(),
+            MONTHS[day.month0() as usize]
+        ))
+    }
+}
+
+/// Снимок выпуска в `editorial_posts.facts`. До появления тем это был просто список тайтлов — читаем оба вида.
+#[derive(Serialize)]
+pub(super) struct Facts {
+    pub theme: Option<String>,
+    pub titles: Vec<Title>,
+}
+
+impl Facts {
+    pub fn read(raw: &serde_json::Value) -> Result<Self, serde_json::Error> {
+        Ok(Self {
+            theme: raw["theme"].as_str().map(str::to_owned),
+            titles: Vec::deserialize(raw.get("titles").unwrap_or(raw))?,
+        })
+    }
+
+    /// Снимок выпуска из базы; нечитаемый считается пустым, и выпуск снимается.
+    pub async fn load(conn: &mut PgConnection, id: i64) -> Result<Self, sqlx::Error> {
+        let raw: serde_json::Value =
+            sqlx::query_scalar("select facts from hub.editorial_posts where id=$1")
+                .bind(id)
+                .fetch_one(conn)
+                .await?;
+        Ok(Self::read(&raw).unwrap_or(Self {
+            theme: None,
+            titles: vec![],
+        }))
+    }
+
+    pub fn ids(&self) -> Vec<i64> {
+        self.titles.iter().map(|t| t.id).collect()
+    }
+
+    /// Сверка снимка: `ok` — факты тайтла по-прежнему верны.
+    pub fn keep(self, ok: impl Fn(&Title) -> bool) -> rubric::Check {
+        let theme = self.theme;
+        let (titles, lost): (Vec<_>, Vec<_>) = self.titles.into_iter().partition(ok);
+        if titles.is_empty() {
+            rubric::Check::Invalid
+        } else if lost.is_empty() {
+            rubric::Check::Valid
+        } else {
+            rubric::Check::Shrunk {
+                facts: serde_json::json!(Facts { theme, titles }),
+                lost: lost.into_iter().map(|t| (t.id, t.name)).collect(),
+            }
+        }
+    }
 }
 
 impl Title {
@@ -55,7 +158,7 @@ impl Title {
 
     /// Строка фактов: жанры, год, объём, оценка — только то, что известно.
     fn line(&self, with_year: bool) -> String {
-        let mut parts = Vec::new();
+        let mut parts: Vec<String> = self.event.label().into_iter().collect();
         if !self.genres.is_empty() {
             parts.push(self.genres.join(", "));
         }
@@ -102,8 +205,25 @@ fn duration(minutes: i64) -> String {
     }
 }
 
+pub(super) fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// Жанры всех тайтлов без повторов, через запятую.
+pub(super) fn genres(titles: &[Title]) -> String {
+    let all: std::collections::BTreeSet<&str> = titles
+        .iter()
+        .flat_map(|t| t.genres.iter().map(String::as_str))
+        .collect();
+    all.into_iter().collect::<Vec<_>>().join(", ")
+}
+
 /// Снимок для очереди: описание укорачиваем сразу, чтобы не хранить его целиком.
-pub(super) fn snapshot(mut titles: Vec<Title>) -> Option<rubric::Snapshot> {
+pub(super) fn snapshot(theme: Option<&str>, mut titles: Vec<Title>) -> Option<rubric::Snapshot> {
     for t in &mut titles {
         t.about = t
             .about
@@ -113,32 +233,10 @@ pub(super) fn snapshot(mut titles: Vec<Title>) -> Option<rubric::Snapshot> {
     }
     (!titles.is_empty()).then(|| rubric::Snapshot {
         ids: titles.iter().map(|t| t.id).collect(),
-        facts: serde_json::json!(titles),
-    })
-}
-
-/// Сверка снимка: `ok` — тайтлы, факты которых по-прежнему верны.
-pub(super) async fn recheck(
-    conn: &mut PgConnection,
-    id: i64,
-    ok: &[i64],
-) -> Result<rubric::Check, sqlx::Error> {
-    let facts: serde_json::Value =
-        sqlx::query_scalar("select facts from hub.editorial_posts where id=$1")
-            .bind(id)
-            .fetch_one(conn)
-            .await?;
-    let titles = Vec::<Title>::deserialize(facts).unwrap_or_default();
-    let (kept, lost): (Vec<_>, Vec<_>) = titles.into_iter().partition(|t| ok.contains(&t.id));
-    Ok(if kept.is_empty() {
-        rubric::Check::Invalid
-    } else if lost.is_empty() {
-        rubric::Check::Valid
-    } else {
-        rubric::Check::Shrunk {
-            facts: serde_json::json!(kept),
-            lost: lost.into_iter().map(|t| (t.id, t.name)).collect(),
-        }
+        facts: serde_json::json!(Facts {
+            theme: theme.map(str::to_owned),
+            titles,
+        }),
     })
 }
 
@@ -228,7 +326,45 @@ pub(super) mod tests {
             about: Some("Учёный шлёт письма в прошлое.".into()),
             genres: vec!["Драма".into(), "Фантастика".into()],
             example: false,
+            event: Event::default(),
         }
+    }
+
+    #[test]
+    fn an_event_opens_the_line_and_a_moved_one_is_dropped() {
+        let mut t = title("Т");
+        t.event = Event {
+            day: NaiveDate::from_ymd_opt(2026, 12, 22),
+            premiere: true,
+        };
+        assert!(
+            t.line(false)
+                .starts_with("Премьера во вторник, 22 декабря · Драма")
+        );
+        t.event.premiere = false;
+        assert!(t.line(false).starts_with("Финал во вторник"));
+    }
+
+    #[test]
+    fn the_snapshot_keeps_its_theme_when_a_title_is_lost() {
+        let mut second = title("Второй");
+        second.id = 2;
+        let raw = snapshot(Some("think"), vec![title("Первый"), second])
+            .unwrap()
+            .facts;
+        let rubric::Check::Shrunk { facts, lost } = Facts::read(&raw).unwrap().keep(|t| t.id == 2)
+        else {
+            panic!("a title must be lost");
+        };
+        assert_eq!(lost, [(1, "Первый".to_owned())]);
+        let left = Facts::read(&facts).unwrap();
+        assert_eq!(
+            (left.theme.as_deref(), left.ids()),
+            (Some("think"), vec![2])
+        );
+        // список без темы — снимок до миграции 0064
+        let old = serde_json::json!([{"id":7,"name":"Т","episodes":3,"duration":24,"poster":null}]);
+        assert_eq!(Facts::read(&old).unwrap().ids(), [7]);
     }
 
     #[test]

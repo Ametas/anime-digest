@@ -1672,7 +1672,7 @@ export interface components {
             test: boolean;
         };
         /** @enum {string} */
-        EditorialRubric: "binge";
+        EditorialRubric: "binge" | "focus" | "hidden" | "weekend";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
