@@ -18,3 +18,13 @@ export const Default: Story = {
     </FormGrid>
   ),
 };
+
+/** Длинное поле и пояснение под сеткой на всю ширину. */
+export const WithBelow: Story = {
+  render: () => (
+    <FormGrid actions={<Button type="submit" variant="fill">Сохранить</Button>} below={<Field multiline label="Список" />}>
+      <Field label="Название" />
+      <Field label="Адрес" />
+    </FormGrid>
+  ),
+};
