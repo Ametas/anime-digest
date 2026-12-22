@@ -932,3 +932,51 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
     };
     assert_ne!(persona(&first[0]), persona(&second[0]));
 }
+
+/// Выпуск не ждёт, пока модель придумывает темы про запас.
+#[sqlx::test]
+async fn a_slow_topic_search_does_not_hold_editions(db: PgPool) {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply("[]").slow(std::time::Duration::from_secs(40))],
+    );
+    let llm = model(&db, &mock, "thoughts").await;
+    sqlx::query("update hub.editorial_rubrics set topics_wanted=true where code='thoughts'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let sources = research(&mock).await;
+    let worker = tokio::spawn(run(db.clone(), llm, None, None, sources));
+    let wait = |sql: &'static str| {
+        let db = db.clone();
+        async move {
+            for _ in 0..200 {
+                if sqlx::query_scalar::<_, bool>(sql)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap()
+                {
+                    return true;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            false
+        }
+    };
+    // поиск тем начался и занял модель
+    assert!(
+        wait("select not topics_wanted from hub.editorial_rubrics where code='thoughts'").await
+    );
+    shelf(&db, "action", 200..210, 7.5, 1000).await;
+    let body = EditorialGenerate {
+        test: true,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Hidden, "admin", body, None)
+        .await
+        .unwrap();
+    // обложки в тестовом окружении может не быть: важно, что до выпуска дошла очередь
+    assert!(wait("select bool_and(state in ('ready','failed')) from hub.editorial_versions").await);
+    worker.abort();
+}

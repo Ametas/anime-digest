@@ -48,7 +48,7 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
 		log: rt.Log,
 	}
-	app := &botrun.App{Options: b.options, Events: b.handleEvent}
+	app := &botrun.App{Options: b.options, Events: b.handleEvent, Unlisted: true}
 	if err := attachDigest(rt, app); err != nil {
 		return nil, err
 	}

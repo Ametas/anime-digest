@@ -8,6 +8,7 @@ use chrono::Timelike;
 
 /// Сколько раз за день автосбор может начать выпуск заново, если предыдущий не вышел.
 const AUTO_TRIES: i64 = 3;
+const QUEUE: &str = "editorial_queue";
 
 /// `site` — публичный адрес сайта для ссылок на тайтлы (`https://host`); без него посты выходят без ссылок.
 pub async fn run(
@@ -17,20 +18,40 @@ pub async fn run(
     site: Option<String>,
     research: Research,
 ) {
-    let mut kit = Kit::new(site);
-    kit.research = Some(research);
-    channel_runtime::run(db, llm, kit, channel, "editorial_queue", refresh, prepare).await
+    // Запас тем пополняется отдельно: модель и Википедия отвечают минутами, а выпуск, который ждёт человек, стоять за ними не должен.
+    let mut stock = Kit::new(None);
+    stock.research = Some(research);
+    tokio::join!(
+        channel_runtime::run(
+            db.clone(),
+            llm.clone(),
+            Kit::new(site),
+            channel,
+            QUEUE,
+            refresh,
+            prepare
+        ),
+        channel_runtime::run(
+            db,
+            llm,
+            stock,
+            channel,
+            QUEUE,
+            async |_, _, _| Ok(()),
+            restock
+        ),
+    );
 }
 
 async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
-    let busy = prepare_one(db, llm, kit.bin, kit.site.as_deref()).await?;
-    if !busy {
-        // запас тем пополняем, когда выпусков в очереди нет
-        if let Some(research) = &kit.research {
-            replenish(db, llm, research).await?;
-        }
+    prepare_one(db, llm, kit.bin, kit.site.as_deref()).await
+}
+
+async fn restock(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
+    if let Some(research) = &kit.research {
+        replenish(db, llm, research).await?;
     }
-    Ok(busy)
+    Ok(false)
 }
 
 pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> anyhow::Result<()> {
@@ -260,6 +281,7 @@ pub async fn prepare_one(
         job.echo = channel_memory::echo(db, author, job.day).await?;
     }
     let mut loss = Loss::Preparation;
+    let started = std::time::Instant::now();
     let edition = job
         .rubric
         .prepare(db, llm, bin, site, &job)
@@ -272,6 +294,14 @@ pub async fn prepare_one(
             Edition::default()
         });
     let ready = edition.cover.is_some();
+    let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    tracing::info!(
+        id = job.id,
+        rubric = job.rubric.code(),
+        ready,
+        ms,
+        "editorial edition prepared"
+    );
     // модель решает сама: ответом считаем только текст, где коллега назван
     let said = edition.remark.as_deref().or(edition.essay.as_deref());
     let echo = job
