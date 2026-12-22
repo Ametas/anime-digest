@@ -6,6 +6,7 @@ use super::{
     topics::{self, EditorialTopic},
     *,
 };
+use crate::services::channel_posts::still_posted;
 use crate::services::channel_voice::{Essay, Memory, escape, signature};
 
 /// Меньше голосов — итогов нет, проценты ничего не значат.
@@ -97,14 +98,16 @@ pub(super) async fn collect_recap(
         Option<Vec<i32>>,
     );
     let test = !target.live();
-    let source: Option<Source> = sqlx::query_as(
+    let source: Option<Source> = sqlx::query_as(concat!(
         "select p.id,p.facts,v.author,v.caption,v.message_id,p.poll_id,p.votes
         from hub.editorial_posts p join hub.editorial_versions v using(id)
-        where p.rubric='thoughts' and p.channel is not null and v.state='published' and p.day between $1::date-6 and $1
+        where p.rubric='thoughts' and p.channel is not null and v.state='published' and p.day between $1::date-6 and $1 and ",
+        still_posted!("p.channel", "v.message_id"),
+        "
         and ($2 or (p.poll_id is not null and not exists(select from hub.editorial_posts r
              where r.rubric='recap' and r.channel is not null and r.closed_at is null and (r.facts->>'post')::bigint=p.id)))
         order by p.day desc limit 1",
-    )
+    ))
     .bind(day)
     .bind(test)
     .fetch_optional(&mut *conn)

@@ -1,6 +1,6 @@
 //! Память редакции: о чём недавно писали коллеги. Маскот может подколоть коллегу или дополнить его, а пост тогда выходит ответом на
 //! исходный. Общая для утреннего дайджеста и рубрик. Берём только опубликованное: отклонённого черновика читатель не видел.
-use crate::services::{catalog::excerpt, editorial::EditorialRubric};
+use crate::services::{catalog::excerpt, channel_posts::still_posted, editorial::EditorialRubric};
 use anime_mascots::{Mascot, relations};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -33,21 +33,25 @@ pub(super) async fn echo(
     day: NaiveDate,
 ) -> Result<Option<Echo>, sqlx::Error> {
     type Row = (String, i32, String, NaiveDate, String, bool);
-    let row: Option<Row> = sqlx::query_as(
+    let row: Option<Row> = sqlx::query_as(concat!(
         "with said as (
            select p.day,v.started_at as at,v.author,p.rubric,v.caption as text,v.message_id,v.echo
            from hub.editorial_versions v join hub.editorial_posts p using(id)
-           where v.state='published' and p.channel is not null and v.message_id is not null
+           where v.state='published' and p.channel is not null and v.message_id is not null and ",
+        still_posted!("p.channel", "v.message_id"),
+        "
            union all
            select day,coalesce(finished_at,checked_at),author,'digest',remark,message_id,echo
-           from hub.channel_digest where channel is not null and message_id is not null and remark is not null
+           from hub.channel_digest where channel is not null and message_id is not null and remark is not null and ",
+        still_posted!("channel_digest.channel", "channel_digest.message_id"),
+        "
          ), fresh as (select * from said where day between $2::date-$3::int and $2)
          select author,message_id,rubric,day,text,coalesce(echo->>'author'=$4,false) as about_me from fresh f
          where author<>$1 and not exists(select from fresh e where (e.echo->>'message_id')::int=f.message_id)
          and (select echo is null from fresh order by at desc nulls last limit 1)
          and (select count(*) from fresh where echo is not null)<$5
          order by about_me desc,at desc nulls last limit 1",
-    )
+    ))
     .bind(me.name())
     .bind(day)
     .bind(DAYS)

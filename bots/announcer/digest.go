@@ -48,6 +48,7 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	// Одно событие будит обработчик всей очереди. Повтор безопасен благодаря захвату в API.
 	var client *bot.Bot
 	app.Attached = func(tg *bot.Bot) { client = tg }
+	d.attachChannel(app)
 	d.attachEditorial(app, func() *bot.Bot { return client })
 	app.Extra = append(app.Extra, botrun.Consumer{
 		Stream: config.Get("DIGEST_EVENTS_STREAM", "events.digest"), Broadcast: true,

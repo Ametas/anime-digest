@@ -15,7 +15,7 @@ fn today() -> NaiveDate {
     (Utc::now() + Duration::hours(3)).date_naive()
 }
 /// Опубликованный пост рубрики: сколько дней назад, автор, текст и сообщение.
-async fn published(
+pub async fn published(
     db: &PgPool,
     days: i32,
     author: &str,
@@ -40,7 +40,7 @@ async fn published(
     .unwrap();
 }
 /// Собирает «Мысли вслух» от лица Рэй с заданным ответом модели.
-async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
+pub async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
     let mock = Mock::start().await;
     mock.on("POST /v1/chat/completions", vec![reply(text)]);
     let llm = model(db, &mock, "thoughts").await;
@@ -71,7 +71,7 @@ async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
         .unwrap_or_else(|| panic!("no task for {text}"));
     (task, body)
 }
-const PLAIN: &str = "Я сравнила оба подхода и составила таблицу. Выводы неутешительны: победителя нет, есть только привычка и немного упрямства.";
+pub const PLAIN: &str = "Я сравнила оба подхода и составила таблицу. Выводы неутешительны: победителя нет, есть только привычка и немного упрямства.";
 const TEASE: &str = "Кай вчера пообещал посмотреть всё залпом. Восклицательных знаков было больше, чем плана. Я составила план за него, пусть попробует.";
 
 #[sqlx::test]
@@ -185,7 +185,7 @@ fn clock(time: &str) -> DateTime<Utc> {
     format!("{}T{time}:00+03:00", today()).parse().unwrap()
 }
 /// Готовый к проверке утренний выпуск на сегодня.
-async fn morning(db: &PgPool) -> i64 {
+pub async fn morning(db: &PgPool) -> i64 {
     channel_digest::save(db, "test", DigestSettings { enabled: true })
         .await
         .unwrap();

@@ -1373,6 +1373,79 @@ type Capabilities struct {
 	UserLists          bool `json:"user_lists"`
 }
 
+// ChannelFeed defines model for ChannelFeed.
+type ChannelFeed struct {
+	Digest *ChannelPost `json:"digest"`
+
+	// Next Номер для следующей страницы; пусто — постов больше нет.
+	Next  *int32        `json:"next"`
+	Posts []ChannelPost `json:"posts"`
+}
+
+// ChannelPost defines model for ChannelPost.
+type ChannelPost struct {
+	Author *Mascot `json:"author"`
+
+	// Id Номер сообщения в канале.
+	Id       int32            `json:"id"`
+	PostedAt time.Time        `json:"posted_at"`
+	Rubric   *EditorialRubric `json:"rubric"`
+
+	// Text Простой текст, абзацы разделены пустой строкой.
+	Text  string  `json:"text"`
+	Title *string `json:"title"`
+
+	// Titles Тайтлы поста, которые есть в каталоге.
+	Titles []TitleBrief `json:"titles"`
+
+	// Url Ссылка на пост в Telegram.
+	Url string `json:"url"`
+}
+
+// ChannelRemoval defines model for ChannelRemoval.
+type ChannelRemoval struct {
+	MessageId int32 `json:"message_id"`
+
+	// PollId Опрос, отправленный вслед за постом.
+	PollId *int32 `json:"poll_id"`
+}
+
+// ChannelSeen Пост, который человек написал или поправил в канале.
+type ChannelSeen struct {
+	// Buttons У поста есть кнопки: проверять его нельзя, проверка бы их стёрла.
+	Buttons   bool      `json:"buttons"`
+	MessageId int32     `json:"message_id"`
+	PostedAt  time.Time `json:"posted_at"`
+	Text      string    `json:"text"`
+}
+
+// ChannelSync Обмен с ботом: что он узнал о канале и что ему сделать дальше.
+type ChannelSync struct {
+	Channel int64 `json:"channel"`
+
+	// Claim Выдать следующую порцию.
+	Claim *bool `json:"claim,omitempty"`
+
+	// Gone Этих постов в канале больше нет.
+	Gone *[]int32 `json:"gone,omitempty"`
+
+	// Refused Эти посты Telegram удалить не разрешил.
+	Refused *[]int32       `json:"refused,omitempty"`
+	Seen    *[]ChannelSeen `json:"seen,omitempty"`
+
+	// Username Имя публичного канала без `@`; пустая строка — канал закрытый.
+	Username *string `json:"username"`
+}
+
+// ChannelWork defines model for ChannelWork.
+type ChannelWork struct {
+	// Check Проверить, на месте ли посты.
+	Check []int32 `json:"check"`
+
+	// Remove Удалить из канала.
+	Remove []ChannelRemoval `json:"remove"`
+}
+
 // CoWatchStatus defines model for CoWatchStatus.
 type CoWatchStatus struct {
 	Failed int64 `json:"failed"`
@@ -1774,6 +1847,12 @@ type EditorialPost struct {
 	CreatedAt time.Time          `json:"created_at"`
 	Day       openapi_types.Date `json:"day"`
 
+	// Deletable Пост есть в канале, и его можно оттуда удалить.
+	Deletable bool `json:"deletable"`
+
+	// Deleted Поста в канале больше нет.
+	Deleted bool `json:"deleted"`
+
 	// Elapsed Сколько секунд идёт подготовка; пусто — не готовится.
 	Elapsed *int32 `json:"elapsed"`
 
@@ -1792,11 +1871,20 @@ type EditorialPost struct {
 	Reason *string `json:"reason"`
 
 	// Removable Версию ещё можно убрать из очереди.
-	Removable bool             `json:"removable"`
-	Revision  int32            `json:"revision"`
-	Rubric    *EditorialRubric `json:"rubric"`
-	State     EditorialState   `json:"state"`
-	Test      bool             `json:"test"`
+	Removable bool `json:"removable"`
+
+	// Removal Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил.
+	Removal  *string          `json:"removal"`
+	Revision int32            `json:"revision"`
+	Rubric   *EditorialRubric `json:"rubric"`
+	State    EditorialState   `json:"state"`
+	Test     bool             `json:"test"`
+}
+
+// EditorialRemoval defines model for EditorialRemoval.
+type EditorialRemoval struct {
+	// MessageId Номер сообщения в канале.
+	MessageId int32 `json:"message_id"`
 }
 
 // EditorialReply defines model for EditorialReply.
@@ -5098,6 +5186,11 @@ type AdminEditorialPublishParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
 }
 
+// AdminEditorialRemoveParams defines parameters for AdminEditorialRemove.
+type AdminEditorialRemoveParams struct {
+	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
 // AdminEditorialTopicsParams defines parameters for AdminEditorialTopics.
 type AdminEditorialTopicsParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
@@ -5474,6 +5567,12 @@ type SearchPublicTitlesParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// SiteChannelParams defines parameters for SiteChannel.
+type SiteChannelParams struct {
+	// Before Посты старше этого номера (`next` предыдущей страницы).
+	Before *int32 `form:"before,omitempty" json:"before,omitempty"`
+}
+
 // SiteNewsParams defines parameters for SiteNews.
 type SiteNewsParams struct {
 	// Limit 1..=50, по умолчанию 20.
@@ -5551,6 +5650,9 @@ type AdminEditorialNoteJSONRequestBody = EditorialNote
 // AdminEditorialPublishJSONRequestBody defines body for AdminEditorialPublish for application/json ContentType.
 type AdminEditorialPublishJSONRequestBody = EditorialVersion
 
+// AdminEditorialRemoveJSONRequestBody defines body for AdminEditorialRemove for application/json ContentType.
+type AdminEditorialRemoveJSONRequestBody = EditorialRemoval
+
 // AdminEditorialTopicJSONRequestBody defines body for AdminEditorialTopic for application/json ContentType.
 type AdminEditorialTopicJSONRequestBody = EditorialTopicVerdict
 
@@ -5613,6 +5715,9 @@ type EditorialTopicJSONRequestBody = EditorialTopicRequest
 
 // EditorialVotesJSONRequestBody defines body for EditorialVotes for application/json ContentType.
 type EditorialVotesJSONRequestBody = EditorialVotes
+
+// ChannelSyncJSONRequestBody defines body for ChannelSync for application/json ContentType.
+type ChannelSyncJSONRequestBody = ChannelSync
 
 // TestEventJSONRequestBody defines body for TestEvent for application/json ContentType.
 type TestEventJSONRequestBody = TestEventRequest
@@ -6246,6 +6351,14 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	AdminEditorialPublish(ctx context.Context, params *AdminEditorialPublishParams, body AdminEditorialPublishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminEditorialRemoveWithBody performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request,
+	// with any type of body and a specified content type.
+	AdminEditorialRemoveWithBody(ctx context.Context, params *AdminEditorialRemoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialRemove performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6735,6 +6848,20 @@ type ClientInterface interface {
 	// EditorialVotes performs a POST /v1/channel/editorial/votes (the `EditorialVotes` operationId) request.
 	// Takes a body of the `application/json` content type.
 	EditorialVotes(ctx context.Context, body EditorialVotesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ChannelSyncWithBody Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+	ChannelSyncWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ChannelSync Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+	ChannelSync(ctx context.Context, body ChannelSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestEventWithBody Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -7658,6 +7785,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/site/appearance (the `Get` operationId).
 	Get(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SiteChannel Последние посты канала и свежий утренний дайджест.
+	//
+	// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
+	SiteChannel(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SiteNews Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 	//
@@ -8711,6 +8843,34 @@ func (c *Client) AdminEditorialPublishWithBody(ctx context.Context, params *Admi
 // Takes a body of the `application/json` content type.
 func (c *Client) AdminEditorialPublish(ctx context.Context, params *AdminEditorialPublishParams, body AdminEditorialPublishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialPublishRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialRemoveWithBody performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminEditorialRemoveWithBody(ctx context.Context, params *AdminEditorialRemoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialRemoveRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialRemove performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialRemoveRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10061,6 +10221,40 @@ func (c *Client) EditorialVotesWithBody(ctx context.Context, contentType string,
 // Takes a body of the `application/json` content type.
 func (c *Client) EditorialVotes(ctx context.Context, body EditorialVotesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEditorialVotesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ChannelSyncWithBody Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+func (c *Client) ChannelSyncWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewChannelSyncRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ChannelSync Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+func (c *Client) ChannelSync(ctx context.Context, body ChannelSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewChannelSyncRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12444,6 +12638,21 @@ func (c *Client) Get(ctx context.Context, reqEditors ...RequestEditorFn) (*http.
 	return c.Client.Do(req)
 }
 
+// SiteChannel Последние посты канала и свежий утренний дайджест.
+//
+// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
+func (c *Client) SiteChannel(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteChannelRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SiteNews Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 //
 // Corresponds with GET /v1/site/news (the `SiteNews` operationId).
@@ -14337,6 +14546,73 @@ func NewAdminEditorialPublishRequestWithBody(server string, params *AdminEditori
 	}
 
 	operationPath := "/v1/admin/editorial/publish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Rubric != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rubric", *params.Rubric, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminEditorialRemoveRequest calls the generic AdminEditorialRemove builder with application/json body
+func NewAdminEditorialRemoveRequest(server string, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminEditorialRemoveRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAdminEditorialRemoveRequestWithBody constructs an http.Request for the AdminEditorialRemove method, with any body, and a specified content type
+func NewAdminEditorialRemoveRequestWithBody(server string, params *AdminEditorialRemoveParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/remove"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17320,6 +17596,46 @@ func NewEditorialVotesRequestWithBody(server string, contentType string, body io
 	}
 
 	operationPath := "/v1/channel/editorial/votes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewChannelSyncRequest calls the generic ChannelSync builder with application/json body
+func NewChannelSyncRequest(server string, body ChannelSyncJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewChannelSyncRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewChannelSyncRequestWithBody constructs an http.Request for the ChannelSync method, with any body, and a specified content type
+func NewChannelSyncRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/channel/posts"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21913,6 +22229,60 @@ func NewGetRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSiteChannelRequest constructs an http.Request for the SiteChannel method
+func NewSiteChannelRequest(server string, params *SiteChannelParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/channel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSiteNewsRequest constructs an http.Request for the SiteNews method
 func NewSiteNewsRequest(server string, params *SiteNewsParams) (*http.Request, error) {
 	var err error
@@ -22557,6 +22927,16 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	AdminEditorialPublishWithResponse(ctx context.Context, params *AdminEditorialPublishParams, body AdminEditorialPublishJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialPublishResponse, error)
 
+	// AdminEditorialRemoveWithBodyWithResponse performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialRemoveWithBodyWithResponse(ctx context.Context, params *AdminEditorialRemoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialRemoveResponse, error)
+
+	// AdminEditorialRemoveWithResponse performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminEditorialRemoveWithResponse(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialRemoveResponse, error)
+
 	// AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -23146,6 +23526,20 @@ type ClientWithResponsesInterface interface {
 	// EditorialVotesWithResponse performs a POST /v1/channel/editorial/votes (the `EditorialVotes` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	EditorialVotesWithResponse(ctx context.Context, body EditorialVotesJSONRequestBody, reqEditors ...RequestEditorFn) (*EditorialVotesResponse, error)
+
+	// ChannelSyncWithBodyWithResponse Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+	ChannelSyncWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChannelSyncResponse, error)
+
+	// ChannelSyncWithResponse Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+	ChannelSyncWithResponse(ctx context.Context, body ChannelSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*ChannelSyncResponse, error)
 
 	// TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
 	//
@@ -24219,6 +24613,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/site/appearance (the `Get` operationId).
 	GetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetResponse, error)
+
+	// SiteChannelWithResponse Последние посты канала и свежий утренний дайджест.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
+	SiteChannelWithResponse(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*SiteChannelResponse, error)
 
 	// SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 	//
@@ -26723,6 +27124,61 @@ func (r AdminEditorialPublishResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialPublishResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialRemoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialRemoveResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialRemoveResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminEditorialRemoveResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialRemoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialRemoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialRemoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialRemoveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30270,6 +30726,54 @@ func (r EditorialVotesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EditorialVotesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ChannelSyncResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChannelWork
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ChannelSyncResponse) GetJSON200() *ChannelWork {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ChannelSyncResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ChannelSyncResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ChannelSyncResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ChannelSyncResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ChannelSyncResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36024,6 +36528,54 @@ func (r GetResponse) ContentType() string {
 	return ""
 }
 
+type SiteChannelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChannelFeed
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteChannelResponse) GetJSON200() *ChannelFeed {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteChannelResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteChannelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteChannelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SiteNewsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37036,6 +37588,28 @@ func (c *ClientWithResponses) AdminEditorialPublishWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseAdminEditorialPublishResponse(rsp)
+}
+
+// AdminEditorialRemoveWithBodyWithResponse performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialRemoveWithBodyWithResponse(ctx context.Context, params *AdminEditorialRemoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialRemoveResponse, error) {
+	rsp, err := c.AdminEditorialRemoveWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialRemoveResponse(rsp)
+}
+
+// AdminEditorialRemoveWithResponse performs a POST /v1/admin/editorial/remove (the `AdminEditorialRemove` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialRemoveWithResponse(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialRemoveResponse, error) {
+	rsp, err := c.AdminEditorialRemove(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialRemoveResponse(rsp)
 }
 
 // AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
@@ -38142,6 +38716,32 @@ func (c *ClientWithResponses) EditorialVotesWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseEditorialVotesResponse(rsp)
+}
+
+// ChannelSyncWithBodyWithResponse Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+func (c *ClientWithResponses) ChannelSyncWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChannelSyncResponse, error) {
+	rsp, err := c.ChannelSyncWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseChannelSyncResponse(rsp)
+}
+
+// ChannelSyncWithResponse Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/channel/posts (the `ChannelSync` operationId).
+func (c *ClientWithResponses) ChannelSyncWithResponse(ctx context.Context, body ChannelSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*ChannelSyncResponse, error) {
+	rsp, err := c.ChannelSync(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseChannelSyncResponse(rsp)
 }
 
 // TestEventWithBodyWithResponse Кладёт тестовое событие в адресный Redis Stream `events` (проверка цепочки API → бот).
@@ -40087,6 +40687,19 @@ func (c *ClientWithResponses) GetWithResponse(ctx context.Context, reqEditors ..
 	return ParseGetResponse(rsp)
 }
 
+// SiteChannelWithResponse Последние посты канала и свежий утренний дайджест.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
+func (c *ClientWithResponses) SiteChannelWithResponse(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*SiteChannelResponse, error) {
+	rsp, err := c.SiteChannel(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteChannelResponse(rsp)
+}
+
 // SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -41914,6 +42527,46 @@ func ParseAdminEditorialPublishResponse(rsp *http.Response) (*AdminEditorialPubl
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialRemoveResponse parses an HTTP response from a AdminEditorialRemoveWithResponse call
+func ParseAdminEditorialRemoveResponse(rsp *http.Response) (*AdminEditorialRemoveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialRemoveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 
@@ -44503,6 +45156,39 @@ func ParseEditorialVotesResponse(rsp *http.Response) (*EditorialVotesResponse, e
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseChannelSyncResponse parses an HTTP response from a ChannelSyncWithResponse call
+func ParseChannelSyncResponse(rsp *http.Response) (*ChannelSyncResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ChannelSyncResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChannelWork
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest Problem
@@ -48606,6 +49292,39 @@ func ParseGetResponse(rsp *http.Response) (*GetResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Appearance
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteChannelResponse parses an HTTP response from a SiteChannelWithResponse call
+func ParseSiteChannelResponse(rsp *http.Response) (*SiteChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChannelFeed
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

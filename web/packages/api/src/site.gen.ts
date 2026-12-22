@@ -432,6 +432,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channel/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений. */
+        post: operations["channel_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/test": {
         parameters: {
             query?: never;
@@ -2122,6 +2139,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Последние посты канала и свежий утренний дайджест. */
+        get: operations["site_channel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/site/news": {
         parameters: {
             query?: never;
@@ -2463,6 +2497,72 @@ export interface components {
              */
             search_japanese_only: boolean;
             user_lists: boolean;
+        };
+        ChannelFeed: {
+            digest?: components["schemas"]["ChannelPost"] | null;
+            /**
+             * Format: int32
+             * @description Номер для следующей страницы; пусто — постов больше нет.
+             */
+            next?: number | null;
+            posts: components["schemas"]["ChannelPost"][];
+        };
+        ChannelPost: {
+            author?: components["schemas"]["Mascot"] | null;
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            id: number;
+            /** Format: date-time */
+            posted_at: string;
+            rubric?: components["schemas"]["EditorialRubric"] | null;
+            /** @description Простой текст, абзацы разделены пустой строкой. */
+            text: string;
+            title?: string | null;
+            /** @description Тайтлы поста, которые есть в каталоге. */
+            titles: components["schemas"]["TitleBrief"][];
+            /** @description Ссылка на пост в Telegram. */
+            url: string;
+        };
+        ChannelRemoval: {
+            /** Format: int32 */
+            message_id: number;
+            /**
+             * Format: int32
+             * @description Опрос, отправленный вслед за постом.
+             */
+            poll_id?: number | null;
+        };
+        /** @description Пост, который человек написал или поправил в канале. */
+        ChannelSeen: {
+            /** @description У поста есть кнопки: проверять его нельзя, проверка бы их стёрла. */
+            buttons: boolean;
+            /** Format: int32 */
+            message_id: number;
+            /** Format: date-time */
+            posted_at: string;
+            text: string;
+        };
+        /** @description Обмен с ботом: что он узнал о канале и что ему сделать дальше. */
+        ChannelSync: {
+            /** Format: int64 */
+            channel: number;
+            /** @description Выдать следующую порцию. */
+            claim?: boolean;
+            /** @description Этих постов в канале больше нет. */
+            gone?: number[];
+            /** @description Эти посты Telegram удалить не разрешил. */
+            refused?: number[];
+            seen?: components["schemas"]["ChannelSeen"][];
+            /** @description Имя публичного канала без `@`; пустая строка — канал закрытый. */
+            username?: string | null;
+        };
+        ChannelWork: {
+            /** @description Проверить, на месте ли посты. */
+            check: number[];
+            /** @description Удалить из канала. */
+            remove: components["schemas"]["ChannelRemoval"][];
         };
         CodeBody: {
             code: string;
@@ -5634,6 +5734,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    channel_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelSync"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelWork"];
                 };
             };
             403: {
@@ -9679,6 +9810,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Appearance"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_channel: {
+        parameters: {
+            query?: {
+                /** @description Посты старше этого номера (`next` предыдущей страницы). */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelFeed"];
                 };
             };
             401: {

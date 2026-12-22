@@ -19,6 +19,8 @@ function Writer({ post }: { post: EditorialPost }) {
 /** Номера дайджеста и рубрик независимы, поэтому одного id мало. */
 const same = (a: EditorialPost, b: EditorialPost) => a.id === b.id && a.revision === b.revision && a.rubric === b.rubric;
 
+const tone = (p: EditorialPost) => (p.deleted || p.removal === 'asked' ? 'off' : states[p.state]?.tone);
+
 /** История выпусков: выбранной рубрики (`posts`) или всего канала. */
 export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rubric: Rubric }) {
   const { t } = useTranslation('admin');
@@ -33,6 +35,8 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
   const [selected, setOpen] = useState<EditorialPost | null>(null);
   const open = posts.find((p) => selected && same(p, selected)) ?? selected;
   const stateLabel = (p: EditorialPost) => {
+    if (p.deleted) return t('editorial.remove.gone');
+    if (p.removal === 'asked') return t('editorial.remove.asked');
     if (p.reason === 'withdrawn') return t('editorial.withdraw.state');
     if (p.state === 'preparing' && p.model) return t('editorial.posts.writing', { n: p.elapsed ?? 0 });
     return t(`editorial.state.${p.state}`);
@@ -67,7 +71,7 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
           rows={rows.map((p) => ({
             key: `${p.rubric ?? 'digest'}-${p.id}-${p.revision}`,
             open: true,
-            dim: states[p.state]?.dim ?? false,
+            dim: p.deleted || (states[p.state]?.dim ?? false),
             cells: [
               <Cluster key="d">
                 {dayMonth(p.day)}
@@ -76,7 +80,7 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
               ...(whole ? [rubricLabel(p)] : []),
               t('editorial.posts.revN', { n: p.revision }),
               <Cluster key="s">
-                <Badge tone={states[p.state]?.tone}>{stateLabel(p)}</Badge>
+                <Badge tone={tone(p)}>{stateLabel(p)}</Badge>
                 {p.removable && <span className={styles.above}><PostActions post={p} rubric={p.rubric ?? rubric} /></span>}
               </Cluster>,
               p.author,
@@ -94,7 +98,7 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
         {open && (
           <div className={styles.post}>
             <p className={styles.meta}>
-              <Badge tone={states[open.state]?.tone}>{stateLabel(open)}</Badge>{' '}
+              <Badge tone={tone(open)}>{stateLabel(open)}</Badge>{' '}
               <Badge tone={open.test ? 'lav' : 'neutral'}>{t(open.test ? 'editorial.kind.test' : 'editorial.kind.draft')}</Badge>{' '}
               <Writer post={open} />
             </p>
@@ -102,7 +106,8 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
             <p className={styles.meta}>{t('editorial.post.by', { author: open.author, date: dateTime(open.created_at) })}</p>
             {open.message_id != null && <p className={styles.meta}>{t('editorial.post.message', { id: open.message_id })}</p>}
             {open.reason != null && <p role="alert" className={styles.warn}>{t(`editorial.reason.${open.reason}`)}</p>}
-            {open.removable && <Cluster><PostActions key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} publish /></Cluster>}
+            {open.removal === 'refused' && <p role="alert" className={styles.warn}>{t('editorial.remove.refused')}</p>}
+            {(open.removable || open.deletable) && <Cluster><PostActions key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} full /></Cluster>}
             <p className={styles.caption}>{open.caption || t('editorial.post.emptyCaption')}</p>
           </div>
         )}

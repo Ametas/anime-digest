@@ -21,6 +21,7 @@ let topicsNow: EditorialTopic[] = [];
 const historyMock = vi.fn<() => Promise<EditorialPost[]>>();
 let searchNow: EditorialSearch | null = null;
 const topicsSeen: string[] = [];
+const removeMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
 const withdrawMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
 const verdictMock = vi.fn<(id: number, approve: boolean) => void>();
 
@@ -47,6 +48,7 @@ vi.mock('../../api', () => ({
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean; now?: boolean } } = {} as never) => {
       if (path === '/v1/admin/editorial/topics') return { data: { items: topicsNow, search: searchNow } };
+      if (path === '/v1/admin/editorial/remove') return { data: await removeMock(body) };
       if (path === '/v1/admin/editorial/withdraw') return { data: await withdrawMock(body) };
       if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
       expect(path).toBe('/v1/admin/editorial/generate');
@@ -66,7 +68,7 @@ const base: EditorialStatus = {
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
   rubric: 'binge', id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
-  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, publishable: false, ...extra,
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, publishable: false, deletable: false, deleted: false, removal: null, ...extra,
 });
 
 beforeEach(() => {
@@ -491,4 +493,18 @@ it('история всего канала: рубрики и утренний �
   expect(rows.map((r) => cells(r)[1])).toEqual(['Утренний дайджест', 'Новости']);
   await userEvent.click(within(rows[0]!).getByRole('button'));
   expect(await screen.findByText('Утро')).toBeInTheDocument();
+});
+
+it('вышедший пост удаляется из канала вторым нажатием, удалённый помечен', async () => {
+  const live = post({ id: 5, state: 'published', message_id: 44, deletable: true, caption: 'Текст поста' });
+  fetchMock.mockResolvedValue({ ...base, posts: [live] });
+  removeMock.mockResolvedValue({ ...base, posts: [{ ...live, deletable: false, deleted: true }] });
+  await renderApp(<EditorialScreen />);
+  const row = (await screen.findAllByRole('row'))[1]!;
+  await userEvent.click(within(row).getByRole('button'));
+  await userEvent.click(await screen.findByRole('button', { name: /^Удалить из канала версию/ }));
+  expect(removeMock).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: /^Точно удалить из канала/ }));
+  expect(removeMock).toHaveBeenCalledWith({ message_id: 44 });
+  expect((await screen.findAllByText('удалён из канала')).length).toBeGreaterThan(0);
 });

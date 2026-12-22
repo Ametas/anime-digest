@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { PageHeader, Placeholder, Section } from '@anime-hub/ui';
 import { lazy, Suspense } from 'react';
+import { ChannelFeed, MorningDigest } from '../../features/channel';
 import { Festive, FestStrip, useLookState } from '../../features/look';
 import { useViewer } from '../../features/session';
 import styles from './home.module.css';
@@ -22,9 +23,8 @@ export function HomePage() {
 }
 
 /**
- * Главная в раскладке демо: слева закреплённые дайджесты и лента паблика, справа популярное, «Для вас» и случайное.
- * Данных для этих блоков пока нет (дайджесты и ленту не собираем, популярное и подборки не заведены задачей),
- * поэтому каждый блок — заглушка «Скоро»; места под настоящее содержимое уже на своих местах.
+ * Главная в раскладке демо: слева дайджесты и лента паблика, справа популярное, «Для вас» и случайное.
+ * Дайджест и лента берутся из канала; у остальных блоков данных пока нет (не заведены задачей), поэтому там заглушки «Скоро».
  */
 function UserHome() {
   const { t } = useTranslation('site');
@@ -37,12 +37,12 @@ function UserHome() {
       <div className={styles.home}>
         <section className={styles.pin} aria-label={t('home.digests.title')}>
           <div className={styles.digs}>
-            <Placeholder title={t('home.digests.morning')} label={soon}>{t('home.digests.hint')}</Placeholder>
+            <MorningDigest />
             <Placeholder title={t('home.digests.evening')} label={soon}>{t('home.digests.hint')}</Placeholder>
           </div>
         </section>
-        <Section className={styles.feed} title={t('home.news.title')} aside={t('home.news.aside')}>
-          <Placeholder label={soon}>{t('home.news.hint')}</Placeholder>
+        <Section className={styles.feed} title={t('home.news.title')}>
+          <ChannelFeed />
         </Section>
         <aside className={styles.side}>
           <Section title={t('home.popular.title')}>

@@ -35,6 +35,8 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 				return d.editorialNotice(ctx, client(), ev.Fields["data"])
 			case "editorial.topic":
 				return d.proposeTopic(ctx, client(), ev.Fields["data"])
+			case "editorial.remove":
+				return d.syncChannel(ctx, client())
 			case "editorial.poll":
 				return d.closePoll(ctx, client(), ev.Fields["data"])
 			}

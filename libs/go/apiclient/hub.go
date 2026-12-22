@@ -289,6 +289,15 @@ func (h *Hub) EditorialTopic(ctx context.Context, body EditorialTopicRequest) (*
 	return decode[EditorialAccepted](r.Body, r.StatusCode())
 }
 
+// ChannelSync сообщает, что изменилось в канале, и берёт порцию проверок и удалений.
+func (h *Hub) ChannelSync(ctx context.Context, body ChannelSync) (*ChannelWork, error) {
+	r, err := h.c.ChannelSyncWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	return decode[ChannelWork](r.Body, r.StatusCode())
+}
+
 // EditorialVotes передаёт голоса закрытого опроса.
 func (h *Hub) EditorialVotes(ctx context.Context, body EditorialVotes) (*EditorialAccepted, error) {
 	r, err := h.c.EditorialVotesWithResponse(ctx, body)

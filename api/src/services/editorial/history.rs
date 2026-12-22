@@ -27,6 +27,13 @@ pub struct EditorialPost {
     #[sqlx(skip)]
     pub publishable: bool,
     pub message_id: Option<i32>,
+    /// Пост есть в канале, и его можно оттуда удалить.
+    #[sqlx(skip)]
+    pub deletable: bool,
+    /// Поста в канале больше нет.
+    pub deleted: bool,
+    /// Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил.
+    pub removal: Option<String>,
     /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
     pub reason: Option<String>,
 }
@@ -37,8 +44,9 @@ macro_rules! versions {
         "select p.rubric,v.id,v.revision,p.day,p.channel is null as test,v.author,v.caption,v.state,v.created_at,v.generated,
         case when p.facts->>'voice'='false' then null else v.model end as model,
         case when v.state='preparing' then greatest(0,extract(epoch from now()-v.started_at))::int end as elapsed,
-        v.message_id,v.reason
-        from hub.editorial_versions v join hub.editorial_posts p using(id)"
+        v.message_id,c.deleted_at is not null as deleted,c.removal,v.reason
+        from hub.editorial_versions v join hub.editorial_posts p using(id)
+        left join hub.channel_posts c on c.channel=p.channel and c.message_id=v.message_id"
     };
 }
 
@@ -49,14 +57,19 @@ macro_rules! digests {
         case when d.state in ('pin','pinning','unpin','unpinning','editing','edit_ready') then 'published' else d.state end,
         coalesce(d.finished_at,d.started_at,d.checked_at),d.remark is not null,null::text,
         case when d.state='preparing' then greatest(0,extract(epoch from now()-d.started_at))::int end,
-        d.message_id,null::text
-        from hub.channel_digest d"
+        d.message_id,c.deleted_at is not null,c.removal,null::text
+        from hub.channel_digest d left join hub.channel_posts c on c.channel=d.channel and c.message_id=d.message_id"
     };
 }
 
 /// Что с версией можно сделать из админки.
 fn actions(mut posts: Vec<EditorialPost>) -> Vec<EditorialPost> {
     for p in &mut posts {
+        p.deletable = !p.test
+            && p.message_id.is_some()
+            && p.state == EditorialState::Published
+            && !p.deleted
+            && p.removal.as_deref() != Some("asked");
         // дайджест обновляется сам и убирается отклонением в чате модерации
         p.removable = p.rubric.is_some() && editorial_flow::withdrawable(p.state);
         p.publishable = p.rubric.is_some()
