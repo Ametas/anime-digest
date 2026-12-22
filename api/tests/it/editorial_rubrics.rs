@@ -695,7 +695,7 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     let t = poll(&db).await.unwrap();
     assert!(
         t.markdown
-            .contains("**Финал писали на бегу**\n\n> сериал сделали за 6 месяцев.\n\n**Дописывали в эфире**  \nСценарий"),
+            .contains("**Финал писали на бегу**\n\n> сериал сделали за 6 месяцев.\n\n---\n\n**Дописывали в эфире**  \nСценарий"),
         "{}",
         t.markdown
     );
