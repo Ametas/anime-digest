@@ -1,6 +1,9 @@
 //! Отбор и пересборка вечерних рубрик редакции. Очередь, модерация и сбои — в `editorial.rs`.
 use super::editorial::{CHANNEL, notices, poll, prepare, req, send};
+use crate::common::mock::{Mock, Reply};
 use anime_api::services::editorial::*;
+use anime_api::services::llm::{Llm, LlmConfig};
+use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
 /// Каталог для подборок: вышедшие тайтлы с жанром, оценкой и числом зрителей.
@@ -232,36 +235,13 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
 
 #[sqlx::test]
 async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) {
-    use crate::common::mock::{Mock, Reply};
-    use anime_api::services::llm::{Llm, LlmConfig};
-    let reply = |text: &str| {
-        let content =
-            serde_json::json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]});
-        Reply::json(&content.to_string())
-    };
     let told = "Студия вернулась к истории, которую все уже успели оплакать. Я сверила даты: тишина длилась 3 года.\n\nРаботаем дальше.";
     let mock = Mock::start().await;
     mock.on(
         "POST /v1/chat/completions",
         vec![reply(told), reply(&told.replace('3', "7"))],
     );
-    let vars = [
-        ("DEEPSEEK_API_KEY", "test"),
-        ("DEEPSEEK_MODEL", "test"),
-        ("DEEPSEEK_BASE_URL", &format!("{}/v1", mock.url)),
-    ];
-    let llm = Llm::new(
-        LlmConfig::from_vars(&|k| {
-            vars.iter()
-                .find(|(key, _)| *key == k)
-                .map(|(_, v)| v.to_string())
-        })
-        .unwrap(),
-    );
-    sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code='note'")
-        .execute(&db)
-        .await
-        .unwrap();
+    let llm = model(&db, &mock, "note").await;
     let notes = "Продолжение анонсировали через 3 года после финала.";
     submit(&db, "admin", note(notes, true), Some(CHANNEL))
         .await
@@ -289,4 +269,291 @@ async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) 
         }
     }
     assert!(mock.seen()[1].body.contains("Суше"));
+}
+
+fn reply(text: &str) -> Reply {
+    let content =
+        serde_json::json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]});
+    Reply::json(&content.to_string())
+}
+/// Подключает фальшивую модель и выбирает её для рубрики.
+async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
+    sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code=$1")
+        .bind(rubric)
+        .execute(db)
+        .await
+        .unwrap();
+    let vars = [
+        ("DEEPSEEK_API_KEY", "test"),
+        ("DEEPSEEK_MODEL", "test"),
+        ("DEEPSEEK_BASE_URL", &format!("{}/v1", mock.url)),
+    ];
+    let get = |k: &str| {
+        vars.iter()
+            .find(|(key, _)| *key == k)
+            .map(|(_, v)| v.to_string())
+    };
+    Llm::new(LlmConfig::from_vars(&get).unwrap())
+}
+/// Настройки рубрики: выпуск сегодня.
+async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
+    let today = (Utc::now() + Duration::hours(3))
+        .date_naive()
+        .weekday()
+        .number_from_monday() as i16;
+    sqlx::query("update hub.editorial_rubrics set mode=$2,weekdays=array[$3::smallint],checked_at=null where code=$1")
+        .bind(rubric)
+        .bind(mode)
+        .bind(today)
+        .execute(db)
+        .await
+        .unwrap();
+}
+/// Сегодня в указанный час по Москве.
+fn at(hour: u32) -> chrono::DateTime<Utc> {
+    let day = (Utc::now() + Duration::hours(3)).date_naive();
+    day.and_hms_opt(hour, 0, 0).unwrap().and_utc() - Duration::hours(3)
+}
+async fn events(db: &PgPool, topic: &str) -> i64 {
+    sqlx::query_scalar("select count(*) from hub.outbox where topic=$1")
+        .bind(topic)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+const IDEAS: &str = r#"[{"question":"Опенинг: смотреть или мотать?","angle":"Ритуал против нетерпения.","options":["Смотрю","Мотаю"]},
+{"question":"Дубляж или субтитры?","angle":"Комфорт против голоса актёра.","options":["Дубляж","Субтитры"]},
+{"question":"Филлеры нужны?","angle":"Отдых против темпа.","options":["Да","Нет"]},
+{"question":"Лишняя четвёртая тема?","angle":"Больше, чем просили.","options":["Да","Нет"]}]"#;
+const THOUGHT: &str = "Я каждый раз клянусь промотать опенинг и каждый раз пою его до конца. Соседи уже знают слова.\n\nА вы сильнее меня?";
+
+#[sqlx::test]
+async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(IDEAS), reply("Извините, не могу."), reply(IDEAS)],
+    );
+    let llm = model(&db, &mock, "thoughts").await;
+    // ручной режим сам модель не тревожит, просьба владельца работает и в нём
+    propose_topics(&db, &llm).await.unwrap();
+    assert_eq!(mock.seen().len(), 0);
+    want_topics(&db, "admin").await.unwrap();
+    propose_topics(&db, &llm).await.unwrap();
+    let list = topics(&db).await.unwrap();
+    assert_eq!(list.len(), 3);
+    assert_eq!(events(&db, "editorial.topic").await, 3);
+    assert!(decide_topic(&db, "admin", list[1].id, true).await.unwrap());
+    assert!(!decide_topic(&db, "admin", list[1].id, true).await.unwrap());
+    assert!(decide_topic(&db, "admin", list[0].id, false).await.unwrap());
+    assert!(!decide_topic(&db, "admin", list[0].id, true).await.unwrap());
+    let left = topics(&db).await.unwrap();
+    assert_eq!(
+        left.iter().map(|t| t.id).collect::<Vec<_>>(),
+        [list[1].id, list[2].id]
+    );
+    // запас меньше трёх: автосбор просит замену, но не чаще срока и без повторов
+    schedule(&db, "thoughts", "moderated").await;
+    propose_topics(&db, &llm).await.unwrap();
+    assert_eq!(mock.seen().len(), 1);
+    for _ in 0..2 {
+        sqlx::query("update hub.editorial_rubrics set topics_after=now()")
+            .execute(&db)
+            .await
+            .unwrap();
+        propose_topics(&db, &llm).await.unwrap();
+    }
+    assert_eq!(mock.seen().len(), 3);
+    assert!(
+        mock.seen()[2]
+            .body
+            .contains("Опенинг: смотреть или мотать? (отклонено)")
+    );
+    // единственная просимая тема — повтор отклонённой, поэтому ничего не добавилось
+    assert_eq!(topics(&db).await.unwrap().len(), 2);
+}
+
+/// Доводит «Мысли вслух» до публикации в режиме без одобрения, возвращает id выпуска.
+async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(THOUGHT)]);
+    let llm = model(db, &mock, "thoughts").await;
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values('Опенинг: смотреть или мотать?','Спор','{Смотрю,Мотаю}','approved')")
+        .execute(db)
+        .await
+        .unwrap();
+    schedule(db, "thoughts", "auto").await;
+    refresh(db, Some(CHANNEL), at(12)).await.unwrap();
+    assert!(
+        prepare_one(db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    assert!(
+        mock.seen()[0]
+            .body
+            .contains("Опенинг: смотреть или мотать?")
+    );
+    let t = poll(db).await.unwrap();
+    assert!(
+        t.auto
+            && t.markdown
+                .contains("Соседи уже знают слова.\n\nА вы сильнее"),
+        "{}",
+        t.markdown
+    );
+    assert_eq!(t.poll.as_ref().unwrap().options, ["Смотрю", "Мотаю"]);
+    assert!(send(db, req("reviewing", t.id, 1, 7)).await);
+    refresh(db, Some(CHANNEL), at(18)).await.unwrap();
+    assert!(poll(db).await.is_none());
+    refresh(db, Some(CHANNEL), at(19)).await.unwrap();
+    let t = poll(db).await.unwrap();
+    assert_eq!(t.state, EditorialState::Publishing);
+    let mut ack = req("publishing", t.id, 1, 40);
+    ack.poll_id = poll_id;
+    assert!(send(db, ack).await);
+    t.id
+}
+
+#[sqlx::test]
+async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db: PgPool) {
+    let id = publish_thought(&db, Some(41)).await;
+    assert_eq!(notices(&db).await, ["auto"]);
+    assert!(topics(&db).await.unwrap().is_empty());
+    // итоги ждут голосов: сначала бота просят закрыть опрос
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply("Коллега снова поёт под дверью, а большинство его в этом поддержало. Ладно, сдаюсь: опенинг не враг.")]);
+    let llm = model(&db, &mock, "recap").await;
+    let body = |test| EditorialGenerate { test, day: None };
+    assert!(
+        generate(
+            &db,
+            EditorialRubric::Recap,
+            "admin",
+            body(false),
+            Some(CHANNEL)
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(events(&db, "editorial.poll").await, 1);
+    // тест голоса выдумывает и живой опрос не трогает
+    generate(
+        &db,
+        EditorialRubric::Recap,
+        "admin",
+        body(true),
+        Some(CHANNEL),
+    )
+    .await
+    .unwrap();
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(t.markdown.contains("голоса выдуманы") && t.reply_to.is_none());
+    assert!(send(&db, req("testing", t.id, 1, 9)).await);
+    assert_eq!(events(&db, "editorial.poll").await, 1);
+
+    assert!(!save_votes(&db, CHANNEL, id, &[1, 2, 3]).await.unwrap());
+    assert!(save_votes(&db, CHANNEL, id, &[3, 9]).await.unwrap());
+    assert!(!save_votes(&db, CHANNEL, id, &[9, 3]).await.unwrap());
+    schedule(&db, "recap", "moderated").await;
+    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(!t.auto && t.poll.is_none());
+    assert!(
+        t.markdown.contains("Мотаю — 75%  \nСмотрю — 25%"),
+        "{}",
+        t.markdown
+    );
+    let authors: Vec<String> = sqlx::query_scalar(
+        "select author from hub.editorial_versions where id=any($1) order by id",
+    )
+    .bind([id, t.id])
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_ne!(authors[0], authors[1]);
+    assert!(mock.seen()[1].body.contains("Соседи уже знают слова"));
+    assert!(send(&db, req("reviewing", t.id, 1, 8)).await);
+    assert!(send(&db, req("publish", t.id, 1, 8)).await);
+    assert_eq!(poll(&db).await.unwrap().reply_to, Some(40));
+}
+
+#[sqlx::test]
+async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
+    let mock = Mock::start().await;
+    mock.on("POST /v1/chat/completions", vec![reply(THOUGHT)]);
+    let llm = model(&db, &mock, "thoughts").await;
+    schedule(&db, "thoughts", "auto").await;
+    // одобренной темы нет: напоминание приходит один раз
+    for hour in [12, 13, 14] {
+        refresh(&db, Some(CHANNEL), at(hour)).await.unwrap();
+    }
+    assert_eq!(notices(&db).await, ["topic"]);
+    let id: i64 = sqlx::query_scalar("insert into hub.editorial_topics(question,angle,options) values('Филлеры нужны?','Спор','{Да,Нет}') returning id")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(decide_topic(&db, "5", id, true).await.unwrap());
+    refresh(&db, Some(CHANNEL), at(14)).await.unwrap();
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    assert!(send(&db, req("author", t.id, 1, 7)).await);
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(!t.auto);
+    assert!(send(&db, req("reviewing", t.id, 2, 8)).await);
+    refresh(&db, Some(CHANNEL), at(20)).await.unwrap();
+    assert!(poll(&db).await.is_none());
+    // выпуск не одобрили: тема возвращается в очередь
+    sqlx::query("update hub.editorial_posts set day=day-1")
+        .execute(&db)
+        .await
+        .unwrap();
+    refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
+    assert_eq!(topics(&db).await.unwrap()[0].id, id);
+}
+
+#[sqlx::test]
+async fn a_thought_without_the_model_fails_and_a_lost_poll_is_reported(db: PgPool) {
+    sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values('Филлеры нужны?','Спор','{Да,Нет}','approved')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    prepare(&db).await;
+    assert!(poll(&db).await.is_none());
+    assert_eq!(notices(&db).await, ["voice"]);
+    assert_eq!(topics(&db).await.unwrap().len(), 1);
+    sqlx::query("delete from hub.editorial_topics")
+        .execute(&db)
+        .await
+        .unwrap();
+    publish_thought(&db, Some(0)).await;
+    assert_eq!(notices(&db).await, ["voice", "auto", "poll"]);
 }

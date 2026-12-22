@@ -7,7 +7,9 @@ mod picks;
 mod posters;
 mod recovery;
 mod rubric;
+mod thoughts;
 mod titles;
+mod topics;
 pub use super::editorial_flow::EditorialState;
 pub use rubric::EditorialRubric;
 #[derive(
@@ -25,7 +27,10 @@ pub use rubric::EditorialRubric;
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum EditorialMode {
     Manual,
+    /// Собирается сам, выходит после одобрения.
     Moderated,
+    /// Собирается и выходит сам, если модератор не вмешался.
+    Auto,
 }
 
 mod delivery;
@@ -46,6 +51,8 @@ pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
+pub use thoughts::{EditorialPoll, save_votes};
+pub use topics::{EditorialTopic, decide_topic, propose_topics, topics, want_topics};
 use utoipa::ToSchema;
 
 #[derive(Serialize, Deserialize, FromRow, ToSchema)]
@@ -227,6 +234,8 @@ pub async fn generate(
         ).bind(rubric).bind(day).fetch_one(&mut *tx).await? {
             return Err(ApiError::EditorialAlreadyExists);
         }
+        // сбор «Итогов» мог попросить бота закрыть опрос: эту просьбу сохраняем
+        tx.commit().await?;
         return Err(ApiError::Conflict("no eligible titles".into()));
     };
     events::audit(
@@ -284,10 +293,12 @@ async fn insert(
     snapshot: rubric::Snapshot,
     s: &EditorialSettings,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let author = s
-        .author
-        .as_deref()
-        .unwrap_or_else(|| Mascot::of_day(day).name());
+    let author = s.author.as_deref().unwrap_or_else(|| {
+        snapshot
+            .author
+            .unwrap_or_else(|| Mascot::of_day(day))
+            .name()
+    });
     let Some(id) = sqlx::query_scalar::<_, i64>(
         "insert into hub.editorial_posts(rubric,day,channel,facts)
         values($4,$1,$2,$3) on conflict do nothing returning id",
@@ -303,6 +314,11 @@ async fn insert(
     };
     if channel.is_some() {
         reserve(conn, rubric, id, &snapshot.ids).await?;
+        sqlx::query("update hub.editorial_topics set post_id=$1 where id=$2")
+            .bind(id)
+            .bind(snapshot.topic)
+            .execute(&mut *conn)
+            .await?;
     }
     sqlx::query(
         "insert into hub.editorial_versions(id,revision,author,model,prompt) values($1,1,$2,$3,$4)",

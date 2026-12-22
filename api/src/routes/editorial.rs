@@ -1,10 +1,10 @@
 use crate::{
     auth::Principal,
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiQuery},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
     services::editorial::{
         self, EditorialGenerate, EditorialNote, EditorialReply, EditorialRequest, EditorialRubric,
-        EditorialSettings, EditorialStatus,
+        EditorialSettings, EditorialStatus, EditorialTopic,
     },
     state::AppState,
 };
@@ -58,14 +58,91 @@ pub async fn note(
     let rubric = Some(EditorialRubric::Note);
     get(State(s), ApiQuery(Selection { rubric })).await
 }
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditorialTopicVerdict {
+    pub approve: bool,
+}
+#[utoipa::path(get,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
+pub async fn topics(State(s): State<AppState>) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
+    Ok(Json(editorial::topics(&s.db).await?))
+}
+#[utoipa::path(post,path="/v1/admin/editorial/topics",operation_id="admin_editorial_topics_more",tag="admin",security(("service_token"=[])),responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem),(status=409,body=Problem)))]
+pub async fn more_topics(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
+    editorial::want_topics(&s.db, &p.name).await?;
+    topics(State(s)).await
+}
+#[utoipa::path(put,path="/v1/admin/editorial/topics/{id}",operation_id="admin_editorial_topic",tag="admin",params(("id"=i64,Path)),security(("service_token"=[])),request_body=EditorialTopicVerdict,responses((status=200,body=Vec<EditorialTopic>),(status=403,body=Problem)))]
+pub async fn topic(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<EditorialTopicVerdict>,
+) -> Result<Json<Vec<EditorialTopic>>, ApiError> {
+    editorial::decide_topic(&s.db, &p.name, id, body.approve).await?;
+    topics(State(s)).await
+}
+
+/// Обмен рубрики доступен только announcer и только для настроенного канала.
+fn announcer(s: &AppState, p: &Principal, channel: i64) -> Result<(), ApiError> {
+    if p.name != "announcer" || channel != editorial::channel(&s.config).unwrap_or(0) {
+        return Err(ApiError::Forbidden("announcer channel mismatch".into()));
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditorialTopicRequest {
+    pub channel: i64,
+    pub id: i64,
+    pub approve: bool,
+    /// Telegram id администратора чата модерации.
+    pub actor: i64,
+}
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditorialVotes {
+    pub channel: i64,
+    /// Пост «Мыслей вслух».
+    pub id: i64,
+    /// Голоса по вариантам в порядке опроса.
+    pub votes: Vec<i32>,
+}
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct EditorialAccepted {
+    pub accepted: bool,
+}
+#[utoipa::path(post,path="/v1/channel/editorial/topic",operation_id="editorial_topic",tag="bots",security(("service_token"=[])),request_body=EditorialTopicRequest,responses((status=200,body=EditorialAccepted),(status=403,body=Problem)))]
+pub async fn channel_topic(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(b): ApiJson<EditorialTopicRequest>,
+) -> Result<Json<EditorialAccepted>, ApiError> {
+    announcer(&s, &p, b.channel)?;
+    let accepted = b.actor > 0
+        && editorial::decide_topic(&s.db, &b.actor.to_string(), b.id, b.approve).await?;
+    Ok(Json(EditorialAccepted { accepted }))
+}
+#[utoipa::path(post,path="/v1/channel/editorial/votes",operation_id="editorial_votes",tag="bots",security(("service_token"=[])),request_body=EditorialVotes,responses((status=200,body=EditorialAccepted),(status=400,body=Problem),(status=403,body=Problem)))]
+pub async fn channel_votes(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(b): ApiJson<EditorialVotes>,
+) -> Result<Json<EditorialAccepted>, ApiError> {
+    announcer(&s, &p, b.channel)?;
+    let accepted = editorial::save_votes(&s.db, b.channel, b.id, &b.votes).await?;
+    Ok(Json(EditorialAccepted { accepted }))
+}
 #[utoipa::path(post,path="/v1/channel/editorial",operation_id="editorial_exchange",tag="bots",security(("service_token"=[])),request_body=EditorialRequest,responses((status=200,body=EditorialReply),(status=400,body=Problem),(status=403,body=Problem)))]
 pub async fn exchange(
     State(s): State<AppState>,
     Extension(p): Extension<Principal>,
     ApiJson(body): ApiJson<EditorialRequest>,
 ) -> Result<Json<EditorialReply>, ApiError> {
-    if p.name != "announcer" || body.channel != editorial::channel(&s.config).unwrap_or(0) {
-        return Err(ApiError::Forbidden("announcer channel mismatch".into()));
-    }
+    announcer(&s, &p, body.channel)?;
     Ok(Json(editorial::exchange(&s.db, body).await?))
 }

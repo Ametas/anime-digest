@@ -82,7 +82,7 @@ func checkTopics(t *testing.T, rubric string) {
 		var id int
 		var err error
 		if rubric != "morning" {
-			id, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, Rubric: apiclient.EditorialRubric(rubric), Topic: "Проверка", State: apiclient.EditorialState(state), Markdown: md, CoverBase64: "anBlZw=="})
+			id, _, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, Rubric: apiclient.EditorialRubric(rubric), Topic: "Проверка", State: apiclient.EditorialState(state), Markdown: md, CoverBase64: "anBlZw=="})
 		} else {
 			id, err = d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
 		}

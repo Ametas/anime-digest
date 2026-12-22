@@ -110,24 +110,59 @@ pub(super) async fn retell(
     notes: &str,
     remark: &str,
 ) -> Option<String> {
-    let mut system = vec![voice(author).persona.to_owned(), RETELL.to_owned()];
-    if !wishes.trim().is_empty() {
-        system.insert(1, wishes.to_owned());
-    }
-    let mut text = format!("Заметки редактора:\n{notes}");
+    essay(
+        llm,
+        model,
+        author,
+        wishes,
+        RETELL,
+        &format!("Заметки редактора:\n{notes}"),
+        remark,
+    )
+    .await
+}
+
+/// Связный текст в образе маскота по задаче `task`. Числа в ответе разрешены только те, что есть в `facts`.
+pub(super) async fn essay(
+    llm: &Llm,
+    model: &ModelSpec,
+    author: Mascot,
+    wishes: &str,
+    task: &str,
+    facts: &str,
+    remark: &str,
+) -> Option<String> {
+    let system = vec![voice(author).persona.into(), wishes.into(), task.into()];
+    let mut text = facts.to_owned();
     if !remark.is_empty() {
-        text.push_str(&format!("\n\nЗамечание к прошлому варианту: {remark}"));
+        text.push_str(&format!(
+            "\n\nЗамечание редактора к прошлому варианту: {remark}"
+        ));
     }
+    faithful(&ask(llm, model, system, text, 1200).await?, facts)
+}
+
+/// Свободный запрос редакции без образа маскота (темы рубрики). Проверка ответа — на вызывающем.
+pub(super) async fn ask(
+    llm: &Llm,
+    model: &ModelSpec,
+    system: Vec<String>,
+    text: String,
+    max_tokens: u32,
+) -> Option<String> {
     let request = ChatRequest {
-        system,
+        system: system
+            .into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .collect(),
         turns: vec![Turn {
             role: Role::User,
             text,
         }],
-        max_tokens: 1200,
+        max_tokens,
         effort: None,
     };
-    faithful(&answer(llm, model, &request).await?, notes)
+    answer(llm, model, &request).await
 }
 
 /// Проверка пересказа: длина, никакой разметки и ссылок, ни одного числа, которого нет в заметках.

@@ -584,6 +584,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_editorial_topics"];
+        put?: never;
+        post: operations["admin_editorial_topics_more"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/topics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["admin_editorial_topic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/features": {
         parameters: {
             query?: never;
@@ -1667,7 +1699,7 @@ export interface components {
             test: boolean;
         };
         /** @enum {string} */
-        EditorialMode: "manual" | "moderated";
+        EditorialMode: "manual" | "moderated" | "auto";
         EditorialNote: {
             author?: string | null;
             headline: string;
@@ -1705,7 +1737,7 @@ export interface components {
             test: boolean;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "weekend";
+        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "recap" | "thoughts" | "weekend";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
@@ -1726,6 +1758,19 @@ export interface components {
             publish_hour: number;
             rubric: components["schemas"]["EditorialRubric"];
             settings: components["schemas"]["EditorialSettings"];
+        };
+        EditorialTopic: {
+            /** @description О чём рассуждать: угол зрения для маскота. */
+            angle: string;
+            /** Format: int64 */
+            id: number;
+            options: string[];
+            question: string;
+            /** @description `proposed` — ждёт решения, `approved` — ждёт своего четверга. */
+            state: string;
+        };
+        EditorialTopicVerdict: {
+            approve: boolean;
         };
         /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
         ErrorReason: {
@@ -4415,6 +4460,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopic"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topics_more: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopic"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialTopicVerdict"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopic"][];
                 };
             };
             403: {

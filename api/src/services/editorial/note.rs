@@ -106,7 +106,7 @@ impl EditorialNote {
         });
         facts["titles"] = serde_json::json!(titles);
         // тайтл не занимаем: о нём можно писать сколько угодно
-        Ok(Snapshot { ids: vec![], facts })
+        Ok(Snapshot::new(vec![], facts))
     }
 }
 

@@ -73,6 +73,8 @@ pub fn router(state: AppState) -> Router {
         .route("/ping", get(system::ping))
         .route("/channel/digest", post(channel_digest::exchange))
         .route("/channel/editorial", post(editorial::exchange))
+        .route("/channel/editorial/topic", post(editorial::channel_topic))
+        .route("/channel/editorial/votes", post(editorial::channel_votes))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
         .route("/bots", get(catalog::list_bots))
@@ -413,6 +415,11 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/editorial/note", post(editorial::note))
+        .route(
+            "/admin/editorial/topics",
+            get(editorial::topics).post(editorial::more_topics),
+        )
+        .route("/admin/editorial/topics/{id}", put(editorial::topic))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",

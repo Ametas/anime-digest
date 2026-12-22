@@ -10,6 +10,7 @@ export type EditorialStatus = Schema['EditorialStatus'];
 export type Rubric = Schema['EditorialRubric'];
 type EditorialGenerate = Schema['EditorialGenerate'];
 export type EditorialNote = Schema['EditorialNote'];
+export type EditorialTopic = Schema['EditorialTopic'];
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
@@ -24,7 +25,7 @@ export function useEditorial(rubric: Rubric) {
       const current = state.data;
       if (current?.posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
       if (current?.posts.some((p) => states[p.state]?.poll === 'moderation')) return 30_000;
-      return current?.settings.mode === 'moderated' ? 300_000 : false;
+      return current && current.settings.mode !== 'manual' ? 300_000 : false;
     },
   });
 }
@@ -66,5 +67,41 @@ export function useSendNote() {
     ...mutation,
     mutationFn: async (body: EditorialNote) => (await adminApi.POST('/v1/admin/editorial/note', { body })).data!,
     onSuccess: useUpdate(),
+  });
+}
+
+const topicsKey = [...key, 'topics'] as const;
+
+/** Темы «Мыслей вслух»: новые предлагает фоновая очередь, поэтому после просьбы ждём их опросом. */
+export function useTopics(waiting: boolean) {
+  return useQuery({
+    queryKey: topicsKey,
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/topics', { signal })).data!,
+    refetchInterval: waiting ? 5000 : false,
+  });
+}
+
+function useTopicsUpdate() {
+  const client = useQueryClient();
+  return async (data: EditorialTopic[]) => {
+    await client.cancelQueries({ queryKey: topicsKey });
+    client.setQueryData(topicsKey, data);
+  };
+}
+
+export function useMoreTopics() {
+  return useMutation({
+    ...mutation,
+    mutationFn: async () => (await adminApi.POST('/v1/admin/editorial/topics')).data!,
+    onSuccess: useTopicsUpdate(),
+  });
+}
+
+export function useDecideTopic() {
+  return useMutation({
+    ...mutation,
+    mutationFn: async ({ id, approve }: { id: number; approve: boolean }) =>
+      (await adminApi.PUT('/v1/admin/editorial/topics/{id}', { params: { path: { id } }, body: { approve } })).data!,
+    onSuccess: useTopicsUpdate(),
   });
 }

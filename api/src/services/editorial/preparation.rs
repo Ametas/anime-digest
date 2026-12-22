@@ -15,7 +15,12 @@ pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>, site: Option<String
 }
 
 async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
-    prepare_one(db, llm, kit.bin, kit.site.as_deref()).await
+    let busy = prepare_one(db, llm, kit.bin, kit.site.as_deref()).await?;
+    if !busy {
+        // темы предлагаем, когда выпусков в очереди нет
+        propose_topics(db, llm).await?;
+    }
+    Ok(busy)
 }
 
 pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> anyhow::Result<()> {
@@ -45,7 +50,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
             if (start..end).contains(&local.hour()) {
                 let settings = sqlx::query_as::<_, EditorialSettings>(
                     "update hub.editorial_rubrics set checked_at=$1
-                    where code=$3 and mode='moderated'
+                    where code=$3 and mode in ('moderated','auto')
                     and extract(isodow from $2::date)::smallint=any(weekdays)
                     and (checked_at is null or checked_at<=$1::timestamptz-interval '15 minutes')
                     and not exists(select from hub.editorial_posts
@@ -61,13 +66,43 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                 .fetch_optional(&mut *tx)
                 .await?;
                 if let Some(s) = settings {
-                    enqueue(&mut tx, rubric, day, Target::Live(ch), &s).await?;
+                    collect_auto(&mut tx, rubric, day, ch, &s).await?;
                 }
             }
         }
     }
     delivery::remind(&mut tx, now).await?;
     tx.commit().await?;
+    Ok(())
+}
+
+async fn collect_auto(
+    conn: &mut PgConnection,
+    rubric: EditorialRubric,
+    day: NaiveDate,
+    channel: i64,
+    s: &EditorialSettings,
+) -> Result<(), sqlx::Error> {
+    let made = enqueue(conn, rubric, day, Target::Live(channel), s).await?;
+    if let Some(id) = made {
+        sqlx::query("update hub.editorial_posts set auto=$2 where id=$1")
+            .bind(id)
+            .bind(s.mode == EditorialMode::Auto)
+            .execute(conn)
+            .await?;
+    } else if rubric == EditorialRubric::Thoughts {
+        // напоминаем раз в день
+        let first = sqlx::query(
+            "update hub.editorial_rubrics set reminded_on=$2 where code=$1 and reminded_on is distinct from $2",
+        )
+        .bind(rubric)
+        .bind(day)
+        .execute(&mut *conn)
+        .await?;
+        if first.rows_affected() == 1 {
+            recovery::remind_rubric(conn, rubric, Loss::Topic).await?;
+        }
+    }
     Ok(())
 }
 
@@ -171,12 +206,16 @@ pub async fn prepare_one(
     let Some(job) = selected else {
         return Ok(false);
     };
+    let mut loss = Loss::Preparation;
     let edition = job
         .rubric
         .prepare(db, llm, bin, site, &job)
         .await
         .unwrap_or_else(|err| {
             tracing::error!(id=job.id,error=%err,"editorial preparation failed");
+            if err.is::<thoughts::NoVoice>() {
+                loss = Loss::Voice;
+            }
             Edition::default()
         });
     let ready = edition.cover.is_some();
@@ -200,7 +239,7 @@ pub async fn prepare_one(
         if ready {
             delivery::ready(&mut tx, job.id, job.revision).await?;
         } else {
-            recovery::fail(&mut tx, job.id, job.revision, Loss::Preparation).await?;
+            recovery::fail(&mut tx, job.id, job.revision, loss).await?;
         }
     }
     tx.commit().await?;

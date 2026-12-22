@@ -400,6 +400,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channel/editorial/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editorial_topic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channel/editorial/votes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editorial_votes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/test": {
         parameters: {
             query?: never;
@@ -2603,6 +2635,14 @@ export interface components {
             /** Format: int64 */
             used: number;
         };
+        EditorialAccepted: {
+            accepted: boolean;
+        };
+        /** @description Опрос, который бот отправляет вслед за постом. */
+        EditorialPoll: {
+            options: string[];
+            question: string;
+        };
         EditorialReply: {
             accepted: boolean;
             task?: components["schemas"]["EditorialTask"] | null;
@@ -2621,27 +2661,63 @@ export interface components {
              */
             message_id: number;
             note: string;
+            /**
+             * Format: int32
+             * @description Сообщение с опросом, отправленное вслед за постом.
+             */
+            poll_id?: number | null;
             /** @description Telegram точно не принял сообщение: повтор не создаст дубль. */
             refused?: boolean;
             /** Format: int32 */
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "weekend";
+        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "recap" | "thoughts" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
             /** @description Необязательные кнопки превью: `rewrite`, `reselect`. */
             actions: string[];
+            /** @description Выйдет сам: кнопка «По расписанию» не нужна. */
+            auto: boolean;
             cover_base64: string;
             /** Format: int64 */
             id: number;
             markdown: string;
+            poll?: components["schemas"]["EditorialPoll"] | null;
+            /**
+             * Format: int32
+             * @description Пост канала, на который отвечает публикация.
+             */
+            reply_to?: number | null;
             /** Format: int32 */
             revision: number;
             rubric: components["schemas"]["EditorialRubric"];
             state: components["schemas"]["EditorialState"];
             topic: string;
+        };
+        EditorialTopicRequest: {
+            /**
+             * Format: int64
+             * @description Telegram id администратора чата модерации.
+             */
+            actor: number;
+            approve: boolean;
+            /** Format: int64 */
+            channel: number;
+            /** Format: int64 */
+            id: number;
+        };
+        EditorialVotes: {
+            /** Format: int64 */
+            channel: number;
+            /**
+             * Format: int64
+             * @description Пост «Мыслей вслух».
+             */
+            id: number;
+            /** @description Голоса по вариантам в порядке опроса. */
+            votes: number[];
         };
         Entitlements: {
             features: components["schemas"]["FeatureState"][];
@@ -5468,6 +5544,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EditorialReply"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    editorial_topic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialTopicRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialAccepted"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    editorial_votes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialVotes"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialAccepted"];
                 };
             };
             400: {

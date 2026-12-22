@@ -279,3 +279,21 @@ func (h *Hub) EditorialExchange(ctx context.Context, body EditorialRequest) (*Ed
 	}
 	return decode[EditorialReply](r.Body, r.StatusCode())
 }
+
+// EditorialTopic передаёт решение модератора по теме.
+func (h *Hub) EditorialTopic(ctx context.Context, body EditorialTopicRequest) (*EditorialAccepted, error) {
+	r, err := h.c.EditorialTopicWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	return decode[EditorialAccepted](r.Body, r.StatusCode())
+}
+
+// EditorialVotes передаёт голоса закрытого опроса.
+func (h *Hub) EditorialVotes(ctx context.Context, body EditorialVotes) (*EditorialAccepted, error) {
+	r, err := h.c.EditorialVotesWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	return decode[EditorialAccepted](r.Body, r.StatusCode())
+}

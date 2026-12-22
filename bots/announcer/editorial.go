@@ -22,6 +22,7 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 	options := app.Options
 	app.Options = func(extra ...bot.Option) []bot.Option {
 		return options(append(extra, bot.WithCallbackQueryDataHandler("ed:", bot.MatchTypePrefix, d.editorialButton),
+			bot.WithCallbackQueryDataHandler("et:", bot.MatchTypePrefix, d.topicButton),
 			bot.WithMessageTextHandler("", bot.MatchTypePrefix, d.editorialNote))...)
 	}
 	app.Extra = append(app.Extra, botrun.Consumer{
@@ -32,6 +33,10 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 				return d.drainEditorial(ctx, client())
 			case "editorial.notice":
 				return d.editorialNotice(ctx, client(), ev.Fields["data"])
+			case "editorial.topic":
+				return d.proposeTopic(ctx, client(), ev.Fields["data"])
+			case "editorial.poll":
+				return d.closePoll(ctx, client(), ev.Fields["data"])
 			}
 			return nil
 		},
@@ -53,14 +58,14 @@ func (d digestTransport) drainEditorial(ctx context.Context, tg *bot.Bot) error 
 			return nil
 		}
 		task := *r.Task
-		id, err := d.sendEditorial(ctx, tg, task)
+		id, poll, err := d.sendEditorial(ctx, tg, task)
 		refused := false
 		if err != nil {
 			refused = notDelivered(err)
 			d.log.Error("editorial delivery", "id", task.Id, "revision", task.Revision, "state", task.State, "refused", refused, "err", err)
 			id = 0
 		}
-		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: string(task.State), Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id), Refused: &refused})
+		ack, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: string(task.State), Channel: d.channel, Id: task.Id, Revision: task.Revision, MessageId: int32(id), Refused: &refused, PollId: &poll})
 		if err != nil {
 			return err
 		}
@@ -150,6 +155,9 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 			return nil, "", errors.New("missing editorial channel")
 		}
 		params.ChatID = d.channel
+		if t.ReplyTo != nil {
+			params.ReplyParameters = &models.ReplyParameters{MessageID: int(*t.ReplyTo), AllowSendingWithoutReply: true}
+		}
 		return params, "", nil
 	case apiclient.EditorialStateTesting, apiclient.EditorialStateReviewing:
 		if t.Rubric == "" || strings.TrimSpace(t.Topic) == "" {
@@ -162,7 +170,7 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 		params.ChatID = d.chat
 		params.MessageThreadID = thread
 		if t.State == apiclient.EditorialStateReviewing {
-			params.ReplyMarkup = controls(t.Id, t.Revision, false, t.Actions)
+			params.ReplyMarkup = controls(t.Id, t.Revision, t.Auto, t.Actions)
 		}
 		return params, key, nil
 	default:
@@ -170,20 +178,24 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 	}
 }
 
-func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apiclient.EditorialTask) (int, error) {
+// Возвращает id поста и опроса (0 — опроса нет или он не ушёл).
+func (d digestTransport) sendEditorial(ctx context.Context, tg *bot.Bot, t apiclient.EditorialTask) (int, int32, error) {
 	params, key, err := d.editorialParams(ctx, tg, t)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errNotSent, err)
+		return 0, 0, fmt.Errorf("%w: %w", errNotSent, err)
 	}
 	msg, err := tg.SendRichMessage(ctx, params)
 	if err != nil {
 		d.forgetTopic(ctx, key, err)
-		return 0, err
+		return 0, 0, err
 	}
 	if msg == nil || msg.ID <= 0 {
-		return 0, errors.New("missing editorial message id")
+		return 0, 0, errors.New("missing editorial message id")
 	}
-	return msg.ID, nil
+	if t.Poll == nil {
+		return msg.ID, 0, nil
+	}
+	return msg.ID, d.sendPoll(ctx, tg, params, msg.ID, *t.Poll), nil
 }
 
 func parseEditorial(data string) (apiclient.EditorialRequest, bool) {
@@ -208,17 +220,30 @@ func parseEditorial(data string) (apiclient.EditorialRequest, bool) {
 	return r, true
 }
 
+// Сообщение этого бота в чате модерации, не пересланное.
+func (d digestTransport) ownMessage(tg *bot.Bot, m *models.Message) bool {
+	return m != nil && m.Chat.ID == d.chat && m.ID > 0 && m.ForwardOrigin == nil &&
+		m.From != nil && m.From.IsBot && tg.ID() > 0 && m.From.ID == tg.ID()
+}
+
+// Решения принимают владелец и администраторы чата модерации.
+func (d digestTransport) isModerator(ctx context.Context, tg *bot.Bot, user *models.User) bool {
+	if user.IsBot || user.ID <= 0 {
+		return false
+	}
+	member, err := tg.GetChatMember(ctx, &bot.GetChatMemberParams{ChatID: d.chat, UserID: user.ID})
+	return err == nil && member != nil && (member.Type == models.ChatMemberTypeOwner || member.Type == models.ChatMemberTypeAdministrator)
+}
+
 // Сопоставляем кнопку с сообщением своего бота. API дополнительно проверяет
 // привязку message_id к версии, поэтому старую клавиатуру нельзя переиспользовать.
 func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *models.Message, user *models.User, data, note string) string {
 	const stale = "Выпуск недоступен или уже изменён"
 	r, valid := parseEditorial(data)
-	if !valid || user == nil || user.IsBot || user.ID <= 0 || m == nil || m.Chat.ID != d.chat || m.ID <= 0 || m.ForwardOrigin != nil ||
-		m.From == nil || !m.From.IsBot || tg.ID() <= 0 || m.From.ID != tg.ID() {
+	if !valid || user == nil || !d.ownMessage(tg, m) {
 		return stale
 	}
-	member, err := tg.GetChatMember(ctx, &bot.GetChatMemberParams{ChatID: d.chat, UserID: user.ID})
-	if err != nil || member == nil || (member.Type != models.ChatMemberTypeOwner && member.Type != models.ChatMemberTypeAdministrator) {
+	if !d.isModerator(ctx, tg, user) {
 		return "Нужны права администратора чата"
 	}
 	r.Actor = user.ID
