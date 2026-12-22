@@ -16,8 +16,6 @@ const ABOUT: usize = 180;
 /// Длиннее даже одно предложение в карточку не ставим.
 const LONGEST: usize = 400;
 const BLURB: std::ops::RangeInclusive<usize> = 40..=280;
-/// С запасом на размышления модели.
-const MAX_TOKENS: u32 = 3000;
 
 const TASK: &str = "Ты ведёшь телеграм-канал об аниме и рассказываешь подписчикам о тайтлах из списка. Для каждого напиши описание для карточки: \
 одно-два законченных предложения, всего от девяноста до двухсот двадцати знаков, по-русски. Это должны быть твои слова: твой характер, твои \
@@ -74,7 +72,7 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
         job.prompt.clone(),
         TASK.into(),
     ];
-    let Some(answer) = ask(&llm, &model, system, text, MAX_TOKENS).await else {
+    let Ok(answer) = ask(&llm, &model, system, text).await else {
         return titles;
     };
     let mut missed = 0;

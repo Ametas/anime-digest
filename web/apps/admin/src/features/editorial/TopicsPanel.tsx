@@ -13,10 +13,18 @@ function SearchStatus({ search }: { search: EditorialSearch }) {
   const text = search.state === 'running' && search.current ? t('editorial.topics.search.checking', { name: search.current })
     : search.state === 'done' && search.found === 0 ? t(n > 0 ? 'editorial.topics.search.nothing' : 'editorial.topics.search.noIdeas')
       : t(`editorial.topics.search.${search.state}`, { count: search.found });
+  const trouble = active ? null : search.trouble;
   const bad = !active && (search.state !== 'done' || search.found === 0);
   return (
     <div role="status">
       <p className={bad ? styles.warn : styles.hint}>{text}{n > 0 && ` ${t('editorial.topics.search.progress', { checked: n, found: search.found })}`}</p>
+      {trouble && (
+        <div className={styles.trouble}>
+          <p>{t('editorial.topics.search.trouble', { model: trouble.model, step: t(`editorial.topics.search.step.${trouble.step}`) })} {t(`editorial.topics.search.cause.${trouble.cause}`)}</p>
+          {trouble.detail && <code>{trouble.detail}</code>}
+        </div>
+      )}
+      {!active && search.source_error && <div className={styles.trouble}><code>{search.source_error}</code></div>}
       {n > 0 && (
         <Accordion type="single" collapsible>
           <AccordionItem value="log" title={t('editorial.topics.search.log')}>

@@ -3,7 +3,7 @@
 use super::{
     facts::{self, EditorialFact},
     pitch::{self, Pitch},
-    search::{Progress, Silent},
+    search::{EditorialSearchStep, EditorialSearchTrouble, Progress},
     topics::{self, Claim},
     wikipedia::Wikipedia,
     *,
@@ -84,10 +84,9 @@ pub(super) async fn microscope(
         ));
     }
     let system = vec![IDEAS.into(), claim.prompt.clone()];
-    let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
-    else {
-        return Err(Silent.into());
-    };
+    let answer = channel_voice::ask(&claim.llm, &claim.model, system, text)
+        .await
+        .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
     let mut missing = claim.want;
     for idea in facts::json_items::<Idea>(&answer).into_iter().take(4) {
         if missing <= 0 {
@@ -103,7 +102,13 @@ pub(super) async fn microscope(
         let article = r.wiki.article("en", &idea.article).await?;
         let text = article.as_ref().and_then(|a| a.full());
         let subject = format!("{} {}", idea.question, idea.angle);
-        let (found, verdict) = learn(claim, SCOPE, &subject, EXPLANATION, text).await?;
+        let (found, verdict) = match learn(claim, SCOPE, &subject, EXPLANATION, text).await {
+            Ok(read) => read,
+            Err(trouble) => {
+                progress.stumble(trouble).await?;
+                continue;
+            }
+        };
         // угол темы видит и одобряет владелец, поэтому его не меняем
         let found = found.map(|p| p.facts).unwrap_or_default();
         missing -= i64::from(!found.is_empty());
@@ -151,7 +156,13 @@ pub(super) async fn details(
             }
         }
         reads += usize::from(text.is_some());
-        let (found, verdict) = learn(claim, DETAILS, &name, STORY, text).await?;
+        let (found, verdict) = match learn(claim, DETAILS, &name, STORY, text).await {
+            Ok(read) => read,
+            Err(trouble) => {
+                progress.stumble(trouble).await?;
+                continue;
+            }
+        };
         missing -= i64::from(found.is_some());
         let (facts, angle) = found.map(|p| (p.facts, p.hook)).unwrap_or_default();
         let material = Material {
@@ -199,19 +210,19 @@ async fn learn(
     subject: &str,
     least: i32,
     text: Option<String>,
-) -> anyhow::Result<(Option<Pitch>, EditorialSearchVerdict)> {
+) -> Result<(Option<Pitch>, EditorialSearchVerdict), EditorialSearchTrouble> {
     let Some(text) = text else {
         return Ok((None, EditorialSearchVerdict::NoText));
     };
     let found = facts::extract(&claim.llm, &claim.reader, focus, &text, READING)
         .await
-        .ok_or(Silent)?;
+        .map_err(|s| EditorialSearchStep::Reading.trouble(s))?;
     if found.len() < MIN_FACTS {
         return Ok((None, EditorialSearchVerdict::FewFacts));
     }
     let story = pitch::choose(&claim.llm, &claim.model, subject, &found, least)
         .await
-        .ok_or(Silent)?;
+        .map_err(|s| EditorialSearchStep::Choosing.trouble(s))?;
     let verdict = if story.is_some() {
         EditorialSearchVerdict::Found
     } else {

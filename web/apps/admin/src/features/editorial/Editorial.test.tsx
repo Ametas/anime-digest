@@ -202,7 +202,7 @@ describe('темы «Мыслей вслух»', () => {
     topicsNow = [];
     const view = await renderApp(<TopicsPanel data={data} />);
     await screen.findByText('Свободных тем нет');
-    searchNow = { state: 'queued', current: null, found: 0, checked: [], updated_at: '2026-12-22T10:00:00Z' };
+    searchNow = { state: 'queued', current: null, found: 0, checked: [], updated_at: '2026-12-22T10:00:00Z', trouble: null, source_error: null };
     await userEvent.click(screen.getByRole('button', { name: 'Предложить ещё' }));
     expect(await screen.findByText(/поиск вот-вот начнётся/)).toBeInTheDocument();
     view.unmount();
@@ -215,7 +215,7 @@ describe('темы «Мыслей вслух»', () => {
   it('видно, что изучается сейчас, что проверено и почему ничего не нашлось', async () => {
     topicsNow = [];
     const checked = [{ name: 'Pop Team Epic', verdict: 'few_facts' as const }, { name: 'Принцесса', verdict: 'no_text' as const }];
-    const search = { current: null, found: 0, checked, updated_at: '2026-12-22T10:00:00Z' };
+    const search = { current: null, found: 0, checked, updated_at: '2026-12-22T10:00:00Z', trouble: null, source_error: null };
     searchNow = { ...search, state: 'running', current: 'Стальной алхимик' };
     const view = await renderApp(<TopicsPanel data={{ ...data, rubric: 'details' }} />);
     expect(await screen.findByText(/Изучаю: Стальной алхимик. Проверено: 2, подошло: 0/)).toBeInTheDocument();
@@ -226,6 +226,15 @@ describe('темы «Мыслей вслух»', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Что проверено' }));
     expect(screen.getByText('Pop Team Epic: меньше трёх подтверждённых фактов')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Предложить ещё' })).toBeEnabled();
+  });
+
+  it('сбой называет модель, шаг и ответ поставщика', async () => {
+    topicsNow = [];
+    searchNow = { state: 'model', current: null, found: 0, checked: [], updated_at: '2026-12-22T10:00:00Z', source_error: null,
+      trouble: { step: 'choosing', model: 'deepseek/chat', cause: 'failed', detail: 'deepseek answered 402: no balance' } };
+    await renderApp(<TopicsPanel data={{ ...data, rubric: 'details' }} />);
+    expect(await screen.findByText(/deepseek\/chat не ответила, когда выбирала историю/)).toBeInTheDocument();
+    expect(screen.getByText('deepseek answered 402: no balance')).toBeInTheDocument();
   });
 
   it('модель для чтения выбирается только там, где читают источники', async () => {

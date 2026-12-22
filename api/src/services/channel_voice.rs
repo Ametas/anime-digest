@@ -1,11 +1,13 @@
 //! Голос маскота в постах канала — один на утренний дайджест и рубрики редакции: запрос короткой реплики к модели, проверка ответа,
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
 use super::channel_memory::{Echo, no_strangers};
-use crate::services::llm::{ChatRequest, Llm, ModelSpec, Role, Turn};
+use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
 use anime_mascots::{Mascot, digest::voice};
 use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::time::Duration;
+use utoipa::ToSchema;
 
 /// Общие правила реплики: одни на всех авторов и важнее образа. Цифры запрещены, потому что ответ с цифрами отбрасывается проверкой
 /// (модель не должна путать счётчики), названия и события — потому что модель их не знает и начнёт выдумывать.
@@ -102,14 +104,14 @@ impl Ask<'_> {
                 role: Role::User,
                 text,
             }],
-            max_tokens: 256,
+            max_tokens: 0,
             effort: None,
         }
     }
 
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
-        let text = answer(TIMEOUT, llm, model, &self.request()).await?;
+        let text = answer(TIMEOUT, llm, model, self.request()).await.ok()?;
         let line = clean(&text).filter(|t| self.memory.allows(t, self.author, &self.facts));
         if line.is_none() {
             tracing::warn!(model = %model.id, %text, "channel voice: answer rejected, using template");
@@ -118,25 +120,62 @@ impl Ask<'_> {
     }
 }
 
+/// Почему нет ответа модели.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Silence {
+    /// Выбранной модели больше нет среди подключённых.
+    Missing,
+    /// Не уложилась в срок вместе с повторами при перегрузке.
+    Slow,
+    /// Весь лимит ответа ушёл на размышления, текста не осталось.
+    Exhausted,
+    /// Поставщик вернул ошибку.
+    Failed,
+}
+
+/// Модель не ответила: какая и почему.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{model}: {detail}")]
+pub(super) struct Silent {
+    pub model: String,
+    pub cause: Silence,
+    /// Ошибка поставщика без ключа.
+    pub detail: String,
+}
+
+/// Лимит ответа — общий с ареной, а не под длину реплики: размышления модели входят в него, и короткий лимит кончался до первого слова.
+/// Длину текста держат задание и проверки.
 async fn answer(
     patience: Duration,
     llm: &Llm,
     model: &ModelSpec,
-    request: &ChatRequest,
-) -> Option<String> {
-    match tokio::time::timeout(patience, llm.tagged("channel").chat(model, request)).await {
+    mut request: ChatRequest,
+) -> Result<String, Silent> {
+    request.max_tokens = llm.config().max_output_tokens;
+    let silent = |cause, detail: String| {
+        tracing::warn!(model = %model.id, ?cause, detail, "channel voice: no answer");
+        Silent {
+            model: model.id.clone(),
+            cause,
+            detail,
+        }
+    };
+    match tokio::time::timeout(patience, llm.tagged("channel").chat(model, &request)).await {
         Ok(Ok(reply)) => {
             tracing::info!(model = %model.id, ms = reply.latency_ms, output = reply.usage.output, "channel voice: model answered");
-            Some(reply.text)
+            Ok(reply.text)
         }
-        Ok(Err(error)) => {
-            tracing::warn!(model = %model.id, %error, "channel voice: model failed, using template");
-            None
+        Ok(Err(LlmError::Empty { reason, .. }))
+            if matches!(reason.to_lowercase().as_str(), "length" | "max_tokens") =>
+        {
+            Err(silent(Silence::Exhausted, reason))
         }
-        Err(_) => {
-            tracing::warn!(model = %model.id, secs = patience.as_secs(), "channel voice: model is too slow, using template");
-            None
-        }
+        Ok(Err(error)) => Err(silent(Silence::Failed, error.to_string())),
+        Err(_) => Err(silent(
+            Silence::Slow,
+            format!("no answer in {} s", patience.as_secs()),
+        )),
     }
 }
 
@@ -176,7 +215,7 @@ impl Essay<'_> {
                 self.note
             ));
         }
-        faithful(&ask(llm, model, system, text, 1200).await?, self.facts)
+        faithful(&ask(llm, model, system, text).await.ok()?, self.facts)
             .filter(|t| self.memory.allows(t, self.author, self.facts))
     }
 }
@@ -187,9 +226,8 @@ pub(super) async fn ask(
     model: &ModelSpec,
     system: Vec<String>,
     text: String,
-    max_tokens: u32,
-) -> Option<String> {
-    ask_within(TIMEOUT, llm, model, system, text, max_tokens).await
+) -> Result<String, Silent> {
+    ask_within(TIMEOUT, llm, model, system, text).await
 }
 
 /// То же с другим пределом ожидания: длинную статью в фоне можно ждать дольше, чем реплику.
@@ -199,8 +237,7 @@ pub(super) async fn ask_within(
     model: &ModelSpec,
     system: Vec<String>,
     text: String,
-    max_tokens: u32,
-) -> Option<String> {
+) -> Result<String, Silent> {
     let request = ChatRequest {
         system: system
             .into_iter()
@@ -210,10 +247,10 @@ pub(super) async fn ask_within(
             role: Role::User,
             text,
         }],
-        max_tokens,
+        max_tokens: 0,
         effort: None,
     };
-    answer(patience, llm, model, &request).await
+    answer(patience, llm, model, request).await
 }
 
 /// Все числа текста есть в источнике.
