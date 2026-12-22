@@ -1,8 +1,9 @@
 //! «Теперь можно смотреть залпом»: завершённые сезоны, у которых озвучены все серии. Факты берём из локального каталога, модель пишет только реплику.
 use super::{
+    listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
-    titles::{self, Facts, Post, Title, editorial_title_cols, plural},
+    titles::{self, Facts, Title, editorial_title_cols, plural},
     *,
 };
 
@@ -104,50 +105,33 @@ pub(super) async fn prepare(
     site: Option<&str>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
-    let titles = Facts::read(&job.facts)?.titles;
+    let snapshot = Facts::read(&job.facts)?;
+    let titles = &snapshot.titles;
     let first = titles
         .first()
         .ok_or_else(|| anyhow::anyhow!("empty binge snapshot"))?;
-    let author = job.mascot()?;
     let n = titles.len();
     let label = if n > 1 {
         format!("{n} {}", plural(n as i64, "сезон", "сезона", "сезонов"))
     } else {
         first.name.clone()
     };
-    let (cover, remark) = tokio::join!(
-        titles::cover(
-            bin,
-            author,
-            ["Теперь можно", "смотреть залпом"],
-            &label,
-            &titles
-        ),
-        job.remark(db, llm, TASK, facts(&titles))
-    );
-    let (plain, rich) = Post {
+    Listing {
         headline: HEADLINE,
-        remark: remark.as_deref().unwrap_or_else(|| job.fallback(author)),
-        titles: &titles,
-        with_year: false,
+        cover: ["Теперь можно", "смотреть залпом"],
+        label: &label,
+        task: TASK,
+        summary: facts(titles),
         note: if titles.iter().any(|t| t.example) {
             EXAMPLE
         } else {
             NOTE
         },
-        author,
-        site,
+        with_year: false,
+        snapshot,
     }
-    .render();
-    Ok(Edition {
-        cover: Some(cover?),
-        plain,
-        rich,
-        generated: remark.is_some(),
-        remark,
-        essay: None,
-        facts: None,
-    })
+    .edition(db, llm, bin, site, job)
+    .await
 }
 
 // Сверяем только захваченный выпуск, пока он заблокирован для других отправителей.

@@ -1,8 +1,11 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
 mod binge;
+mod blurbs;
+mod card;
 mod facts;
 mod focus;
 mod lines;
+mod listing;
 mod note;
 mod picks;
 mod posters;

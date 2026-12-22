@@ -1,6 +1,7 @@
 //! Посты на проверенных фактах: «Новости», «Особенности тайтлов» и «Под микроскопом». Маскот пересказывает факты в своём характере.
 //! Источник в посте не указываем (решение владельца 22.12.2026): ссылка и цитаты приходят модератору отдельным сообщением.
 use super::{
+    card::DIVIDER,
     facts::{self, EditorialFact},
     preparation::{Edition, Job},
     rubric::Snapshot,
@@ -252,9 +253,9 @@ fn render(
     );
     // единственная ссылка поста ведёт на страницу тайтла нашего сайта
     if let Some(t) = about {
-        let (p, r) = t.block(site, true);
+        let (p, r) = t.card(site, true);
         plain.push_str(&format!("\n\n{p}"));
-        rich.push_str(&format!("\n\n---\n\n{r}"));
+        rich.push_str(&format!("{DIVIDER}{r}"));
     }
     let (sign, table) = signature(author);
     (format!("{plain}\n\n{sign}"), format!("{rich}\n\n{table}"))

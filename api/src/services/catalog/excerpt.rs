@@ -13,28 +13,40 @@ pub fn cut(text: &str, limit: usize) -> String {
     }
 }
 
+/// Концы предложений в строке без переводов, кроме конца самой строки. «г.», «т. е.» и инициалы — не конец предложения.
+fn ends(flat: &str) -> impl Iterator<Item = usize> {
+    flat.char_indices()
+        .zip(flat.chars().skip(1))
+        .filter(|((_, c), next)| matches!(c, '.' | '!' | '?' | '…') && *next == ' ')
+        .map(|((i, c), _)| i + c.len_utf8())
+        .filter(|end| {
+            let word = flat[..*end].rsplit(' ').next().unwrap_or_default();
+            word.chars().filter(|c| c.is_alphanumeric()).count() > 2
+        })
+}
+
 /// Первые целые предложения, которые помещаются в `limit` знаков. Первое предложение длиннее — обрезаем его по слову.
 pub fn sentences(text: &str, limit: usize) -> String {
     let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= limit {
         return flat;
     }
-    let end = flat
-        .char_indices()
-        .zip(flat.chars().skip(1))
-        .take(limit)
-        .filter(|((_, c), next)| matches!(c, '.' | '!' | '?' | '…') && *next == ' ')
-        .map(|((i, c), _)| i + c.len_utf8())
-        // «г.», «т. е.» и инициалы — не конец предложения
-        .filter(|end| {
-            let word = flat[..*end].rsplit(' ').next().unwrap_or_default();
-            word.chars().filter(|c| c.is_alphanumeric()).count() > 2
-        })
+    let end = ends(&flat)
+        .take_while(|end| flat[..*end].chars().count() <= limit)
         .last();
     match end {
         Some(end) => flat[..end].to_owned(),
         None => cut(&flat, limit),
     }
+}
+
+/// Первое предложение целиком, если оно не длиннее `limit` знаков.
+pub fn first_sentence(text: &str, limit: usize) -> Option<String> {
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let end = ends(&flat)
+        .next()
+        .or_else(|| flat.ends_with(['.', '!', '?', '…']).then_some(flat.len()))?;
+    (flat[..end].chars().count() <= limit).then(|| flat[..end].to_owned())
 }
 
 #[cfg(test)]
@@ -61,5 +73,12 @@ mod tests {
         );
         assert_eq!(sentences(text, 30), "Школьник И. Ято находит…");
         assert_eq!(sentences("Коротко.\nИ всё.", 60), "Коротко. И всё.");
+        assert_eq!(
+            first_sentence(text, 60).as_deref(),
+            Some("Школьник И. Ято находит тетрадь и меняет чужие судьбы.")
+        );
+        assert_eq!(first_sentence(text, 30), None);
+        assert_eq!(first_sentence("Одно.", 30).as_deref(), Some("Одно."));
+        assert_eq!(first_sentence("Без точки", 30), None);
     }
 }

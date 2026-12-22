@@ -1,10 +1,6 @@
-//! Тайтлы в посте рубрики: колонки выборки, строка фактов и общая раскладка. Рубрики отличаются отбором, заголовком и пометкой.
+//! Тайтлы рубрики: колонки выборки, снимок выпуска, его сверка и обложка. Карточка тайтла — в `card.rs`, пост со списком — в `listing.rs`.
 use super::*;
-use crate::services::{
-    catalog::{excerpt, public::page, slug::slug},
-    channel_memory,
-    channel_voice::{escape, signature},
-};
+use crate::services::{catalog::excerpt, channel_memory};
 use chrono::Datelike;
 
 /// Колонки [`Title`] для тайтла с псевдонимом `t`.
@@ -18,9 +14,6 @@ macro_rules! editorial_title_cols {
     };
 }
 pub(super) use editorial_title_cols;
-
-/// Знаков описания в посте.
-const ABOUT: usize = 180;
 
 /// Снимок тайтла в `editorial_posts.facts`. Новые поля — с `default`: в очереди могут лежать старые снимки.
 #[derive(Clone, Serialize, Deserialize, FromRow)]
@@ -38,8 +31,13 @@ pub(super) struct Title {
     pub year: Option<i32>,
     #[serde(default)]
     pub kind: Option<String>,
+    /// Описание каталога: из него пишется `blurb`.
     #[serde(default)]
     pub about: Option<String>,
+    /// Описание для карточки словами маскота.
+    #[serde(default)]
+    #[sqlx(skip)]
+    pub blurb: Option<blurbs::Blurb>,
     #[serde(default)]
     pub genres: Vec<String>,
     /// Тестовый пример из каталога: факты рубрики для него не проверялись.
@@ -62,7 +60,7 @@ pub(super) struct Event {
 
 impl Event {
     /// «Премьера в четверг, 25 декабря».
-    fn label(&self) -> Option<String> {
+    pub fn label(&self) -> Option<String> {
         const MONTHS: [&str; 12] = [
             "января",
             "февраля",
@@ -142,60 +140,10 @@ impl Facts {
 }
 
 impl Title {
-    /// Название со ссылкой, строка фактов и описание: простой текст и Rich Markdown.
-    pub fn block(&self, site: Option<&str>, with_year: bool) -> (String, String) {
-        let name = excerpt::cut(&self.name, 140);
-        let line = self.line(with_year);
-        let link = match site {
-            Some(site) => format!(
-                "[{}]({site}{})",
-                escape(&name),
-                page::path(self.id, &slug(&self.orig))
-            ),
-            None => escape(&name),
-        };
-        let (mut plain, mut rich) = (name, format!("**{link}**"));
-        for text in [Some(line.as_str()), self.about.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|s| !s.is_empty())
-        {
-            plain.push_str(&format!("\n{text}"));
-            rich.push_str(&format!("  \n{}", escape(text)));
-        }
-        (plain, rich)
-    }
-
     /// Полное время просмотра, минут.
     pub fn minutes(&self) -> Option<i64> {
         let total = i64::from(self.duration?) * i64::from(self.episodes.unwrap_or(1));
         (total > 0).then_some(total)
-    }
-
-    /// Строка фактов: жанры, год, объём, оценка — только то, что известно.
-    fn line(&self, with_year: bool) -> String {
-        let mut parts: Vec<String> = self.event.label().into_iter().collect();
-        if !self.genres.is_empty() {
-            parts.push(self.genres.join(", "));
-        }
-        if let Some(year) = self.year.filter(|_| with_year) {
-            parts.push(year.to_string());
-        }
-        match (self.kind.as_deref(), self.episodes) {
-            (Some("movie"), _) => parts.push("фильм".into()),
-            (_, Some(n)) if n > 1 => parts.push(format!(
-                "{n} {}",
-                plural(n.into(), "серия", "серии", "серий")
-            )),
-            _ => {}
-        }
-        if let Some(total) = self.minutes() {
-            parts.push(format!("≈ {}", duration(total)));
-        }
-        if let Some(score) = self.score.filter(|s| *s > 0.0) {
-            parts.push(format!("оценка {score:.1}").replace('.', ","));
-        }
-        parts.join(" · ")
     }
 }
 
@@ -213,7 +161,7 @@ pub(super) fn plural(
     }
 }
 
-fn duration(minutes: i64) -> String {
+pub(super) fn duration(minutes: i64) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} мин"),
         (h, 0) => format!("{h} ч"),
@@ -244,7 +192,7 @@ pub(super) fn snapshot(theme: Option<&str>, mut titles: Vec<Title>) -> Option<ru
         t.about = t
             .about
             .take()
-            .map(|a| excerpt::sentences(&a, ABOUT))
+            .map(|a| excerpt::sentences(&a, blurbs::SOURCE))
             .filter(|a| !a.is_empty());
     }
     (!titles.is_empty()).then(|| {
@@ -269,42 +217,6 @@ pub(super) async fn cover(
     let data = posters::frames(titles.iter().map(|t| t.poster.as_deref())).await;
     let args = ["--rubric", author.name(), headline[0], headline[1], label];
     crate::services::channel_runtime::cover(bin, &args, &data).await
-}
-
-/// Пост рубрики: заголовок, реплика, черта, тайтлы, пометка и подпись маскота — та же раскладка, что у утреннего выпуска.
-pub(super) struct Post<'a> {
-    pub headline: &'a str,
-    pub remark: &'a str,
-    pub titles: &'a [Title],
-    pub with_year: bool,
-    pub note: &'a str,
-    pub author: Mascot,
-    pub site: Option<&'a str>,
-}
-
-impl Post<'_> {
-    /// Простой текст для истории и Rich Markdown для Telegram.
-    pub fn render(&self) -> (String, String) {
-        let mut plain = format!("{}\n{}", self.headline, self.remark);
-        let mut rich = format!(
-            "![](tg://photo?id=cover)\n\n**{}**\n\n{}\n\n---",
-            escape(self.headline),
-            escape(self.remark)
-        );
-        for t in self.titles {
-            let (p, r) = t.block(self.site, self.with_year);
-            plain.push_str(&format!("\n\n{p}"));
-            rich.push_str(&format!("\n\n{r}"));
-        }
-        if !self.note.is_empty() {
-            plain.push_str(&format!("\n\n{}", self.note));
-            rich.push_str(&format!("\n\n{}", escape(self.note)));
-        }
-        let (sign, table) = signature(self.author);
-        plain.push_str(&format!("\n\n{sign}"));
-        rich.push_str(&format!("\n\n{table}"));
-        (plain, rich)
-    }
 }
 
 /// Сверка поста с прикреплённым тайтлом или без него: снимается, только если тайтл скрыли.
@@ -343,25 +255,11 @@ pub(super) mod tests {
             year: Some(2011),
             kind: Some("tv".into()),
             about: Some("Учёный шлёт письма в прошлое.".into()),
+            blurb: None,
             genres: vec!["Драма".into(), "Фантастика".into()],
             example: false,
             event: Event::default(),
         }
-    }
-
-    #[test]
-    fn an_event_opens_the_line_and_a_moved_one_is_dropped() {
-        let mut t = title("Т");
-        t.event = Event {
-            day: NaiveDate::from_ymd_opt(2026, 12, 22),
-            premiere: true,
-        };
-        assert!(
-            t.line(false)
-                .starts_with("Премьера во вторник, 22 декабря · Драма")
-        );
-        t.event.premiere = false;
-        assert!(t.line(false).starts_with("Финал во вторник"));
     }
 
     #[test]
@@ -384,51 +282,6 @@ pub(super) mod tests {
         // список без темы — снимок до миграции 0064
         let old = serde_json::json!([{"id":7,"name":"Т","episodes":3,"duration":24,"poster":null}]);
         assert_eq!(Facts::read(&old).unwrap().ids(), [7]);
-    }
-
-    #[test]
-    fn the_post_links_titles_and_escapes_data() {
-        let titles = [title("А *[ссылка](url)\n|")];
-        let post = |site| Post {
-            headline: "Заголовок",
-            remark: "Ещё одна?",
-            titles: &titles,
-            with_year: true,
-            note: "Пометка.",
-            author: Mascot::Aya,
-            site,
-        };
-        let (plain, rich) = post(Some("https://site.example")).render();
-        assert!(
-            plain.contains(
-                "Драма, Фантастика · 2011 · 12 серий · ≈ 4 ч 36 мин · оценка 8,4\nУчёный шлёт"
-            ),
-            "{plain}"
-        );
-        assert!(
-            rich.contains(
-                r"**[А \*\[ссылка\]\(url\) \|](https://site.example/anime/1-steins-gate)**"
-            ),
-            "{rich}"
-        );
-        assert!(rich.contains("**Заголовок**\n\nЕщё одна?\n\n---"));
-        assert!(rich.ends_with("Пометка.\n\n| 💜 Ая |\n|:---|"), "{rich}");
-        assert!(!post(None).render().1.contains("https://"));
-    }
-
-    #[test]
-    fn unknown_facts_are_left_out() {
-        let mut t = title("Т");
-        (t.duration, t.score, t.genres, t.episodes) = (None, None, vec![], Some(2));
-        assert_eq!(t.line(false), "2 серии");
-        t.kind = Some("movie".into());
-        (t.duration, t.episodes) = (Some(120), Some(1));
-        assert_eq!(t.line(false), "фильм · ≈ 2 ч");
-        // снимок, сохранённый до новых полей, по-прежнему читается
-        let old: Title =
-            serde_json::from_str(r#"{"id":1,"name":"Т","episodes":3,"duration":24,"poster":null}"#)
-                .unwrap();
-        assert_eq!(old.line(true), "3 серии · ≈ 1 ч 12 мин");
     }
 
     #[test]

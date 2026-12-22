@@ -123,7 +123,7 @@ async fn hidden_gems_are_well_rated_but_not_popular(db: PgPool) {
     assert!(shown(&t, &popular).is_empty() && shown(&t, &unknown).is_empty());
     assert!(
         t.markdown
-            .contains("2010 · 12 серий · ≈ 4 ч 48 мин · оценка 7,5")
+            .contains("<td align=\"center\">2010 · 12 эп.</td><td align=\"center\">4 ч 48 мин</td><td align=\"center\">★ 7.5</td>")
     );
 }
 
@@ -848,4 +848,87 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
         schedule(&db, "news", "moderated").await;
     }
     assert_eq!(taken, [7, 5]);
+}
+
+/// Описания в карточках пишет автор выпуска своим голосом; новый автор пишет свои, а негодное описание заменяет текст каталога.
+#[sqlx::test]
+async fn the_author_describes_titles_in_character(db: PgPool) {
+    let ids = shelf(&db, "action", 200..210, 7.5, 1000).await;
+    let blurbs = |who: &str| {
+        (1..=3)
+            .map(|n| match n {
+                3 => "3. Оборванное описание, которое модель так и не…".to_owned(),
+                _ => format!(
+                    "{n}. {who} пересказывает завязку номер так, как умеет только этот маскот."
+                ),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let mock = Mock::start().await;
+    // реплика и описания просят одновременно; список описаний для реплики не годится (в нём цифры), и она выходит запасной
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(&blurbs("Рассказчик"))],
+    );
+    let llm = model(&db, &mock, "hidden").await;
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Hidden, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    let run = || async {
+        assert!(
+            prepare_one(&db, &llm, crate::common::COVER, None)
+                .await
+                .unwrap()
+        )
+    };
+    run().await;
+    let t = poll(&db).await.unwrap();
+    assert_eq!(shown(&t, &ids).len(), 0, "без сайта ссылок нет");
+    assert_eq!(
+        t.markdown.matches("Рассказчик пересказывает").count(),
+        2,
+        "{}",
+        t.markdown
+    );
+    // третье описание оборвано: вместо него целые предложения каталога
+    assert_eq!(
+        t.markdown
+            .matches("align=\"left\">Описание. Описание.")
+            .count(),
+        1,
+        "{}",
+        t.markdown
+    );
+    let asked = |from: usize| -> Vec<String> {
+        mock.seen()[from..]
+            .iter()
+            .map(|r| r.body.clone())
+            .filter(|b| b.contains("описание для карточки"))
+            .collect()
+    };
+    let first = asked(0);
+    assert_eq!(first.len(), 1);
+    // модель пересказывает оригинал, а не выдумывает по названию
+    assert_eq!(
+        first[0].matches("»\\nОписание. Описание.").count(),
+        3,
+        "{}",
+        first[0]
+    );
+    let before = mock.seen().len();
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    assert!(send(&db, req("author", t.id, 1, 7)).await);
+    run().await;
+    // другой автор — другой образ в запросе
+    let second = asked(before);
+    assert_eq!(second.len(), 1);
+    let persona = |b: &str| {
+        serde_json::from_str::<serde_json::Value>(b).unwrap()["messages"][0]["content"].to_string()
+    };
+    assert_ne!(persona(&first[0]), persona(&second[0]));
 }

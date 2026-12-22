@@ -1,8 +1,9 @@
 //! «В фокусе недели»: премьеры и финалы ближайших семи дней из локального расписания, самые отслеживаемые — первыми в отборе.
 use super::{
+    listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
-    titles::{self, Event, Facts, Post, Title, editorial_title_cols, plural},
+    titles::{self, Event, Facts, Title, editorial_title_cols, plural},
     *,
 };
 
@@ -59,34 +60,21 @@ pub(super) async fn prepare(
     site: Option<&str>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
-    let list = Facts::read(&job.facts)?.titles;
-    anyhow::ensure!(!list.is_empty(), "empty focus snapshot");
-    let author = job.mascot()?;
-    let n = list.len() as i64;
-    let caption = format!("{n} {}", plural(n, "событие", "события", "событий"));
-    let (cover, remark) = tokio::join!(
-        titles::cover(bin, author, ["В фокусе", "недели"], &caption, &list),
-        job.remark(db, llm, TASK, facts(&list))
-    );
-    let (plain, rich) = Post {
+    let snapshot = Facts::read(&job.facts)?;
+    anyhow::ensure!(!snapshot.titles.is_empty(), "empty focus snapshot");
+    let n = snapshot.titles.len() as i64;
+    Listing {
         headline: "В фокусе недели",
-        remark: remark.as_deref().unwrap_or_else(|| job.fallback(author)),
-        titles: &list,
+        cover: ["В фокусе", "недели"],
+        label: &format!("{n} {}", plural(n, "событие", "события", "событий")),
+        task: TASK,
+        summary: facts(&snapshot.titles),
         with_year: false,
         note: NOTE,
-        author,
-        site,
+        snapshot,
     }
-    .render();
-    Ok(Edition {
-        cover: Some(cover?),
-        plain,
-        rich,
-        generated: remark.is_some(),
-        remark,
-        essay: None,
-        facts: None,
-    })
+    .edition(db, llm, bin, site, job)
+    .await
 }
 
 /// Событие должно остаться в тот же день: при переносе тайтл выпадает и пост снова идёт на одобрение.

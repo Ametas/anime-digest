@@ -324,6 +324,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
         t.markdown
     );
     let requests = mock.seen();
+    // реплика; у этого тайтла нет описания в каталоге, поэтому пересказывать нечего
     assert_eq!(requests.len(), 1);
     assert!(requests[0].body.contains("Теплее") && requests[0].body.contains("Про чай"));
 }
@@ -601,7 +602,7 @@ async fn popular_titles_come_first_and_one_lost_title_does_not_cancel_the_editio
     assert_eq!(at("Title 3032"), None);
     assert!(
         t.markdown.contains(&format!(
-            "(https://site.example/anime/{}-title-3031)",
+            "<a href=\"https://site.example/anime/{}-title-3031\">",
             ids[0]
         )),
         "{}",
