@@ -88,7 +88,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                 sqlx::query("insert into hub.channel_digest(day,channel,state,author,caption,draft_rows,previous_id)
                      values($1,$2,'queued',$3,'',$4,
                         (select message_id from hub.channel_digest where channel=$2 and day<$1
-                         and message_id is not null order by day desc limit 1))
+                         and message_id is not null and state<>'rejected' order by day desc limit 1))
                      on conflict do nothing")
                     .bind(day).bind(channel).bind(Mascot::of_day(day).name()).bind(sqlx::types::Json(rows)).execute(&mut *tx).await?;
             }

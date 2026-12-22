@@ -191,8 +191,8 @@ pub async fn publish(
         "insert into hub.channel_digest as d(day,channel,state,author,caption,forced,previous_id)
          values($1,$2,'queued',$3,'',true,
             (select message_id from hub.channel_digest where channel=$2 and day<$1
-             and message_id is not null order by day desc limit 1))
-         on conflict (day) where channel is not null do update set forced=true,attempts=0,retry_at=null,
+             and message_id is not null and state<>'rejected' order by day desc limit 1))
+         on conflict (day) where channel is not null do update set forced=true,attempts=0,retry_at=null,message_id=null,
             state=case when d.state in ('ready','waiting','approved') then 'approved'
                 when d.state='preparing' then d.state else 'queued' end
          where d.state in ('queued','preparing','ready','waiting','approved','rejected','expired','failed')

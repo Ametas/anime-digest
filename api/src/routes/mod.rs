@@ -8,6 +8,7 @@ pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
 pub mod channel_digest;
+pub mod channel_posts;
 pub mod csp;
 pub mod diary;
 pub mod editorial;
@@ -72,6 +73,7 @@ pub fn router(state: AppState) -> Router {
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
         .route("/channel/digest", post(channel_digest::exchange))
+        .route("/channel/posts", post(channel_posts::sync))
         .route("/channel/editorial", post(editorial::exchange))
         .route("/channel/editorial/topic", post(editorial::channel_topic))
         .route("/channel/editorial/votes", post(editorial::channel_votes))
@@ -94,6 +96,7 @@ pub fn router(state: AppState) -> Router {
         .route("/site/stories", get(stories::site_stories))
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))
+        .route("/site/channel", get(channel_posts::feed))
         .route("/me/achievements", get(achievements::my_achievements))
         .route(
             "/achievements/art/{icon_id}/{rarity}",
@@ -422,6 +425,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/editorial/note", post(editorial::note))
         .route("/admin/editorial/history", get(editorial::history))
         .route("/admin/editorial/publish", post(editorial::publish))
+        .route("/admin/editorial/remove", post(editorial::remove))
         .route("/admin/editorial/withdraw", post(editorial::withdraw))
         .route(
             "/admin/editorial/topics",

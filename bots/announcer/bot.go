@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/go-telegram/bot"
@@ -70,7 +71,7 @@ func (b *Bot) options(extra ...bot.Option) []bot.Option {
 		// а ошибки Telegram видны в логах long polling.
 		bot.WithSkipGetMe(),
 		bot.WithErrorsHandler(func(err error) { b.log.Error("telegram", "err", err) }),
-		bot.WithAllowedUpdates(botmw.AllowedUpdates),
+		bot.WithAllowedUpdates(append(slices.Clone(botmw.AllowedUpdates), "channel_post", "edited_channel_post")),
 		bot.WithMiddlewares(b.mw.Wrap),
 		bot.WithMessageTextHandler("start", bot.MatchTypeCommandStartOnly, b.handleStart),
 		bot.WithMessageTextHandler("plan", bot.MatchTypeCommandStartOnly, b.handlePlan),

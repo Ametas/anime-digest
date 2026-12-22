@@ -1,6 +1,7 @@
 //! Что происходит, когда выпуск не вышел: тайтлы возвращаются в отбор, день освобождается, в тему модерации уходит сообщение с причиной.
 use super::*;
 use crate::services::{
+    channel_posts::{self, Origin},
     channel_runtime::{RETRIES, retry_pause},
     editorial_flow::{self as flow, Outcome},
 };
@@ -117,6 +118,21 @@ async fn close(conn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// Освобождает материал выпуска вне расписания, когда его пост удалили из канала. Плановый выпуск остаётся закрытым для повтора.
+pub(in crate::services) async fn release_forced(
+    conn: &mut PgConnection,
+    id: i64,
+) -> Result<(), sqlx::Error> {
+    let forced: bool = sqlx::query_scalar("select forced from hub.editorial_posts where id=$1")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if forced {
+        close(conn, id).await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn fail(
     conn: &mut PgConnection,
     id: i64,
@@ -214,6 +230,16 @@ pub(super) async fn settle(
         .bind(Loss::Unconfirmed.code())
         .execute(&mut *conn)
         .await?;
+        if let (EditorialState::Published, Some(message)) = (next, message_id) {
+            let channel: Option<i64> =
+                sqlx::query_scalar("select channel from hub.editorial_posts where id=$1")
+                    .bind(id)
+                    .fetch_one(&mut *conn)
+                    .await?;
+            if let Some(channel) = channel {
+                channel_posts::record(conn, channel, message, Origin::Edition(id)).await?;
+            }
+        }
         if next == EditorialState::Uncertain {
             notice(conn, id, revision, Loss::Unconfirmed, "").await?;
         }

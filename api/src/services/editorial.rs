@@ -63,6 +63,7 @@ pub use history::{EditorialPost, whole_history};
 pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
+pub(in crate::services) use recovery::release_forced;
 pub use recovery::withdraw;
 pub use research::Research;
 pub use search::{

@@ -648,6 +648,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/editorial/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/editorial/topics": {
         parameters: {
             query?: never;
@@ -1821,6 +1837,10 @@ export interface components {
             created_at: string;
             /** Format: date */
             day: string;
+            /** @description Пост есть в канале, и его можно оттуда удалить. */
+            deletable: boolean;
+            /** @description Поста в канале больше нет. */
+            deleted: boolean;
             /**
              * Format: int32
              * @description Сколько секунд идёт подготовка; пусто — не готовится.
@@ -1840,11 +1860,20 @@ export interface components {
             reason?: string | null;
             /** @description Версию ещё можно убрать из очереди. */
             removable: boolean;
+            /** @description Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил. */
+            removal?: string | null;
             /** Format: int32 */
             revision: number;
             rubric?: components["schemas"]["EditorialRubric"] | null;
             state: components["schemas"]["EditorialState"];
             test: boolean;
+        };
+        EditorialRemoval: {
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            message_id: number;
         };
         /** @enum {string} */
         EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
@@ -4866,6 +4895,47 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_remove: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialRemoval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

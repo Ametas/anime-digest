@@ -1355,6 +1355,26 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
         assert!(send(&db, req("publishing", task.id, 1, message)).await);
         assert!(poll(&db).await.is_none());
     }
+    // удалённый из канала пробный выпуск освобождает тайтлы, второй их держит
+    let taken = || async {
+        sqlx::query_scalar::<_, i64>("select count(*) from hub.editorial_items")
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    let before = taken().await;
+    let report = anime_api::services::channel_posts::ChannelSync {
+        channel: CHANNEL,
+        username: None,
+        seen: vec![],
+        gone: vec![51],
+        refused: vec![],
+        claim: false,
+    };
+    anime_api::services::channel_posts::sync(&db, report)
+        .await
+        .unwrap();
+    assert_eq!(taken().await, before / 2);
     // без канала и вместе с тестом режима нет
     for (body, channel) in [
         (now(), None),

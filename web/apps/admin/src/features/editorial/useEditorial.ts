@@ -22,7 +22,7 @@ const params = (rubric: Rubric) => ({ query: { rubric } });
 /** Как часто перечитывать: пока пишет модель, видно, сколько ждём; `false` — ничего не происходит. */
 function pace(posts: EditorialPost[] = []) {
   if (posts.some((p) => p.state === 'preparing')) return 2000;
-  if (posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
+  if (posts.some((p) => p.removal === 'asked' || states[p.state]?.poll === 'processing')) return 5000;
   return posts.some((p) => states[p.state]?.poll === 'moderation') ? 30_000 : false;
 }
 
@@ -104,6 +104,16 @@ function useVersion(rubric: Rubric, path: '/v1/admin/editorial/withdraw' | '/v1/
 
 /** Убирает версию из очереди. */
 export const useWithdraw = (rubric: Rubric) => useVersion(rubric, '/v1/admin/editorial/withdraw');
+
+/** Просит бота удалить пост из канала. */
+export function useRemove(rubric: Rubric) {
+  return useMutation({
+    ...mutation,
+    mutationFn: async (id: number) =>
+      (await adminApi.POST('/v1/admin/editorial/remove', { body: { message_id: id }, params: params(rubric) })).data!,
+    onSuccess: useUpdate(),
+  });
+}
 
 /** Публикует ожидающую версию сразу. */
 export const usePublish = (rubric: Rubric) => useVersion(rubric, '/v1/admin/editorial/publish');

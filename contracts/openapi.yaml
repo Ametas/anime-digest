@@ -1390,6 +1390,41 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/editorial/remove:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_remove
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialRemoval'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/editorial/topics:
     get:
       tags:
@@ -3564,6 +3599,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/posts:
+    post:
+      tags:
+      - bots
+      summary: Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+      operationId: channel_sync
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelSync'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelWork'
         '403':
           content:
             application/json:
@@ -7100,6 +7160,34 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/site/channel:
+    get:
+      tags:
+      - site
+      summary: Последние посты канала и свежий утренний дайджест.
+      operationId: site_channel
+      parameters:
+      - name: before
+        in: query
+        description: Посты старше этого номера (`next` предыдущей страницы).
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelFeed'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/site/news:
     get:
       tags:
@@ -8294,6 +8382,153 @@ components:
             Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
+    ChannelFeed:
+      type: object
+      required:
+      - posts
+      properties:
+        digest:
+          oneOf:
+          - $ref: '#/components/schemas/ChannelPost'
+            description: Утренний дайджест за сегодня или вчера; только на первой странице.
+          - type: 'null'
+        next:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Номер для следующей страницы; пусто — постов больше нет.
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelPost'
+    ChannelPost:
+      type: object
+      required:
+      - id
+      - text
+      - posted_at
+      - url
+      - titles
+      properties:
+        author:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Чьим голосом написан; пусто — человек.
+          - type: 'null'
+        id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+        posted_at:
+          type: string
+          format: date-time
+        rubric:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialRubric'
+            description: Рубрика; пусто у дайджеста и у поста, написанного человеком.
+          - type: 'null'
+        text:
+          type: string
+          description: Простой текст, абзацы разделены пустой строкой.
+        title:
+          type:
+          - string
+          - 'null'
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
+          description: Тайтлы поста, которые есть в каталоге.
+        url:
+          type: string
+          description: Ссылка на пост в Telegram.
+    ChannelRemoval:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int32
+        poll_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Опрос, отправленный вслед за постом.
+    ChannelSeen:
+      type: object
+      description: Пост, который человек написал или поправил в канале.
+      required:
+      - message_id
+      - text
+      - posted_at
+      - buttons
+      properties:
+        buttons:
+          type: boolean
+          description: 'У поста есть кнопки: проверять его нельзя, проверка бы их стёрла.'
+        message_id:
+          type: integer
+          format: int32
+        posted_at:
+          type: string
+          format: date-time
+        text:
+          type: string
+      additionalProperties: false
+    ChannelSync:
+      type: object
+      description: 'Обмен с ботом: что он узнал о канале и что ему сделать дальше.'
+      required:
+      - channel
+      properties:
+        channel:
+          type: integer
+          format: int64
+        claim:
+          type: boolean
+          description: Выдать следующую порцию.
+        gone:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Этих постов в канале больше нет.
+        refused:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Эти посты Telegram удалить не разрешил.
+        seen:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelSeen'
+        username:
+          type:
+          - string
+          - 'null'
+          description: Имя публичного канала без `@`; пустая строка — канал закрытый.
+      additionalProperties: false
+    ChannelWork:
+      type: object
+      required:
+      - check
+      - remove
+      properties:
+        check:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Проверить, на месте ли посты.
+        remove:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelRemoval'
+          description: Удалить из канала.
     CoWatchStatus:
       type: object
       required:
@@ -9036,6 +9271,8 @@ components:
       - generated
       - removable
       - publishable
+      - deletable
+      - deleted
       properties:
         author:
           type: string
@@ -9047,6 +9284,12 @@ components:
         day:
           type: string
           format: date
+        deletable:
+          type: boolean
+          description: Пост есть в канале, и его можно оттуда удалить.
+        deleted:
+          type: boolean
+          description: Поста в канале больше нет.
         elapsed:
           type:
           - integer
@@ -9080,6 +9323,11 @@ components:
         removable:
           type: boolean
           description: Версию ещё можно убрать из очереди.
+        removal:
+          type:
+          - string
+          - 'null'
+          description: 'Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил.'
         revision:
           type: integer
           format: int32
@@ -9092,6 +9340,16 @@ components:
           $ref: '#/components/schemas/EditorialState'
         test:
           type: boolean
+    EditorialRemoval:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+      additionalProperties: false
     EditorialReply:
       type: object
       required:

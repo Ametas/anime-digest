@@ -2,6 +2,7 @@ use crate::{
     auth::Principal,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::channel_posts,
     services::editorial::{
         self, EditorialGenerate, EditorialNote, EditorialPost, EditorialReply, EditorialRequest,
         EditorialRubric, EditorialSearch, EditorialSettings, EditorialStatus, EditorialTopic,
@@ -98,6 +99,23 @@ pub async fn publish(
 }
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct EditorialRemoval {
+    /// Номер сообщения в канале.
+    pub message_id: i32,
+}
+#[utoipa::path(post,path="/v1/admin/editorial/remove",operation_id="admin_editorial_remove",tag="admin",params(Selection),security(("service_token"=[])),request_body=EditorialRemoval,responses((status=200,body=EditorialStatus),(status=403,body=Problem),(status=404,body=Problem)))]
+pub async fn remove(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiQuery(q): ApiQuery<Selection>,
+    ApiJson(b): ApiJson<EditorialRemoval>,
+) -> Result<Json<EditorialStatus>, ApiError> {
+    let channel = editorial::channel(&s.config);
+    channel_posts::remove(&s.db, &p.name, channel, b.message_id).await?;
+    get(State(s), ApiQuery(q)).await
+}
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditorialTopicVerdict {
     pub approve: bool,
 }
@@ -141,7 +159,7 @@ pub async fn topic(
 }
 
 /// Обмен рубрики доступен только announcer и только для настроенного канала.
-fn announcer(s: &AppState, p: &Principal, channel: i64) -> Result<(), ApiError> {
+pub(super) fn announcer(s: &AppState, p: &Principal, channel: i64) -> Result<(), ApiError> {
     if p.name != "announcer" || channel != editorial::channel(&s.config).unwrap_or(0) {
         return Err(ApiError::Forbidden("announcer channel mismatch".into()));
     }

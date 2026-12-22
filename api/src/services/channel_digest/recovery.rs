@@ -2,6 +2,7 @@
 //! публикацию — только после явного отказа Telegram. О том, что не удалось, бот пишет в тему модерации.
 use super::*;
 use crate::services::{
+    channel_posts::{self, Origin},
     channel_runtime::{RETRIES, retry_pause},
     editorial_flow::Outcome,
 };
@@ -81,8 +82,11 @@ pub(super) async fn settle(
         .bind(id)
         .bind(done)
         .bind(message_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        if let ("publishing", Some(channel)) = (action, channel) {
+            channel_posts::record(conn, channel, message_id, Origin::Digest(id)).await?;
+        }
         return Ok(true);
     }
     let (state, reason) = if action == "publishing" && outcome == Outcome::Unknown {
