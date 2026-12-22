@@ -17,7 +17,11 @@ async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
     prepare_one(db, llm, kit.bin).await
 }
 
-async fn ready(db: &mut PgConnection, id: i64, revision: i64) -> anyhow::Result<()> {
+pub(super) async fn ready(
+    db: &mut PgConnection,
+    id: i64,
+    revision: i64,
+) -> Result<(), sqlx::Error> {
     events::emit(
         db,
         "digest.ready",
@@ -45,21 +49,24 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
         .fetch_all(&mut *tx).await? {
         ready(&mut tx,id,revision).await?;
     }
-    if let Some(channel) = channel.filter(|_| enabled && minute >= 520) {
+    let open = enabled && minute >= 520;
+    if let Some(channel) = channel {
         #[derive(sqlx::FromRow)]
         struct Daily {
             id: i64,
             state: String,
             revision: i64,
+            forced: bool,
             author: String,
             markdown: Option<String>,
             remark: Option<String>,
         }
-        let row=sqlx::query_as::<_,Daily>("select id,state,revision,author,markdown,remark from hub.channel_digest where day=$1 and channel=$2 for update")
+        let row=sqlx::query_as::<_,Daily>("select id,state,revision,forced,author,markdown,remark from hub.channel_digest where day=$1 and channel=$2 for update")
             .bind(day).bind(channel).fetch_optional(&mut *tx).await?;
         if let Some(d) = row {
             match d.state.as_str() {
-                "published" if d.markdown.is_some() => {
+                _ if !open && !d.forced => {}
+                "published" if open && d.markdown.is_some() => {
                     let rows = schedule(&mut tx, day).await?;
                     let edition = render(day, &d.author, &rows, d.remark.as_deref());
                     if !rows.is_empty() && Some(&edition.markdown) != d.markdown.as_ref() {
@@ -69,13 +76,13 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                     }
                 }
                 "pin" | "unpin" | "edit_ready" => ready(&mut tx, d.id, d.revision).await?,
-                "approved" if (540..600).contains(&minute) => {
+                "approved" if d.forced || (540..600).contains(&minute) => {
                     ready(&mut tx, d.id, d.revision).await?
                 }
                 "ready" if minute < 600 => ready(&mut tx, d.id, d.revision).await?,
                 _ => {}
             }
-        } else if minute < 600 {
+        } else if open && minute < 600 {
             let rows = schedule(&mut tx, day).await?;
             if !rows.is_empty() {
                 sqlx::query("insert into hub.channel_digest(day,channel,state,author,caption,draft_rows,previous_id)
@@ -150,7 +157,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     let edition = render(day, &by, &rows, remark.as_deref());
     let mut tx = db.begin().await?;
     if sqlx::query(
-        "update hub.channel_digest set state='ready',finished_at=now(),checked_at=now(),
+        "update hub.channel_digest set state=case when forced then 'approved' else 'ready' end,finished_at=now(),checked_at=now(),
         caption=$3,markdown=$4,remark=$5,cover=$6,echo=$7,draft_rows=null,attempts=0,retry_at=null
         where id=$1 and revision=$2 and state='preparing'",
     )

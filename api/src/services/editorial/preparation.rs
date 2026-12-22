@@ -85,11 +85,11 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
                     and extract(isodow from $2::date)::smallint=any(weekdays)
                     and (checked_at is null or checked_at<=$1::timestamptz-interval '15 minutes')
                     and not exists(select from hub.editorial_posts
-                        where rubric=$3 and day=$2 and channel is not null and closed_at is null)
+                        where rubric=$3 and day=$2 and channel is not null and closed_at is null and not forced)
                     and not exists(select from hub.editorial_versions v join hub.editorial_posts p using(id)
                         where p.rubric=$3 and p.day=$2 and p.channel is not null and v.reason='withdrawn')
                     and (select count(*) from hub.editorial_posts
-                        where rubric=$3 and day=$2 and channel is not null)<$4
+                        where rubric=$3 and day=$2 and channel is not null and not forced)<$4
                     returning mode,model,reader,author,prompt,weekdays",
                 )
                 .bind(now)
@@ -116,7 +116,7 @@ const EXTRA_PER_WEEK: i64 = 2;
 async fn week_is_full(conn: &mut PgConnection, day: NaiveDate) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "select count(*)>=$2 from hub.editorial_posts where rubric in ('news','note') and channel is not null
-        and closed_at is null and date_trunc('week',day)=date_trunc('week',$1::date)",
+        and closed_at is null and not forced and date_trunc('week',day)=date_trunc('week',$1::date)",
     )
     .bind(day)
     .bind(EXTRA_PER_WEEK)
@@ -340,7 +340,8 @@ pub async fn prepare_one(
         .filter(|e| said.is_some_and(|t| e.author.mentioned(t)));
     let mut tx = db.begin().await?;
     let updated = sqlx::query(
-        "update hub.editorial_versions set state='ready',
+        "update hub.editorial_versions
+        set state=(select case when p.forced then 'publish_ready' else 'ready' end from hub.editorial_posts p where p.id=$1),
         cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )

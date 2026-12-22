@@ -350,6 +350,50 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     Ok(true)
 }
 
+/// Публикует ожидающий выпуск сразу: то же, что «Опубликовать сейчас» под превью, но из админки.
+pub async fn publish(
+    db: &PgPool,
+    actor: &str,
+    rubric: EditorialRubric,
+    id: i64,
+    revision: i32,
+) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    let (state, test): (EditorialState, bool) = sqlx::query_as(
+        "select v.state,p.channel is null or p.day<>(now() at time zone 'Europe/Moscow')::date
+        from hub.editorial_versions v join hub.editorial_posts p using(id)
+        where v.id=$1 and v.revision=$2 and p.rubric=$3 for update of v",
+    )
+    .bind(id)
+    .bind(revision)
+    .bind(rubric)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("edition is not found".into()))?;
+    let next = flow::decision(state, "publish", "", test)
+        .ok_or_else(|| ApiError::Conflict("edition is not waiting for a decision".into()))?;
+    sqlx::query("update hub.editorial_versions set state=$3 where id=$1 and revision=$2")
+        .bind(id)
+        .bind(revision)
+        .bind(next)
+        .execute(&mut *tx)
+        .await?;
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "editorial.publish",
+        "post",
+        &id.to_string(),
+        None,
+        Some(serde_json::json!({"revision":revision})),
+    )
+    .await?;
+    ready(&mut tx, id, revision).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn ready(
     conn: &mut PgConnection,
     id: i64,

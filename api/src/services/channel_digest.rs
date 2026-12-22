@@ -10,6 +10,7 @@ use crate::{
 use anime_mascots::Mascot;
 use chrono::NaiveDate;
 use editorial::render;
+use preparation::ready;
 pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -31,6 +32,12 @@ pub struct DigestStatus {
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct DigestTest {
     pub day: Option<NaiveDate>,
+    pub author: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DigestPublish {
+    /// Автор, если выпуск ещё не собран; пусто — маскот дня.
     pub author: Option<String>,
 }
 #[derive(Deserialize, ToSchema)]
@@ -159,6 +166,65 @@ pub async fn enqueue(db: &PgPool, actor: &str, body: DigestTest) -> Result<(), A
     Ok(())
 }
 
+/// Публикует сегодняшний дайджест вне расписания: без одобрения и окна с 9 до 10. На день по-прежнему один выпуск, поэтому вышедший
+/// второй раз не публикуем, а собранный или несостоявшийся доводим до канала.
+pub async fn publish(
+    db: &PgPool,
+    actor: &str,
+    body: DigestPublish,
+    channel: Option<i64>,
+) -> Result<(), ApiError> {
+    let channel = channel.ok_or_else(|| ApiError::invalid("missing channel"))?;
+    let author = body.author.as_deref();
+    if author.is_some_and(|a| Mascot::from_name(a).is_none()) {
+        return Err(ApiError::invalid("unknown author"));
+    }
+    let mut tx = db.begin().await?;
+    let day: NaiveDate = sqlx::query_scalar("select (now() at time zone 'Europe/Moscow')::date")
+        .fetch_one(&mut *tx)
+        .await?;
+    if schedule(&mut tx, day).await?.is_empty() {
+        return Err(ApiError::Conflict("no episodes today".into()));
+    }
+    // готовое превью уходит как есть, несостоявшийся выпуск собираем заново
+    let row: Option<(i64, i64, String)> = sqlx::query_as(
+        "insert into hub.channel_digest as d(day,channel,state,author,caption,forced,previous_id)
+         values($1,$2,'queued',$3,'',true,
+            (select message_id from hub.channel_digest where channel=$2 and day<$1
+             and message_id is not null order by day desc limit 1))
+         on conflict (day) where channel is not null do update set forced=true,attempts=0,retry_at=null,
+            state=case when d.state in ('ready','waiting','approved') then 'approved'
+                when d.state='preparing' then d.state else 'queued' end
+         where d.state in ('queued','preparing','ready','waiting','approved','rejected','expired','failed')
+         returning id,revision,state",
+    )
+    .bind(day)
+    .bind(channel)
+    .bind(author.unwrap_or_else(|| Mascot::of_day(day).name()))
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((id, revision, state)) = row else {
+        return Err(ApiError::Conflict("already published".into()));
+    };
+    if state == "approved" {
+        ready(&mut tx, id, revision).await?;
+    }
+    events::audit(
+        &mut tx,
+        "admin",
+        actor,
+        "digest.publish",
+        "channel",
+        "morning",
+        None,
+        Some(serde_json::json!(body)),
+    )
+    .await?;
+    wake(&mut tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn exchange(db: &PgPool, r: DigestRequest) -> Result<DigestReply, ApiError> {
     exchange_at(db, r, chrono::Utc::now()).await
 }
@@ -187,8 +253,9 @@ pub async fn exchange_at(
     let accepted = match r.action.as_str() {
         "poll" => {
             let mut claim = None;
-            if enabled && r.channel < 0 && minute >= 520 {
-                claim = daily(&mut tx, day, minute, r.channel).await?;
+            if r.channel < 0 {
+                let open = enabled && minute >= 520;
+                claim = daily(&mut tx, day, minute, r.channel, open).await?;
             }
             if claim.is_none() {
                 claim = sqlx::query_as(
@@ -253,21 +320,23 @@ async fn daily(
     day: NaiveDate,
     minute: i32,
     channel: i64,
+    open: bool,
 ) -> Result<Option<(i64, String)>, ApiError> {
-    let row: Option<(i64, String)> = sqlx::query_as(
-        "select id,state from hub.channel_digest where day=$1 and channel=$2
+    let row: Option<(i64, String, bool)> = sqlx::query_as(
+        "select id,state,forced from hub.channel_digest where day=$1 and channel=$2
             and (retry_at is null or retry_at<=now())",
     )
     .bind(day)
     .bind(channel)
     .fetch_optional(db)
     .await?;
-    let Some((id, state)) = row else {
+    // выпуск вне расписания не ждёт ни окна, ни включённого расписания
+    let Some((id, state, forced)) = row.filter(|(_, _, forced)| open || *forced) else {
         return Ok(None);
     };
     let action = match state.as_str() {
         "ready" if minute < 600 => "reviewing",
-        "approved" if (540..600).contains(&minute) => "publishing",
+        "approved" if forced || (540..600).contains(&minute) => "publishing",
         "pin" => "pinning",
         "unpin" => "unpinning",
         "edit_ready" => "editing",

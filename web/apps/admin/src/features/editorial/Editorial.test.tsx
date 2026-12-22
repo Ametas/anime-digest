@@ -13,7 +13,7 @@ type Request = { params: { query: { rubric: string } } };
 const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
 const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
 const noteMock = vi.fn<(n: unknown) => Promise<EditorialStatus>>();
-const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise<EditorialStatus>>();
+const generateMock = vi.fn<(g: { day: string | null; test: boolean; now?: boolean }) => Promise<EditorialStatus>>();
 
 /** Рубрика, с которой должны уходить запросы. */
 let rubricSeen = 'binge';
@@ -45,7 +45,7 @@ vi.mock('../../api', () => ({
       expect(params.query.rubric).toBe(rubricSeen);
       return { data: await saveMock(body) };
     },
-    POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } } = {} as never) => {
+    POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean; now?: boolean } } = {} as never) => {
       if (path === '/v1/admin/editorial/topics') return { data: { items: topicsNow, search: searchNow } };
       if (path === '/v1/admin/editorial/withdraw') return { data: await withdrawMock(body) };
       if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
@@ -66,7 +66,7 @@ const base: EditorialStatus = {
 
 const post = (extra: Partial<EditorialPost>): EditorialPost => ({
   rubric: 'binge', id: 1, revision: 1, state: 'waiting', author: 'Ая', caption: 'Доброе утро', day: '2026-12-21',
-  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, ...extra,
+  test: false, created_at: '2026-12-21T10:00:00Z', generated: true, message_id: null, reason: null, model: null, elapsed: null, removable: false, publishable: false, ...extra,
 });
 
 beforeEach(() => {
@@ -281,9 +281,9 @@ describe('сборка выпуска', () => {
   it('по умолчанию шлёт тест без публикации и без даты', async () => {
     generateMock.mockResolvedValue(base);
     await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
-    expect(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Тест' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
-    expect(generateMock).toHaveBeenCalledWith({ day: null, test: true });
+    expect(generateMock).toHaveBeenCalledWith({ day: null, test: true, now: false });
   });
 
   it('предлагает очистить дату при пустой выборке и убирает подсказку после изменения', async () => {
@@ -300,7 +300,7 @@ describe('сборка выпуска', () => {
   it('показывает отдельную причину для повторного черновика', async () => {
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'editorial_already_exists'));
     await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
-    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(screen.getByRole('radio', { name: 'На одобрение' }));
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
     expect(await screen.findByText(/Выпуск на сегодня уже создан/)).toBeInTheDocument();
   });
@@ -309,12 +309,22 @@ describe('сборка выпуска', () => {
     generateMock.mockResolvedValue(base);
     await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
     await userEvent.type(screen.getByLabelText('Дата по Москве'), '2026-01-02');
-    await userEvent.click(screen.getByRole('switch', { name: 'Тестовая сборка без публикации' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/только на сегодняшний день/);
-    expect(screen.getByLabelText('Дата по Москве')).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: 'На одобрение' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Черновик за сегодня/);
+    expect(screen.queryByLabelText('Дата по Москве')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
-    expect(generateMock).toHaveBeenCalledWith({ day: null, test: false });
+    expect(generateMock).toHaveBeenCalledWith({ day: null, test: false, now: false });
   });
+});
+
+it('публикует сразу в канал только после второго нажатия', async () => {
+  generateMock.mockResolvedValue(base);
+  await renderApp(<GeneratePanel rubric="binge" model="deepseek/chat" />);
+  await userEvent.click(screen.getByRole('radio', { name: 'Сразу в канал' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Собрать и опубликовать' }));
+  expect(generateMock).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Точно опубликовать в канале?' }));
+  expect(generateMock).toHaveBeenCalledWith({ day: null, test: false, now: true });
 });
 
 describe('история публикаций', () => {

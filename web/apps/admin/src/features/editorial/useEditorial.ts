@@ -90,17 +90,23 @@ export function useSendNote() {
   });
 }
 
-/** Убирает версию из очереди. Если её уже забрали в отправку, показываем свежее состояние. */
-export function useWithdraw(rubric: Rubric) {
+/** Действие с версией. Если её уже забрали в отправку, показываем свежее состояние. */
+function useVersion(rubric: Rubric, path: '/v1/admin/editorial/withdraw' | '/v1/admin/editorial/publish') {
   const client = useQueryClient();
   return useMutation({
     ...mutation,
     mutationFn: async ({ id, revision }: Pick<EditorialPost, 'id' | 'revision'>) =>
-      (await adminApi.POST('/v1/admin/editorial/withdraw', { body: { id, revision }, params: params(rubric) })).data!,
+      (await adminApi.POST(path, { body: { id, revision }, params: params(rubric) })).data!,
     onSuccess: useUpdate(),
     onError: () => client.invalidateQueries({ queryKey: rubricKey(rubric), exact: true }),
   });
 }
+
+/** Убирает версию из очереди. */
+export const useWithdraw = (rubric: Rubric) => useVersion(rubric, '/v1/admin/editorial/withdraw');
+
+/** Публикует ожидающую версию сразу. */
+export const usePublish = (rubric: Rubric) => useVersion(rubric, '/v1/admin/editorial/publish');
 
 const topicsKey = (rubric: Rubric) => [...key, 'topics', rubric] as const;
 

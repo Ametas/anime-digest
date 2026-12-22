@@ -169,7 +169,7 @@ pub(super) async fn weekend(
     day: NaiveDate,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
-    let test = !matches!(target, Target::Live(_));
+    let test = !target.live();
     let first = day.iso_week().week() as usize;
     for step in 0..THEMES.len() {
         let theme = &THEMES[(first + step) % THEMES.len()];
@@ -203,7 +203,7 @@ pub(super) async fn hidden(
         minutes: 26 * 25,
         limit: MIN as i64,
     };
-    let test = !matches!(target, Target::Live(_));
+    let test = !target.live();
     let found = select(conn, filter, &day.to_string(), test).await?;
     Ok(if found.len() < MIN {
         None

@@ -57,7 +57,7 @@ use crate::{
 };
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
-pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange};
+pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange, publish};
 pub use facts::EditorialFact;
 pub use history::{EditorialPost, whole_history};
 pub use note::{EditorialNote, NoteSection, submit};
@@ -104,6 +104,9 @@ pub struct EditorialStatus {
 pub struct EditorialGenerate {
     pub day: Option<NaiveDate>,
     pub test: bool,
+    /// Вне расписания: готовый выпуск уходит в канал сразу, без превью в чате модерации.
+    #[serde(default)]
+    pub now: bool,
 }
 
 pub async fn status(
@@ -205,8 +208,23 @@ pub(super) async fn wake(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
 #[derive(Clone, Copy)]
 enum Target {
     Live(i64),
+    /// В канал сразу, вне расписания.
+    Now(i64),
     DatedTest,
     Preview,
+}
+
+impl Target {
+    fn channel(self) -> Option<i64> {
+        match self {
+            Target::Live(ch) | Target::Now(ch) => Some(ch),
+            Target::DatedTest | Target::Preview => None,
+        }
+    }
+    /// Идёт в канал: занимает тайтлы, тему и новость.
+    fn live(self) -> bool {
+        self.channel().is_some()
+    }
 }
 
 pub async fn generate(
@@ -218,7 +236,8 @@ pub async fn generate(
 ) -> Result<(), ApiError> {
     let today = (Utc::now() + chrono::Duration::hours(3)).date_naive();
     let day = body.day.unwrap_or(today);
-    if day > today || (!body.test && (day != today || channel.is_none())) {
+    if day > today || (!body.test && (day != today || channel.is_none())) || (body.test && body.now)
+    {
         return Err(ApiError::invalid(
             "live editions require today's date and channel",
         ));
@@ -228,12 +247,13 @@ pub async fn generate(
     let target = match (body.test, body.day, channel) {
         (true, None, _) => Target::Preview,
         (true, Some(_), _) => Target::DatedTest,
+        (false, _, Some(ch)) if body.now => Target::Now(ch),
         (false, _, Some(ch)) => Target::Live(ch),
         _ => return Err(ApiError::invalid("missing channel")),
     };
     let Some(id) = enqueue(&mut tx, rubric, day, target, &settings).await? else {
-        if !body.test && sqlx::query_scalar::<_, bool>(
-            "select exists(select from hub.editorial_posts where rubric=$1 and day=$2 and channel is not null and closed_at is null)"
+        if !body.test && !body.now && sqlx::query_scalar::<_, bool>(
+            "select exists(select from hub.editorial_posts where rubric=$1 and day=$2 and channel is not null and closed_at is null and not forced)"
         ).bind(rubric).bind(day).fetch_one(&mut *tx).await? {
             return Err(ApiError::EditorialAlreadyExists);
         }
@@ -249,7 +269,7 @@ pub async fn generate(
         "post",
         &id.to_string(),
         None,
-        Some(serde_json::json!({"rubric":rubric,"test":body.test,"day":day})),
+        Some(serde_json::json!({"rubric":rubric,"test":body.test,"now":body.now,"day":day})),
     )
     .await?;
     wake(&mut tx).await?;
@@ -277,14 +297,10 @@ async fn enqueue(
     target: Target,
     s: &EditorialSettings,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let channel = match target {
-        Target::Live(ch) => Some(ch),
-        Target::DatedTest | Target::Preview => None,
-    };
     let Some(snapshot) = rubric.collect(conn, day, target).await? else {
         return Ok(None);
     };
-    insert(conn, rubric, day, channel, snapshot, s).await
+    insert(conn, rubric, day, target, snapshot, s).await
 }
 
 /// Первая версия выпуска. `None` — за этот день уже есть открытый выпуск рубрики.
@@ -292,7 +308,7 @@ async fn insert(
     conn: &mut PgConnection,
     rubric: EditorialRubric,
     day: NaiveDate,
-    channel: Option<i64>,
+    target: Target,
     snapshot: rubric::Snapshot,
     s: &EditorialSettings,
 ) -> Result<Option<i64>, sqlx::Error> {
@@ -303,19 +319,20 @@ async fn insert(
             .name()
     });
     let Some(id) = sqlx::query_scalar::<_, i64>(
-        "insert into hub.editorial_posts(rubric,day,channel,facts)
-        values($4,$1,$2,$3) on conflict do nothing returning id",
+        "insert into hub.editorial_posts(rubric,day,channel,facts,forced)
+        values($4,$1,$2,$3,$5) on conflict do nothing returning id",
     )
     .bind(day)
-    .bind(channel)
+    .bind(target.channel())
     .bind(snapshot.facts)
     .bind(rubric)
+    .bind(matches!(target, Target::Now(_)))
     .fetch_optional(&mut *conn)
     .await?
     else {
         return Ok(None);
     };
-    if channel.is_some() {
+    if target.live() {
         reserve(conn, rubric, id, &snapshot.ids).await?;
         sqlx::query("update hub.editorial_topics set post_id=$1 where id=$2")
             .bind(id)

@@ -29,3 +29,12 @@ it.each([
   await renderApp(<DigestPanel />);
   expect(await screen.findByText(label)).toBeVisible();
 });
+
+it('публикует сегодняшний дайджест вне расписания после подтверждения', async () => {
+  const calls = stubApi(() => ({ body: { enabled: false } }));
+  await renderApp(<DigestPanel />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Опубликовать сейчас' }));
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Точно опубликовать в канале?' }));
+  expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/v1/admin/channel/digest/publish', body: { author: null } });
+});

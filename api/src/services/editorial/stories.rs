@@ -152,7 +152,7 @@ pub(super) async fn collect(
     rubric: EditorialRubric,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
-    let test = !matches!(target, Target::Live(_));
+    let test = !target.live();
     let Some(topic) = topics::next(conn, rubric, test).await? else {
         return Ok(None);
     };
