@@ -2,6 +2,7 @@
 use super::*;
 use crate::services::{
     catalog::{excerpt, public::page, slug::slug},
+    channel_memory,
     channel_voice::{escape, signature},
 };
 use chrono::Datelike;
@@ -62,15 +63,6 @@ pub(super) struct Event {
 impl Event {
     /// «Премьера в четверг, 25 декабря».
     fn label(&self) -> Option<String> {
-        const DAYS: [&str; 7] = [
-            "в понедельник",
-            "во вторник",
-            "в среду",
-            "в четверг",
-            "в пятницу",
-            "в субботу",
-            "в воскресенье",
-        ];
         const MONTHS: [&str; 12] = [
             "января",
             "февраля",
@@ -93,7 +85,7 @@ impl Event {
             } else {
                 "Финал"
             },
-            DAYS[day.weekday().num_days_from_monday() as usize],
+            channel_memory::on_weekday(day),
             day.day(),
             MONTHS[day.month0() as usize]
         ))

@@ -1888,6 +1888,7 @@ async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool)
         channel: -123,
         id,
         message_id: 7,
+        refused: false,
     };
     assert!(
         exchange(&pool, req("poll", 0))
@@ -1956,6 +1957,7 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
                 channel: -123,
                 id,
                 message_id: 42,
+                refused: false,
             },
             format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),
         )

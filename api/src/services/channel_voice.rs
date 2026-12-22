@@ -1,7 +1,9 @@
 //! Голос маскота в постах канала — один на утренний дайджест и рубрики редакции: запрос короткой реплики к модели, проверка ответа,
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
+use super::channel_memory::{Echo, no_strangers};
 use crate::services::llm::{ChatRequest, Llm, ModelSpec, Role, Turn};
 use anime_mascots::{Mascot, digest::voice};
+use chrono::NaiveDate;
 use sqlx::PgPool;
 use std::time::Duration;
 
@@ -47,6 +49,30 @@ pub(super) struct Ask<'a> {
     /// Сводка поста без названий.
     pub facts: String,
     pub recent: &'a [String],
+    pub memory: Memory<'a>,
+}
+
+/// Пост коллеги, на который можно ответить, и сегодняшний день.
+#[derive(Clone, Copy)]
+pub(super) struct Memory<'a> {
+    pub echo: Option<&'a Echo>,
+    pub today: NaiveDate,
+    /// Коллега, о котором речь и без памяти: автор поста, на который отвечают «Итоги».
+    pub colleague: Option<Mascot>,
+}
+
+impl Memory<'_> {
+    /// Тёзка коллеги в фактах сделал бы упоминание двусмысленным: тогда не приглашаем.
+    fn invite(&self, me: Mascot, facts: &str) -> Option<String> {
+        self.echo
+            .filter(|e| !e.author.mentioned(facts))
+            .map(|e| e.prompt(me, self.today))
+    }
+
+    fn allows(&self, text: &str, me: Mascot, facts: &str) -> bool {
+        let colleague = self.colleague.or(self.echo.map(|e| e.author));
+        no_strangers(text, me, colleague, facts)
+    }
 }
 
 impl Ask<'_> {
@@ -60,6 +86,9 @@ impl Ask<'_> {
             system.insert(1, self.wishes.to_owned());
         }
         let mut text = self.facts.clone();
+        if let Some(invite) = self.memory.invite(self.author, &self.facts) {
+            text.push_str(&invite);
+        }
         if !self.recent.is_empty() {
             text.push_str("\nТвои прошлые реплики (не повторяй их):");
             for r in self.recent {
@@ -81,6 +110,7 @@ impl Ask<'_> {
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
         clean(&answer(llm, model, &self.request()).await?)
+            .filter(|t| self.memory.allows(t, self.author, &self.facts))
     }
 }
 
@@ -95,51 +125,44 @@ async fn answer(llm: &Llm, model: &ModelSpec, request: &ChatRequest) -> Option<S
 }
 
 /// Правила пересказа заметок владельца. Факты берутся только из заметок: проверить другие нам нечем.
-const RETELL: &str = "Перескажи заметки редактора как пост в телеграм-канал об аниме: в твоём характере, твоими словами, по-русски. \
+pub(super) const RETELL: &str = "Перескажи заметки редактора как пост в телеграм-канал об аниме: в твоём характере, твоими словами, по-русски. \
 Два-четыре коротких абзаца, разделённых пустой строкой, всего до девятисот знаков. Используй только факты из заметок: ничего не добавляй от себя \
 о создании, датах, людях, наградах и сюжете, не меняй числа и имена. Не обобщай один случай до правила. Если факт в заметках назван предположением, \
 сохрани это. Свои чувства и шутки можно, выдуманные события нельзя. Не здоровайся, не подписывайся, не повторяй заголовок. Без спойлеров, ссылок, \
 хэштегов, эмодзи и разметки.";
 
-/// Пересказ заметок голосом маскота. `None` — модель недоступна или ответ не прошёл проверку: тогда выходит исходный текст.
-pub(super) async fn retell(
-    llm: &Llm,
-    model: &ModelSpec,
-    author: Mascot,
-    wishes: &str,
-    notes: &str,
-    remark: &str,
-) -> Option<String> {
-    essay(
-        llm,
-        model,
-        author,
-        wishes,
-        RETELL,
-        &format!("Заметки редактора:\n{notes}"),
-        remark,
-    )
-    .await
+/// Связный текст в образе маскота. Числа в ответе разрешены только те, что есть в `facts`.
+pub(super) struct Essay<'a> {
+    pub author: Mascot,
+    pub wishes: &'a str,
+    pub task: &'a str,
+    pub facts: &'a str,
+    /// Замечание редактора к прошлому варианту (пусто — нет).
+    pub note: &'a str,
+    pub memory: Memory<'a>,
 }
 
-/// Связный текст в образе маскота по задаче `task`. Числа в ответе разрешены только те, что есть в `facts`.
-pub(super) async fn essay(
-    llm: &Llm,
-    model: &ModelSpec,
-    author: Mascot,
-    wishes: &str,
-    task: &str,
-    facts: &str,
-    remark: &str,
-) -> Option<String> {
-    let system = vec![voice(author).persona.into(), wishes.into(), task.into()];
-    let mut text = facts.to_owned();
-    if !remark.is_empty() {
-        text.push_str(&format!(
-            "\n\nЗамечание редактора к прошлому варианту: {remark}"
-        ));
+impl Essay<'_> {
+    /// `None` — модель недоступна или ответ не прошёл проверку.
+    pub(super) async fn write(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
+        let system = vec![
+            voice(self.author).persona.into(),
+            self.wishes.into(),
+            self.task.into(),
+        ];
+        let mut text = self.facts.to_owned();
+        if let Some(invite) = self.memory.invite(self.author, self.facts) {
+            text.push_str(&invite);
+        }
+        if !self.note.is_empty() {
+            text.push_str(&format!(
+                "\n\nЗамечание редактора к прошлому варианту: {}",
+                self.note
+            ));
+        }
+        faithful(&ask(llm, model, system, text, 1200).await?, self.facts)
+            .filter(|t| self.memory.allows(t, self.author, self.facts))
     }
-    faithful(&ask(llm, model, system, text, 1200).await?, facts)
 }
 
 /// Свободный запрос редакции без образа маскота (темы рубрики). Проверка ответа — на вызывающем.
@@ -268,6 +291,11 @@ mod tests {
             wishes: "Теплее",
             facts: "Сводка.".into(),
             recent: &recent,
+            memory: Memory {
+                echo: None,
+                today: NaiveDate::default(),
+                colleague: None,
+            },
         };
         let req = ask.request();
         assert_eq!(req.system[0], voice(Mascot::Rei).persona);

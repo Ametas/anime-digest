@@ -163,6 +163,7 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
         id: 0,
         channel: 0,
         message_id: 0,
+        refused: false,
     };
     let work = prepare_one(&pool, &client, common::COVER);
     let probe = async {

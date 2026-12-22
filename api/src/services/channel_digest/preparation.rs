@@ -1,6 +1,7 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
-use super::{editorial, events, render, schedule};
+use super::{editorial, events, recovery, render, schedule};
 use crate::services::{
+    channel_memory,
     channel_runtime::{self, Kit},
     llm::Llm,
 };
@@ -33,12 +34,14 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     let day = local.date_naive();
     let minute = local.hour() * 60 + local.minute();
     let mut tx = db.begin().await?;
+    recovery::overdue(&mut tx).await?;
+    recovery::expire(&mut tx, now).await?;
     let enabled: bool = sqlx::query_scalar("select enabled from hub.digest_settings for update")
         .fetch_one(&mut *tx)
         .await?;
     // Если бот пропустил событие, повторяем сигнал без повторной сборки.
     for (id,revision) in sqlx::query_as::<_,(i64,i64)>("update hub.channel_digest set checked_at=now()
-        where channel is null and state='ready' and checked_at<=now()-interval '5 minutes' returning id,revision")
+        where channel is null and state='ready' and coalesce(retry_at,checked_at+interval '5 minutes')<=now() returning id,revision")
         .fetch_all(&mut *tx).await? {
         ready(&mut tx,id,revision).await?;
     }
@@ -111,7 +114,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         draft_rows,
     }) = sqlx::query_as::<_, Job>(
         "update hub.channel_digest set state='preparing',started_at=now(),revision=revision+1
-         where id=(select id from hub.channel_digest where state='queued'
+         where id=(select id from hub.channel_digest where (state='queued' and (retry_at is null or retry_at<=now()))
             or (state='preparing' and started_at<now()-interval '2 minutes')
             order by channel nulls last,id limit 1 for update skip locked)
          returning id,revision,day,author,draft_rows",
@@ -125,25 +128,30 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         Some(rows) => rows.0,
         None => schedule(&mut *db.acquire().await?, day).await?,
     };
+    let author = Mascot::from_name(&by).ok_or_else(|| anyhow::anyhow!("unknown author"))?;
+    let echo = channel_memory::echo(db, author, day).await?;
     let (jpeg, remark) = tokio::join!(
         cover(bin, &by, day),
-        editorial::personalize(db, llm, id, day, &by, &rows)
+        editorial::personalize(db, llm, id, day, &by, &rows, echo.as_ref())
     );
     let jpeg = match jpeg {
         Ok(bytes) => bytes,
         Err(err) => {
             tracing::error!(id,error=%err,"digest cover failed");
-            sqlx::query("update hub.channel_digest set state='failed',finished_at=now(),draft_rows=null where id=$1 and revision=$2")
-                .bind(id).bind(revision).execute(db).await?;
+            let mut tx = db.begin().await?;
+            recovery::unprepared(&mut tx, id, revision).await?;
+            tx.commit().await?;
             return Ok(true);
         }
     };
     let remark = remark?;
+    // ответом коллеге выпуск считаем, только если автор его назвал
+    let echo = echo.filter(|e| remark.as_deref().is_some_and(|t| e.author.mentioned(t)));
     let edition = render(day, &by, &rows, remark.as_deref());
     let mut tx = db.begin().await?;
     if sqlx::query(
         "update hub.channel_digest set state='ready',finished_at=now(),checked_at=now(),
-        caption=$3,markdown=$4,remark=$5,cover=$6,draft_rows=null
+        caption=$3,markdown=$4,remark=$5,cover=$6,echo=$7,draft_rows=null,attempts=0,retry_at=null
         where id=$1 and revision=$2 and state='preparing'",
     )
     .bind(id)
@@ -152,6 +160,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     .bind(edition.markdown)
     .bind(remark)
     .bind(jpeg)
+    .bind(echo.map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?
     .rows_affected()

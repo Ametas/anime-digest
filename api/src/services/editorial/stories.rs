@@ -188,9 +188,15 @@ pub(super) async fn prepare(
         EditorialRubric::Microscope => (MICROSCOPE, NoteSection::Microscope),
         _ => (DETAILS, NoteSection::Details),
     };
-    let text = compose(db, llm, job, &format!("{task}{FORM}"), story.brief(), |t| {
-        split(t).is_some()
-    })
+    let text = compose(
+        db,
+        llm,
+        job,
+        &format!("{task}{FORM}"),
+        story.brief(),
+        None,
+        |t| split(t).is_some(),
+    )
     .await?;
     let (title, body) = split(&text).ok_or(NoVoice)?;
     let author = job.mascot()?;
@@ -202,6 +208,7 @@ pub(super) async fn prepare(
         rich,
         generated: true,
         remark: None,
+        essay: Some(body.to_owned()),
         facts: saved,
     })
 }

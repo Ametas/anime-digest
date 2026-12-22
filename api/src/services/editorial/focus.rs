@@ -84,6 +84,7 @@ pub(super) async fn prepare(
         rich,
         generated: remark.is_some(),
         remark,
+        essay: None,
         facts: None,
     })
 }

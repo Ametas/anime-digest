@@ -4,6 +4,7 @@
 
 pub mod chat;
 pub mod digest;
+pub mod relations;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};

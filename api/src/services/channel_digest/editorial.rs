@@ -5,7 +5,8 @@ use super::Episode;
 use crate::{
     error::ApiError,
     services::{
-        channel_voice::{self, Ask, escape},
+        channel_memory::Echo,
+        channel_voice::{self, Ask, Memory, escape},
         llm::{Llm, Provider},
     },
 };
@@ -171,6 +172,7 @@ pub(super) async fn personalize(
     day: NaiveDate,
     by: &str,
     rows: &[Episode],
+    echo: Option<&Echo>,
 ) -> Result<Option<String>, ApiError> {
     let Ok(llm) = crate::services::llm::registry::load(db, llm).await else {
         tracing::warn!(
@@ -196,6 +198,11 @@ pub(super) async fn personalize(
         wishes: "",
         facts: summary(day, voice(author), rows),
         recent: &channel_voice::recent(db, author).await?,
+        memory: Memory {
+            echo,
+            today: day,
+            colleague: None,
+        },
     };
     Ok(ask.remark(&llm, model).await)
 }

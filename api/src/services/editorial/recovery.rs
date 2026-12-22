@@ -1,9 +1,9 @@
 //! Что происходит, когда выпуск не вышел: тайтлы возвращаются в отбор, день освобождается, в тему модерации уходит сообщение с причиной.
 use super::*;
-use crate::services::editorial_flow::{self as flow, Outcome};
-
-/// После стольких неудачных отправок подряд версия закрывается.
-const ATTEMPTS: i32 = 5;
+use crate::services::{
+    channel_runtime::{RETRIES, retry_pause},
+    editorial_flow::{self as flow, Outcome},
+};
 
 /// Почему версия не вышла. Код хранится в `reason` и уходит боту; тексты — у бота и в админке.
 #[derive(Clone, Copy)]
@@ -171,18 +171,18 @@ pub(super) async fn settle(
         }
         return Ok(true);
     }
-    // Паузы между попытками: 1, 2, 4 и 8 минут. Сигнал боту повторяет `delivery::remind`.
-    let attempts: i32 = sqlx::query_scalar(
-        "update hub.editorial_versions set state=$3,attempts=attempts+1,
-        retry_at=now()+interval '1 minute'*power(2,attempts)
-        where id=$1 and revision=$2 returning attempts",
-    )
+    // Сигнал боту повторяет `delivery::remind`.
+    let attempts: i32 = sqlx::query_scalar(concat!(
+        "update hub.editorial_versions set state=$3,attempts=attempts+1,retry_at=",
+        retry_pause!(),
+        " where id=$1 and revision=$2 returning attempts"
+    ))
     .bind(id)
     .bind(revision)
     .bind(next)
     .fetch_one(&mut *conn)
     .await?;
-    if attempts >= ATTEMPTS {
+    if attempts >= RETRIES {
         fail(conn, id, revision, Loss::Delivery).await?;
     }
     Ok(true)

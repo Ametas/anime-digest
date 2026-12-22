@@ -6,7 +6,7 @@ use super::{
     titles::{Facts, Title, editorial_title_cols},
     *,
 };
-use crate::services::channel_voice::{escape, retell, signature};
+use crate::services::channel_voice::{Essay, Memory, RETELL, escape, signature};
 
 /// Раздел: заголовок обложки.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -186,7 +186,21 @@ pub(super) async fn prepare(
             return None;
         }
         let (llm, model) = job.model(db, llm).await?;
-        retell(&llm, &model, author, &job.prompt, &draft.text, &job.note).await
+        Essay {
+            author,
+            wishes: &job.prompt,
+            task: RETELL,
+            facts: &format!("Заметки редактора:\n{}", draft.text),
+            note: &job.note,
+            // владелец пишет сам: коллег в его пост не зовём
+            memory: Memory {
+                echo: None,
+                today: job.day,
+                colleague: None,
+            },
+        }
+        .write(&llm, &model)
+        .await
     };
     let cover = titles::cover(bin, author, draft.section.cover(), &draft.headline, &titles);
     let (cover, told) = tokio::join!(cover, told);
@@ -197,6 +211,7 @@ pub(super) async fn prepare(
         rich,
         generated: told.is_some(),
         remark: None,
+        essay: None,
         facts: None,
     })
 }

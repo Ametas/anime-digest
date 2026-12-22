@@ -9,6 +9,17 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+/// После стольких неудачных отправок подряд выпуск закрывается. Одно правило для рубрик и утреннего дайджеста.
+pub(super) const RETRIES: i32 = 5;
+
+/// Срок следующей попытки: 1, 2, 4 и 8 минут. В выражении `attempts` — число неудач до этой.
+macro_rules! retry_pause {
+    () => {
+        "now()+interval '1 minute'*power(2,attempts)"
+    };
+}
+pub(super) use retry_pause;
+
 /// Чем собирается выпуск, кроме базы и моделей.
 pub(super) struct Kit {
     /// Утилита обложек.

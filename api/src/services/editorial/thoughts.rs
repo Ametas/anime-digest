@@ -6,7 +6,7 @@ use super::{
     topics::{self, EditorialTopic},
     *,
 };
-use crate::services::channel_voice::{self, escape, signature};
+use crate::services::channel_voice::{Essay, Memory, escape, signature};
 
 /// Меньше голосов — итогов нет, проценты ничего не значат.
 const VOTES: i32 = 5;
@@ -198,17 +198,25 @@ pub(super) async fn compose(
     job: &Job,
     task: &str,
     facts: String,
+    colleague: Option<Mascot>,
     fits: impl Fn(&str) -> bool,
 ) -> anyhow::Result<String> {
     let author = job.mascot()?;
     let (llm, model) = job.model(db, llm).await.ok_or(NoVoice)?;
+    let essay = Essay {
+        author,
+        wishes: &job.prompt,
+        task,
+        facts: &facts,
+        note: &job.note,
+        memory: Memory {
+            colleague,
+            ..job.memory()
+        },
+    };
     // вторая попытка: ответ мог не пройти проверку длины или чисел
     for _ in 0..2 {
-        if let Some(text) =
-            channel_voice::essay(&llm, &model, author, &job.prompt, task, &facts, &job.note)
-                .await
-                .filter(|t| fits(t))
-        {
+        if let Some(text) = essay.write(&llm, &model).await.filter(|t| fits(t)) {
             return Ok(text);
         }
     }
@@ -224,7 +232,7 @@ pub(super) async fn prepare(
     let Thought { topic } = Thought::deserialize(&job.facts)?;
     let facts = format!("Тема: {}\nВ чём спор: {}", topic.question, topic.angle);
     let cover = titles::cover(bin, job.mascot()?, ["Мысли", "вслух"], &topic.question, &[]);
-    let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts, |_| true));
+    let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts, None, |_| true));
     let options = topic
         .options
         .iter()
@@ -257,7 +265,18 @@ pub(super) async fn prepare_recap(
         &recap.topic.question,
         &[],
     );
-    let (cover, text) = tokio::join!(cover, compose(db, llm, job, REACT, facts, |_| true));
+    let (cover, text) = tokio::join!(
+        cover,
+        compose(
+            db,
+            llm,
+            job,
+            REACT,
+            facts,
+            Mascot::from_name(&recap.colleague),
+            |_| true
+        )
+    );
     let mut plain = results.join("\n");
     let mut rich = results
         .iter()
@@ -309,6 +328,7 @@ fn layout(
         rich: format!("{rich}\n\n{table}"),
         generated: true,
         remark: None,
+        essay: Some(text.to_owned()),
         facts: None,
     })
 }
