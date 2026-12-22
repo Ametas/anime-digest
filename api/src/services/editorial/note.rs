@@ -140,12 +140,14 @@ pub async fn submit(
         settings.author = body.author.clone();
     }
     let snapshot = body.snapshot(&mut tx).await?;
-    let channel = channel.filter(|_| !body.test);
+    let target = channel
+        .filter(|_| !body.test)
+        .map_or(Target::Preview, Target::Live);
     let id = insert(
         &mut tx,
         EditorialRubric::Note,
         day,
-        channel,
+        target,
         snapshot,
         &settings,
     )

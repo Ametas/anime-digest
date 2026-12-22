@@ -1,10 +1,11 @@
-import type { components } from '@anime-hub/api/admin';
+import { ApiError, type components } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field, FormGrid, Panel, Select, SkeletonRows, Switch, toast } from '@anime-hub/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { adminApi } from '../../api';
 import { Cluster } from '../../shared/Cluster';
+import { SureButton } from '../../shared/SureButton';
 import styles from './DigestPanel.module.css';
 
 const queryKey = ['admin', 'channel', 'digest'];
@@ -21,7 +22,7 @@ export function DigestPanel() {
     refetchInterval: ({ state }) => {
       const current = state.data;
       if (['queued', 'preparing', 'ready', 'testing'].includes(current?.test_state ?? '')) return 5000;
-      if (['queued', 'preparing', 'ready', 'reviewing', 'edit_ready'].includes(current?.daily_state ?? '')) return 5000;
+      if (['queued', 'preparing', 'ready', 'reviewing', 'publishing', 'edit_ready'].includes(current?.daily_state ?? '')) return 5000;
       return current?.enabled ? 300_000 : false;
     },
   });
@@ -36,6 +37,13 @@ export function DigestPanel() {
       body: { day: day || null, author: author === 'auto' ? null : author },
     })).data!,
     onSuccess: (data) => { update(data); toast(t('digest.sent')); }, onError,
+  });
+  const publish = useMutation({
+    mutationFn: async () => (await adminApi.POST('/v1/admin/channel/digest/publish', {
+      body: { author: author === 'auto' ? null : author },
+    })).data!,
+    onSuccess: (data) => { update(data); toast(t('digest.publishSent')); },
+    onError: (e) => toast(t(e instanceof ApiError && e.status === 409 ? 'digest.publishConflict' : 'digest.error')),
   });
   const data = q.data;
   return (
@@ -63,6 +71,11 @@ export function DigestPanel() {
             {t('digest.daily')}
           </Cluster>
           <p>{t('digest.schedule')}</p>
+          <Cluster>
+            <SureButton variant="outline" loading={publish.isPending} onConfirm={() => publish.mutate()}
+              labels={[t('digest.publish'), t('digest.publishSure')]} />
+          </Cluster>
+          <p>{t('digest.publishHint')}</p>
           {data.daily_state && <p>{t('digest.today')} · {t(`digest.state.${data.daily_state}`)}</p>}
         </>
       )}

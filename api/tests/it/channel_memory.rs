@@ -59,6 +59,7 @@ async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
     let body = EditorialGenerate {
         test: true,
         day: None,
+        now: false,
     };
     generate(db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
@@ -136,6 +137,7 @@ async fn a_made_up_colleague_is_refused(db: PgPool) {
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
@@ -164,6 +166,7 @@ async fn a_live_answer_is_published_as_a_reply(db: PgPool) {
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
@@ -356,4 +359,46 @@ async fn the_morning_digest_answers_yesterdays_author(db: PgPool) {
             .reply_to,
         Some(41)
     );
+}
+
+/// Дайджест вне расписания: расписание выключено, вечер, одобрения нет. На день он по-прежнему один.
+#[sqlx::test]
+async fn the_morning_digest_can_be_published_off_schedule(db: PgPool) {
+    let publish = || async {
+        let body = channel_digest::DigestPublish { author: None };
+        channel_digest::publish(&db, "admin", body, Some(CHANNEL))
+            .await
+            .map_err(|e| e.code().to_owned())
+    };
+    assert_eq!(publish().await, Err("conflict".into()), "серий сегодня нет");
+    sqlx::query(
+        "with t as (insert into catalog.titles(name_orig,release_status,shikimori_id,synced_at) values('Show','ongoing',1,now()) returning id)
+        insert into catalog.schedule_events(title_id,provider,kind,episode,at) select id,'shikimori','air_jp',1,
+            ((now() at time zone 'Europe/Moscow')::date+time '12:00') at time zone 'Europe/Moscow' from t",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // истёкший утром выпуск собирается заново
+    let id = morning(&db).await;
+    channel_digest::save(&db, "test", DigestSettings { enabled: false })
+        .await
+        .unwrap();
+    sqlx::query("update hub.channel_digest set state='expired',cover=null")
+        .execute(&db)
+        .await
+        .unwrap();
+    publish().await.unwrap();
+    channel_digest::refresh(&db, Some(CHANNEL), clock("21:00"))
+        .await
+        .unwrap();
+    crate::common::prepare_digest(&db).await;
+    assert_eq!(state(&db, id).await, "approved");
+    for (action, message) in [("publishing", 77), ("pinning", 77), ("unpinning", 31)] {
+        let task = digest(&db, "poll", 0, 0, false, "21:05").await.1.unwrap();
+        assert_eq!(task.state, action);
+        assert!(digest(&db, action, id, message, false, "21:05").await.0);
+    }
+    assert_eq!(state(&db, id).await, "published");
+    assert_eq!(publish().await, Err("conflict".into()));
 }

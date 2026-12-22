@@ -72,7 +72,7 @@ pub(super) async fn collect(
     conn: &mut PgConnection,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
-    let test = !matches!(target, Target::Live(_));
+    let test = !target.live();
     Ok(topics::next(conn, EditorialRubric::Thoughts, test)
         .await?
         .map(|topic| Snapshot {
@@ -96,7 +96,7 @@ pub(super) async fn collect_recap(
         Option<i32>,
         Option<Vec<i32>>,
     );
-    let test = !matches!(target, Target::Live(_));
+    let test = !target.live();
     let source: Option<Source> = sqlx::query_as(
         "select p.id,p.facts,v.author,v.caption,v.message_id,p.poll_id,p.votes
         from hub.editorial_posts p join hub.editorial_versions v using(id)

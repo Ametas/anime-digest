@@ -519,6 +519,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/channel/digest/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_publish_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/channel/digest/test": {
         parameters: {
             query?: never;
@@ -610,6 +626,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["admin_editorial_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_publish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1715,6 +1747,10 @@ export interface components {
         DigestModel: {
             model?: string | null;
         };
+        DigestPublish: {
+            /** @description Автор, если выпуск ещё не собран; пусто — маскот дня. */
+            author?: string | null;
+        };
         DigestSettings: {
             enabled: boolean;
         };
@@ -1755,6 +1791,8 @@ export interface components {
         EditorialGenerate: {
             /** Format: date */
             day?: string | null;
+            /** @description Вне расписания: готовый выпуск уходит в канал сразу, без превью в чате модерации. */
+            now?: boolean;
             test: boolean;
         };
         /** @enum {string} */
@@ -1796,6 +1834,8 @@ export interface components {
             message_id?: number | null;
             /** @description Модель, которой поручен текст; пусто — без модели или неизвестна. */
             model?: string | null;
+            /** @description Выпуск ждёт решения: его можно опубликовать сразу. */
+            publishable: boolean;
             /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`. */
             reason?: string | null;
             /** @description Версию ещё можно убрать из очереди. */
@@ -1892,7 +1932,7 @@ export interface components {
             items: components["schemas"]["EditorialTopic"][];
             search?: components["schemas"]["EditorialSearch"] | null;
         };
-        EditorialWithdraw: {
+        EditorialVersion: {
             /** Format: int64 */
             id: number;
             /** Format: int32 */
@@ -4488,6 +4528,53 @@ export interface operations {
             };
         };
     };
+    admin_publish_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestPublish"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_test_digest: {
         parameters: {
             query?: never;
@@ -4739,6 +4826,55 @@ export interface operations {
             };
         };
     };
+    admin_editorial_publish: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialVersion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_editorial_topics: {
         parameters: {
             query?: {
@@ -4851,7 +4987,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EditorialWithdraw"];
+                "application/json": components["schemas"]["EditorialVersion"];
             };
         };
         responses: {

@@ -46,7 +46,11 @@ async fn shelf(
     ids
 }
 async fn picks(db: &PgPool, rubric: EditorialRubric, test: bool) -> Result<EditorialTask, String> {
-    let body = EditorialGenerate { test, day: None };
+    let body = EditorialGenerate {
+        test,
+        day: None,
+        now: false,
+    };
     generate(db, rubric, "admin", body, Some(CHANNEL))
         .await
         .map_err(|e| e.code().to_owned())?;
@@ -436,7 +440,11 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     let mock = Mock::start().await;
     mock.on("POST /v1/chat/completions", vec![reply("Коллега снова поёт под дверью, а большинство его в этом поддержало. Ладно, сдаюсь: опенинг не враг.")]);
     let llm = model(&db, &mock, "recap").await;
-    let body = |test| EditorialGenerate { test, day: None };
+    let body = |test| EditorialGenerate {
+        test,
+        day: None,
+        now: false,
+    };
     assert!(
         generate(
             &db,
@@ -556,6 +564,7 @@ async fn a_thought_without_the_model_fails_and_a_lost_poll_is_reported(db: PgPoo
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
@@ -678,6 +687,7 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Details, "admin", body, Some(CHANNEL))
         .await
@@ -763,6 +773,7 @@ async fn microscope_topics_reach_the_owner_only_with_facts(db: PgPool) {
     let live = || EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     assert!(
         generate(
@@ -954,6 +965,7 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Hidden, "admin", body, Some(CHANNEL))
         .await
@@ -1051,6 +1063,7 @@ async fn a_slow_topic_search_does_not_hold_editions(db: PgPool) {
     let body = EditorialGenerate {
         test: true,
         day: None,
+        now: false,
     };
     generate(&db, EditorialRubric::Hidden, "admin", body, None)
         .await
@@ -1319,4 +1332,58 @@ async fn one_failed_article_does_not_stop_the_search(db: PgPool) {
         })
         .collect();
     assert!(limits.iter().all(|l| *l == 8000), "{limits:?}");
+}
+
+/// «Сразу в канал»: без превью и сколько угодно раз в день, а автосбор живёт своей жизнью.
+#[sqlx::test]
+async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
+    shelf(&db, "action", 200..240, 7.5, 1000).await;
+    let hidden = EditorialRubric::Hidden;
+    let now = || EditorialGenerate {
+        test: false,
+        day: None,
+        now: true,
+    };
+    for message in [51, 52] {
+        generate(&db, hidden, "admin", now(), Some(CHANNEL))
+            .await
+            .unwrap();
+        prepare(&db).await;
+        let task = poll(&db).await.unwrap();
+        assert_eq!(task.state, EditorialState::Publishing);
+        assert!(task.evidence.is_none());
+        assert!(send(&db, req("publishing", task.id, 1, message)).await);
+        assert!(poll(&db).await.is_none());
+    }
+    // без канала и вместе с тестом режима нет
+    for (body, channel) in [
+        (now(), None),
+        (
+            EditorialGenerate {
+                test: true,
+                ..now()
+            },
+            Some(CHANNEL),
+        ),
+    ] {
+        assert!(generate(&db, hidden, "admin", body, channel).await.is_err());
+    }
+    // автосбор того же дня выпускает своё
+    schedule(&db, "hidden", "moderated").await;
+    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    prepare(&db).await;
+    let task = poll(&db).await.unwrap();
+    assert_eq!(task.state, EditorialState::Reviewing);
+    assert!(send(&db, req("reviewing", task.id, 1, 7)).await);
+
+    // ожидающий выпуск можно опубликовать из админки, но один раз
+    let post = whole_history(&db).await.unwrap().remove(0);
+    assert!(post.publishable && post.id == task.id);
+    publish(&db, "admin", hidden, task.id, 1).await.unwrap();
+    let err = publish(&db, "admin", hidden, task.id, 1).await.unwrap_err();
+    assert_eq!(err.code(), "conflict");
+    assert_eq!(
+        poll(&db).await.map(|t| t.state),
+        Some(EditorialState::Publishing)
+    );
 }

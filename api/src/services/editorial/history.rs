@@ -23,6 +23,9 @@ pub struct EditorialPost {
     /// Версию ещё можно убрать из очереди.
     #[sqlx(skip)]
     pub removable: bool,
+    /// Выпуск ждёт решения: его можно опубликовать сразу.
+    #[sqlx(skip)]
+    pub publishable: bool,
     pub message_id: Option<i32>,
     /// Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.
     pub reason: Option<String>,
@@ -51,10 +54,13 @@ macro_rules! digests {
     };
 }
 
-fn removable(mut posts: Vec<EditorialPost>) -> Vec<EditorialPost> {
+/// Что с версией можно сделать из админки.
+fn actions(mut posts: Vec<EditorialPost>) -> Vec<EditorialPost> {
     for p in &mut posts {
         // дайджест обновляется сам и убирается отклонением в чате модерации
         p.removable = p.rubric.is_some() && editorial_flow::withdrawable(p.state);
+        p.publishable = p.rubric.is_some()
+            && editorial_flow::decision(p.state, "publish", "", p.test).is_some();
     }
     posts
 }
@@ -71,7 +77,7 @@ pub(super) async fn of_rubric(
     .bind(rubric)
     .fetch_all(db)
     .await?;
-    Ok(removable(posts))
+    Ok(actions(posts))
 }
 
 /// Последние двести версий всего канала.
@@ -85,5 +91,5 @@ pub async fn whole_history(db: &PgPool) -> Result<Vec<EditorialPost>, ApiError> 
     ))
     .fetch_all(db)
     .await?;
-    Ok(removable(posts))
+    Ok(actions(posts))
 }

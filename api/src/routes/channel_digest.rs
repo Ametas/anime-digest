@@ -4,7 +4,8 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::ApiJson,
     services::channel_digest::{
-        self as digest, DigestReply, DigestRequest, DigestSettings, DigestStatus, DigestTest,
+        self as digest, DigestPublish, DigestReply, DigestRequest, DigestSettings, DigestStatus,
+        DigestTest,
     },
     state::AppState,
 };
@@ -30,6 +31,16 @@ pub async fn test(
     ApiJson(body): ApiJson<DigestTest>,
 ) -> Result<Json<DigestStatus>, ApiError> {
     digest::enqueue(&s.db, &p.name, body).await?;
+    get(State(s)).await
+}
+#[utoipa::path(post,path="/v1/admin/channel/digest/publish",operation_id="admin_publish_digest",tag="admin",security(("service_token"=[])),request_body=DigestPublish,responses((status=200,body=DigestStatus),(status=400,body=Problem),(status=403,body=Problem),(status=409,body=Problem)))]
+pub async fn publish(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(body): ApiJson<DigestPublish>,
+) -> Result<Json<DigestStatus>, ApiError> {
+    let channel = crate::services::editorial::channel(&s.config);
+    digest::publish(&s.db, &p.name, body, channel).await?;
     get(State(s)).await
 }
 #[utoipa::path(post,path="/v1/channel/digest",operation_id="digest_exchange",tag="bots",security(("service_token"=[])),request_body=DigestRequest,responses((status=200,body=DigestReply),(status=400,body=Problem),(status=403,body=Problem)))]

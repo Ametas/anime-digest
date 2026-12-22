@@ -28,7 +28,7 @@ pub(super) async fn collect(
     day: NaiveDate,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
-    let mut found = candidates(conn, day, !matches!(target, Target::Live(_))).await?;
+    let mut found = candidates(conn, day, !target.live()).await?;
     if found.is_empty() && matches!(target, Target::Preview) {
         found = sqlx::query_as(concat!(
             "select ",

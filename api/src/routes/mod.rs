@@ -413,10 +413,15 @@ pub fn router(state: AppState) -> Router {
             get(channel_digest::get).put(channel_digest::save),
         )
         .route("/admin/channel/digest/test", post(channel_digest::test))
+        .route(
+            "/admin/channel/digest/publish",
+            post(channel_digest::publish),
+        )
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/editorial/note", post(editorial::note))
         .route("/admin/editorial/history", get(editorial::history))
+        .route("/admin/editorial/publish", post(editorial::publish))
         .route("/admin/editorial/withdraw", post(editorial::withdraw))
         .route(
             "/admin/editorial/topics",

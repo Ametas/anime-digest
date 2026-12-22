@@ -55,7 +55,11 @@ async fn create(db: &PgPool, test: bool) {
         db,
         EditorialRubric::Binge,
         "admin",
-        EditorialGenerate { test, day: None },
+        EditorialGenerate {
+            test,
+            day: None,
+            now: false,
+        },
         Some(CHANNEL),
     )
     .await
@@ -117,7 +121,8 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
             "x",
             EditorialGenerate {
                 test: false,
-                day: None
+                day: None,
+                now: false
             },
             Some(CHANNEL)
         )
@@ -401,6 +406,7 @@ async fn broken_snapshot_does_not_block_next_job(db: PgPool) {
             EditorialGenerate {
                 test: true,
                 day: None,
+                now: false,
             },
             None,
         )
@@ -436,6 +442,7 @@ async fn preview_can_use_a_catalog_example_only_without_a_date(db: PgPool) {
             EditorialGenerate {
                 test,
                 day: Some(today),
+                now: false,
             },
             Some(CHANNEL),
         )
@@ -471,6 +478,7 @@ async fn live(db: &PgPool) -> Result<(), String> {
     let body = EditorialGenerate {
         test: false,
         day: None,
+        now: false,
     };
     generate(db, EditorialRubric::Binge, "admin", body, Some(CHANNEL))
         .await

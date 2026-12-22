@@ -5,7 +5,7 @@ import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
 import { states } from './states';
 import { type EditorialPost, type Rubric, useWholeHistory } from './useEditorial';
-import { WithdrawButton } from './WithdrawButton';
+import { PostActions } from './PostActions';
 
 /** Чей текст: название модели, пока она пишет и когда написала; «шаблон», если модели нет или она не ответила. */
 function Writer({ post }: { post: EditorialPost }) {
@@ -77,7 +77,7 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
               t('editorial.posts.revN', { n: p.revision }),
               <Cluster key="s">
                 <Badge tone={states[p.state]?.tone}>{stateLabel(p)}</Badge>
-                {p.removable && <span className={styles.above}><WithdrawButton post={p} rubric={p.rubric ?? rubric} /></span>}
+                {p.removable && <span className={styles.above}><PostActions post={p} rubric={p.rubric ?? rubric} /></span>}
               </Cluster>,
               p.author,
               <Cluster key="k">
@@ -102,7 +102,7 @@ export function PostsPanel({ posts: own, rubric }: { posts: EditorialPost[]; rub
             <p className={styles.meta}>{t('editorial.post.by', { author: open.author, date: dateTime(open.created_at) })}</p>
             {open.message_id != null && <p className={styles.meta}>{t('editorial.post.message', { id: open.message_id })}</p>}
             {open.reason != null && <p role="alert" className={styles.warn}>{t(`editorial.reason.${open.reason}`)}</p>}
-            {open.removable && <div><WithdrawButton key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} /></div>}
+            {open.removable && <Cluster><PostActions key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} publish /></Cluster>}
             <p className={styles.caption}>{open.caption || t('editorial.post.emptyCaption')}</p>
           </div>
         )}

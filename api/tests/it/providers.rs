@@ -1658,6 +1658,7 @@ async fn dub_history_fills_only_missing_episodes_and_unlocks_editorial(db: sqlx:
         EditorialGenerate {
             test: false,
             day: None,
+            now: false,
         },
         Some(-123),
     )

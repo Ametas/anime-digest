@@ -156,7 +156,7 @@ pub(super) async fn expire(conn: &mut PgConnection, now: DateTime<Utc>) -> Resul
     let ids: Vec<i64> = sqlx::query_scalar(
         "update hub.channel_digest set state='expired',cover=null,draft_rows=null
         where channel is not null and state in ('queued','ready','waiting','approved')
-        and (day+time '10:00') at time zone 'Europe/Moscow'<=$1 returning id",
+        and (day+case when forced then time '24:00' else time '10:00' end) at time zone 'Europe/Moscow'<=$1 returning id",
     )
     .bind(now)
     .fetch_all(&mut *conn)
