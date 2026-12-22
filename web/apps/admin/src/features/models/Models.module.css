@@ -13,7 +13,7 @@
 
 .model { padding-bottom: 12px; overflow-wrap: anywhere; }
 
-@media (width <= 640px) {
+@media (max-width: 640px) {
   .price { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
   .model { grid-column: 1 / -1; padding-bottom: 0; }
