@@ -2,7 +2,7 @@
 use super::{
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
-    titles::{self, Post, Title, editorial_title_cols, plural},
+    titles::{self, Facts, Post, Title, editorial_title_cols, plural},
     *,
 };
 
@@ -40,7 +40,7 @@ pub(super) async fn collect(
         .fetch_all(conn)
         .await?;
     }
-    Ok(titles::snapshot(found))
+    Ok(titles::snapshot(None, found))
 }
 
 // Финал за последние четырнадцать суток: выпуск раз в неделю, а вторая неделя подбирает то, что не вошло или не вышло в прошлый раз.
@@ -81,12 +81,6 @@ async fn candidates(
 }
 
 fn facts(titles: &[Title]) -> String {
-    let mut genres: Vec<&str> = titles
-        .iter()
-        .flat_map(|t| t.genres.iter().map(String::as_str))
-        .collect();
-    genres.sort_unstable();
-    genres.dedup();
     let minutes: i64 = titles.iter().filter_map(Title::minutes).sum();
     let mut text = format!("Сводка подборки: сезонов {}", titles.len());
     if minutes > 0 {
@@ -95,34 +89,12 @@ fn facts(titles: &[Title]) -> String {
             (minutes + 30) / 60
         ));
     }
+    let genres = titles::genres(titles);
     if !genres.is_empty() {
-        text.push_str(&format!("; жанры: {}", genres.join(", ")));
+        text.push_str(&format!("; жанры: {genres}"));
     }
     text.push('.');
     text
-}
-
-/// Реплика без модели: у каждого маскота две, чередуются по выпускам и правкам.
-fn fallback(author: Mascot, turn: i64) -> &'static str {
-    let pair = match author {
-        Mascot::Aya => [
-            "Только одну серию перед сном? Конечно, я тебе верю.",
-            "Ждать следующую серию больше не придётся. Какое оправдание придумаешь теперь?",
-        ],
-        Mascot::Rei => [
-            "План на вечер составлен. Осталось освободить вечер.",
-            "Проверила хронометраж. Перерывы на чай в расчёт не вошли.",
-        ],
-        Mascot::Yuki => [
-            "Приятно иногда дождаться финала и начать с самого начала.",
-            "Помню, как ждали премьеру. Теперь можно забыть, какой сегодня день недели.",
-        ],
-        Mascot::Kai => [
-            "Кто последний доберётся до титров, тот идёт за снеками!",
-            "Финишная прямая начинается с кнопки «Следующая серия».",
-        ],
-    };
-    pair[turn.rem_euclid(2) as usize]
 }
 
 pub(super) async fn prepare(
@@ -132,7 +104,7 @@ pub(super) async fn prepare(
     site: Option<&str>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
-    let titles = Vec::<Title>::deserialize(&job.facts)?;
+    let titles = Facts::read(&job.facts)?.titles;
     let first = titles
         .first()
         .ok_or_else(|| anyhow::anyhow!("empty binge snapshot"))?;
@@ -155,9 +127,7 @@ pub(super) async fn prepare(
     );
     let (plain, rich) = Post {
         headline: HEADLINE,
-        remark: remark
-            .as_deref()
-            .unwrap_or_else(|| fallback(author, job.turn())),
+        remark: remark.as_deref().unwrap_or_else(|| job.fallback(author)),
         titles: &titles,
         with_year: false,
         note: if titles.iter().any(|t| t.example) {
@@ -179,20 +149,26 @@ pub(super) async fn prepare(
 
 // Сверяем только захваченный выпуск, пока он заблокирован для других отправителей.
 pub(super) async fn recheck(conn: &mut PgConnection, id: i64) -> Result<Check, sqlx::Error> {
-    let ok: Vec<i64> = sqlx::query_scalar(concat!(
-        "select t.id from hub.editorial_posts p cross join lateral jsonb_array_elements(p.facts) f
-         join catalog.titles t on t.id=(f->>'id')::bigint
-         where p.id=$1 and t.release_status='released'
-         and t.episodes_total is not distinct from (f->>'episodes')::int and ",
-        visible!("t"),
-        " and case when f->>'example'='true' then p.channel is null else (",
+    let facts = Facts::load(conn, id).await?;
+    let test: bool =
+        sqlx::query_scalar("select channel is null from hub.editorial_posts where id=$1")
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let ok: Vec<(i64, Option<i32>, bool)> = sqlx::query_as(concat!(
+        "select t.id,t.episodes_total,",
         fully_dubbed!(),
-        ") end"
+        " from catalog.titles t where t.id=any($1) and t.release_status='released' and ",
+        visible!("t")
     ))
-    .bind(id)
-    .fetch_all(&mut *conn)
+    .bind(facts.ids())
+    .fetch_all(conn)
     .await?;
-    titles::recheck(conn, id, &ok).await
+    Ok(facts.keep(|t| {
+        ok.iter().any(|(id, episodes, dubbed)| {
+            *id == t.id && *episodes == t.episodes && if t.example { test } else { *dubbed }
+        })
+    }))
 }
 
 #[cfg(test)]
@@ -208,13 +184,5 @@ mod tests {
             text,
             "Сводка подборки: сезонов 2; на просмотр уйдёт часов примерно 9; жанры: Драма, Комедия, Фантастика."
         );
-    }
-
-    #[test]
-    fn template_lines_alternate() {
-        for m in Mascot::ALL {
-            assert_ne!(fallback(m, 1), fallback(m, 2));
-            assert_eq!(fallback(m, 1), fallback(m, 3));
-        }
     }
 }

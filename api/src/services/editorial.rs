@@ -1,5 +1,8 @@
 //! Редакция. Формат рубрики определяет факты, транспорт забирает только готовую версию.
 mod binge;
+mod focus;
+mod lines;
+mod picks;
 mod posters;
 mod recovery;
 mod rubric;
@@ -285,16 +288,7 @@ async fn enqueue(
         return Ok(None);
     };
     if channel.is_some() {
-        for id_to_reserve in snapshot.ids {
-            sqlx::query(
-                "insert into hub.editorial_items(rubric,post_id,title_id) values($3,$1,$2)",
-            )
-            .bind(id)
-            .bind(id_to_reserve)
-            .bind(rubric)
-            .execute(&mut *conn)
-            .await?;
-        }
+        reserve(conn, rubric, id, &snapshot.ids).await?;
     }
     sqlx::query(
         "insert into hub.editorial_versions(id,revision,author,model,prompt) values($1,1,$2,$3,$4)",
@@ -306,6 +300,24 @@ async fn enqueue(
     .execute(conn)
     .await?;
     Ok(Some(id))
+}
+
+/// Занимает тайтлы за боевым выпуском.
+async fn reserve(
+    conn: &mut PgConnection,
+    rubric: EditorialRubric,
+    post: i64,
+    titles: &[i64],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into hub.editorial_items(rubric,post_id,title_id) select $1,$2,unnest($3::bigint[])",
+    )
+    .bind(rubric)
+    .bind(post)
+    .bind(titles)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub fn channel(config: &crate::config::Config) -> Option<i64> {

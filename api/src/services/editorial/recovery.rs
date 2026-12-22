@@ -20,6 +20,8 @@ pub(super) enum Loss {
     Expired,
     /// Часть материала выпала: готовится новая версия, прежнее одобрение снято.
     Shrunk,
+    /// Модератор попросил другой набор, а подходящих тайтлов больше нет. Выпуск не меняется.
+    Exhausted,
 }
 
 impl Loss {
@@ -31,6 +33,7 @@ impl Loss {
             Loss::Unconfirmed => "unconfirmed",
             Loss::Expired => "expired",
             Loss::Shrunk => "shrunk",
+            Loss::Exhausted => "exhausted",
         }
     }
 }

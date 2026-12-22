@@ -99,9 +99,9 @@ impl Job {
         Mascot::from_name(&self.author).ok_or_else(|| anyhow::anyhow!("unknown author"))
     }
 
-    /// Номер очереди запасной реплики: меняется и от выпуска к выпуску, и при правке.
-    pub fn turn(&self) -> i64 {
-        self.id + i64::from(self.revision)
+    /// Запасная реплика: меняется и от выпуска к выпуску, и при правке.
+    pub fn fallback(&self, author: Mascot) -> &'static str {
+        lines::fallback(self.rubric, author, self.id + i64::from(self.revision))
     }
 
     /// Реплика выбранной в настройках модели. `task` — место реплики в посте, `facts` — сводка без названий.

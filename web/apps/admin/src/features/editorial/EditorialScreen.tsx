@@ -6,7 +6,13 @@ import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import { PostsPanel } from './PostsPanel';
 import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
 
-const rubrics: Record<Rubric, string> = { binge: 'editorial.rubrics.binge' };
+// По дням недели. Новый код рубрики без подписи не пройдёт проверку типов.
+const rubrics: Record<Rubric, string> = {
+  focus: 'editorial.rubrics.focus',
+  hidden: 'editorial.rubrics.hidden',
+  weekend: 'editorial.rubrics.weekend',
+  binge: 'editorial.rubrics.binge',
+};
 
 export function EditorialScreen() {
   const { t } = useTranslation('admin');

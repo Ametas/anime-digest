@@ -2627,10 +2627,12 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge";
+        EditorialRubric: "binge" | "focus" | "hidden" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
+            /** @description Необязательные кнопки превью: `rewrite`, `reselect`. */
+            actions: string[];
             cover_base64: string;
             /** Format: int64 */
             id: number;

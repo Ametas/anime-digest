@@ -12,21 +12,24 @@ const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
 const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
 const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise<EditorialStatus>>();
 
+/** Рубрика, с которой должны уходить запросы. */
+let rubricSeen = 'binge';
+
 vi.mock('../../api', () => ({
   adminApi: {
     GET: async (path: string, { params, signal }: Request & { signal: AbortSignal }) => {
-      expect(params.query.rubric).toBe('binge');
+      expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
       return { data: await fetchMock(signal) };
     },
     PUT: async (path: string, { body, params }: Request & { body: EditorialStatus['settings'] }) => {
       expect(path).toBe('/v1/admin/editorial');
-      expect(params.query.rubric).toBe('binge');
+      expect(params.query.rubric).toBe(rubricSeen);
       return { data: await saveMock(body) };
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } }) => {
       expect(path).toBe('/v1/admin/editorial/generate');
-      expect(params.query.rubric).toBe('binge');
+      expect(params.query.rubric).toBe(rubricSeen);
       return { data: await generateMock(body) };
     },
   },
@@ -46,6 +49,7 @@ const post = (extra: Partial<EditorialPost>): EditorialPost => ({
 });
 
 beforeEach(() => {
+  rubricSeen = 'binge';
   vi.clearAllMocks();
 });
 
@@ -94,6 +98,29 @@ describe('дни выпуска', () => {
     expect(days.getByRole('button', { name: /сб/i })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
     expect(saveMock).toHaveBeenCalledWith({ ...base.settings, weekdays: [2, 6] });
+  });
+});
+
+describe('рубрики', () => {
+  it('у каждой рубрики своё объяснение пустой выборки', async () => {
+    rubricSeen = 'weekend';
+    generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
+    await renderApp(<GeneratePanel rubric="weekend" />);
+    expect(screen.queryByText(/пример на завершённом сезоне/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Ни по одной теме/);
+  });
+
+  it('переключатель загружает настройки выбранной рубрики', async () => {
+    fetchMock.mockResolvedValue(base);
+    await renderApp(<EditorialScreen />);
+    await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' });
+    rubricSeen = 'focus';
+    fetchMock.mockResolvedValue({ ...base, rubric: 'focus', publish_hour: 19 });
+    await userEvent.click(screen.getByRole('combobox', { name: 'Рубрика' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'В фокусе недели' }));
+    expect(await screen.findByRole('heading', { name: 'В фокусе недели' })).toBeInTheDocument();
+    expect(screen.getByText(/с 19:00 МСК/)).toBeInTheDocument();
   });
 });
 
