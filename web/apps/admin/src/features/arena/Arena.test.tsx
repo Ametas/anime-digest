@@ -177,21 +177,3 @@ describe('арена моделей', () => {
     await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Модель маскота на сайте' })).toHaveTextContent('gemini:g-test'));
   });
 });
-
-it('первое подключение через Anthropic Messages с несколькими моделями и скрытым ключом', async () => {
-  const calls = api({ status: { ...STATUS, ready: false, models: 0 } });
-  await renderApp(<ArenaScreen />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Добавить подключение' }));
-  await userEvent.click(screen.getByRole('combobox', { name: 'Формат запросов' }));
-  await userEvent.click(await screen.findByRole('option', { name: 'Anthropic Messages · x-api-key' }));
-  await userEvent.type(screen.getByLabelText('Название подключения'), 'fast');
-  await userEvent.type(screen.getByLabelText('Base URL'), 'https://fast.example/v1');
-  expect(screen.getByLabelText('API-ключ')).toHaveAttribute('type', 'password');
-  await userEvent.type(screen.getByLabelText('API-ключ'), 'test-key');
-  await userEvent.type(screen.getByLabelText(/ID моделей/), 'deepseek-a, deepseek-b');
-  await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-  await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path.endsWith('/connections'))?.body).toMatchObject({
-    id: 'fast', protocol: 'messages', endpoint: 'https://fast.example/v1', api_key: 'test-key', models: ['deepseek-a', 'deepseek-b'],
-  }));
-  expect(screen.queryByLabelText('API-ключ')).toBeNull();
-});

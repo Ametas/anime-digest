@@ -10,7 +10,10 @@ pub mod config;
 pub mod deepseek;
 pub mod gemini;
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -123,11 +126,47 @@ impl LlmError {
     }
 }
 
+/// Расход одного запроса для учёта.
+#[derive(Debug, Clone)]
+pub struct Spent {
+    pub connection: String,
+    /// Последние знаки ключа.
+    pub key_tail: String,
+    /// Идентификатор модели в нашей базе.
+    pub model: String,
+    /// Для чего был запрос: `arena`, `site`, `channel`, `tags`.
+    pub purpose: &'static str,
+    pub ok: bool,
+    pub usage: Usage,
+    /// `None` — цена модели неизвестна.
+    pub cost: Option<f64>,
+}
+
+/// Куда сообщать о расходе. Вызывается на каждый запрос, поэтому не должен ждать.
+pub type Meter = Arc<dyn Fn(Spent) + Send + Sync>;
+
 /// Клиент всех поставщиков: общий пул соединений, ключи и адреса из конфига.
 #[derive(Clone)]
 pub struct Llm {
     http: reqwest::Client,
-    config: std::sync::Arc<LlmConfig>,
+    config: Arc<LlmConfig>,
+    meter: Option<Meter>,
+    purpose: &'static str,
+}
+
+/// Запрос в полёте. Если вызывающий перестал ждать и бросил его, учёт всё равно увидит неудачу: поставщик мог успеть посчитать токены.
+struct Flight<'a> {
+    llm: &'a Llm,
+    model: &'a ModelSpec,
+    landed: bool,
+}
+
+impl Drop for Flight<'_> {
+    fn drop(&mut self) {
+        if !self.landed {
+            self.llm.record(self.model, Usage::default(), None, false);
+        }
+    }
 }
 
 impl Llm {
@@ -140,15 +179,47 @@ impl Llm {
             .expect("http client");
         Llm {
             http,
-            config: std::sync::Arc::new(config),
+            config: Arc::new(config),
+            meter: None,
+            purpose: "other",
+        }
+    }
+
+    /// Включает учёт расходов у этого клиента и всех его копий.
+    pub fn with_meter(mut self, meter: Meter) -> Self {
+        self.meter = Some(meter);
+        self
+    }
+
+    /// Копия клиента, чьи расходы записываются на назначение `purpose`.
+    pub fn tagged(&self, purpose: &'static str) -> Self {
+        Self {
+            purpose,
+            ..self.clone()
+        }
+    }
+
+    /// Сообщает о расходе. Напрямую нужна только пакетной обработке: у неё своя цена, а ответы приходят не из `chat`.
+    pub fn record(&self, model: &ModelSpec, usage: Usage, cost: Option<f64>, ok: bool) {
+        if let Some(meter) = &self.meter {
+            let (connection, key_tail) = self.config.account(model);
+            meter(Spent {
+                connection,
+                key_tail,
+                model: model.id.clone(),
+                purpose: self.purpose,
+                ok,
+                usage,
+                cost,
+            });
         }
     }
 
     /// Снимок настроек на операцию. Пул HTTP остаётся общим для всех запросов.
     pub fn with_config(&self, config: LlmConfig) -> Self {
         Self {
-            http: self.http.clone(),
-            config: std::sync::Arc::new(config),
+            config: Arc::new(config),
+            ..self.clone()
         }
     }
 
@@ -178,11 +249,18 @@ impl Llm {
     /// Один запрос к модели.
     pub async fn chat(&self, model: &ModelSpec, req: &ChatRequest) -> Result<Reply, LlmError> {
         let started = Instant::now();
+        let mut flight = Flight {
+            llm: self,
+            model,
+            landed: false,
+        };
         let mut reply = match model.provider {
             Provider::Anthropic => anthropic::chat(&self.http, &self.config, model, req).await?,
             Provider::Gemini => gemini::chat(&self.http, &self.config, model, req).await?,
             Provider::Deepseek => deepseek::chat(&self.http, &self.config, model, req).await?,
         };
+        flight.landed = true;
+        self.record(model, reply.usage, reply.usage.cost(model.price), true);
         reply.latency_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
         Ok(reply)
     }

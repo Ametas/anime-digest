@@ -254,7 +254,8 @@ async fn run_side(
         max_tokens: llm.config().max_output_tokens,
         effort: effort.map(str::to_string),
     };
-    llm.chat(model, &req)
+    llm.tagged("arena")
+        .chat(model, &req)
         .await
         .map_err(|e: LlmError| e.to_string())
 }

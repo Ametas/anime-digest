@@ -11,6 +11,7 @@ export const routes: RouteObject[] = [
       { path: '/users', lazy: async () => ({ Component: (await import('../pages/users')).UsersPage }) },
       { path: '/catalog', lazy: async () => ({ Component: (await import('../pages/catalog')).CatalogPage }) },
       { path: '/system', lazy: async () => ({ Component: (await import('../pages/system')).SystemPage }) },
+      { path: '/models', lazy: async () => ({ Component: (await import('../pages/models')).ModelsPage }) },
       { path: '/arena', lazy: async () => ({ Component: (await import('../pages/arena')).ArenaPage }) },
       { path: '/tags', lazy: async () => ({ Component: (await import('../pages/tags')).TagsPage }) },
       { path: '/recs', lazy: async () => ({ Component: (await import('../pages/recs')).RecsPage }) },

@@ -50,7 +50,8 @@ async fn main() -> Result<()> {
     // прогоны разметки, оборванные прошлым перезапуском, остались бы «идущими» навсегда
     anime_api::services::tags::runs::fail_stale(&db).await?;
     let port = config.port;
-    let llm = anime_api::services::llm::Llm::new(config.llm.clone());
+    let llm = anime_api::services::llm::Llm::new(config.llm.clone())
+        .with_meter(anime_api::services::llm::usage::meter(db.clone()));
     // пакетные прогоны разметки живут у поставщика: продолжаем ждать их результатов
     let resumed = match anime_api::services::llm::registry::load(&db, &llm).await {
         Ok(active) => anime_api::services::tags::batch::resume(&db, &active).await?,

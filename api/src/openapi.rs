@@ -58,7 +58,7 @@ use crate::{
         crate::routes::arena::vote,
         crate::routes::arena::stats,
         crate::routes::arena::settings,
-        crate::routes::llm::list, crate::routes::llm::save, crate::routes::llm::digest,
+        crate::routes::llm::list, crate::routes::llm::save, crate::routes::llm::digest, crate::routes::llm::spent,
         crate::routes::recommend_ai::status,
         crate::routes::recommend_ai::ask,
         crate::routes::arena::put_site_model,

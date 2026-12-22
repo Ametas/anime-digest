@@ -3,8 +3,11 @@ use super::arena::owner;
 use crate::{
     auth::AdminUser,
     error::{ApiError, Problem},
-    http::extract::ApiJson,
-    services::llm::registry::{self, Connections, PutConnection},
+    http::extract::{ApiJson, ApiQuery},
+    services::llm::{
+        registry::{self, Connections, PutConnection},
+        usage::{self, LlmUsage},
+    },
     state::AppState,
 };
 use axum::{Extension, Json, extract::State};
@@ -26,6 +29,23 @@ pub async fn save(
     let id = owner(&s, admin).await?;
     registry::save(&s.db, &s.llm, id, body).await?;
     Ok(Json(registry::list(&s.db, &s.llm).await?))
+}
+
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in=Query)]
+#[serde(deny_unknown_fields)]
+pub struct Period {
+    /// Сколько последних дней по Москве, включая сегодня.
+    pub days: i32,
+}
+#[utoipa::path(get,path="/v1/admin/arena/usage",operation_id="llm_usage",tag="admin",params(Period),security(("service_token"=[])),responses((status=200,body=LlmUsage),(status=400,body=Problem),(status=403,body=Problem)))]
+pub async fn spent(
+    State(s): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiQuery(q): ApiQuery<Period>,
+) -> Result<Json<LlmUsage>, ApiError> {
+    owner(&s, admin).await?;
+    Ok(Json(usage::summary(&s.db, &s.llm, q.days).await?))
 }
 
 #[derive(serde::Deserialize, utoipa::ToSchema)]

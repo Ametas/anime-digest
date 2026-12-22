@@ -646,6 +646,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/usage:
+    get:
+      tags:
+      - admin
+      operationId: llm_usage
+      parameters:
+      - name: days
+        in: query
+        description: Сколько последних дней по Москве, включая сегодня.
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmUsage'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/catalog/franchise-coverage:
     get:
       tags:
@@ -8200,6 +8231,8 @@ components:
       - protocol
       - models
       - from_env
+      - key_tail
+      - prices
       properties:
         endpoint:
           type: string
@@ -8207,9 +8240,19 @@ components:
           type: boolean
         id:
           type: string
+        key_tail:
+          type: string
+          description: Последние четыре знака ключа, чтобы отличить один от другого.
         models:
           type: array
           items:
+            type: string
+        prices:
+          type: object
+          description: Цены по названию модели у поставщика.
+          additionalProperties:
+            $ref: '#/components/schemas/ModelPrice'
+          propertyNames:
             type: string
         protocol:
           type: string
@@ -10682,6 +10725,112 @@ components:
           type: boolean
           description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
       additionalProperties: false
+    LlmDay:
+      type: object
+      required:
+      - day
+      - spend
+      properties:
+        day:
+          type: string
+          format: date
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmModelSpend:
+      type: object
+      required:
+      - connection
+      - key_tail
+      - model
+      - spend
+      properties:
+        connection:
+          type: string
+        key_tail:
+          type: string
+          description: Последние знаки ключа; пусто — расход посчитан до появления учёта по ключам.
+        model:
+          type: string
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmPurposeSpend:
+      type: object
+      required:
+      - purpose
+      - spend
+      properties:
+        purpose:
+          type: string
+          description: '`arena`, `site`, `channel` или `tags`.'
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmSpend:
+      type: object
+      required:
+      - requests
+      - failures
+      - input
+      - output
+      - cache_read
+      - cache_write
+      - cost
+      - unpriced
+      properties:
+        cache_read:
+          type: integer
+          format: int64
+        cache_write:
+          type: integer
+          format: int64
+        cost:
+          type: number
+          format: double
+          description: Доллары. Включает оценку по нынешней цене для запросов, сделанных до её указания.
+        failures:
+          type: integer
+          format: int64
+          description: 'Запросы без ответа: ошибка или истёкшее ожидание.'
+        input:
+          type: integer
+          format: int64
+        output:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        unpriced:
+          type: integer
+          format: int64
+          description: 'Запросы, стоимость которых неизвестна: у модели нет цены.'
+    LlmUsage:
+      type: object
+      required:
+      - days
+      - total
+      - by_day
+      - models
+      - purposes
+      properties:
+        by_day:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmDay'
+          description: Все дни периода подряд, включая пустые.
+        days:
+          type: integer
+          format: int32
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmModelSpend'
+          description: 'По подключению, ключу и модели: дорогие первыми.'
+        purposes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmPurposeSpend'
+        total:
+          $ref: '#/components/schemas/LlmSpend'
     ManualCards:
       type: object
       required:
@@ -10788,6 +10937,26 @@ components:
           type: string
         title:
           type: string
+    ModelPrice:
+      type: object
+      description: Цена модели, доллары за миллион токенов.
+      required:
+      - input
+      - output
+      properties:
+        cache_read:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Вход из кэша; не указана — считаем по цене входа.
+        input:
+          type: number
+          format: double
+        output:
+          type: number
+          format: double
+      additionalProperties: false
     MonthPoint:
       type: object
       description: 'Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.'
@@ -11945,6 +12114,17 @@ components:
         models:
           type: array
           items:
+            type: string
+        previous:
+          type:
+          - string
+          - 'null'
+          description: Прежнее имя, если подключение переименовали.
+        prices:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ModelPrice'
+          propertyNames:
             type: string
         protocol:
           type: string

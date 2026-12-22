@@ -1,6 +1,6 @@
-import { DigestChoice } from './ConnectionsPanel';
 import { useTranslation } from '@anime-hub/i18n';
 import { Panel, Select, SettingRow, SkeletonRows, toast } from '@anime-hub/ui';
+import { DigestChoice } from '../models';
 import { useArenaSettings, useSetEffort, useSetSiteModel } from './hooks';
 
 /** Уровни усилия Claude: чем ниже, тем быстрее и дешевле ответ (меньше размышлений). Пустое значение — умолчание модели. */

@@ -123,6 +123,15 @@ pub struct LlmConfig {
     pub tags_batch_poll_secs: u64,
 }
 
+/// Хвост ключа для интерфейса: узнать свой ключ можно, восстановить — нет.
+pub fn key_tail(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    if chars.len() < 16 {
+        return String::new();
+    }
+    chars[chars.len() - 4..].iter().collect()
+}
+
 /// Цены известных моделей Anthropic (прайс на 11.12.2026, до 100 тыс. токенов запроса; запись в кэш — 1,25× входа). Новые модели добавляем здесь.
 pub fn anthropic_price(model: &str) -> Option<Price> {
     let (input, output, cache_read) = match model {
@@ -269,6 +278,24 @@ impl LlmConfig {
 
     pub fn model(&self, id: &str) -> Option<&ModelSpec> {
         self.models.iter().find(|m| m.id == id)
+    }
+
+    /// Подключение модели и последние четыре знака его ключа: по ним считаются расходы. У короткого ключа хвост не показываем.
+    pub fn account(&self, model: &ModelSpec) -> (String, String) {
+        let connection = match model.provider {
+            Provider::Anthropic => model.provider.code(),
+            _ => model
+                .id
+                .split_once(':')
+                .map_or(model.id.as_str(), |(c, _)| c),
+        };
+        let key = self
+            .gateways
+            .get(&model.id)
+            .map(|g| g.key.as_str())
+            .or(self.key(model.provider))
+            .unwrap_or_default();
+        (connection.to_owned(), key_tail(key))
     }
 
     /// Сколько запросов к поставщику можно вести одновременно (разметка тайтлов, пилоты).

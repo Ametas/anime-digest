@@ -1,0 +1,20 @@
+.hint { margin: 0; color: var(--muted); font-size: 0.875rem; }
+
+/* переключатель по ширине кнопок, а не во всю панель */
+.switch { display: flex; min-width: 0; }
+
+.chart { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+
+/* модель внутри ключа: сдвиг показывает вложенность */
+.nested { padding-inline-start: 18px; }
+
+/* модель и три цены в ряд; на узком экране название над полями */
+.price { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px 14px; margin-top: 14px; }
+
+.model { padding-bottom: 12px; overflow-wrap: anywhere; }
+
+@media (width <= 640px) {
+  .price { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .model { grid-column: 1 / -1; padding-bottom: 0; }
+}
