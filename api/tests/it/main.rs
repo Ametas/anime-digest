@@ -18,6 +18,7 @@ mod diary_list_view;
 mod diary_perf;
 mod diary_stats;
 mod dub;
+mod editorial;
 mod franchise_flags;
 mod franchises;
 mod friends;

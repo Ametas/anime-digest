@@ -11,6 +11,29 @@ use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, cli
 const VERSION: &str = "2023-06-01";
 const NAME: &str = "anthropic";
 
+fn message_body(model: &ModelSpec, req: &ChatRequest) -> Value {
+    let messages: Vec<Value> = req
+        .turns
+        .iter()
+        .map(|t| {
+            json!({
+                "role": match t.role { Role::User => "user", Role::Assistant => "assistant" },
+                "content": t.text,
+            })
+        })
+        .collect();
+    json!({ "model": model.model, "max_tokens": req.max_tokens, "messages": messages })
+}
+
+/// Совместимым шлюзам достаточно строки system, без расширений Claude для кэша и усилия.
+pub(super) fn compatible_body(model: &ModelSpec, req: &ChatRequest) -> Value {
+    let mut payload = message_body(model, req);
+    if !req.system.is_empty() {
+        payload["system"] = json!(req.system.join("\n\n"));
+    }
+    payload
+}
+
 pub fn body(model: &ModelSpec, req: &ChatRequest) -> Value {
     body_with(model, req, false)
 }
@@ -34,18 +57,7 @@ pub fn body_with(model: &ModelSpec, req: &ChatRequest, long_cache: bool) -> Valu
             block
         })
         .collect();
-    let messages: Vec<Value> = req
-        .turns
-        .iter()
-        .map(|t| {
-            json!({
-                "role": match t.role { Role::User => "user", Role::Assistant => "assistant" },
-                "content": t.text,
-            })
-        })
-        .collect();
-    let mut body =
-        json!({ "model": model.model, "max_tokens": req.max_tokens, "messages": messages });
+    let mut body = message_body(model, req);
     if !system.is_empty() {
         body["system"] = Value::Array(system);
     }
@@ -95,7 +107,7 @@ pub fn parse(json: &Value) -> Result<Reply, LlmError> {
 }
 
 /// Тело успешного ответа; не 2xx — ошибка поставщика с обрезанным телом.
-pub(super) async fn read_body(resp: reqwest::Response) -> Result<String, LlmError> {
+pub(super) async fn read_body(resp: reqwest::Response, key: &str) -> Result<String, LlmError> {
     let status = resp.status();
     let text = resp.text().await.map_err(|e| LlmError::Transport {
         provider: NAME,
@@ -105,10 +117,27 @@ pub(super) async fn read_body(resp: reqwest::Response) -> Result<String, LlmErro
         return Err(LlmError::Api {
             provider: NAME,
             status: status.as_u16(),
-            body: clip(&text),
+            body: clip(&text, key),
         });
     }
     Ok(text)
+}
+
+pub(super) fn messages(
+    http: &reqwest::Client,
+    base: &str,
+    key: &str,
+    bearer: bool,
+) -> reqwest::RequestBuilder {
+    let root = base.strip_suffix("/v1").unwrap_or(base);
+    let req = http
+        .post(format!("{root}/v1/messages"))
+        .header("anthropic-version", VERSION);
+    if bearer {
+        req.bearer_auth(key)
+    } else {
+        req.header("x-api-key", key)
+    }
 }
 
 pub async fn chat(
@@ -118,10 +147,7 @@ pub async fn chat(
     req: &ChatRequest,
 ) -> Result<Reply, LlmError> {
     let key = cfg.anthropic_key.as_deref().ok_or(LlmError::NoKey(NAME))?;
-    let resp = http
-        .post(format!("{}/v1/messages", cfg.anthropic_url))
-        .header("x-api-key", key)
-        .header("anthropic-version", VERSION)
+    let resp = messages(http, &cfg.anthropic_url, key, false)
         .json(&body(model, req))
         .send()
         .await
@@ -129,7 +155,7 @@ pub async fn chat(
             provider: NAME,
             message: e.without_url().to_string(),
         })?;
-    let text = read_body(resp).await?;
+    let text = read_body(resp, key).await?;
     let json: Value = serde_json::from_str(&text).map_err(|e| LlmError::Transport {
         provider: NAME,
         message: format!("bad json: {e}"),

@@ -52,18 +52,25 @@ async fn main() -> Result<()> {
     let port = config.port;
     let llm = anime_api::services::llm::Llm::new(config.llm.clone());
     // пакетные прогоны разметки живут у поставщика: продолжаем ждать их результатов
-    let resumed = anime_api::services::tags::batch::resume(&db, &llm).await?;
+    let resumed = match anime_api::services::llm::registry::load(&db, &llm).await {
+        Ok(active) => anime_api::services::tags::batch::resume(&db, &active).await?,
+        Err(err) => {
+            tracing::error!(error=%err,"LLM connections unavailable, batch resume skipped");
+            0
+        }
+    };
     if resumed > 0 {
         tracing::info!(runs = resumed, "resumed tag batch runs");
     }
-    let channel = std::env::var("DIGEST_CHANNEL_ID")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-        .filter(|v| *v < 0);
+    tokio::spawn(anime_api::services::editorial::run(
+        db.clone(),
+        llm.clone(),
+        anime_api::services::editorial::channel(&config),
+    ));
     tokio::spawn(anime_api::services::channel_digest::run(
         db.clone(),
         llm.clone(),
-        channel,
+        config.digest_channel_id,
     ));
     let state = AppState {
         db,

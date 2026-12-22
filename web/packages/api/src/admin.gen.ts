@@ -195,6 +195,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["llm_connections"];
+        put: operations["llm_connection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arena/digest-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["llm_digest_model"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/settings": {
         parameters: {
             query?: never;
@@ -498,6 +530,38 @@ export interface paths {
         get: operations["admin_csp_reports"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_editorial"];
+        put: operations["admin_editorial_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_generate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1468,6 +1532,18 @@ export interface components {
              */
             with_list: number;
         };
+        Connection: {
+            endpoint: string;
+            from_env: boolean;
+            id: string;
+            models: string[];
+            protocol: string;
+        };
+        Connections: {
+            digest_model?: string | null;
+            items: components["schemas"]["Connection"][];
+            writable: boolean;
+        };
         /** @description Строка сводки для админки. */
         CspReport: {
             /** @description Что заблокировано: `inline`, `eval`, `data`, `blob` или origin чужого адреса. */
@@ -1534,6 +1610,9 @@ export interface components {
             /** Format: int64 */
             title_id: number;
         };
+        DigestModel: {
+            model?: string | null;
+        };
         DigestSettings: {
             enabled: boolean;
         };
@@ -1565,6 +1644,51 @@ export interface components {
              * @description Сколько тайтлов было во франшизе.
              */
             titles: number;
+        };
+        EditorialGenerate: {
+            /** Format: date */
+            day?: string | null;
+            test: boolean;
+        };
+        /** @enum {string} */
+        EditorialMode: "manual" | "moderated";
+        EditorialPost: {
+            author: string;
+            caption: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            day: string;
+            generated: boolean;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            message_id?: number | null;
+            /** Format: int32 */
+            revision: number;
+            state: components["schemas"]["EditorialState"];
+            test: boolean;
+        };
+        /** @enum {string} */
+        EditorialRubric: "binge";
+        EditorialSettings: {
+            author?: string | null;
+            mode: components["schemas"]["EditorialMode"];
+            model?: string | null;
+            prompt: string;
+        };
+        /** @enum {string} */
+        EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
+        EditorialStatus: {
+            authors: string[];
+            /** Format: int32 */
+            collect_hour: number;
+            models: string[];
+            posts: components["schemas"]["EditorialPost"][];
+            /** Format: int32 */
+            publish_hour: number;
+            rubric: components["schemas"]["EditorialRubric"];
+            settings: components["schemas"]["EditorialSettings"];
         };
         /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
         ErrorReason: {
@@ -2191,6 +2315,14 @@ export interface components {
             /** @description `null` возвращает умолчание модели. */
             effort?: string | null;
             model: string;
+        };
+        PutConnection: {
+            api_key?: string | null;
+            endpoint: string;
+            id: string;
+            models: string[];
+            protocol: string;
+            remove?: boolean;
         };
         PutRule: {
             /** @description Условие (1..200 символов): видно после получения. */
@@ -3218,6 +3350,119 @@ export interface operations {
             };
         };
     };
+    llm_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_connection_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutConnection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_digest_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     arena_settings: {
         parameters: {
             query?: never;
@@ -3978,6 +4223,125 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_save: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_generate: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialGenerate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

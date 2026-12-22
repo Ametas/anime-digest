@@ -1,5 +1,5 @@
-//! DeepSeek по OpenAI-совместимому протоколу (`POST <адрес>/chat/completions`, ключ в `Authorization: Bearer`). Адрес и ключ из `.env`:
-//! это может быть сам DeepSeek или магазин ключей с тем же форматом, поэтому код ни от какого домена не зависит.
+//! Шлюзы DeepSeek и других моделей. Формат HTTP и авторизация выбираются независимо от имени модели.
+//! Повторы и обработка ограничений общие для обоих протоколов.
 //!
 //! Кэш у DeepSeek неявный (по общему префиксу): попадания приходят в `prompt_cache_hit_tokens` (или `prompt_tokens_details.cached_tokens`
 //! у сервисов-посредников) и учитываются как чтение кэша. Размышления входят в `completion_tokens` и оплачиваются как выход, текст
@@ -7,7 +7,9 @@
 
 use serde_json::{Value, json};
 
-use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, clip};
+use super::{
+    ChatRequest, LlmConfig, LlmError, ModelSpec, Protocol, Reply, Role, Usage, anthropic, clip,
+};
 
 const NAME: &str = "deepseek";
 
@@ -24,6 +26,10 @@ pub fn body(cfg: &LlmConfig, model: &ModelSpec, req: &ChatRequest) -> Value {
         })
     }));
     let mut body = json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false });
+    // Настройки DeepSeek из окружения не должны уходить другим поставщикам.
+    if cfg.gateways.contains_key(&model.id) && !model.id.starts_with("deepseek:") {
+        return body;
+    }
     // по умолчанию у DeepSeek размышления включены с глубиной high: ответ занимает секунды и сотни токенов сверху; настройки из `.env` их выключают или ограничивают
     if let Some(on) = cfg.deepseek_thinking {
         body["thinking"] = json!({ "type": if on { "enabled" } else { "disabled" } });
@@ -109,18 +115,11 @@ fn pause(cfg: &LlmConfig, attempt: u32, asked_secs: Option<u64>) -> std::time::D
 
 /// Один запрос без повторов: ошибка несёт статус и тело; вторым значением — просьба сервера подождать, третьим — запрос оборвался по таймауту.
 async fn once(
-    http: &reqwest::Client,
-    cfg: &LlmConfig,
+    request: reqwest::RequestBuilder,
     key: &str,
     payload: &Value,
 ) -> (Result<Value, LlmError>, Option<u64>, bool) {
-    let resp = match http
-        .post(format!("{}/chat/completions", cfg.deepseek_url))
-        .bearer_auth(key)
-        .json(payload)
-        .send()
-        .await
-    {
+    let resp = match request.json(payload).send().await {
         Ok(r) => r,
         Err(e) => {
             let timed_out = e.is_timeout();
@@ -156,7 +155,7 @@ async fn once(
             Err(LlmError::Api {
                 provider: NAME,
                 status: status.as_u16(),
-                body: clip(&text),
+                body: clip(&text, key),
             }),
             asked,
             false,
@@ -178,12 +177,31 @@ pub async fn chat(
     model: &ModelSpec,
     req: &ChatRequest,
 ) -> Result<Reply, LlmError> {
-    let key = cfg.deepseek_key.as_deref().ok_or(LlmError::NoKey(NAME))?;
-    let payload = body(cfg, model, req);
+    let (url, key, protocol) = match cfg.gateways.get(&model.id) {
+        Some(g) => (g.endpoint.as_str(), g.key.as_str(), g.protocol),
+        None => (
+            cfg.deepseek_url.as_str(),
+            cfg.deepseek_key.as_deref().ok_or(LlmError::NoKey(NAME))?,
+            Protocol::OpenAi,
+        ),
+    };
+    let messages = protocol != Protocol::OpenAi;
+    let payload = if messages {
+        anthropic::compatible_body(model, req)
+    } else {
+        body(cfg, model, req)
+    };
     let mut attempt = 0;
     loop {
-        let (result, asked, timed_out) = once(http, cfg, key, &payload).await;
+        let request = if messages {
+            anthropic::messages(http, url, key, protocol == Protocol::MessagesBearer)
+        } else {
+            http.post(format!("{url}/chat/completions"))
+                .bearer_auth(key)
+        };
+        let (result, asked, timed_out) = once(request, key, &payload).await;
         match result {
+            Ok(json) if messages => return anthropic::parse(&json),
             Ok(json) => return parse(&json),
             // оборванный по таймауту запрос долгий: повторяем один раз, а не восемь
             Err(e)

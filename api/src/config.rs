@@ -89,6 +89,7 @@ pub struct Config {
     pub referral: ReferralConfig,
     pub rate: RateConfig,
     pub web: WebConfig,
+    pub digest_channel_id: Option<i64>,
     /// Клиенты языковых моделей (арена админки; позже чат рекомендаций и теги каталога).
     pub llm: LlmConfig,
     /// Поиск тайтла по кадру: адрес и ключ поискового сервиса, квота пользователя.
@@ -203,6 +204,9 @@ impl Config {
                 public_per_min: parse("RATE_LIMIT_PUBLIC_PER_MIN", 300)? as u32,
                 prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
             },
+            digest_channel_id: get("DIGEST_CHANNEL_ID")
+                .and_then(|v| v.parse().ok())
+                .filter(|v| *v < 0),
             web: WebConfig {
                 hub_bot_token: get("BOT_HUB_TOKEN").filter(|v| !v.is_empty()),
                 moderation_bot_token: get("BOT_MODERATION_TOKEN").filter(|v| !v.is_empty()),

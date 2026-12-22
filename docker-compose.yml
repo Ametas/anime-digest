@@ -227,13 +227,14 @@ services:
       BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
-      # Арена моделей в админке: ключи поставщиков только у API (ботам не отдаются). Пусто — модели этого поставщика не подключены.
       # «Что за аниме»: поисковый сервис trace.moe; ключ спонсора только у API
       TRACEMOE_BASE_URL: ${TRACEMOE_BASE_URL:-}
       TRACEMOE_API_KEY: ${TRACEMOE_API_KEY:-}
       IDENTIFY_USER_PER_DAY: ${IDENTIFY_USER_PER_DAY:-}
       IDENTIFY_TIMEOUT_SECS: ${IDENTIFY_TIMEOUT_SECS:-}
       IDENTIFY_CACHE_SECS: ${IDENTIFY_CACHE_SECS:-}
+      # Ключ шифрования API и резервные настройки подключений до переноса через админку.
+      LLM_MASTER_KEY: ${LLM_MASTER_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ARENA_ANTHROPIC_MODELS: ${ARENA_ANTHROPIC_MODELS:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -391,6 +392,7 @@ services:
       <<: *bot-env
       BOT_NAME: announcer
       DIGEST_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.digest
+      EDITORIAL_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.editorial
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
       BOT_TOKEN: ${BOT_ANNOUNCER_TOKEN:?set BOT_ANNOUNCER_TOKEN in .env}

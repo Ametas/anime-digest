@@ -10,8 +10,10 @@ pub mod catalog;
 pub mod channel_digest;
 pub mod csp;
 pub mod diary;
+pub mod editorial;
 pub mod friends;
 pub mod identify;
+pub mod llm;
 pub mod me;
 pub mod moderation;
 pub mod notify;
@@ -70,6 +72,7 @@ pub fn router(state: AppState) -> Router {
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
         .route("/channel/digest", post(channel_digest::exchange))
+        .route("/channel/editorial", post(editorial::exchange))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
         .route("/bots", get(catalog::list_bots))
@@ -338,6 +341,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
+        .route("/admin/arena/connections", get(llm::list).put(llm::save))
+        .route("/admin/arena/digest-model", put(llm::digest))
         .route("/admin/arena/site-model", put(arena::put_site_model))
         .route(
             "/admin/arena/settings",
@@ -405,6 +410,8 @@ pub fn router(state: AppState) -> Router {
             get(channel_digest::get).put(channel_digest::save),
         )
         .route("/admin/channel/digest/test", post(channel_digest::test))
+        .route("/admin/editorial", get(editorial::get).put(editorial::save))
+        .route("/admin/editorial/generate", post(editorial::generate))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",

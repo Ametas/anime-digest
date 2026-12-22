@@ -34,6 +34,36 @@ pub(super) fn dedup_events(rows: &[EventRow]) -> Vec<EventRow> {
 }
 
 pub(super) async fn upsert_events(tx: &mut PgConnection, rows: &[EventRow]) -> Result<u64> {
+    write_events(tx, rows, true).await
+}
+
+/// Дозагрузка заполняет только пробелы. Актуальное расписание может уточнять время.
+pub(crate) async fn insert_dub_history(
+    tx: &mut PgConnection,
+    title: i64,
+    events: &[ScheduleEvent],
+) -> Result<u64> {
+    let rows: Vec<_> = events
+        .iter()
+        .map(|e| {
+            (
+                title,
+                e.provider.clone(),
+                e.kind,
+                e.episode,
+                e.at,
+                e.precision,
+            )
+        })
+        .collect();
+    write_events(tx, &rows, false).await
+}
+
+async fn write_events(
+    tx: &mut PgConnection,
+    rows: &[EventRow],
+    update_existing: bool,
+) -> Result<u64> {
     let rows = dedup_events(rows);
     if rows.is_empty() {
         return Ok(0);
@@ -49,7 +79,7 @@ pub(super) async fn upsert_events(tx: &mut PgConnection, rows: &[EventRow]) -> R
          select * from unnest($1::bigint[], $2::text[], $3::text[], $4::float8[], $5::timestamptz[], $6::text[])
          on conflict (title_id, provider, kind, episode) do update
              set at = excluded.at, precision = excluded.precision, fetched_at = now()
-         where (catalog.schedule_events.at, catalog.schedule_events.precision) is distinct from (excluded.at, excluded.precision)",
+         where $7 and (catalog.schedule_events.at, catalog.schedule_events.precision) is distinct from (excluded.at, excluded.precision)",
     )
     .bind(&titles)
     .bind(&providers)
@@ -57,6 +87,7 @@ pub(super) async fn upsert_events(tx: &mut PgConnection, rows: &[EventRow]) -> R
     .bind(&episodes)
     .bind(&ats)
     .bind(&precisions)
+    .bind(update_existing)
     .execute(tx)
     .await?
     .rows_affected())

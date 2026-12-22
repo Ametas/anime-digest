@@ -22,7 +22,7 @@ it('позволяет собрать тест при выключенном к�
 });
 
 it.each([
-  [true, 'Реплику автора написал DeepSeek'],
+  [true, 'Реплику автора написала выбранная модель'],
   [false, 'Использована запасная реплика автора'],
 ] as const)('показывает источник подписи после доставки, генерация %s', async (generated, label) => {
   stubApi(() => ({ body: { enabled: false, test_state: 'tested', test_generated: generated } }));

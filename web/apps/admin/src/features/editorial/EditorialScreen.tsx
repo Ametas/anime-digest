@@ -1,0 +1,34 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Button, Select, SkeletonRows } from '@anime-hub/ui';
+import { useState } from 'react';
+import { Cluster } from '../../shared/Cluster';
+import { GeneratePanel, SettingsPanel } from './SettingsPanel';
+import { PostsPanel } from './PostsPanel';
+import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
+
+const rubrics: Record<Rubric, string> = { binge: 'editorial.rubrics.binge' };
+
+export function EditorialScreen() {
+  const { t } = useTranslation('admin');
+  const [rubric, setRubric] = useState<Rubric>('binge');
+  const q = useEditorial(rubric);
+  const busy = useEditorialBusy();
+  const options = Object.entries(rubrics).map(([value, key]) => ({ value, label: t(key) }));
+  return (
+    <>
+      <Cluster>
+        {options.length > 1 && <Select label={t('editorial.rubric')} value={rubric} options={options}
+          disabled={busy} onValueChange={(v) => setRubric(v as Rubric)} />}
+        <Button variant="outline" loading={q.isFetching} disabled={busy || q.isFetching}
+          onClick={() => void q.refetch()}>{t('editorial.refresh')}</Button>
+      </Cluster>
+      {q.isPending && <SkeletonRows rows={5} aria-label={t('common.loading')} />}
+      {q.isError && <p role="alert">{t('editorial.error')}</p>}
+      {q.data && <>
+        <SettingsPanel key={rubric} data={q.data} />
+        <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />
+        <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} />
+      </>}
+    </>
+  );
+}

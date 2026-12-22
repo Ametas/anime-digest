@@ -69,7 +69,8 @@ pub async fn create(
         .send()
         .await
         .map_err(transport)?;
-    let json: Value = serde_json::from_str(&anthropic::read_body(resp).await?).map_err(bad_json)?;
+    let json: Value =
+        serde_json::from_str(&anthropic::read_body(resp, key(cfg)?).await?).map_err(bad_json)?;
     json.get("id")
         .and_then(Value::as_str)
         .map(str::to_string)
@@ -88,7 +89,8 @@ pub async fn ended(http: &reqwest::Client, cfg: &LlmConfig, id: &str) -> Result<
         .send()
         .await
         .map_err(transport)?;
-    let json: Value = serde_json::from_str(&anthropic::read_body(resp).await?).map_err(bad_json)?;
+    let json: Value =
+        serde_json::from_str(&anthropic::read_body(resp, key(cfg)?).await?).map_err(bad_json)?;
     Ok(json.get("processing_status").and_then(Value::as_str) == Some("ended"))
 }
 
@@ -138,7 +140,7 @@ pub async fn results(
         .send()
         .await
         .map_err(transport)?;
-    Ok(parse_results(&anthropic::read_body(resp).await?))
+    Ok(parse_results(&anthropic::read_body(resp, key(cfg)?).await?))
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+import { ConnectionsPanel } from './ConnectionsPanel';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, DataTable, EmptyState, Field, Panel, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
@@ -143,9 +144,10 @@ export function ArenaScreen() {
   const [selected, setSelected] = useState<number | null>(null);
   if (status.isPending) return <Panel title={t('arena.title')}><SkeletonRows rows={3} aria-label={t('common.loading')} /></Panel>;
   if (status.isError || !status.data) return <Panel title={t('arena.title')}><p role="alert">{t('arena.needSession')}</p></Panel>;
-  if (!status.data.ready) return <Panel title={t('arena.title')}><EmptyState title={t('arena.notReady.title')}>{t('arena.notReady.hint')}</EmptyState></Panel>;
+  if (!status.data.ready) return <><ConnectionsPanel /><Panel title={t('arena.title')}><EmptyState title={t('arena.notReady.title')}>{t('arena.notReady.hint')}</EmptyState></Panel></>;
   return (
     <>
+      <ConnectionsPanel />
       <SettingsPanel />
       <StartPanel onStarted={setSelected} turnsLeft={status.data.turns_left_today} solo={status.data.solo} personas={status.data.personas} />
       {selected !== null && <BattlePanel key={selected} id={selected} />}

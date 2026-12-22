@@ -104,7 +104,7 @@ pub async fn chat(
         return Err(LlmError::Api {
             provider: NAME,
             status: status.as_u16(),
-            body: clip(&text),
+            body: clip(&text, key),
         });
     }
     let json: Value = serde_json::from_str(&text).map_err(|e| LlmError::Transport {

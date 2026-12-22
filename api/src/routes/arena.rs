@@ -77,7 +77,9 @@ pub async fn status(
     admin: Option<Extension<AdminUser>>,
 ) -> Result<Json<ArenaStatus>, ApiError> {
     let owner = owner(&state, admin).await?;
-    Ok(Json(arena::status(&state.db, &state.llm, owner).await?))
+    Ok(Json(
+        arena::status(&state.db, &state.models().await?, owner).await?,
+    ))
 }
 
 /// Начать диалог: две случайные модели отвечают на запрос, их названия скрыты до оценки; если подключена одна модель — одиночный диалог.
@@ -102,7 +104,7 @@ pub async fn start(
         Json(
             arena::start(
                 &state.db,
-                &state.llm,
+                &state.models().await?,
                 owner,
                 &body.text,
                 body.persona.unwrap_or_default(),
@@ -154,7 +156,7 @@ pub async fn turn(
 ) -> Result<Json<ArenaBattle>, ApiError> {
     let owner = owner(&state, admin).await?;
     Ok(Json(
-        arena::continue_battle(&state.db, &state.llm, owner, id, &body.text).await?,
+        arena::continue_battle(&state.db, &state.models().await?, owner, id, &body.text).await?,
     ))
 }
 
@@ -196,7 +198,9 @@ pub async fn settings(
     admin: Option<Extension<AdminUser>>,
 ) -> Result<Json<ArenaSettings>, ApiError> {
     owner(&state, admin).await?;
-    Ok(Json(arena::settings::get(&state.db, &state.llm).await?))
+    Ok(Json(
+        arena::settings::get(&state.db, &state.models().await?).await?,
+    ))
 }
 
 /// Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
@@ -213,9 +217,10 @@ pub async fn put_site_model(
     ApiJson(body): ApiJson<PutSiteModel>,
 ) -> Result<Json<ArenaSettings>, ApiError> {
     let owner = owner(&state, admin).await?;
-    crate::services::recommend::ai_chat::set_site_model(&state.db, &state.llm, owner, &body.model)
+    let active = state.models().await?;
+    crate::services::recommend::ai_chat::set_site_model(&state.db, &active, owner, &body.model)
         .await?;
-    Ok(Json(arena::settings::get(&state.db, &state.llm).await?))
+    Ok(Json(arena::settings::get(&state.db, &active).await?))
 }
 
 /// Задать усилие модели (`null` возвращает умолчание). Действует на новые диалоги; в уже начатых усилие не меняется.
@@ -233,6 +238,6 @@ pub async fn put_setting(
 ) -> Result<Json<ArenaSettings>, ApiError> {
     let owner = owner(&state, admin).await?;
     Ok(Json(
-        arena::settings::put(&state.db, &state.llm, owner, &body).await?,
+        arena::settings::put(&state.db, &state.models().await?, owner, &body).await?,
     ))
 }

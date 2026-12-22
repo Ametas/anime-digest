@@ -14,7 +14,7 @@ use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
 
 // Внутри ячейки пользовательский текст не должен создавать ссылки, блоки или новые столбцы.
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::new();
     for c in s.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
         if r#"\|*_~`[]()<>!$=#^"#.contains(c) {
@@ -201,12 +201,21 @@ pub(super) async fn personalize(
     by: &str,
     rows: &[Episode],
 ) -> Result<Option<String>, ApiError> {
-    let Some(model) = llm
-        .config()
-        .models
-        .iter()
-        .find(|m| m.provider == Provider::Deepseek)
-    else {
+    let Ok(llm) = crate::services::llm::registry::load(db, llm).await else {
+        tracing::warn!(
+            id,
+            "digest: model configuration unavailable, using template"
+        );
+        return Ok(None);
+    };
+    let cfg = llm.config();
+    let Some(model) = (match &crate::services::llm::registry::selected(db).await? {
+        Some(id) => cfg.model(id),
+        None => cfg
+            .models
+            .iter()
+            .find(|m| m.provider == Provider::Deepseek && m.id.starts_with("deepseek:")),
+    }) else {
         return Ok(None);
     };
     let recent: Vec<String> = sqlx::query_scalar(
@@ -224,7 +233,7 @@ pub(super) async fn personalize(
     )
     .await
     else {
-        tracing::warn!(id, "digest: DeepSeek unavailable, using template");
+        tracing::warn!(id, "digest: model unavailable, using template");
         return Ok(None);
     };
     let text = reply.text.split_whitespace().collect::<Vec<_>>().join(" ");
