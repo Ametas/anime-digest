@@ -2,9 +2,9 @@
 //! «Мысли вслух» живут одним вопросом, «Под микроскопом» и «Особенности» — ещё и фактами из статьи (`research.rs`).
 use super::facts::{EditorialFact, json_items};
 use super::research::{self, Research};
-use super::search::{self, Progress, Silent};
+use super::search::{self, EditorialSearchStep, EditorialSearchTrouble, Progress};
 use super::*;
-use crate::services::channel_voice;
+use crate::services::channel_voice::{self, Silence};
 
 /// Столько свободных тем держим у каждой рубрики: и предложенных, и одобренных. Больше трёх карточек в теме модерации не копится.
 const STOCK: i64 = 3;
@@ -274,7 +274,7 @@ async fn claim(
     db: &PgPool,
     llm: &Llm,
     rubric: EditorialRubric,
-) -> anyhow::Result<Option<Result<Claim, Silent>>> {
+) -> anyhow::Result<Option<Result<Claim, EditorialSearchTrouble>>> {
     // Срок ставим до вызова: при недоступной модели или статье повторяем раз в час, а не на каждом тике.
     let row: Option<(String, Option<String>, String, i64)> = sqlx::query_as(
         "with stock as (select count(*) as n from hub.editorial_topics
@@ -296,7 +296,13 @@ async fn claim(
         .await
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let found = llm.config().model(&model).cloned();
-    Ok(Some(found.ok_or(Silent).map(|model| Claim {
+    let missing = || EditorialSearchTrouble {
+        step: EditorialSearchStep::Ideas,
+        cause: Silence::Missing,
+        detail: String::new(),
+        model: model.clone(),
+    };
+    Ok(Some(found.ok_or_else(missing).map(|model| Claim {
         want: if stock < STOCK { STOCK - stock } else { STOCK },
         reader: preparation::reader_or(&llm, reader.as_deref(), &model),
         llm,
@@ -313,7 +319,7 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
         };
         let mut progress = Progress::start(db, rubric).await?;
         let done = match (claim, rubric) {
-            (Err(silent), _) => Err(silent.into()),
+            (Err(missing), _) => Err(missing.into()),
             (Ok(claim), EditorialRubric::Microscope) => {
                 research::microscope(db, &claim, research, &mut progress).await
             }
@@ -322,21 +328,11 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
             }
             (Ok(claim), _) => propose_thoughts(db, &claim, &mut progress).await,
         };
-        let found = progress.found();
-        if let Err(err) = done {
-            // модель или источник не отвечает: следующая попытка через час
+        if let Err(err) = &done {
             tracing::warn!(rubric=rubric.code(),error=%err,"editorial topics are not replenished");
-            let state = if err.is::<Silent>() {
-                EditorialSearchState::Model
-            } else {
-                EditorialSearchState::Source
-            };
-            progress.finish(state).await?;
-            continue;
         }
-        progress.finish(EditorialSearchState::Done).await?;
-        if found == 0 {
-            // ничего не подошло: без паузы опрашивали бы Википедию без конца
+        if !progress.finish(done).await? {
+            // сбой или ничего не подошло: следующая попытка через час, иначе опрашивали бы Википедию без конца
             continue;
         }
         // Нашлось: отклонённую тему можно заменить без часовой паузы.
@@ -356,10 +352,9 @@ async fn propose_thoughts(
     let known = known(db, EditorialRubric::Thoughts).await?;
     let system = vec![BRIEF.into(), claim.prompt.clone()];
     let text = brief(claim.want, &known);
-    let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
-    else {
-        return Err(Silent.into());
-    };
+    let answer = channel_voice::ask(&claim.llm, &claim.model, system, text)
+        .await
+        .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
     let ideas = json_items(&answer).into_iter().filter_map(tidy);
     let mut tx = db.begin().await?;
     for idea in ideas.take(claim.want as usize) {

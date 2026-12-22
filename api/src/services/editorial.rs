@@ -62,7 +62,8 @@ use recovery::Loss;
 pub use recovery::withdraw;
 pub use research::Research;
 pub use search::{
-    EditorialSearch, EditorialSearchItem, EditorialSearchState, EditorialSearchVerdict, last_search,
+    EditorialSearch, EditorialSearchItem, EditorialSearchState, EditorialSearchStep,
+    EditorialSearchTrouble, EditorialSearchVerdict, last_search,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};

@@ -1158,6 +1158,13 @@ async fn a_fruitless_search_is_explained(db: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(search.state, EditorialSearchState::Model);
+    // видно, какая модель, на каком шаге и что ответил поставщик
+    let trouble = search.trouble.unwrap();
+    assert_eq!(
+        (trouble.step, trouble.model.as_str()),
+        (EditorialSearchStep::Ideas, "deepseek:test")
+    );
+    assert!(trouble.detail.contains("400"), "{}", trouble.detail);
     // запас полон: новая просьба отклоняется, а не висит
     sqlx::query("insert into hub.editorial_topics(question,angle,options,state) select 'Вопрос '||i,'x','{Да,Нет}','approved' from generate_series(1,9) i")
         .execute(&db)
@@ -1192,4 +1199,50 @@ async fn credits_do_not_become_a_story(db: PgPool) {
     assert!(topics(&db, details).await.unwrap().is_empty());
     let search = last_search(&db, details).await.unwrap().unwrap();
     assert_eq!(search.checked[0].verdict, EditorialSearchVerdict::Dull);
+}
+
+/// Сбой на одной статье поиск не останавливает, два подряд — останавливают. Лимит ответа общий: в него входят размышления модели.
+#[sqlx::test]
+async fn one_failed_article_does_not_stop_the_search(db: PgPool) {
+    let details = EditorialRubric::Details;
+    shelf(&db, "drama", 500..504, 8.0, 9000).await;
+    shelf(&db, "drama", 600..640, 6.0, 1).await;
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id) select id,'shikimori',shikimori_id::text from catalog.titles")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mock = Mock::start().await;
+    mock.on("POST /api/graphql", vec![Reply::json(r#"{"data":{"animes":[{"externalLinks":[{"kind":"wikipedia","url":"https://en.wikipedia.org/wiki/X"}]}]}}"#)]);
+    mock.on("GET /w/api.php", vec![article("X")]);
+    let empty = Reply::json(r#"{"choices":[{"message":{"content":""},"finish_reason":"length"}]}"#);
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![empty.clone(), reply(FACTS), reply(PITCH), empty],
+    );
+    let llm = model(&db, &mock, "details").await;
+    let sources = research(&mock).await;
+    want_topics(&db, details, "admin").await.unwrap();
+    replenish(&db, &llm, &sources).await.unwrap();
+    let search = last_search(&db, details).await.unwrap().unwrap();
+    use EditorialSearchVerdict::{Found, Unread};
+    let verdicts: Vec<_> = search.checked.iter().map(|c| c.verdict).collect();
+    assert_eq!(verdicts, [Unread, Found, Unread, Unread]);
+    assert_eq!(
+        (search.state, search.found),
+        (EditorialSearchState::Model, 1)
+    );
+    let trouble = search.trouble.unwrap();
+    assert_eq!(trouble.step, EditorialSearchStep::Reading);
+    assert_eq!(topics(&db, details).await.unwrap().len(), 1);
+    let limits: Vec<i64> = mock
+        .seen()
+        .iter()
+        .filter(|r| r.path == "/v1/chat/completions")
+        .map(|r| {
+            serde_json::from_str::<serde_json::Value>(&r.body).unwrap()["max_tokens"]
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    assert!(limits.iter().all(|l| *l == 8000), "{limits:?}");
 }

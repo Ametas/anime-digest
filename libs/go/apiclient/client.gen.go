@@ -311,12 +311,34 @@ func (e EditorialSearchState) Valid() bool {
 	}
 }
 
+// Defines values for EditorialSearchStep.
+const (
+	Choosing EditorialSearchStep = "choosing"
+	Ideas    EditorialSearchStep = "ideas"
+	Reading  EditorialSearchStep = "reading"
+)
+
+// Valid indicates whether the value is a known member of the EditorialSearchStep enum.
+func (e EditorialSearchStep) Valid() bool {
+	switch e {
+	case Choosing:
+		return true
+	case Ideas:
+		return true
+	case Reading:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EditorialSearchVerdict.
 const (
 	Dull     EditorialSearchVerdict = "dull"
 	FewFacts EditorialSearchVerdict = "few_facts"
 	Found    EditorialSearchVerdict = "found"
 	NoText   EditorialSearchVerdict = "no_text"
+	Unread   EditorialSearchVerdict = "unread"
 )
 
 // Valid indicates whether the value is a known member of the EditorialSearchVerdict enum.
@@ -329,6 +351,8 @@ func (e EditorialSearchVerdict) Valid() bool {
 	case Found:
 		return true
 	case NoText:
+		return true
+	case Unread:
 		return true
 	default:
 		return false
@@ -623,6 +647,30 @@ func (e SearchStatus) Valid() bool {
 	case SearchStatusRateLimited:
 		return true
 	case SearchStatusUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Silence.
+const (
+	SilenceExhausted Silence = "exhausted"
+	SilenceFailed    Silence = "failed"
+	SilenceMissing   Silence = "missing"
+	SilenceSlow      Silence = "slow"
+)
+
+// Valid indicates whether the value is a known member of the Silence enum.
+func (e Silence) Valid() bool {
+	switch e {
+	case SilenceExhausted:
+		return true
+	case SilenceFailed:
+		return true
+	case SilenceMissing:
+		return true
+	case SilenceSlow:
 		return true
 	default:
 		return false
@@ -1774,9 +1822,13 @@ type EditorialSearch struct {
 	Current *string `json:"current"`
 
 	// Found Сколько тем добавлено.
-	Found     int32                `json:"found"`
-	State     EditorialSearchState `json:"state"`
-	UpdatedAt time.Time            `json:"updated_at"`
+	Found int32 `json:"found"`
+
+	// SourceError Ошибка источника, если поиск остановил он.
+	SourceError *string                 `json:"source_error"`
+	State       EditorialSearchState    `json:"state"`
+	Trouble     *EditorialSearchTrouble `json:"trouble"`
+	UpdatedAt   time.Time               `json:"updated_at"`
 }
 
 // EditorialSearchItem defines model for EditorialSearchItem.
@@ -1787,6 +1839,22 @@ type EditorialSearchItem struct {
 
 // EditorialSearchState defines model for EditorialSearchState.
 type EditorialSearchState string
+
+// EditorialSearchStep На чём споткнулся поиск.
+type EditorialSearchStep string
+
+// EditorialSearchTrouble Какая модель, на каком шаге и почему не ответила.
+type EditorialSearchTrouble struct {
+	// Cause Почему нет ответа модели.
+	Cause Silence `json:"cause"`
+
+	// Detail Ошибка поставщика, как она пришла, без ключа.
+	Detail string `json:"detail"`
+	Model  string `json:"model"`
+
+	// Step На чём споткнулся поиск.
+	Step EditorialSearchStep `json:"step"`
+}
 
 // EditorialSearchVerdict defines model for EditorialSearchVerdict.
 type EditorialSearchVerdict string
@@ -3970,6 +4038,9 @@ type ShelfItem struct {
 	Title      *string    `json:"title"`
 	UnlockedAt *time.Time `json:"unlocked_at"`
 }
+
+// Silence Почему нет ответа модели.
+type Silence string
 
 // SimilarTitles defines model for SimilarTitles.
 type SimilarTitles struct {

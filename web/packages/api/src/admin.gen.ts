@@ -1800,7 +1800,10 @@ export interface components {
              * @description Сколько тем добавлено.
              */
             found: number;
+            /** @description Ошибка источника, если поиск остановил он. */
+            source_error?: string | null;
             state: components["schemas"]["EditorialSearchState"];
+            trouble?: components["schemas"]["EditorialSearchTrouble"] | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1810,8 +1813,21 @@ export interface components {
         };
         /** @enum {string} */
         EditorialSearchState: "queued" | "running" | "done" | "model" | "source" | "stopped";
+        /**
+         * @description На чём споткнулся поиск.
+         * @enum {string}
+         */
+        EditorialSearchStep: "ideas" | "reading" | "choosing";
+        /** @description Какая модель, на каком шаге и почему не ответила. */
+        EditorialSearchTrouble: {
+            cause: components["schemas"]["Silence"];
+            /** @description Ошибка поставщика, как она пришла, без ключа. */
+            detail: string;
+            model: string;
+            step: components["schemas"]["EditorialSearchStep"];
+        };
         /** @enum {string} */
-        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull";
+        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull" | "unread";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
@@ -2756,6 +2772,11 @@ export interface components {
             /** @description Обязательная причина для аудита, 1..200 символов. */
             reason: string;
         };
+        /**
+         * @description Почему нет ответа модели.
+         * @enum {string}
+         */
+        Silence: "missing" | "slow" | "exhausted" | "failed";
         /** @enum {string} */
         SlideLayout: "cover" | "text" | "highlight" | "achievements";
         StartBatch: {

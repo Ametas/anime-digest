@@ -10,6 +10,13 @@
 
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+/* что именно ответил поставщик: чужой текст, поэтому моноширинно и с переносом */
+.trouble { display: grid; gap: 6px; margin-top: 8px; font-size: 0.8125rem; line-height: 1.45; }
+
+.trouble p { margin: 0; }
+
+.trouble code { color: var(--muted); overflow-wrap: anywhere; }
+
 /* длинный запас прокручивается внутри блока и не раздвигает страницу; отступ справа — под полосу прокрутки */
 .topics { max-block-size: 28rem; margin: 0; padding: 0 10px 0 0; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
 

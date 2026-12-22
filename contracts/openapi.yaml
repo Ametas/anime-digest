@@ -9063,8 +9063,18 @@ components:
           type: integer
           format: int32
           description: Сколько тем добавлено.
+        source_error:
+          type:
+          - string
+          - 'null'
+          description: Ошибка источника, если поиск остановил он.
         state:
           $ref: '#/components/schemas/EditorialSearchState'
+        trouble:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearchTrouble'
+            description: Сбой модели; бывает и у удачного поиска, если пропущена одна статья.
+          - type: 'null'
         updated_at:
           type: string
           format: date-time
@@ -9087,6 +9097,31 @@ components:
       - model
       - source
       - stopped
+    EditorialSearchStep:
+      type: string
+      description: На чём споткнулся поиск.
+      enum:
+      - ideas
+      - reading
+      - choosing
+    EditorialSearchTrouble:
+      type: object
+      description: Какая модель, на каком шаге и почему не ответила.
+      required:
+      - step
+      - model
+      - cause
+      - detail
+      properties:
+        cause:
+          $ref: '#/components/schemas/Silence'
+        detail:
+          type: string
+          description: Ошибка поставщика, как она пришла, без ключа.
+        model:
+          type: string
+        step:
+          $ref: '#/components/schemas/EditorialSearchStep'
     EditorialSearchVerdict:
       type: string
       enum:
@@ -9094,6 +9129,7 @@ components:
       - no_text
       - few_facts
       - dull
+      - unread
     EditorialSettings:
       type: object
       required:
@@ -13344,6 +13380,14 @@ components:
           - string
           - 'null'
           format: date-time
+    Silence:
+      type: string
+      description: Почему нет ответа модели.
+      enum:
+      - missing
+      - slow
+      - exhausted
+      - failed
     SimilarTitles:
       type: object
       required:

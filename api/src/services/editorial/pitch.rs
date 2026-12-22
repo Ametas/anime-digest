@@ -4,7 +4,7 @@ use super::{
     facts::{self, EditorialFact},
     *,
 };
-use crate::services::channel_voice;
+use crate::services::channel_voice::{self, Silent};
 
 const TASK: &str = "Ты — главный редактор телеграм-канала об аниме. Перед тобой пронумерованные факты. Найди среди них одну историю, которую захочется \
 пересказать другу: решение и что из него вышло, неожиданную причину, трудность и как из неё выкрутились, странную деталь с объяснением. Титры и справка \
@@ -28,23 +28,23 @@ struct Choice {
     score: i32,
 }
 
-/// `None` — модель не ответила. `Some(None)` — истории нет или она слабее `least`.
+/// `None` — истории нет или она слабее `least`.
 pub(super) async fn choose(
     llm: &Llm,
     model: &ModelSpec,
     subject: &str,
     found: &[EditorialFact],
     least: i32,
-) -> Option<Option<Pitch>> {
+) -> Result<Option<Pitch>, Silent> {
     let list: Vec<_> = found
         .iter()
         .enumerate()
         .map(|(i, f)| format!("{}. {}", i + 1, f.fact))
         .collect();
     let text = format!("Тема: {subject}\nФакты:\n{}", list.join("\n"));
-    let answer = channel_voice::ask(llm, model, vec![TASK.into()], text, 1500).await?;
+    let answer = channel_voice::ask(llm, model, vec![TASK.into()], text).await?;
     let choice = facts::json_items::<Choice>(&answer).into_iter().next();
-    Some(choice.and_then(|c| accept(c, found, least)))
+    Ok(choice.and_then(|c| accept(c, found, least)))
 }
 
 fn accept(choice: Choice, found: &[EditorialFact], least: i32) -> Option<Pitch> {
