@@ -14,7 +14,7 @@ function Weekdays({ value, onChange }: { value: number[]; onChange: (next: numbe
   const { t } = useTranslation('admin');
   const { weekday } = useFormat();
   return (
-    <div role="group" aria-label={t('editorial.settings.weekdays')} className={styles.toggle}>
+    <div role="group" aria-label={t('editorial.settings.weekdays')} className={`${styles.toggle} ${styles.wide}`}>
       <span className={styles.hint}>{t('editorial.settings.weekdays')}</span>
       {WEEK.map(({ iso, date }) => {
         const on = value.includes(iso);
@@ -37,30 +37,32 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
   const [changes, setDraft] = useState<Partial<EditorialSettings>>({});
   const draft = { ...data.settings, ...changes };
   const patch = (next: Partial<EditorialSettings>) => setDraft((d) => ({ ...d, ...next }));
+  // свой пост не собирается сам: расписание к нему не относится
+  const scheduled = data.rubric !== 'note';
   return (
     <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>
-      <p className={styles.hint}>{t('editorial.settings.schedule', { start: data.collect_hour, end: data.publish_hour })}</p>
+      <p className={styles.hint}>{t(scheduled ? 'editorial.settings.schedule' : 'editorial.note.schedule', { start: data.collect_hour, end: data.publish_hour })}</p>
       <FormGrid aria-label={t(`editorial.rubrics.${data.rubric}`)} onSubmit={(event) => {
         event.preventDefault();
         if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast(t('editorial.settings.saved')); }, onError: () => toast(t('editorial.error')) });
       }} actions={<Button type="submit" variant="fill" disabled={busy} loading={save.isPending}>{t('editorial.settings.save')}</Button>}>
-        <Select label={t('editorial.settings.mode.label')} value={draft.mode}
+        {scheduled && <Select label={t('editorial.settings.mode.label')} value={draft.mode}
           onValueChange={(v) => patch({ mode: v === 'moderated' ? 'moderated' : 'manual' })}
           options={[
             { value: 'moderated', label: t('editorial.settings.mode.moderated') },
             { value: 'manual', label: t('editorial.settings.mode.manual') },
-          ]} />
+          ]} />}
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
           onValueChange={(v) => patch({ model: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.model.template') }, ...data.models.map((m) => ({ value: m, label: m }))]} />
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE}
           onValueChange={(v) => patch({ author: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.author.mascot') }, ...data.authors.map((a) => ({ value: a, label: a }))]} />
-        <Weekdays value={draft.weekdays} onChange={(weekdays) => patch({ weekdays })} />
-        <Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
-          value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} />
+        {scheduled && <Weekdays value={draft.weekdays} onChange={(weekdays) => patch({ weekdays })} />}
+        <div className={styles.wide}><Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
+          value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} /></div>
       </FormGrid>
-      <p className={styles.hint}>{t('editorial.settings.modelHint')}</p>
+      <p className={styles.hint}>{t(scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint')}</p>
     </Panel>
   );
 }

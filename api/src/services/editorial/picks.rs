@@ -272,6 +272,7 @@ pub(super) async fn prepare(
         cover: Some(cover?),
         plain,
         rich,
+        generated: remark.is_some(),
         remark,
     })
 }

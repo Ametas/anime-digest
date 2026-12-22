@@ -3,6 +3,7 @@ import { Button, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
 import { Cluster } from '../../shared/Cluster';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
+import { NotePanel } from './NotePanel';
 import { PostsPanel } from './PostsPanel';
 import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
 
@@ -12,6 +13,7 @@ const rubrics: Record<Rubric, string> = {
   hidden: 'editorial.rubrics.hidden',
   weekend: 'editorial.rubrics.weekend',
   binge: 'editorial.rubrics.binge',
+  note: 'editorial.rubrics.note',
 };
 
 export function EditorialScreen() {
@@ -32,7 +34,7 @@ export function EditorialScreen() {
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
         <SettingsPanel key={rubric} data={q.data} />
-        <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />
+        {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} />
       </>}
     </>

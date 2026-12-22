@@ -9,6 +9,7 @@ export type EditorialPost = Schema['EditorialPost'];
 export type EditorialStatus = Schema['EditorialStatus'];
 export type Rubric = Schema['EditorialRubric'];
 type EditorialGenerate = Schema['EditorialGenerate'];
+export type EditorialNote = Schema['EditorialNote'];
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
@@ -56,6 +57,14 @@ export function useGenerateEditorial(rubric: Rubric) {
   return useMutation({
     ...mutation,
     mutationFn: async (body: EditorialGenerate) => (await adminApi.POST('/v1/admin/editorial/generate', { body, params: params(rubric) })).data!,
+    onSuccess: useUpdate(),
+  });
+}
+
+export function useSendNote() {
+  return useMutation({
+    ...mutation,
+    mutationFn: async (body: EditorialNote) => (await adminApi.POST('/v1/admin/editorial/note', { body })).data!,
     onSuccess: useUpdate(),
   });
 }

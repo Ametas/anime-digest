@@ -241,6 +241,7 @@ const (
 	EditorialRubricBinge   EditorialRubric = "binge"
 	EditorialRubricFocus   EditorialRubric = "focus"
 	EditorialRubricHidden  EditorialRubric = "hidden"
+	EditorialRubricNote    EditorialRubric = "note"
 	EditorialRubricWeekend EditorialRubric = "weekend"
 )
 
@@ -252,6 +253,8 @@ func (e EditorialRubric) Valid() bool {
 	case EditorialRubricFocus:
 		return true
 	case EditorialRubricHidden:
+		return true
+	case EditorialRubricNote:
 		return true
 	case EditorialRubricWeekend:
 		return true
@@ -389,6 +392,30 @@ func (e Mood) Valid() bool {
 	case Light:
 		return true
 	case Romance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NoteSection.
+const (
+	Details    NoteSection = "details"
+	Microscope NoteSection = "microscope"
+	News       NoteSection = "news"
+	Other      NoteSection = "other"
+)
+
+// Valid indicates whether the value is a known member of the NoteSection enum.
+func (e NoteSection) Valid() bool {
+	switch e {
+	case Details:
+		return true
+	case Microscope:
+		return true
+	case News:
+		return true
+	case Other:
 		return true
 	default:
 		return false
@@ -1556,6 +1583,28 @@ type EditorialGenerate struct {
 // EditorialMode defines model for EditorialMode.
 type EditorialMode string
 
+// EditorialNote defines model for EditorialNote.
+type EditorialNote struct {
+	Author   *string `json:"author"`
+	Headline string  `json:"headline"`
+
+	// Section Раздел: заголовок обложки.
+	Section NoteSection `json:"section"`
+
+	// Source Первоисточник: `https://…`.
+	Source *string `json:"source"`
+	Test   bool    `json:"test"`
+
+	// Text Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами.
+	Text string `json:"text"`
+
+	// TitleId Тайтл каталога: постер на обложку и ссылка на страницу.
+	TitleId *int64 `json:"title_id"`
+
+	// Voice Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст.
+	Voice bool `json:"voice"`
+}
+
 // EditorialPost defines model for EditorialPost.
 type EditorialPost struct {
 	Author    string             `json:"author"`
@@ -2536,6 +2585,9 @@ type NamesSaved struct {
 	// Saved Сколько имён записано (чужие, известные и пустые пропускаются).
 	Saved int64 `json:"saved"`
 }
+
+// NoteSection Раздел: заголовок обложки.
+type NoteSection string
 
 // NotifySettings Настройки времени уведомления пользователя.
 type NotifySettings struct {
@@ -5096,6 +5148,9 @@ type AdminEditorialSaveJSONRequestBody = EditorialSettings
 // AdminEditorialGenerateJSONRequestBody defines body for AdminEditorialGenerate for application/json ContentType.
 type AdminEditorialGenerateJSONRequestBody = EditorialGenerate
 
+// AdminEditorialNoteJSONRequestBody defines body for AdminEditorialNote for application/json ContentType.
+type AdminEditorialNoteJSONRequestBody = EditorialNote
+
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
 
@@ -5748,6 +5803,14 @@ type ClientInterface interface {
 	// AdminEditorialGenerate performs a POST /v1/admin/editorial/generate (the `AdminEditorialGenerate` operationId) request.
 	// Takes a body of the `application/json` content type.
 	AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
+	// with any type of body and a specified content type.
+	AdminEditorialNoteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminEditorialNote performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AdminEditorialNote(ctx context.Context, body AdminEditorialNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminFeatures Функции, которые переключаются из админки, и их состояние.
 	//
@@ -8066,6 +8129,34 @@ func (c *Client) AdminEditorialGenerateWithBody(ctx context.Context, params *Adm
 // Takes a body of the `application/json` content type.
 func (c *Client) AdminEditorialGenerate(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminEditorialGenerateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AdminEditorialNoteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialNoteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminEditorialNote performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AdminEditorialNote(ctx context.Context, body AdminEditorialNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminEditorialNoteRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13364,6 +13455,46 @@ func NewAdminEditorialGenerateRequestWithBody(server string, params *AdminEditor
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminEditorialNoteRequest calls the generic AdminEditorialNote builder with application/json body
+func NewAdminEditorialNoteRequest(server string, body AdminEditorialNoteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminEditorialNoteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminEditorialNoteRequestWithBody constructs an http.Request for the AdminEditorialNote method, with any body, and a specified content type
+func NewAdminEditorialNoteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/editorial/note"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
@@ -21181,6 +21312,16 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	AdminEditorialGenerateWithResponse(ctx context.Context, params *AdminEditorialGenerateParams, body AdminEditorialGenerateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialGenerateResponse, error)
 
+	// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AdminEditorialNoteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialNoteResponse, error)
+
+	// AdminEditorialNoteWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AdminEditorialNoteWithResponse(ctx context.Context, body AdminEditorialNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialNoteResponse, error)
+
 	// AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -25015,6 +25156,61 @@ func (r AdminEditorialGenerateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminEditorialGenerateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminEditorialNoteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditorialStatus
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminEditorialNoteResponse) GetJSON200() *EditorialStatus {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminEditorialNoteResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminEditorialNoteResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminEditorialNoteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminEditorialNoteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminEditorialNoteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminEditorialNoteResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -34926,6 +35122,28 @@ func (c *ClientWithResponses) AdminEditorialGenerateWithResponse(ctx context.Con
 	return ParseAdminEditorialGenerateResponse(rsp)
 }
 
+// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialNoteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminEditorialNoteResponse, error) {
+	rsp, err := c.AdminEditorialNoteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialNoteResponse(rsp)
+}
+
+// AdminEditorialNoteWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AdminEditorialNoteWithResponse(ctx context.Context, body AdminEditorialNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminEditorialNoteResponse, error) {
+	rsp, err := c.AdminEditorialNote(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminEditorialNoteResponse(rsp)
+}
+
 // AdminFeaturesWithResponse Функции, которые переключаются из админки, и их состояние.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -39485,6 +39703,46 @@ func ParseAdminEditorialGenerateResponse(rsp *http.Response) (*AdminEditorialGen
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminEditorialNoteResponse parses an HTTP response from a AdminEditorialNoteWithResponse call
+func ParseAdminEditorialNoteResponse(rsp *http.Response) (*AdminEditorialNoteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminEditorialNoteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditorialStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

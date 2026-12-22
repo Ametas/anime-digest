@@ -3,7 +3,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiQuery},
     services::editorial::{
-        self, EditorialGenerate, EditorialReply, EditorialRequest, EditorialRubric,
+        self, EditorialGenerate, EditorialNote, EditorialReply, EditorialRequest, EditorialRubric,
         EditorialSettings, EditorialStatus,
     },
     state::AppState,
@@ -46,6 +46,17 @@ pub async fn generate(
     let channel = editorial::channel(&s.config);
     editorial::generate(&s.db, q.rubric.unwrap_or_default(), &p.name, body, channel).await?;
     get(State(s), ApiQuery(q)).await
+}
+#[utoipa::path(post,path="/v1/admin/editorial/note",operation_id="admin_editorial_note",tag="admin",security(("service_token"=[])),request_body=EditorialNote,responses((status=200,body=EditorialStatus),(status=400,body=Problem),(status=403,body=Problem)))]
+pub async fn note(
+    State(s): State<AppState>,
+    Extension(p): Extension<Principal>,
+    ApiJson(body): ApiJson<EditorialNote>,
+) -> Result<Json<EditorialStatus>, ApiError> {
+    let channel = editorial::channel(&s.config);
+    editorial::submit(&s.db, &p.name, body, channel).await?;
+    let rubric = Some(EditorialRubric::Note);
+    get(State(s), ApiQuery(Selection { rubric })).await
 }
 #[utoipa::path(post,path="/v1/channel/editorial",operation_id="editorial_exchange",tag="bots",security(("service_token"=[])),request_body=EditorialRequest,responses((status=200,body=EditorialReply),(status=400,body=Problem),(status=403,body=Problem)))]
 pub async fn exchange(

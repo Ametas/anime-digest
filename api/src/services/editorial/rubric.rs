@@ -22,6 +22,8 @@ pub enum EditorialRubric {
     Focus,
     /// «За пределами популярного».
     Hidden,
+    /// Свой пост владельца: в очередь попадает только из админки.
+    Note,
     /// «Что посмотреть на выходных».
     Weekend,
 }
@@ -43,7 +45,13 @@ pub(super) enum Check {
 }
 
 impl EditorialRubric {
-    pub(super) const ALL: &[Self] = &[Self::Binge, Self::Focus, Self::Hidden, Self::Weekend];
+    pub(super) const ALL: &[Self] = &[
+        Self::Binge,
+        Self::Focus,
+        Self::Hidden,
+        Self::Weekend,
+        Self::Note,
+    ];
     pub(super) fn codes() -> Vec<&'static str> {
         Self::ALL.iter().map(|r| r.code()).collect()
     }
@@ -52,6 +60,7 @@ impl EditorialRubric {
             Self::Binge => "binge",
             Self::Focus => "focus",
             Self::Hidden => "hidden",
+            Self::Note => "note",
             Self::Weekend => "weekend",
         }
     }
@@ -60,6 +69,7 @@ impl EditorialRubric {
             Self::Binge => "Залпом",
             Self::Focus => "В фокусе недели",
             Self::Hidden => "За пределами популярного",
+            Self::Note => "Свой пост",
             Self::Weekend => "На выходных",
         }
     }
@@ -68,11 +78,15 @@ impl EditorialRubric {
         match self {
             Self::Binge => (13, 16),
             Self::Focus | Self::Hidden | Self::Weekend => (12, 19),
+            // собирать нечего, «По расписанию» — вечером
+            Self::Note => (19, 19),
         }
     }
     /// Необязательные действия модератора: `rewrite` — новая реплика, `reselect` — другой набор тайтлов на тот же день.
-    pub(super) fn actions(self) -> &'static [&'static str] {
+    pub(super) fn actions(self, facts: &serde_json::Value) -> &'static [&'static str] {
         match self {
+            Self::Note if !note::retold(facts) => &[],
+            Self::Note => &["rewrite"],
             Self::Binge | Self::Focus => &["rewrite"],
             Self::Hidden | Self::Weekend => &["rewrite", "reselect"],
         }
@@ -87,6 +101,7 @@ impl EditorialRubric {
             Self::Binge => binge::collect(conn, day, target).await,
             Self::Focus => focus::collect(conn, day).await,
             Self::Hidden => picks::hidden(conn, day, target).await,
+            Self::Note => Ok(None),
             Self::Weekend => picks::weekend(conn, day, target).await,
         }
     }
@@ -101,6 +116,7 @@ impl EditorialRubric {
         match self {
             Self::Binge => binge::prepare(db, llm, bin, site, job).await,
             Self::Focus => focus::prepare(db, llm, bin, site, job).await,
+            Self::Note => note::prepare(db, llm, bin, site, job).await,
             Self::Hidden | Self::Weekend => picks::prepare(db, llm, bin, site, job).await,
         }
     }
@@ -112,6 +128,7 @@ impl EditorialRubric {
         match self {
             Self::Binge => binge::recheck(conn, id).await,
             Self::Focus => focus::recheck(conn, id).await,
+            Self::Note => note::recheck(conn, id).await,
             Self::Hidden | Self::Weekend => picks::recheck(conn, id).await,
         }
     }

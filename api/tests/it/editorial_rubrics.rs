@@ -168,3 +168,125 @@ async fn weekly_focus_lists_dated_events_and_drops_a_moved_one(db: PgPool) {
     assert_eq!(shown(&next, &ids), ids[1..2]);
     assert_eq!(notices(&db).await, ["shrunk"]);
 }
+
+fn note(text: &str, voice: bool) -> EditorialNote {
+    EditorialNote {
+        section: NoteSection::News,
+        headline: "Новый сезон".into(),
+        text: text.into(),
+        source: Some("https://www.example.org/news".into()),
+        title_id: None,
+        voice,
+        author: Some("Рэй".into()),
+        test: false,
+    }
+}
+
+#[sqlx::test]
+async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) {
+    let id = shelf(&db, "action", 100..101, 8.0, 10).await[0];
+    let mut body = note("Показали **первый** трейлер продолжения.", false);
+    body.title_id = Some(id);
+    submit(&db, "admin", body.clone(), Some(CHANNEL))
+        .await
+        .unwrap();
+    prepare(&db).await;
+    let t = poll(&db).await.unwrap();
+    assert_eq!(
+        (t.state, t.topic.as_str()),
+        (EditorialState::Reviewing, "Свой пост")
+    );
+    assert!(t.actions.is_empty());
+    assert!(
+        t.markdown.contains("**первый** трейлер") && t.markdown.contains(&format!("/anime/{id}-"))
+    );
+    assert!(
+        t.markdown
+            .contains("Источник: [example.org](https://www.example.org/news)")
+    );
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    // пересказывать нечего, автора сменить можно
+    assert!(!send(&db, req("rewrite", t.id, 1, 7)).await);
+    assert!(send(&db, req("publish", t.id, 1, 7)).await);
+    sqlx::query("update catalog.titles set is_hidden=true where id=$1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(poll(&db).await.is_none());
+    assert_eq!(notices(&db).await, ["facts"]);
+    // скрытый тайтл не прикрепить, а без него второй пост за день проходит
+    let err = submit(&db, "admin", body.clone(), Some(CHANNEL))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_payload");
+    body.title_id = None;
+    for _ in 0..2 {
+        submit(&db, "admin", body.clone(), Some(CHANNEL))
+            .await
+            .unwrap();
+        prepare(&db).await;
+        assert!(poll(&db).await.is_some());
+    }
+}
+
+#[sqlx::test]
+async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) {
+    use crate::common::mock::{Mock, Reply};
+    use anime_api::services::llm::{Llm, LlmConfig};
+    let reply = |text: &str| {
+        let content =
+            serde_json::json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]});
+        Reply::json(&content.to_string())
+    };
+    let told = "Студия вернулась к истории, которую все уже успели оплакать. Я сверила даты: тишина длилась 3 года.\n\nРаботаем дальше.";
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(told), reply(&told.replace('3', "7"))],
+    );
+    let vars = [
+        ("DEEPSEEK_API_KEY", "test"),
+        ("DEEPSEEK_MODEL", "test"),
+        ("DEEPSEEK_BASE_URL", &format!("{}/v1", mock.url)),
+    ];
+    let llm = Llm::new(
+        LlmConfig::from_vars(&|k| {
+            vars.iter()
+                .find(|(key, _)| *key == k)
+                .map(|(_, v)| v.to_string())
+        })
+        .unwrap(),
+    );
+    sqlx::query("update hub.editorial_rubrics set model='deepseek:test' where code='note'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let notes = "Продолжение анонсировали через 3 года после финала.";
+    submit(&db, "admin", note(notes, true), Some(CHANNEL))
+        .await
+        .unwrap();
+    for (revision, retold) in [(1, true), (2, false)] {
+        assert!(
+            prepare_one(&db, &llm, crate::common::COVER, None)
+                .await
+                .unwrap()
+        );
+        let t = poll(&db).await.unwrap();
+        assert_eq!(t.actions, ["rewrite"]);
+        assert_eq!(
+            t.markdown.contains("тишина длилась 3 года.\n\nРаботаем"),
+            retold,
+            "{}",
+            t.markdown
+        );
+        assert_eq!(t.markdown.contains(notes), !retold);
+        assert!(send(&db, req("reviewing", t.id, revision, 7)).await);
+        if retold {
+            let mut r = req("rewrite", t.id, revision, 7);
+            r.note = "Суше".into();
+            assert!(send(&db, r).await);
+        }
+    }
+    assert!(mock.seen()[1].body.contains("Суше"));
+}

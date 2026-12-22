@@ -4,12 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test-utils';
 import { EditorialScreen } from './EditorialScreen';
+import { NotePanel } from './NotePanel';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import type { EditorialPost, EditorialStatus } from './useEditorial';
 
 type Request = { params: { query: { rubric: string } } };
 const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
 const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
+const noteMock = vi.fn<(n: unknown) => Promise<EditorialStatus>>();
 const generateMock = vi.fn<(g: { day: string | null; test: boolean }) => Promise<EditorialStatus>>();
 
 /** Рубрика, с которой должны уходить запросы. */
@@ -28,6 +30,7 @@ vi.mock('../../api', () => ({
       return { data: await saveMock(body) };
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean } }) => {
+      if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
       expect(path).toBe('/v1/admin/editorial/generate');
       expect(params.query.rubric).toBe(rubricSeen);
       return { data: await generateMock(body) };
@@ -121,6 +124,42 @@ describe('рубрики', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'В фокусе недели' }));
     expect(await screen.findByRole('heading', { name: 'В фокусе недели' })).toBeInTheDocument();
     expect(screen.getByText(/с 19:00 МСК/)).toBeInTheDocument();
+  });
+});
+
+describe('свой пост', () => {
+  const data: EditorialStatus = { ...base, rubric: 'note', publish_hour: 19 };
+  const text = 'Фон рисовали вручную почти два года.';
+
+  it('тест оставляет форму, черновик её очищает', async () => {
+    noteMock.mockResolvedValue(data);
+    await renderApp(<NotePanel data={data} />);
+    const field = screen.getByRole('textbox', { name: 'Текст поста' });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Заголовок' }), 'Дождь');
+    await userEvent.type(field, text);
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    const body = { section: 'details', headline: 'Дождь', text, source: null, voice: false, author: null, title_id: null };
+    expect(noteMock).toHaveBeenLastCalledWith({ ...body, test: true });
+    expect(field).toHaveValue(text);
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
+    expect(noteMock).toHaveBeenLastCalledWith({ ...body, test: false });
+    expect(field).toHaveValue('');
+  });
+
+  it('не отправляет пустой черновик и предупреждает о пересказе без модели', async () => {
+    await renderApp(<NotePanel data={data} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
+    expect(noteMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('switch', { name: 'Пересказать голосом маскота' }));
+    expect(screen.getByRole('textbox', { name: 'Заметки с фактами' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Модель не выбрана/);
+  });
+
+  it('в настройках нет расписания', async () => {
+    await renderApp(<SettingsPanel data={data} />);
+    expect(screen.queryByRole('group', { name: 'Дни выпуска' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Режим' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Модель' })).toBeInTheDocument();
   });
 });
 

@@ -2,6 +2,7 @@
 mod binge;
 mod focus;
 mod lines;
+mod note;
 mod picks;
 mod posters;
 mod recovery;
@@ -34,12 +35,13 @@ use crate::{
     error::ApiError,
     services::{
         events,
-        llm::{Llm, registry},
+        llm::{Llm, ModelSpec, registry},
     },
 };
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use delivery::{EditorialReply, EditorialRequest, EditorialTask, exchange};
+pub use note::{EditorialNote, NoteSection, submit};
 pub use preparation::{prepare_one, refresh, run};
 use recovery::Loss;
 use serde::{Deserialize, Serialize};
@@ -270,6 +272,18 @@ async fn enqueue(
     let Some(snapshot) = rubric.collect(conn, day, target).await? else {
         return Ok(None);
     };
+    insert(conn, rubric, day, channel, snapshot, s).await
+}
+
+/// Первая версия выпуска. `None` — за этот день уже есть открытый выпуск рубрики.
+async fn insert(
+    conn: &mut PgConnection,
+    rubric: EditorialRubric,
+    day: NaiveDate,
+    channel: Option<i64>,
+    snapshot: rubric::Snapshot,
+    s: &EditorialSettings,
+) -> Result<Option<i64>, sqlx::Error> {
     let author = s
         .author
         .as_deref()
