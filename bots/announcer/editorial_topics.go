@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,29 +15,51 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-// Рубрика, которой принадлежат темы и опросы (`EditorialRubric::Thoughts` в API).
-const thoughtsRubric, thoughtsTopic = "thoughts", "Мысли вслух"
-
 type topicEvent struct {
 	ID       int64    `json:"id"`
+	Rubric   string   `json:"rubric"`
+	Topic    string   `json:"topic"` // название рубрики
 	Question string   `json:"question"`
 	Angle    string   `json:"angle"`
 	Options  []string `json:"options"`
+	Source   string   `json:"source"`
+	Facts    []struct {
+		Fact string `json:"fact"`
+	} `json:"facts"`
 }
+
+// Текст карточки: у темы с опросом — варианты ответа, у темы по статье — найденные факты.
+func (t topicEvent) text() string {
+	parts := []string{"Тема · " + t.Topic, t.Question, t.Angle}
+	points := slices.Clone(t.Options)
+	for _, f := range t.Facts {
+		points = append(points, f.Fact)
+	}
+	if len(points) > 0 {
+		parts = append(parts, "• "+strings.Join(points, "\n• "))
+	}
+	if t.Source != "" {
+		parts = append(parts, t.Source)
+	}
+	text := []rune(strings.Join(parts, "\n\n"))
+	return string(text[:min(len(text), telegramText)])
+}
+
+// Предел текста одного сообщения Telegram.
+const telegramText = 4096
 
 // Тему предложила модель: показываем её в теме рубрики с двумя кнопками.
 func (d digestTransport) proposeTopic(ctx context.Context, tg *bot.Bot, data string) error {
 	var t topicEvent
-	if err := json.Unmarshal([]byte(data), &t); err != nil || t.ID <= 0 || t.Question == "" {
+	if err := json.Unmarshal([]byte(data), &t); err != nil || t.ID <= 0 || t.Question == "" || t.Rubric == "" || t.Topic == "" {
 		d.log.Error("editorial topic", "data", data, "err", err)
 		return nil
 	}
-	thread, key, err := d.editorialTopic(ctx, tg, thoughtsRubric, thoughtsTopic, apiclient.EditorialStateReviewing)
+	thread, key, err := d.editorialTopic(ctx, tg, t.Rubric, t.Topic, apiclient.EditorialStateReviewing)
 	if err != nil {
 		return err
 	}
-	text := fmt.Sprintf("Тема для «Мыслей вслух»\n\n%s\n\n%s\n\n• %s", t.Question, t.Angle, strings.Join(t.Options, "\n• "))
-	_, err = tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: d.chat, MessageThreadID: thread, Text: text, DisableNotification: true,
+	_, err = tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: d.chat, MessageThreadID: thread, Text: t.text(), DisableNotification: true, LinkPreviewOptions: noPreview,
 		ReplyMarkup: models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{
 			{Text: "Берём", CallbackData: fmt.Sprintf("et:yes:%d", t.ID)},
 			{Text: "Не то", CallbackData: fmt.Sprintf("et:no:%d", t.ID)},
@@ -87,8 +110,21 @@ func (d digestTransport) decideTopic(ctx context.Context, tg *bot.Bot, q *models
 		verdict = "Тема уже решена"
 	}
 	// Решение остаётся в сообщении, кнопки больше не нужны.
-	_, _ = tg.EditMessageText(ctx, &bot.EditMessageTextParams{ChatID: d.chat, MessageID: m.ID, Text: m.Text + "\n\n" + verdict})
+	_, _ = tg.EditMessageText(ctx, &bot.EditMessageTextParams{ChatID: d.chat, MessageID: m.ID, Text: m.Text + "\n\n" + verdict, LinkPreviewOptions: noPreview})
 	return verdict
+}
+
+// Карточка источника под сообщением не нужна: важен сам текст.
+var noPreview = &models.LinkPreviewOptions{IsDisabled: new(true)}
+
+// Факты с цитатами под превью. Это справка для модератора: сбой не мешает одобрить выпуск.
+func (d digestTransport) sendEvidence(ctx context.Context, tg *bot.Bot, preview *bot.SendRichMessageParams, messageID int, text string) {
+	_, err := tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: preview.ChatID, MessageThreadID: preview.MessageThreadID, Text: text,
+		DisableNotification: true, LinkPreviewOptions: noPreview,
+		ReplyParameters: &models.ReplyParameters{MessageID: messageID, AllowSendingWithoutReply: true}})
+	if err != nil {
+		d.log.Error("editorial evidence", "message_id", messageID, "err", err)
+	}
 }
 
 // Опрос идёт отдельным сообщением вслед за постом. Ошибка не отменяет пост: API узнает, что опроса нет.

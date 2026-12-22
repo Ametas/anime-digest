@@ -11,13 +11,19 @@ import { type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
 // По дням недели. Новый код рубрики без подписи не пройдёт проверку типов.
 const rubrics: Record<Rubric, string> = {
   focus: 'editorial.rubrics.focus',
+  details: 'editorial.rubrics.details',
   hidden: 'editorial.rubrics.hidden',
   thoughts: 'editorial.rubrics.thoughts',
   weekend: 'editorial.rubrics.weekend',
   binge: 'editorial.rubrics.binge',
+  microscope: 'editorial.rubrics.microscope',
   recap: 'editorial.rubrics.recap',
+  news: 'editorial.rubrics.news',
   note: 'editorial.rubrics.note',
 };
+
+/** Рубрики с запасом тем. */
+const withTopics: Rubric[] = ['thoughts', 'details', 'microscope'];
 
 export function EditorialScreen() {
   const { t } = useTranslation('admin');
@@ -37,7 +43,7 @@ export function EditorialScreen() {
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
         <SettingsPanel key={rubric} data={q.data} />
-        {rubric === 'thoughts' && <TopicsPanel data={q.data} />}
+        {withTopics.includes(rubric) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
         {rubric === 'note' ? <NotePanel data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} />
       </>}

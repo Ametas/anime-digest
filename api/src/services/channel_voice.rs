@@ -165,6 +165,18 @@ pub(super) async fn ask(
     answer(llm, model, &request).await
 }
 
+/// Все числа текста есть в источнике.
+pub(super) fn numbers_within(text: &str, source: &str) -> bool {
+    let numbers = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_ascii_digit())
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let known = numbers(source);
+    numbers(text).iter().all(|n| known.contains(n))
+}
+
 /// Проверка пересказа: длина, никакой разметки и ссылок, ни одного числа, которого нет в заметках.
 fn faithful(text: &str, notes: &str) -> Option<String> {
     let text = text
@@ -173,17 +185,10 @@ fn faithful(text: &str, notes: &str) -> Option<String> {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
-    let numbers = |s: &str| -> Vec<String> {
-        s.split(|c: char| !c.is_ascii_digit())
-            .filter(|n| !n.is_empty())
-            .map(str::to_owned)
-            .collect()
-    };
-    let known = numbers(notes);
     ((80..=1500).contains(&text.chars().count())
         && !text.contains(['@', '|', '<', '>', '#'])
         && !text.contains("://")
-        && numbers(&text).iter().all(|n| known.contains(n)))
+        && numbers_within(&text, notes))
     .then_some(text)
 }
 

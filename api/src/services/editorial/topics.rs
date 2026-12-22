@@ -1,23 +1,57 @@
-//! Темы «Мыслей вслух»: предлагает модель, одобряет владелец (кнопкой в теме модерации или в админке). Запас пополняется сам.
+//! Запас тем рубрик: предлагает модель, одобряет владелец (кнопкой в теме модерации или в админке). Пополняется сам.
+//! «Мысли вслух» живут одним вопросом, «Под микроскопом» и «Особенности» — ещё и фактами из статьи (`research.rs`).
+use super::facts::{EditorialFact, json_items};
+use super::research::{self, Research};
 use super::*;
 use crate::services::channel_voice;
 
-/// Столько свободных тем держим: и предложенных, и одобренных. Больше трёх карточек в чате модерации не копится.
+/// Столько свободных тем держим у каждой рубрики: и предложенных, и одобренных. Больше трёх карточек в теме модерации не копится.
 const STOCK: i64 = 3;
 /// По просьбе владельца запас можно растянуть до стольких.
 const WANTED: i64 = 9;
 /// Сколько прошлых тем показываем модели, чтобы она не повторялась.
 const MEMORY: i64 = 40;
 
+/// Рубрики, у которых есть запас тем.
+const RUBRICS: [EditorialRubric; 3] = [
+    EditorialRubric::Thoughts,
+    EditorialRubric::Microscope,
+    EditorialRubric::Details,
+];
+
+fn thoughts() -> EditorialRubric {
+    EditorialRubric::Thoughts
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
 pub struct EditorialTopic {
     pub id: i64,
+    // значения по умолчанию — для снимков выпусков, сделанных до появления фактов
+    #[serde(default = "thoughts")]
+    #[schema(required = true)]
+    pub rubric: EditorialRubric,
     pub question: String,
     /// О чём рассуждать: угол зрения для маскота.
     pub angle: String,
     pub options: Vec<String>,
-    /// `proposed` — ждёт решения, `approved` — ждёт своего четверга.
+    /// `proposed` — ждёт решения, `approved` — ждёт своего дня.
     pub state: String,
+    /// Факты с цитатами; у «Мыслей вслух» их нет.
+    #[serde(default)]
+    #[schema(required = true)]
+    #[sqlx(json)]
+    pub facts: Vec<EditorialFact>,
+    /// Статья, из которой взяты факты.
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub title_id: Option<i64>,
+}
+
+macro_rules! topic_cols {
+    () => {
+        "id,rubric,question,angle,options,state,facts,source,title_id"
+    };
 }
 
 #[derive(Deserialize)]
@@ -34,25 +68,35 @@ const BRIEF: &str = "Ты — редактор телеграм-канала о�
 Вопрос — до ста двадцати знаков. Угол — одно-два предложения: в чём спор и что можно сказать за каждую сторону. \
 Вариантов ответа от двух до четырёх, каждый до сорока знаков, с лёгкой иронией, вместе они покрывают основные мнения.";
 
-/// Свободные темы: одобренные первыми, в порядке очереди.
-pub async fn topics(db: &PgPool) -> Result<Vec<EditorialTopic>, ApiError> {
-    Ok(sqlx::query_as(
-        "select id,question,angle,options,state from hub.editorial_topics
-        where post_id is null and state<>'rejected' order by state='approved' desc,id",
-    )
+/// Свободные темы рубрики: одобренные первыми, в порядке очереди.
+pub async fn topics(db: &PgPool, rubric: EditorialRubric) -> Result<Vec<EditorialTopic>, ApiError> {
+    Ok(sqlx::query_as(concat!(
+        "select ",
+        topic_cols!(),
+        " from hub.editorial_topics where rubric=$1 and post_id is null and state in ('proposed','approved')
+        order by state='approved' desc,id"
+    ))
+    .bind(rubric)
     .fetch_all(db)
     .await?)
 }
 
 /// Просьба предложить ещё тем: их готовит фоновая очередь, ответ модели не ждём.
-pub async fn want_topics(db: &PgPool, actor: &str) -> Result<(), ApiError> {
+pub async fn want_topics(
+    db: &PgPool,
+    rubric: EditorialRubric,
+    actor: &str,
+) -> Result<(), ApiError> {
+    if !RUBRICS.contains(&rubric) {
+        return Err(ApiError::invalid("the rubric has no topics"));
+    }
     let mut tx = db.begin().await?;
-    let settings = lock_settings(&mut tx, EditorialRubric::Thoughts).await?;
+    let settings = lock_settings(&mut tx, rubric).await?;
     if settings.model.is_none() {
         return Err(ApiError::Conflict("editorial model is not selected".into()));
     }
     sqlx::query("update hub.editorial_rubrics set topics_wanted=true where code=$1")
-        .bind(EditorialRubric::Thoughts)
+        .bind(rubric)
         .execute(&mut *tx)
         .await?;
     events::audit(
@@ -61,7 +105,7 @@ pub async fn want_topics(db: &PgPool, actor: &str) -> Result<(), ApiError> {
         actor,
         "editorial.topics",
         "rubric",
-        "thoughts",
+        rubric.code(),
         None,
         None,
     )
@@ -80,17 +124,15 @@ pub async fn decide_topic(
 ) -> Result<bool, ApiError> {
     let mut tx = db.begin().await?;
     let state = if approve { "approved" } else { "rejected" };
-    let done = sqlx::query(
+    let rubric: Option<EditorialRubric> = sqlx::query_scalar(
         "update hub.editorial_topics set state=$2,decided_at=now()
-        where id=$1 and post_id is null and state<>$2 and state<>'rejected'",
+        where id=$1 and post_id is null and state<>$2 and state in ('proposed','approved') returning rubric",
     )
     .bind(id)
     .bind(state)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        == 1;
-    if done {
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(rubric) = rubric {
         events::audit(
             &mut tx,
             "admin",
@@ -104,97 +146,185 @@ pub async fn decide_topic(
         .await?;
         // отклонённую тему заменит новая, а одобренная могла понадобиться прямо сейчас
         sqlx::query("update hub.editorial_rubrics set checked_at=null where code=$1")
-            .bind(EditorialRubric::Thoughts)
+            .bind(rubric)
             .execute(&mut *tx)
             .await?;
         wake(&mut tx).await?;
     }
     tx.commit().await?;
-    Ok(done)
+    Ok(rubric.is_some())
 }
 
 /// Тема для выпуска. Боевому нужна одобренная, тесту годится и предложенная.
 pub(super) async fn next(
     conn: &mut PgConnection,
+    rubric: EditorialRubric,
     test: bool,
 ) -> Result<Option<EditorialTopic>, sqlx::Error> {
-    sqlx::query_as(
-        "select id,question,angle,options,state from hub.editorial_topics
-        where post_id is null and (state='approved' or ($1 and state='proposed'))
-        order by state='approved' desc,id limit 1",
-    )
+    sqlx::query_as(concat!(
+        "select ",
+        topic_cols!(),
+        " from hub.editorial_topics where rubric=$1 and post_id is null
+        and (state='approved' or ($2 and state='proposed'))
+        and (title_id is null or exists(select from catalog.titles t where t.id=title_id and ",
+        visible!("t"),
+        ")) order by state='approved' desc,id limit 1"
+    ))
+    .bind(rubric)
     .bind(test)
     .fetch_optional(conn)
     .await
 }
 
-/// Пополняет запас, когда он кончается. Вызывается фоновой очередью между выпусками; вызов модели не держит транзакцию.
-pub async fn propose_topics(db: &PgPool, llm: &Llm) -> anyhow::Result<()> {
-    // Срок ставим до вызова: при недоступной модели повторяем раз в час, а не на каждом тике.
-    let claim: Option<(String, String, i64)> = sqlx::query_as(
-        "with stock as (select count(*) as n from hub.editorial_topics where post_id is null and state<>'rejected')
+/// Прошлые темы для модели, чтобы она не повторялась.
+pub(super) async fn known(
+    db: &PgPool,
+    rubric: EditorialRubric,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select case when state='rejected' then question||' (отклонено)' else question end
+        from hub.editorial_topics where rubric=$1 order by id desc limit $2",
+    )
+    .bind(rubric)
+    .bind(MEMORY)
+    .fetch_all(db)
+    .await
+}
+
+pub(super) async fn exists(
+    db: &PgPool,
+    rubric: EditorialRubric,
+    question: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("select exists(select from hub.editorial_topics where rubric=$1 and lower(question)=lower($2))")
+        .bind(rubric)
+        .bind(question)
+        .fetch_one(db)
+        .await
+}
+
+pub(super) struct NewTopic {
+    pub rubric: EditorialRubric,
+    pub question: String,
+    pub angle: String,
+    pub options: Vec<String>,
+    pub state: &'static str,
+    pub facts: Vec<EditorialFact>,
+    pub source: Option<String>,
+    pub title_id: Option<i64>,
+}
+
+/// Кладёт тему в запас; предложенную показывает владельцу. Повтор вопроса пропускаем.
+pub(super) async fn insert(conn: &mut PgConnection, t: NewTopic) -> Result<(), sqlx::Error> {
+    let topic: Option<EditorialTopic> = sqlx::query_as(concat!(
+        "insert into hub.editorial_topics(rubric,question,angle,options,state,facts,source,title_id)
+        values($1,left($2,200),$3,$4,$5,$6,$7,$8) on conflict do nothing returning ",
+        topic_cols!()
+    ))
+    .bind(t.rubric)
+    .bind(t.question)
+    .bind(t.angle)
+    .bind(t.options)
+    .bind(t.state)
+    .bind(serde_json::json!(t.facts))
+    .bind(t.source)
+    .bind(t.title_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(topic) = topic.filter(|t| t.state == "proposed") {
+        let mut data = serde_json::json!(topic);
+        data["topic"] = topic.rubric.topic().into();
+        events::emit(conn, "editorial.topic", None, data).await?;
+    }
+    Ok(())
+}
+
+/// Право пополнить запас рубрики и всё, что для этого нужно.
+pub(super) struct Claim {
+    pub llm: Llm,
+    pub model: ModelSpec,
+    pub prompt: String,
+    /// Сколько тем не хватает.
+    pub want: i64,
+}
+
+async fn claim(db: &PgPool, llm: &Llm, rubric: EditorialRubric) -> anyhow::Result<Option<Claim>> {
+    // Срок ставим до вызова: при недоступной модели или статье повторяем раз в час, а не на каждом тике.
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "with stock as (select count(*) as n from hub.editorial_topics
+            where rubric=$1 and post_id is null and state in ('proposed','approved'))
         update hub.editorial_rubrics set topics_wanted=false,topics_after=now()+interval '1 hour' from stock
         where code=$1 and model is not null
         and ((topics_wanted and n<$3) or (mode<>'manual' and n<$2 and (topics_after is null or topics_after<=now())))
         returning model,prompt,n",
     )
-    .bind(EditorialRubric::Thoughts)
+    .bind(rubric)
     .bind(STOCK)
     .bind(WANTED)
     .fetch_optional(db)
     .await?;
-    let Some((model, prompt, stock)) = claim else {
-        return Ok(());
+    let Some((model, prompt, stock)) = row else {
+        return Ok(None);
     };
     let llm = registry::load(db, llm)
         .await
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let Some(model) = llm.config().model(&model) else {
-        return Ok(());
-    };
-    let known: Vec<String> = sqlx::query_scalar(
-        "select case when state='rejected' then question||' (отклонено)' else question end
-        from hub.editorial_topics order by id desc limit $1",
-    )
-    .bind(MEMORY)
-    .fetch_all(db)
-    .await?;
-    let want = if stock < STOCK { STOCK - stock } else { STOCK };
-    let Some(answer) = channel_voice::ask(
-        &llm,
+    Ok(llm.config().model(&model).cloned().map(|model| Claim {
+        want: if stock < STOCK { STOCK - stock } else { STOCK },
+        llm,
         model,
-        vec![BRIEF.into(), prompt],
-        brief(want, &known),
-        1500,
-    )
-    .await
-    else {
-        return Ok(());
-    };
-    let ideas = parse(&answer);
-    tracing::info!(count = ideas.len(), "editorial topics proposed");
-    let mut tx = db.begin().await?;
-    for idea in ideas.into_iter().take(want as usize) {
-        let topic: Option<EditorialTopic> = sqlx::query_as(
-            "insert into hub.editorial_topics(question,angle,options) values($1,$2,$3)
-            on conflict do nothing returning id,question,angle,options,state",
-        )
-        .bind(idea.question)
-        .bind(idea.angle)
-        .bind(idea.options)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some(topic) = topic {
-            events::emit(&mut tx, "editorial.topic", None, serde_json::json!(topic)).await?;
+        prompt,
+    }))
+}
+
+/// Пополняет запасы, когда они кончаются. Вызывается фоновой очередью между выпусками; ни модель, ни Википедия не держат транзакцию.
+pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::Result<()> {
+    for rubric in RUBRICS {
+        let Some(claim) = claim(db, llm, rubric).await? else {
+            continue;
+        };
+        let done = match rubric {
+            EditorialRubric::Microscope => research::microscope(db, &claim, research).await,
+            EditorialRubric::Details => research::details(db, &claim, research).await,
+            _ => propose_thoughts(db, &claim).await,
+        };
+        if let Err(err) = done {
+            // источник не отвечает: следующая попытка через час
+            tracing::warn!(rubric=rubric.code(),error=%err,"editorial topics are not replenished");
+            continue;
         }
+        // Обошлось без сбоя: отклонённую тему можно заменить без часовой паузы.
+        sqlx::query("update hub.editorial_rubrics set topics_after=now()+interval '5 minutes' where code=$1")
+            .bind(rubric)
+            .execute(db)
+            .await?;
     }
-    // Ответ пришёл: следующую отклонённую тему можно заменить без часовой паузы.
-    sqlx::query(
-        "update hub.editorial_rubrics set topics_after=now()+interval '5 minutes' where code=$1",
-    )
-    .bind(EditorialRubric::Thoughts)
-    .execute(&mut *tx)
-    .await?;
+    Ok(())
+}
+
+async fn propose_thoughts(db: &PgPool, claim: &Claim) -> anyhow::Result<()> {
+    let known = known(db, EditorialRubric::Thoughts).await?;
+    let system = vec![BRIEF.into(), claim.prompt.clone()];
+    let text = brief(claim.want, &known);
+    let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
+    else {
+        anyhow::bail!("the model did not answer");
+    };
+    let ideas = json_items(&answer).into_iter().filter_map(tidy);
+    let mut tx = db.begin().await?;
+    for idea in ideas.take(claim.want as usize) {
+        let topic = NewTopic {
+            rubric: EditorialRubric::Thoughts,
+            question: idea.question,
+            angle: idea.angle,
+            options: idea.options,
+            state: "proposed",
+            facts: vec![],
+            source: None,
+            title_id: None,
+        };
+        insert(&mut tx, topic).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -212,30 +342,16 @@ fn brief(want: i64, known: &[String]) -> String {
     text
 }
 
-/// Разбор ответа модели: берём массив из текста и оставляем только пригодные темы.
-fn parse(answer: &str) -> Vec<Idea> {
-    let (Some(from), Some(to)) = (answer.find('['), answer.rfind(']')) else {
-        return vec![];
-    };
-    let raw: Vec<serde_json::Value> = answer
-        .get(from..=to)
-        .and_then(|s| serde_json::from_str(s).ok())
-        .unwrap_or_default();
-    raw.into_iter()
-        .filter_map(|v| serde_json::from_value(v).ok())
-        .filter_map(tidy)
-        .collect()
+/// Строка для заголовка или варианта: без разметки, ссылок и управляющих символов, в пределах длины.
+pub(super) fn plain_line(s: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&s.chars().count())
+        && !s.contains(['@', '<', '>', '|', '#'])
+        && !s.contains("://")
+        && !s.contains(char::is_control)
 }
 
 fn tidy(idea: Idea) -> Option<Idea> {
     let line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let plain = |s: &str, max: usize| {
-        !s.is_empty()
-            && s.chars().count() <= max
-            && !s.contains(['@', '<', '>', '|', '#'])
-            && !s.contains("://")
-            && !s.contains(char::is_control)
-    };
     let idea = Idea {
         question: line(&idea.question),
         angle: line(&idea.angle),
@@ -244,12 +360,11 @@ fn tidy(idea: Idea) -> Option<Idea> {
     let mut unique: Vec<String> = idea.options.iter().map(|o| o.to_lowercase()).collect();
     unique.sort_unstable();
     unique.dedup();
-    (plain(&idea.question, 200)
-        && idea.question.chars().count() >= 10
-        && plain(&idea.angle, 400)
+    (plain_line(&idea.question, 10, 200)
+        && plain_line(&idea.angle, 1, 400)
         && (2..=6).contains(&idea.options.len())
         && unique.len() == idea.options.len()
-        && idea.options.iter().all(|o| plain(o, 100)))
+        && idea.options.iter().all(|o| plain_line(o, 1, 100)))
     .then_some(idea)
 }
 
@@ -267,11 +382,8 @@ mod tests {
  {"question":"Ссылка https://example.org внутри","angle":"x","options":["Да","Нет"]},
  {"question":42}]
 ```"#;
-        let ideas = parse(answer);
+        let ideas: Vec<Idea> = json_items(answer).into_iter().filter_map(tidy).collect();
         assert_eq!(ideas.len(), 1);
         assert_eq!(ideas[0].question, "Опенинг: смотреть или проматывать?");
-        for junk in ["", "нет массива", "] [", "[не json]"] {
-            assert!(parse(junk).is_empty(), "{junk}");
-        }
     }
 }

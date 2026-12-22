@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, EmptyState, Panel, SkeletonRows, toast } from '@anime-hub/ui';
+import { Badge, Button, EmptyState, ExternalLink, Panel, SkeletonRows, toast } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
@@ -8,13 +8,13 @@ import { type EditorialStatus, useDecideTopic, useEditorialBusy, useMoreTopics, 
 // Дольше модель не отвечает: перестаём ждать, просьбу можно повторить.
 const PATIENCE_MS = 90_000;
 
-/** Темы «Мыслей вслух»: предлагает модель, решает владелец. Те же карточки приходят в тему модерации в Telegram. */
+/** Запас тем рубрики: предлагает модель, решает владелец. Темы на одобрение приходят и в чат модерации. */
 export function TopicsPanel({ data }: { data: EditorialStatus }) {
   const { t } = useTranslation('admin');
   const busy = useEditorialBusy();
   // Сколько тем было в момент просьбы: пока число не выросло, новые ещё готовятся.
   const [asked, setAsked] = useState<number | null>(null);
-  const q = useTopics(asked !== null);
+  const q = useTopics(data.rubric, asked !== null);
   const topics = q.data ?? [];
   const waiting = asked !== null && topics.length <= asked;
   useEffect(() => {
@@ -22,13 +22,13 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
     const timer = setTimeout(() => setAsked(null), PATIENCE_MS);
     return () => clearTimeout(timer);
   }, [asked]);
-  const more = useMoreTopics();
-  const decide = useDecideTopic();
+  const more = useMoreTopics(data.rubric);
+  const decide = useDecideTopic(data.rubric);
   const noModel = data.settings.model == null;
   const failed = { onError: () => toast(t('editorial.error')) };
   return (
     <Panel title={t('editorial.topics.title')} aside={t('editorial.topics.count', { n: topics.length })} flow>
-      <p className={styles.hint}>{t('editorial.topics.hint')}</p>
+      <p className={styles.hint}>{t(`editorial.topics.hint.${data.rubric}`)}</p>
       {noModel && <p className={styles.warn} role="alert">{t('editorial.topics.noModel')}</p>}
       <Cluster>
         <Button variant="outline" disabled={busy || noModel || waiting} loading={more.isPending || waiting}
@@ -46,8 +46,14 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
                 <b>{topic.question}</b>
                 <Badge tone={topic.state === 'approved' ? 'ok' : 'warn'}>{t(`editorial.topics.state.${topic.state}`)}</Badge>
               </Cluster>
-              <p className={styles.hint}>{topic.angle}</p>
-              <p className={styles.hint}>{topic.options.join(' · ')}</p>
+              {topic.angle && <p className={styles.hint}>{topic.angle}</p>}
+              {topic.options.length > 0 && <p className={styles.hint}>{topic.options.join(' · ')}</p>}
+              {topic.facts.length > 0 && (
+                <ul className={styles.facts} aria-label={t('editorial.topics.facts')}>
+                  {topic.facts.map((f) => <li key={f.quote}>{f.fact}<q>{f.quote}</q></li>)}
+                </ul>
+              )}
+              {topic.source && <ExternalLink href={topic.source}>{t('editorial.topics.source')}</ExternalLink>}
               <Cluster>
                 {topic.state !== 'approved' && <Button size="sm" variant="fill" disabled={busy} aria-label={t('editorial.topics.approveOne', { topic: topic.question })}
                   onClick={() => decide.mutate({ id: topic.id, approve: true }, failed)}>{t('editorial.topics.approve')}</Button>}

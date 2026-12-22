@@ -1,0 +1,204 @@
+//! Материал для «Особенностей тайтлов» и «Под микроскопом»: находим статью, выписываем факты с цитатами и складываем в запас тем.
+//! Работает в фоне заранее, поэтому выпуск не ждёт Википедию и не срывается из-за статьи без фактов.
+use super::{
+    facts::{self, EditorialFact},
+    topics::{self, Claim},
+    wikipedia::Wikipedia,
+    *,
+};
+use crate::services::{
+    channel_voice,
+    providers::{Call, Registry},
+};
+
+/// Меньше фактов на пост не хватит.
+const MIN_FACTS: usize = 3;
+/// Сколько тайтлов пробуем за проход: у части статей нет раздела о производстве.
+const TRIES: usize = 3;
+
+/// Внешние источники, из которых редакция собирает факты.
+pub struct Research {
+    wiki: Wikipedia,
+    sources: Registry,
+}
+
+impl Research {
+    pub fn new(wiki: Wikipedia, sources: Registry) -> Self {
+        Self { wiki, sources }
+    }
+}
+
+const DETAILS: &str = "Нужны факты о том, как это аниме создавали: замысел, решения режиссёра и сценаристов, дизайн, анимация, музыка, озвучка, трудности и сроки. \
+Выбирай конкретные и неожиданные, которые интересно пересказать другу. Имена людей и студий пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
+const SCOPE: &str = "Нужны факты, которые объясняют явление: откуда взялось, как устроено, почему так делают, чем отличается от похожего. Выбирай конкретные и неожиданные. \
+Имена и термины пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
+
+#[derive(Deserialize)]
+struct Idea {
+    /// Название статьи английской Википедии.
+    article: String,
+    question: String,
+    angle: String,
+}
+
+const IDEAS: &str = "Ты — редактор телеграм-канала об аниме. Предложи темы для рубрики «Аниме под микроскопом»: короткое объяснение, как устроено аниме и почему. \
+Подходят приёмы анимации и режиссуры, жанры и поджанры, форматы выпуска, профессии, термины индустрии, сюжетные и визуальные штампы. Не подходят отдельные тайтлы, \
+люди, студии, 18+. Для каждой темы укажи существующую статью английской Википедии, где она разобрана: точное название, без адреса. Вопрос — заголовок поста по-русски до \
+ста знаков, угол — одно предложение, что именно объяснить. Ответь только массивом JSON без пояснений: \
+[{\"article\":\"…\",\"question\":\"…\",\"angle\":\"…\"}].";
+
+/// Готовый материал темы.
+struct Material {
+    question: String,
+    angle: String,
+    source: String,
+    title: Option<i64>,
+    /// Пустой список — статья не подошла.
+    facts: Vec<EditorialFact>,
+}
+
+/// Темы «Под микроскопом»: предлагает модель, но до владельца доходят только подтверждённые статьёй.
+pub(super) async fn microscope(db: &PgPool, claim: &Claim, r: &Research) -> anyhow::Result<()> {
+    let known = topics::known(db, EditorialRubric::Microscope).await?;
+    let mut text = "Нужно тем: 4.".to_owned();
+    if !known.is_empty() {
+        text.push_str(&format!(
+            "\nЭти темы уже были, не повторяй ни их, ни похожие:\n— {}",
+            known.join("\n— ")
+        ));
+    }
+    let system = vec![IDEAS.into(), claim.prompt.clone()];
+    let Some(answer) = channel_voice::ask(&claim.llm, &claim.model, system, text, 1500).await
+    else {
+        return Ok(());
+    };
+    let mut missing = claim.want;
+    for idea in facts::json_items::<Idea>(&answer).into_iter().take(4) {
+        if missing <= 0 {
+            break;
+        }
+        let ok = topics::plain_line(&idea.question, 10, 200)
+            && topics::plain_line(&idea.angle, 5, 400)
+            && topics::plain_line(&idea.article, 2, 200);
+        if !ok || topics::exists(db, EditorialRubric::Microscope, &idea.question).await? {
+            continue;
+        }
+        let article = r.wiki.article("en", &idea.article).await?;
+        let text = article.as_ref().and_then(|a| a.full());
+        let found = learn(claim, SCOPE, text).await?;
+        missing -= i64::from(!found.is_empty());
+        let material = Material {
+            question: idea.question,
+            angle: idea.angle,
+            source: article.map_or(idea.article, |a| a.url),
+            title: None,
+            facts: found,
+        };
+        store(db, EditorialRubric::Microscope, material).await?;
+    }
+    Ok(())
+}
+
+/// Тайтлы «Особенностей» выбирает система: заметные, хорошо оценённые, начало истории. Одобряется сразу готовый пост.
+pub(super) async fn details(db: &PgPool, claim: &Claim, r: &Research) -> anyhow::Result<()> {
+    let Some(provider) = r.sources.get("shikimori") else {
+        return Ok(());
+    };
+    let mut missing = claim.want;
+    for (id, name, external) in candidates(db).await? {
+        if missing <= 0 {
+            break;
+        }
+        let links = provider.articles(Call::worker(), &external).await?;
+        // английские статьи о производстве подробнее, русская — запасная
+        let mut links: Vec<_> = links.into_iter().filter(|l| !l.contains("//ja.")).collect();
+        links.sort_by_key(|l| !l.contains("//en."));
+        let (mut source, mut text) = (String::new(), None);
+        for link in links {
+            if let Some(article) = r.wiki.by_url(&link).await? {
+                (source, text) = (article.url.clone(), article.production());
+            }
+            if text.is_some() {
+                break;
+            }
+        }
+        let found = learn(claim, DETAILS, text).await?;
+        missing -= i64::from(!found.is_empty());
+        let material = Material {
+            question: name,
+            angle: String::new(),
+            source,
+            title: Some(id),
+            facts: found,
+        };
+        store(db, EditorialRubric::Details, material).await?;
+    }
+    Ok(())
+}
+
+// Дешёвые условия и перемешивание — заранее: франшизу проверяем только у первых подошедших, а не у всего каталога.
+async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "with ranked as (
+      select t.id,percent_rank() over (order by t.members) as popularity from catalog.titles t
+      where t.media_type='anime' and t.members>0 and ",
+        visible!("t"),
+        "), known as materialized (
+      select title_id,lower(question) as name from hub.editorial_topics where rubric='details'),
+      fit as materialized (
+      select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,x.external_id
+      from ranked r join catalog.titles t on t.id=r.id
+      join catalog.title_external_ids x on x.title_id=t.id and x.provider='shikimori' and x.media_type='anime'
+      where r.popularity>=0.6 and t.score>=7 and t.kind in ('tv','movie','ona','ova') and t.release_status='released'),
+      mixed as materialized (select * from fit order by random())
+      select t.id,m.name,m.external_id from mixed m join catalog.titles t on t.id=m.id
+      where not exists(select from known k where k.title_id=t.id or k.name=lower(m.name)) and not ",
+        super::picks::sequel!(),
+        " limit $1"
+    ))
+    .bind(TRIES as i64)
+    .fetch_all(db)
+    .await
+}
+
+/// Пустой ответ — фактов нет. Ошибка — модель не ответила: статью ещё прочитаем, помечать её рано.
+async fn learn(
+    claim: &Claim,
+    focus: &str,
+    text: Option<String>,
+) -> anyhow::Result<Vec<EditorialFact>> {
+    let Some(text) = text else {
+        return Ok(vec![]);
+    };
+    let found = facts::extract(&claim.llm, &claim.model, focus, &text)
+        .await
+        .ok_or_else(|| anyhow::anyhow!("the model did not read the article"))?;
+    Ok(if found.len() < MIN_FACTS {
+        vec![]
+    } else {
+        found
+    })
+}
+
+async fn store(db: &PgPool, rubric: EditorialRubric, m: Material) -> anyhow::Result<()> {
+    let state = match rubric {
+        _ if m.facts.is_empty() => "empty",
+        EditorialRubric::Details => "approved",
+        _ => "proposed",
+    };
+    tracing::info!(rubric = rubric.code(), state, facts = m.facts.len(), source = %m.source, "editorial research");
+    let topic = topics::NewTopic {
+        rubric,
+        question: m.question,
+        angle: m.angle,
+        options: vec![],
+        state,
+        facts: m.facts,
+        source: Some(m.source).filter(|s| !s.is_empty()),
+        title_id: m.title,
+    };
+    let mut tx = db.begin().await?;
+    topics::insert(&mut tx, topic).await?;
+    tx.commit().await?;
+    Ok(())
+}

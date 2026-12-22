@@ -70,38 +70,39 @@ export function useSendNote() {
   });
 }
 
-const topicsKey = [...key, 'topics'] as const;
+const topicsKey = (rubric: Rubric) => [...key, 'topics', rubric] as const;
 
-/** Темы «Мыслей вслух»: новые предлагает фоновая очередь, поэтому после просьбы ждём их опросом. */
-export function useTopics(waiting: boolean) {
+/** Запас тем рубрики: новые готовит фоновая очередь, поэтому после просьбы ждём их опросом. */
+export function useTopics(rubric: Rubric, waiting: boolean) {
   return useQuery({
-    queryKey: topicsKey,
-    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/topics', { signal })).data!,
+    queryKey: topicsKey(rubric),
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/topics', { signal, params: params(rubric) })).data!,
     refetchInterval: waiting ? 5000 : false,
   });
 }
 
-function useTopicsUpdate() {
+function useTopicsUpdate(rubric: Rubric) {
   const client = useQueryClient();
+  const queryKey = topicsKey(rubric);
   return async (data: EditorialTopic[]) => {
-    await client.cancelQueries({ queryKey: topicsKey });
-    client.setQueryData(topicsKey, data);
+    await client.cancelQueries({ queryKey });
+    client.setQueryData(queryKey, data);
   };
 }
 
-export function useMoreTopics() {
+export function useMoreTopics(rubric: Rubric) {
   return useMutation({
     ...mutation,
-    mutationFn: async () => (await adminApi.POST('/v1/admin/editorial/topics')).data!,
-    onSuccess: useTopicsUpdate(),
+    mutationFn: async () => (await adminApi.POST('/v1/admin/editorial/topics', { params: params(rubric) })).data!,
+    onSuccess: useTopicsUpdate(rubric),
   });
 }
 
-export function useDecideTopic() {
+export function useDecideTopic(rubric: Rubric) {
   return useMutation({
     ...mutation,
     mutationFn: async ({ id, approve }: { id: number; approve: boolean }) =>
-      (await adminApi.PUT('/v1/admin/editorial/topics/{id}', { params: { path: { id } }, body: { approve } })).data!,
-    onSuccess: useTopicsUpdate(),
+      (await adminApi.PUT('/v1/admin/editorial/topics/{id}', { params: { path: { id }, ...params(rubric) }, body: { approve } })).data!,
+    onSuccess: useTopicsUpdate(rubric),
   });
 }

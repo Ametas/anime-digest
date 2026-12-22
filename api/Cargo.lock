@@ -55,6 +55,7 @@ dependencies = [
  "image",
  "moka",
  "p256",
+ "percent-encoding",
  "redis",
  "reqwest",
  "ring",

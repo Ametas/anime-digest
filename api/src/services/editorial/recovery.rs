@@ -102,6 +102,10 @@ async fn close(conn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    sqlx::query("update hub.editorial_news set post_id=null where post_id=$1")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     // тема вернётся в следующий раз
     sqlx::query("update hub.editorial_topics set post_id=null where post_id=$1")
         .bind(id)

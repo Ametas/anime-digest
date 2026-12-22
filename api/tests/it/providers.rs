@@ -79,7 +79,12 @@ fn config(mock: &Mock, enabled: &str, extra: &[(&str, &str)]) -> ProvidersConfig
         .unwrap()
 }
 
-async fn registry(mock: &Mock, enabled: &str, extra: &[(&str, &str)], prefix: &str) -> Registry {
+pub async fn registry(
+    mock: &Mock,
+    enabled: &str,
+    extra: &[(&str, &str)],
+    prefix: &str,
+) -> Registry {
     Registry::build(config(mock, enabled, extra), redis().await, prefix).unwrap()
 }
 

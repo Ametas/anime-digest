@@ -1693,6 +1693,11 @@ export interface components {
              */
             titles: number;
         };
+        EditorialFact: {
+            fact: string;
+            /** @description Дословный отрывок источника, на котором держится факт. */
+            quote: string;
+        };
         EditorialGenerate: {
             /** Format: date */
             day?: string | null;
@@ -1737,7 +1742,7 @@ export interface components {
             test: boolean;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
@@ -1762,12 +1767,19 @@ export interface components {
         EditorialTopic: {
             /** @description О чём рассуждать: угол зрения для маскота. */
             angle: string;
+            /** @description Факты с цитатами; у «Мыслей вслух» их нет. */
+            facts: components["schemas"]["EditorialFact"][];
             /** Format: int64 */
             id: number;
             options: string[];
             question: string;
-            /** @description `proposed` — ждёт решения, `approved` — ждёт своего четверга. */
+            rubric: components["schemas"]["EditorialRubric"];
+            /** @description Статья, из которой взяты факты. */
+            source?: string | null;
+            /** @description `proposed` — ждёт решения, `approved` — ждёт своего дня. */
             state: string;
+            /** Format: int64 */
+            title_id?: number | null;
         };
         EditorialTopicVerdict: {
             approve: boolean;
@@ -4474,7 +4486,9 @@ export interface operations {
     };
     admin_editorial_topics: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4501,7 +4515,9 @@ export interface operations {
     };
     admin_editorial_topics_more: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4536,7 +4552,9 @@ export interface operations {
     };
     admin_editorial_topic: {
         parameters: {
-            query?: never;
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
             header?: never;
             path: {
                 id: number;

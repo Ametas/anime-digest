@@ -18,10 +18,16 @@ use super::*;
 pub enum EditorialRubric {
     #[default]
     Binge,
+    /// «Особенности тайтлов»: как это делали.
+    Details,
     /// «В фокусе недели».
     Focus,
     /// «За пределами популярного».
     Hidden,
+    /// «Аниме под микроскопом»: как это устроено.
+    Microscope,
+    /// Новость источника в пересказе маскота.
+    News,
     /// Свой пост владельца: в очередь попадает только из админки.
     Note,
     /// «Итоги и реакции»: ответ коллеги на «Мысли вслух» и результат опроса.
@@ -40,6 +46,8 @@ pub(super) struct Snapshot {
     pub author: Option<Mascot>,
     /// Тема, которую займёт боевой выпуск.
     pub topic: Option<i64>,
+    /// Новость, которую займёт боевой выпуск: источник и id записи.
+    pub news: Option<(String, i64)>,
 }
 
 impl Snapshot {
@@ -49,6 +57,7 @@ impl Snapshot {
             facts,
             author: None,
             topic: None,
+            news: None,
         }
     }
 }
@@ -73,6 +82,9 @@ impl EditorialRubric {
         Self::Note,
         Self::Thoughts,
         Self::Recap,
+        Self::News,
+        Self::Details,
+        Self::Microscope,
     ];
     pub(super) fn codes() -> Vec<&'static str> {
         Self::ALL.iter().map(|r| r.code()).collect()
@@ -82,6 +94,9 @@ impl EditorialRubric {
             Self::Binge => "binge",
             Self::Focus => "focus",
             Self::Hidden => "hidden",
+            Self::Details => "details",
+            Self::Microscope => "microscope",
+            Self::News => "news",
             Self::Note => "note",
             Self::Recap => "recap",
             Self::Thoughts => "thoughts",
@@ -93,6 +108,9 @@ impl EditorialRubric {
             Self::Binge => "Залпом",
             Self::Focus => "В фокусе недели",
             Self::Hidden => "За пределами популярного",
+            Self::Details => "Особенности тайтлов",
+            Self::Microscope => "Под микроскопом",
+            Self::News => "Новости",
             Self::Note => "Свой пост",
             Self::Recap => "Итоги и реакции",
             Self::Thoughts => "Мысли вслух",
@@ -103,18 +121,18 @@ impl EditorialRubric {
     pub(super) fn hours(self) -> (u32, u32) {
         match self {
             Self::Binge => (13, 16),
-            Self::Focus | Self::Hidden | Self::Recap | Self::Thoughts | Self::Weekend => (12, 19),
             // собирать нечего, «По расписанию» — вечером
             Self::Note => (19, 19),
+            Self::News => (11, 14),
+            _ => (12, 19),
         }
     }
     /// Необязательные действия модератора: `rewrite` — новая реплика, `reselect` — другой набор тайтлов на тот же день.
     pub(super) fn actions(self, facts: &serde_json::Value) -> &'static [&'static str] {
         match self {
             Self::Note if !note::retold(facts) => &[],
-            Self::Note => &["rewrite"],
-            Self::Binge | Self::Focus | Self::Recap | Self::Thoughts => &["rewrite"],
             Self::Hidden | Self::Weekend => &["rewrite", "reselect"],
+            _ => &["rewrite"],
         }
     }
     pub(super) async fn collect(
@@ -127,6 +145,8 @@ impl EditorialRubric {
             Self::Binge => binge::collect(conn, day, target).await,
             Self::Focus => focus::collect(conn, day).await,
             Self::Hidden => picks::hidden(conn, day, target).await,
+            Self::News => stories::collect_news(conn, day).await,
+            Self::Details | Self::Microscope => stories::collect(conn, self, target).await,
             Self::Note => Ok(None),
             Self::Recap => thoughts::collect_recap(conn, day, target).await,
             Self::Thoughts => thoughts::collect(conn, target).await,
@@ -144,6 +164,9 @@ impl EditorialRubric {
         match self {
             Self::Binge => binge::prepare(db, llm, bin, site, job).await,
             Self::Focus => focus::prepare(db, llm, bin, site, job).await,
+            Self::News | Self::Details | Self::Microscope => {
+                stories::prepare(db, llm, bin, site, job).await
+            }
             Self::Note => note::prepare(db, llm, bin, site, job).await,
             Self::Recap => thoughts::prepare_recap(db, llm, bin, job).await,
             Self::Thoughts => thoughts::prepare(db, llm, bin, job).await,
@@ -158,7 +181,9 @@ impl EditorialRubric {
         match self {
             Self::Binge => binge::recheck(conn, id).await,
             Self::Focus => focus::recheck(conn, id).await,
-            Self::Note => note::recheck(conn, id).await,
+            Self::News | Self::Details | Self::Microscope | Self::Note => {
+                titles::still_visible(conn, id).await
+            }
             // мнение не устаревает, итоги опроса закрыты
             Self::Recap | Self::Thoughts => Ok(Check::Valid),
             Self::Hidden | Self::Weekend => picks::recheck(conn, id).await,

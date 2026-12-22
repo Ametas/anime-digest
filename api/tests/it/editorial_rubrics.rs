@@ -336,33 +336,36 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
         vec![reply(IDEAS), reply("Извините, не могу."), reply(IDEAS)],
     );
     let llm = model(&db, &mock, "thoughts").await;
+    let offline = research(&mock).await;
     // ручной режим сам модель не тревожит, просьба владельца работает и в нём
-    propose_topics(&db, &llm).await.unwrap();
+    replenish(&db, &llm, &offline).await.unwrap();
     assert_eq!(mock.seen().len(), 0);
-    want_topics(&db, "admin").await.unwrap();
-    propose_topics(&db, &llm).await.unwrap();
-    let list = topics(&db).await.unwrap();
+    want_topics(&db, EditorialRubric::Thoughts, "admin")
+        .await
+        .unwrap();
+    replenish(&db, &llm, &offline).await.unwrap();
+    let list = topics(&db, EditorialRubric::Thoughts).await.unwrap();
     assert_eq!(list.len(), 3);
     assert_eq!(events(&db, "editorial.topic").await, 3);
     assert!(decide_topic(&db, "admin", list[1].id, true).await.unwrap());
     assert!(!decide_topic(&db, "admin", list[1].id, true).await.unwrap());
     assert!(decide_topic(&db, "admin", list[0].id, false).await.unwrap());
     assert!(!decide_topic(&db, "admin", list[0].id, true).await.unwrap());
-    let left = topics(&db).await.unwrap();
+    let left = topics(&db, EditorialRubric::Thoughts).await.unwrap();
     assert_eq!(
         left.iter().map(|t| t.id).collect::<Vec<_>>(),
         [list[1].id, list[2].id]
     );
     // запас меньше трёх: автосбор просит замену, но не чаще срока и без повторов
     schedule(&db, "thoughts", "moderated").await;
-    propose_topics(&db, &llm).await.unwrap();
+    replenish(&db, &llm, &offline).await.unwrap();
     assert_eq!(mock.seen().len(), 1);
     for _ in 0..2 {
         sqlx::query("update hub.editorial_rubrics set topics_after=now()")
             .execute(&db)
             .await
             .unwrap();
-        propose_topics(&db, &llm).await.unwrap();
+        replenish(&db, &llm, &offline).await.unwrap();
     }
     assert_eq!(mock.seen().len(), 3);
     assert!(
@@ -371,7 +374,10 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
             .contains("Опенинг: смотреть или мотать? (отклонено)")
     );
     // единственная просимая тема — повтор отклонённой, поэтому ничего не добавилось
-    assert_eq!(topics(&db).await.unwrap().len(), 2);
+    assert_eq!(
+        topics(&db, EditorialRubric::Thoughts).await.unwrap().len(),
+        2
+    );
 }
 
 /// Доводит «Мысли вслух» до публикации в режиме без одобрения, возвращает id выпуска.
@@ -420,7 +426,12 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
 async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db: PgPool) {
     let id = publish_thought(&db, Some(41)).await;
     assert_eq!(notices(&db).await, ["auto"]);
-    assert!(topics(&db).await.unwrap().is_empty());
+    assert!(
+        topics(&db, EditorialRubric::Thoughts)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     // итоги ждут голосов: сначала бота просят закрыть опрос
     let mock = Mock::start().await;
     mock.on("POST /v1/chat/completions", vec![reply("Коллега снова поёт под дверью, а большинство его в этом поддержало. Ладно, сдаюсь: опенинг не враг.")]);
@@ -530,7 +541,10 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
         .await
         .unwrap();
     refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
-    assert_eq!(topics(&db).await.unwrap()[0].id, id);
+    assert_eq!(
+        topics(&db, EditorialRubric::Thoughts).await.unwrap()[0].id,
+        id
+    );
 }
 
 #[sqlx::test]
@@ -549,11 +563,289 @@ async fn a_thought_without_the_model_fails_and_a_lost_poll_is_reported(db: PgPoo
     prepare(&db).await;
     assert!(poll(&db).await.is_none());
     assert_eq!(notices(&db).await, ["voice"]);
-    assert_eq!(topics(&db).await.unwrap().len(), 1);
+    assert_eq!(
+        topics(&db, EditorialRubric::Thoughts).await.unwrap().len(),
+        1
+    );
     sqlx::query("delete from hub.editorial_topics")
         .execute(&db)
         .await
         .unwrap();
     publish_thought(&db, Some(0)).await;
     assert_eq!(notices(&db).await, ["voice", "auto", "poll"]);
+}
+
+/// Источники фактов на фальшивом сервере: Shikimori и Википедия.
+async fn research(mock: &Mock) -> Research {
+    let prefix = format!("research-{}:", uuid::Uuid::new_v4());
+    let sources = super::providers::registry(mock, "shikimori", &[], &prefix).await;
+    Research::new(
+        Wikipedia::new(None, Some(mock.url.clone())).unwrap(),
+        sources,
+    )
+}
+/// Статья: вступление, сюжет и раздел о производстве с тремя фактами.
+fn article(title: &str) -> Reply {
+    let facts = "The series was made in about 6 months by a small team. The final script was written after episode 7 aired. \
+        The composer recorded the piano with a microphone inside it. ";
+    let text = format!(
+        "Lead about it.\n\n== Plot ==\nSecret ending.\n\n== Production ==\n{}",
+        facts.repeat(8)
+    );
+    let url = format!("https://en.wikipedia.org/wiki/{}", title.replace(' ', "_"));
+    Reply::json(
+        &serde_json::json!({"query":{"pages":[{"title":title,"extract":text,"canonicalurl":url}]}})
+            .to_string(),
+    )
+}
+const FACTS: &str = r#"[{"fact":"Сериал сделали примерно за 6 месяцев.","quote":"The series was made in about 6 months"},
+{"fact":"Сценарий финала дописывали после показа 7 серии.","quote":"The final script was written after episode 7 aired."},
+{"fact":"Композитор записывал пианино микрофоном внутри корпуса.","quote":"recorded the piano with a microphone inside it"},
+{"fact":"Сериал окупился за 3 дня.","quote":"The series paid off in 3 days"}]"#;
+const STORY: &str = "Финал писали на бегу\n\nСериал сделали за 6 месяцев, а сценарий последней серии дописывали, когда показ уже шёл. Я бы на их месте не спала.\n\nЗато теперь понятно, откуда это напряжение.";
+
+#[sqlx::test]
+async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
+    let ids = shelf(&db, "drama", 500..501, 8.0, 9000).await;
+    shelf(&db, "drama", 600..604, 6.0, 1).await;
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id) select id,'shikimori',shikimori_id::text from catalog.titles")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mock = Mock::start().await;
+    mock.on("POST /api/graphql", vec![Reply::json(r#"{"data":{"animes":[{"externalLinks":[{"kind":"official_site","url":"https://x.example"},
+        {"kind":"wikipedia","url":"https://ja.wikipedia.org/wiki/X"},{"kind":"wikipedia","url":"https://en.wikipedia.org/wiki/Pick_500"}]}]}}"#)]);
+    mock.on("GET /w/api.php", vec![article("Pick 500")]);
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(FACTS), reply(STORY)],
+    );
+    let llm = model(&db, &mock, "details").await;
+    let sources = research(&mock).await;
+    want_topics(&db, EditorialRubric::Details, "admin")
+        .await
+        .unwrap();
+    replenish(&db, &llm, &sources).await.unwrap();
+    let list = topics(&db, EditorialRubric::Details).await.unwrap();
+    assert_eq!(list.len(), 1, "{list:?}");
+    // придуманный факт без цитаты в статье отброшен, одобрять тайтл заранее не нужно
+    assert_eq!(
+        (list[0].facts.len(), list[0].state.as_str()),
+        (3, "approved")
+    );
+    assert_eq!(list[0].title_id, Some(ids[0]));
+    assert_eq!(events(&db, "editorial.topic").await, 0);
+    let first = &mock
+        .seen()
+        .into_iter()
+        .find(|s| s.path == "/v1/chat/completions")
+        .unwrap()
+        .body;
+    assert!(first.contains("microphone inside") && !first.contains("Secret ending"));
+
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    generate(&db, EditorialRubric::Details, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(
+        prepare_one(
+            &db,
+            &llm,
+            crate::common::COVER,
+            Some("https://site.example")
+        )
+        .await
+        .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(
+        t.markdown
+            .contains("**Финал писали на бегу**\n\nСериал сделали за 6 месяцев"),
+        "{}",
+        t.markdown
+    );
+    // в посте одна ссылка — на наш сайт; источник и цитаты видит только модератор
+    assert_eq!(t.markdown.matches("https://").count(), 1);
+    let proof = t.evidence.unwrap();
+    assert!(
+        proof.contains("https://en.wikipedia.org/wiki/Pick_500")
+            && proof.contains("«recorded the piano")
+    );
+    // пишущая модель видит факты, но не чужие формулировки
+    let last = mock.seen().last().unwrap().body.clone();
+    assert!(last.contains("микрофоном внутри") && !last.contains("microphone"));
+    assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+    assert!(send(&db, req("publish", t.id, 1, 7)).await);
+    assert_eq!(poll(&db).await.unwrap().evidence, None);
+}
+
+#[sqlx::test]
+async fn microscope_topics_reach_the_owner_only_with_facts(db: PgPool) {
+    let ideas = r#"[{"article":"Nowhere","question":"Тема без статьи совсем?","angle":"Нет статьи."},
+        {"article":"Eyecatch","question":"Заставка посреди серии?","angle":"Плохие источники."},
+        {"article":"Limited animation","question":"Почему кадров так мало?","angle":"Экономия как стиль."}]"#;
+    let mock = Mock::start().await;
+    let page =
+        |v: serde_json::Value| Reply::json(&serde_json::json!({"query":{"pages":[v]}}).to_string());
+    mock.on("GET /w/api.php", vec![
+        page(serde_json::json!({"missing":true})),
+        page(serde_json::json!({"extract":"x".repeat(3000),"templates":[{"title":"Template:More citations needed"}]})),
+        article("Limited animation"),
+    ]);
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(ideas), reply(FACTS), reply(STORY)],
+    );
+    let llm = model(&db, &mock, "microscope").await;
+    want_topics(&db, EditorialRubric::Microscope, "admin")
+        .await
+        .unwrap();
+    replenish(&db, &llm, &research(&mock).await).await.unwrap();
+    let list = topics(&db, EditorialRubric::Microscope).await.unwrap();
+    assert_eq!(list.len(), 1, "{list:?}");
+    assert_eq!(
+        (list[0].question.as_str(), list[0].state.as_str()),
+        ("Почему кадров так мало?", "proposed")
+    );
+    assert_eq!(events(&db, "editorial.topic").await, 1);
+    assert!(
+        topics(&db, EditorialRubric::Thoughts)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // неодобренная тема в боевой выпуск не идёт
+    let live = || EditorialGenerate {
+        test: false,
+        day: None,
+    };
+    assert!(
+        generate(
+            &db,
+            EditorialRubric::Microscope,
+            "admin",
+            live(),
+            Some(CHANNEL)
+        )
+        .await
+        .is_err()
+    );
+    assert!(decide_topic(&db, "admin", list[0].id, true).await.unwrap());
+    generate(
+        &db,
+        EditorialRubric::Microscope,
+        "admin",
+        live(),
+        Some(CHANNEL),
+    )
+    .await
+    .unwrap();
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(!t.markdown.contains("https://") && t.evidence.is_some());
+}
+
+#[sqlx::test]
+async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
+    use anime_api::jobs::catalog::sync_news;
+    let fresh = |hours: i64| (Utc::now() - Duration::hours(hours)).to_rfc3339();
+    let item = |id: i64, anime: i64, tag: &str, at: String| {
+        serde_json::json!({"id":id,"topic_title":format!("Анонс {id}"),"linked_type":"Anime","linked_id":anime,
+        "comments_count":3,"tags":["аниме",tag],"created_at":at,"body":format!("Сериал «Pick {anime}» получит [b]второй сезон[/b]. Премьера запланирована на июль 2027 года, студия OLM.")})
+    };
+    shelf(&db, "action", 1..11, 8.0, 1).await;
+    shelf(&db, "action", 21..24, 8.0, 9000).await;
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id) select id,'shikimori',shikimori_id::text from catalog.titles")
+        .execute(&db)
+        .await
+        .unwrap();
+    let news = serde_json::json!([
+        item(1, 1, "анонс", fresh(1)),       // тайтл малоизвестен
+        item(2, 23, "трейлер", fresh(1)),    // просто трейлер
+        item(3, 23, "анонс", fresh(24 * 9)), // уже не новость
+        item(4, 22, "продолжение", fresh(2)),
+        item(5, 22, "премьера", fresh(1)), // тот же тайтл
+        item(6, 21, "анонс", fresh(3)),
+        item(7, 23, "анонс", fresh(3)),
+    ]);
+    let mock = Mock::start().await;
+    mock.on("GET /api/topics", vec![Reply::json(&news.to_string())]);
+    let sources = super::providers::registry(
+        &mock,
+        "shikimori",
+        &[],
+        &format!("news-{}:", uuid::Uuid::new_v4()),
+    )
+    .await;
+    assert_eq!(sync_news(&db, &sources).await.unwrap(), 7);
+    sync_news(&db, &sources).await.unwrap();
+    let facts = r#"[{"fact":"Сериал получит второй сезон.","quote":"получит второй сезон"},{"fact":"Премьера ожидается в июле 2027 года.","quote":"Премьера запланирована на июль 2027 года"}]"#;
+    let text = "Второй сезон объявлен\n\nПродолжение обещают показать в июле 2027 года. Я уже отметила дату и советую вам сделать то же самое.\n\nЖдать недолго, если не считать дни.";
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(facts), reply(text), reply(facts), reply(text)],
+    );
+    let llm = model(&db, &mock, "news").await;
+    schedule(&db, "news", "moderated").await;
+    let today = (Utc::now() + Duration::hours(3)).date_naive();
+    let monday = today - Duration::days(today.weekday().num_days_from_monday().into());
+    let others: Vec<_> = (0..7)
+        .map(|n| monday + Duration::days(n))
+        .filter(|d| *d != today)
+        .collect();
+    let mut taken = vec![];
+    for (round, other) in others.into_iter().take(3).enumerate() {
+        refresh(&db, Some(CHANNEL), at(11)).await.unwrap();
+        let made = prepare_one(
+            &db,
+            &llm,
+            crate::common::COVER,
+            Some("https://site.example"),
+        )
+        .await
+        .unwrap();
+        // третья новость за неделю сама уже не соберётся
+        assert_eq!(made, round < 2, "{round}");
+        if !made {
+            break;
+        }
+        let t = poll(&db).await.unwrap();
+        assert!(
+            t.markdown.contains("**Второй сезон объявлен**"),
+            "{}",
+            t.markdown
+        );
+        assert_eq!(t.markdown.matches("https://").count(), 1);
+        assert!(
+            t.evidence
+                .unwrap()
+                .contains("«Премьера запланирована на июль 2027 года»")
+        );
+        let news: i64 = sqlx::query_scalar("select id from hub.editorial_news where post_id=$1")
+            .bind(t.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        taken.push(news);
+        assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
+        assert!(send(&db, req("publish", t.id, 1, 7)).await);
+        assert_eq!(poll(&db).await.unwrap().evidence, None);
+        assert!(send(&db, req("publishing", t.id, 1, 70)).await);
+        // выпуск вышел в другой день той же недели
+        sqlx::query("update hub.editorial_posts set day=$2 where id=$1")
+            .bind(t.id)
+            .bind(other)
+            .execute(&db)
+            .await
+            .unwrap();
+        schedule(&db, "news", "moderated").await;
+    }
+    assert_eq!(taken, [7, 5]);
 }

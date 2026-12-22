@@ -15,6 +15,8 @@ pub(super) struct Kit {
     pub bin: &'static str,
     /// Публичный адрес сайта для ссылок (`https://host`), если известен.
     pub site: Option<String>,
+    /// Источники фактов; у дайджеста их нет.
+    pub research: Option<super::editorial::Research>,
 }
 
 impl Kit {
@@ -22,6 +24,7 @@ impl Kit {
         Self {
             bin: "digest-cover",
             site,
+            research: None,
         }
     }
 }

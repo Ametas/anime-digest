@@ -9,6 +9,9 @@ const NONE = '__none__';
 // Дни по ISO: 1 — понедельник. 2024-01-01 — понедельник, подпись дня берём из даты через `Intl`.
 const WEEK = [1, 2, 3, 4, 5, 6, 7].map((iso) => ({ iso, date: `2024-01-0${iso}` }));
 
+/** Рубрики, которые целиком пишет модель. */
+const written: Rubric[] = ['thoughts', 'recap', 'news', 'details', 'microscope'];
+
 /** Дни недели, в которые автосбор ищет материал. Последний день снять нельзя: для остановки есть ручной режим. */
 function Weekdays({ value, onChange }: { value: number[]; onChange: (next: number[]) => void }) {
   const { t } = useTranslation('admin');
@@ -40,7 +43,7 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
   // свой пост не собирается сам: расписание к нему не относится
   const scheduled = data.rubric !== 'note';
   // рассуждения целиком пишет модель, шаблона у них нет
-  const modelHint = data.rubric === 'thoughts' || data.rubric === 'recap' ? 'editorial.topics.modelHint'
+  const modelHint = written.includes(data.rubric) ? 'editorial.topics.modelHint'
     : scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint';
   return (
     <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>

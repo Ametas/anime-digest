@@ -106,6 +106,18 @@ struct Filter<'a> {
     limit: i64,
 }
 
+/// Продолжение или побочный тайтл франшизы (тайтл — `t`).
+macro_rules! sequel {
+    () => {
+        "exists(select from catalog.franchise_titles own
+           left join catalog.franchise_titles other on other.franchise_id=own.franchise_id and other.title_id<>own.title_id
+           left join catalog.titles o on o.id=other.title_id
+           where own.title_id=t.id and (own.side_story is true
+             or (o.media_type='anime' and other.side_story is not true and (o.aired_on,o.id)<(t.aired_on,t.id))))"
+    };
+}
+pub(super) use sequel;
+
 // Начало истории (не продолжение и не побочный тайтл), один тайтл на франшизу, с постером и описанием.
 // Дешёвые условия — первым шагом (`fit`): иначе жанры и франшизы проверяются по всему каталогу.
 // Для боевого выпуска не повторяем то, что уже выходило в любой рубрике.
@@ -133,11 +145,9 @@ async fn select(
            where x.title_id=t.id and g.code=any($1)))
       and not exists(select from catalog.title_genres x join catalog.genres g on g.id=x.genre_id
            where x.title_id=t.id and g.code=any($2))
-      and not exists(select from catalog.franchise_titles own
-           left join catalog.franchise_titles other on other.franchise_id=own.franchise_id and other.title_id<>own.title_id
-           left join catalog.titles o on o.id=other.title_id
-           where own.title_id=t.id and (own.side_story is true
-             or (o.media_type='anime' and other.side_story is not true and (o.aired_on,o.id)<(t.aired_on,t.id))))
+      and not ",
+        sequel!(),
+        "
       order by md5($7||t.id) limit $9"
     ))
     .bind(f.any)
@@ -274,6 +284,7 @@ pub(super) async fn prepare(
         rich,
         generated: remark.is_some(),
         remark,
+        facts: None,
     })
 }
 

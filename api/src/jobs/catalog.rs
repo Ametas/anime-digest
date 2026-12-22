@@ -11,7 +11,9 @@
 //! Запись идемпотентна, прогоны безопасны при нескольких воркерах (блокировки по идентификаторам внутри приёма, `ON CONFLICT`).
 
 mod dub_history;
+mod news;
 pub use dub_history::sync_dub_history;
+pub use news::sync_news;
 
 use anyhow::Result;
 use sqlx::PgPool;

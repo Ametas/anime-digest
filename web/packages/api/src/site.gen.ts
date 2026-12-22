@@ -2672,7 +2672,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "focus" | "hidden" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
@@ -2681,6 +2681,8 @@ export interface components {
             /** @description Выйдет сам: кнопка «По расписанию» не нужна. */
             auto: boolean;
             cover_base64: string;
+            /** @description Факты с цитатами для модератора: отдельное сообщение под превью, в канал не идёт. */
+            evidence?: string | null;
             /** Format: int64 */
             id: number;
             markdown: string;

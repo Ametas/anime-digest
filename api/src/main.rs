@@ -62,11 +62,14 @@ async fn main() -> Result<()> {
     if resumed > 0 {
         tracing::info!(runs = resumed, "resumed tag batch runs");
     }
+    let site = config.web.site_url.clone();
+    let wiki = anime_api::services::editorial::Wikipedia::new(site.as_deref(), None)?;
     tokio::spawn(anime_api::services::editorial::run(
         db.clone(),
         llm.clone(),
         anime_api::services::editorial::channel(&config),
-        config.web.site_url.clone(),
+        site,
+        anime_api::services::editorial::Research::new(wiki, providers.clone()),
     ));
     tokio::spawn(anime_api::services::channel_digest::run(
         db.clone(),
