@@ -1593,3 +1593,118 @@ async fn shikimori_franchise_separates_the_main_story_by_sequel_chain_from_recap
         .unwrap();
     assert!(fr2.main.is_none() && fr2.members.len() == 6);
 }
+
+#[sqlx::test]
+async fn dub_history_fills_only_missing_episodes_and_unlocks_editorial(db: sqlx::PgPool) {
+    use anime_api::{
+        jobs::catalog::sync_dub_history,
+        services::editorial::{EditorialGenerate, EditorialRubric, generate},
+    };
+    use chrono::{Duration as Days, Utc};
+    let mock = Mock::start().await;
+    let now = Utc::now();
+    let data = serde_json::json!({"id":9600,"episodes":[
+        {"ordinal":1,"published_at":now-Days::days(10)},
+        {"ordinal":1,"published_at":now-Days::days(9)},
+        {"ordinal":2,"published_at":now-Days::days(5)},
+        {"ordinal":3,"published_at":now-Days::days(3)},
+        {"ordinal":1.5,"published_at":now},
+        {"ordinal":4,"published_at":now},
+        {"ordinal":2,"published_at":now-Days::days(500)}
+    ]});
+    let path = "GET /anime/releases/9600";
+    mock.on(path, vec![Reply::json(&data.to_string())]);
+    let reg = registry(&mock, "anilibria", &[], &prefix()).await;
+    sqlx::query("insert into catalog.titles (shikimori_id,name_orig,release_status,episodes_total,synced_at,is_hidden,aired_on)
+        values (100,'Binge','released',3,now(),false,null),(101,'Hidden','released',3,now(),true,current_date)")
+        .execute(&db).await.unwrap();
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id)
+        select id,'anilibria',(shikimori_id+9500)::text from catalog.titles where shikimori_id in (100,101)")
+        .execute(&db).await.unwrap();
+    sqlx::query("insert into catalog.schedule_events(title_id,provider,kind,episode,at)
+        select id,'anilibria','dub_ru',3,now()-interval '1 day' from catalog.titles where shikimori_id=100")
+        .execute(&db).await.unwrap();
+    let (a, b) = tokio::join!(sync_dub_history(&db, &reg), sync_dub_history(&db, &reg));
+    assert_eq!(a.unwrap() + b.unwrap(), 2);
+    assert_eq!(mock.seen().len(), 1);
+    assert_eq!(mock.count(path), 1);
+    assert_eq!(
+        mock.seen()[0].query.replace("%2C", ","),
+        "include=id,episodes.ordinal,episodes.published_at"
+    );
+    let ages: Vec<i32> = sqlx::query_scalar(
+        "select extract(day from now()-at)::int from catalog.schedule_events
+         where provider='anilibria' order by episode",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(ages, [10, 5, 1]);
+    sqlx::query("update catalog.title_external_ids set dub_history_after=null")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(sync_dub_history(&db, &reg).await.unwrap(), 0);
+    assert_eq!(mock.seen().len(), 1);
+    generate(
+        &db,
+        EditorialRubric::Binge,
+        "test",
+        EditorialGenerate {
+            test: false,
+            day: None,
+        },
+        Some(-123),
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test]
+async fn dub_history_retries_incomplete_seasons_without_guessing(db: sqlx::PgPool) {
+    use anime_api::jobs::catalog::sync_dub_history;
+    let mock = Mock::start().await;
+    let path = "GET /anime/releases/9700";
+    mock.on(
+        path,
+        vec![
+            Reply::status(503),
+            Reply::json(r#"{"id":9701,"episodes":[]}"#),
+            Reply::json(
+                &serde_json::json!({"id":9700,"episodes":[
+                    {"ordinal":1,"published_at":chrono::Utc::now()+chrono::Duration::days(1)},
+                    {"ordinal":2,"published_at":"invalid"},
+                    {"ordinal":3,"published_at":chrono::Utc::now()}
+                ]})
+                .to_string(),
+            ),
+        ],
+    );
+    let reg = registry(
+        &mock,
+        "anilibria",
+        &[("PROVIDER_BREAKER_FAILURES", "10")],
+        &prefix(),
+    )
+    .await;
+    sqlx::query("insert into catalog.titles(shikimori_id,name_orig,release_status,episodes_total,synced_at,aired_on)
+        values(200,'Incomplete','released',3,now(),current_date)").execute(&db).await.unwrap();
+    sqlx::query(
+        "insert into catalog.title_external_ids(title_id,provider,external_id)
+        select id,'anilibria','9700' from catalog.titles where shikimori_id=200",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (i, expected) in [0, 0, 1].into_iter().enumerate() {
+        sqlx::query(
+            "update catalog.title_external_ids set dub_history_after=now()-interval '1 minute'",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        assert_eq!(sync_dub_history(&db, &reg).await.unwrap(), expected);
+        assert_eq!(sync_dub_history(&db, &reg).await.unwrap(), 0);
+        assert_eq!(mock.count(path), i + 1);
+    }
+}
