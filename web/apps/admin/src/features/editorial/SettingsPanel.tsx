@@ -1,7 +1,7 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, Field, FormGrid, Panel, Select, Switch, toast } from '@anime-hub/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import styles from './Editorial.module.css';
 import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
 
@@ -33,13 +33,15 @@ function Weekdays({ value, onChange }: { value: number[]; onChange: (next: numbe
 }
 
 /** Настройки редакции: режим автосбора, модель и автор (шаблон и маскот дня — пустые значения), подсказка модели. */
-export function SettingsPanel({ data }: { data: EditorialStatus }) {
+export function SettingsPanel({ data, onDirty }: { data: EditorialStatus; /** Есть ли несохранённые правки: сборка берёт только сохранённое. */ onDirty?: (dirty: boolean) => void }) {
   const busy = useEditorialBusy();
   const { t } = useTranslation('admin');
   const save = useSaveEditorial(data.rubric);
   const [changes, setDraft] = useState<Partial<EditorialSettings>>({});
   const draft = { ...data.settings, ...changes };
   const patch = (next: Partial<EditorialSettings>) => setDraft((d) => ({ ...d, ...next }));
+  const dirty = (Object.keys(changes) as (keyof EditorialSettings)[]).some((k) => JSON.stringify(changes[k]) !== JSON.stringify(data.settings[k]));
+  useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   // свой пост не собирается сам: расписание к нему не относится
   const scheduled = data.rubric !== 'note';
   // рассуждения целиком пишет модель, шаблона у них нет
@@ -76,7 +78,7 @@ export function SettingsPanel({ data }: { data: EditorialStatus }) {
 }
 
 /** Запуск сборки: тест (без публикации) или реальный черновик с модерацией в Telegram. */
-export function GeneratePanel({ rubric }: { rubric: Rubric }) {
+export function GeneratePanel({ rubric, model, unsaved = false }: { rubric: Rubric; /** Модель из сохранённых настроек. */ model: string | null; unsaved?: boolean }) {
   const busy = useEditorialBusy();
   const { t } = useTranslation('admin');
   const run = useGenerateEditorial(rubric);
@@ -105,6 +107,8 @@ export function GeneratePanel({ rubric }: { rubric: Rubric }) {
         <span>{t('editorial.generate.testLabel')}</span>
       </div>
       <p className={styles.hint} role="status">{t(test ? 'editorial.generate.testHint' : 'editorial.generate.draftHint')}{test && rubric === 'binge' && ` ${t('editorial.generate.exampleHint')}`}</p>
+      <p className={model ? styles.hint : styles.warn}>{model ? t('editorial.generate.model', { model }) : t(written.includes(rubric) ? 'editorial.generate.needModel' : 'editorial.generate.noModel')}</p>
+      {unsaved && <p className={styles.warn} role="status">{t('editorial.generate.unsaved')}</p>}
       {conflict && <p className={styles.warn} role="alert">{t(`editorial.generate.${conflict}`)}</p>}
       {!test && !conflict && <p className={styles.warn} role="alert">{t('editorial.generate.todayOnly')}</p>}
     </Panel>

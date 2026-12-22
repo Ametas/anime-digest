@@ -23,6 +23,8 @@ export function useEditorial(rubric: Rubric) {
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial', { signal, params: params(rubric) })).data!,
     refetchInterval: ({ state }) => {
       const current = state.data;
+      // пока пишет модель, показываем, сколько ждём
+      if (current?.posts.some((p) => p.state === 'preparing')) return 2000;
       if (current?.posts.some((p) => states[p.state]?.poll === 'processing')) return 5000;
       if (current?.posts.some((p) => states[p.state]?.poll === 'moderation')) return 30_000;
       return current && current.settings.mode !== 'manual' ? 300_000 : false;

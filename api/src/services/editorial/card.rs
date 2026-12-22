@@ -77,7 +77,10 @@ impl Title {
         [
             self.genres.join(", "),
             volume.join(" · "),
-            self.minutes().map(duration).unwrap_or_default(),
+            // длительность серии в каталоге средняя, поэтому время примерное
+            self.minutes()
+                .map(|m| format!("≈ {}", duration(m)))
+                .unwrap_or_default(),
             self.score
                 .filter(|s| *s > 0.0)
                 .map(|s| format!("★ {s:.1}"))
@@ -105,12 +108,12 @@ mod tests {
             rich,
             "<table bordered>\
 <tr><td colspan=\"4\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
-<tr><td align=\"center\">Драма, Фантастика</td><td align=\"center\">12 эп.</td><td align=\"center\">4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
+<tr><td align=\"center\">Драма, Фантастика</td><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
 <tr><td colspan=\"4\" align=\"left\">Учёный шлёт письма в прошлое.</td></tr></table>"
         );
         assert_eq!(
             plain,
-            "Врата <Штейна> & \"Ко\"\nДрама, Фантастика · 12 эп. · 4 ч 36 мин · ★ 8.4\nУчёный шлёт письма в прошлое."
+            "Врата <Штейна> & \"Ко\"\nДрама, Фантастика · 12 эп. · ≈ 4 ч 36 мин · ★ 8.4\nУчёный шлёт письма в прошлое."
         );
     }
 
@@ -129,12 +132,12 @@ mod tests {
         );
         t.kind = Some("movie".into());
         (t.duration, t.episodes) = (Some(120), Some(1));
-        assert_eq!(t.cells(true), ["2011 · фильм", "2 ч"]);
+        assert_eq!(t.cells(true), ["2011 · фильм", "≈ 2 ч"]);
         // снимок, сохранённый до новых полей, по-прежнему читается
         let old: Title =
             serde_json::from_str(r#"{"id":1,"name":"Т","episodes":3,"duration":24,"poster":null}"#)
                 .unwrap();
-        assert_eq!(old.cells(true), ["3 эп.", "1 ч 12 мин"]);
+        assert_eq!(old.cells(true), ["3 эп.", "≈ 1 ч 12 мин"]);
     }
 
     #[test]

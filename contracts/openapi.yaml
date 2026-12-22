@@ -8946,6 +8946,12 @@ components:
         day:
           type: string
           format: date
+        elapsed:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Сколько секунд идёт подготовка; пусто — не готовится.
         generated:
           type: boolean
           description: Текст написала модель, а не шаблон.

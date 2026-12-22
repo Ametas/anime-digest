@@ -123,7 +123,7 @@ async fn hidden_gems_are_well_rated_but_not_popular(db: PgPool) {
     assert!(shown(&t, &popular).is_empty() && shown(&t, &unknown).is_empty());
     assert!(
         t.markdown
-            .contains("<td align=\"center\">2010 · 12 эп.</td><td align=\"center\">4 ч 48 мин</td><td align=\"center\">★ 7.5</td>")
+            .contains("<td align=\"center\">2010 · 12 эп.</td><td align=\"center\">≈ 4 ч 48 мин</td><td align=\"center\">★ 7.5</td>")
     );
 }
 
@@ -995,7 +995,20 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
             .posts
     };
     let queued = posts().await.remove(0);
-    assert!(queued.removable && queued.state == EditorialState::Queued);
+    assert!(queued.removable && queued.state == EditorialState::Queued && queued.elapsed.is_none());
+    sqlx::query(
+        "update hub.editorial_versions set state='preparing',started_at=now()-interval '7 seconds'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(
+        posts()
+            .await
+            .remove(0)
+            .elapsed
+            .is_some_and(|s| (7..60).contains(&s))
+    );
     // чужая рубрика и чужая версия не подходят
     for (rubric, revision) in [(EditorialRubric::Binge, 1), (hidden, 2)] {
         let err = withdraw(&db, "admin", rubric, queued.id, revision)
