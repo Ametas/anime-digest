@@ -602,6 +602,9 @@ const FACTS: &str = r#"[{"fact":"Сериал сделали примерно з
 {"fact":"Сценарий финала дописывали после показа 7 серии.","quote":"The final script was written after episode 7 aired."},
 {"fact":"Композитор записывал пианино микрофоном внутри корпуса.","quote":"recorded the piano with a microphone inside it"},
 {"fact":"Сериал окупился за 3 дня.","quote":"The series paid off in 3 days"}]"#;
+/// Выбор редактора: история из фактов 2 и 1.
+const PITCH: &str =
+    r#"[{"facts":[2,1],"hook":"Финал дописывали, когда показ уже шёл.","score":5}]"#;
 const STORY: &str = "Финал писали на бегу\n\nСериал сделали за 6 месяцев, а сценарий последней серии дописывали, когда показ уже шёл. Я бы на их месте не спала.\n\nЗато теперь понятно, откуда это напряжение.";
 
 #[sqlx::test]
@@ -618,7 +621,7 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     mock.on("GET /w/api.php", vec![article("Pick 500")]);
     mock.on(
         "POST /v1/chat/completions",
-        vec![reply(FACTS), reply(STORY)],
+        vec![reply(FACTS), reply(PITCH), reply(STORY)],
     );
     let llm = model(&db, &mock, "details").await;
     let sources = research(&mock).await;
@@ -628,10 +631,10 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     replenish(&db, &llm, &sources).await.unwrap();
     let list = topics(&db, EditorialRubric::Details).await.unwrap();
     assert_eq!(list.len(), 1, "{list:?}");
-    // придуманный факт без цитаты в статье отброшен, одобрять тайтл заранее не нужно
+    // придуманный факт без цитаты отброшен, из остальных редактор взял историю; одобрять тайтл заранее не нужно
     assert_eq!(
         (list[0].facts.len(), list[0].state.as_str()),
-        (3, "approved")
+        (2, "approved")
     );
     assert_eq!(list[0].title_id, Some(ids[0]));
     assert_eq!(events(&db, "editorial.topic").await, 0);
@@ -681,11 +684,13 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
     let proof = t.evidence.unwrap();
     assert!(
         proof.contains("https://en.wikipedia.org/wiki/Pick_500")
-            && proof.contains("«recorded the piano")
+            && proof.contains("«The final script was written")
+            && !proof.contains("piano")
     );
     // пишущая модель видит факты, но не чужие формулировки
     let last = mock.seen().last().unwrap().body.clone();
-    assert!(last.contains("микрофоном внутри") && !last.contains("microphone"));
+    assert!(last.contains("В чём соль: Финал дописывали") && last.contains("показа 7 серии"));
+    assert!(!last.contains("episode 7 aired") && !last.contains("микрофоном"));
     assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
     assert!(send(&db, req("publish", t.id, 1, 7)).await);
     assert_eq!(poll(&db).await.unwrap().evidence, None);
@@ -706,7 +711,7 @@ async fn microscope_topics_reach_the_owner_only_with_facts(db: PgPool) {
     ]);
     mock.on(
         "POST /v1/chat/completions",
-        vec![reply(ideas), reply(FACTS), reply(STORY)],
+        vec![reply(ideas), reply(FACTS), reply(PITCH), reply(STORY)],
     );
     let llm = model(&db, &mock, "microscope").await;
     want_topics(&db, EditorialRubric::Microscope, "admin")
@@ -1162,4 +1167,29 @@ async fn a_fruitless_search_is_explained(db: PgPool) {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "conflict");
+}
+
+/// Статья с одними титрами темы не даёт: редактор не нашёл истории.
+#[sqlx::test]
+async fn credits_do_not_become_a_story(db: PgPool) {
+    let details = EditorialRubric::Details;
+    shelf(&db, "drama", 500..501, 8.0, 9000).await;
+    shelf(&db, "drama", 600..605, 6.0, 1).await;
+    sqlx::query("insert into catalog.title_external_ids(title_id,provider,external_id) select id,'shikimori',shikimori_id::text from catalog.titles")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mock = Mock::start().await;
+    mock.on("POST /api/graphql", vec![Reply::json(r#"{"data":{"animes":[{"externalLinks":[{"kind":"wikipedia","url":"https://en.wikipedia.org/wiki/X"}]}]}}"#)]);
+    mock.on("GET /w/api.php", vec![article("X")]);
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![reply(FACTS), reply(&PITCH.replace(":5}", ":3}"))],
+    );
+    let llm = model(&db, &mock, "details").await;
+    want_topics(&db, details, "admin").await.unwrap();
+    replenish(&db, &llm, &research(&mock).await).await.unwrap();
+    assert!(topics(&db, details).await.unwrap().is_empty());
+    let search = last_search(&db, details).await.unwrap().unwrap();
+    assert_eq!(search.checked[0].verdict, EditorialSearchVerdict::Dull);
 }

@@ -1811,7 +1811,7 @@ export interface components {
         /** @enum {string} */
         EditorialSearchState: "queued" | "running" | "done" | "model" | "source" | "stopped";
         /** @enum {string} */
-        EditorialSearchVerdict: "found" | "no_text" | "few_facts";
+        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];

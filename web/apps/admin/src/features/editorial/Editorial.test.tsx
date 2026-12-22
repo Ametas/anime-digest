@@ -245,6 +245,11 @@ describe('темы «Мыслей вслух»', () => {
   it('у темы по статье видны факты, цитаты и источник', async () => {
     topicsNow = [{ ...topic(3), rubric: 'microscope', options: [], facts: [{ fact: 'Кадров меньше', quote: 'fewer frames' }], source: 'https://source.example/a' }];
     await renderApp(<TopicsPanel data={{ ...data, rubric: 'microscope' }} />);
+    // свёрнуто: факты не раздувают список, а решение доступно сразу
+    const row = await screen.findByRole('button', { name: /^Тема 3\?/ });
+    expect(screen.queryByText('Кадров меньше')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Взять тему: Тема 3?' })).toBeInTheDocument();
+    await userEvent.click(row);
     const facts = await screen.findByRole('list', { name: 'Факты с цитатами' });
     expect(facts).toHaveTextContent('Кадров меньше');
     expect(facts).toHaveTextContent('fewer frames');

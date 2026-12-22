@@ -8,6 +8,7 @@ mod lines;
 mod listing;
 mod note;
 mod picks;
+mod pitch;
 mod posters;
 mod recovery;
 mod research;

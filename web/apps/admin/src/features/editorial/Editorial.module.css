@@ -10,13 +10,25 @@
 
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-.topics { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+/* длинный запас прокручивается внутри блока и не раздвигает страницу; отступ справа — под полосу прокрутки */
+.topics { max-block-size: 28rem; margin: 0; padding: 0 10px 0 0; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
 
 .facts { display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: 0.8125rem; line-height: 1.45; }
 
 .facts q { display: block; color: var(--muted); }
 
-.topic { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* строка темы: раскрывающийся заголовок и кнопки решения справа, на узком экране — под ним */
+.topic { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+
+.topic:first-child { border-top: 0; }
+
+.details { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
+.log { max-block-size: 14rem; overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .topic { grid-template-columns: minmax(0, 1fr); padding-bottom: 14px; }
+}
 
 .post { display: flex; flex-direction: column; gap: 12px; }
 

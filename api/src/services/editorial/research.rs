@@ -2,6 +2,7 @@
 //! Работает в фоне заранее, поэтому выпуск не ждёт Википедию и не срывается из-за статьи без фактов.
 use super::{
     facts::{self, EditorialFact},
+    pitch::{self, Pitch},
     search::{Progress, Silent},
     topics::{self, Claim},
     wikipedia::Wikipedia,
@@ -17,7 +18,10 @@ const MIN_FACTS: usize = 3;
 /// Сколько тайтлов проверяем за проход: у многих статьи нет, и модель на них не тратится.
 const TRIES: usize = 25;
 /// Сколько статей за проход читает модель: это уже стоит денег.
-const READS: usize = 8;
+const READS: usize = 12;
+/// Какой оценки редактора достаточно. Объяснению приёма не нужно быть байкой, а подробность о тайтле должна зацепить и того, кто его не смотрел.
+const STORY: i32 = 4;
+const EXPLANATION: i32 = 3;
 /// Сколько ждём, пока модель прочтёт статью целиком: выпуски этого не ждут.
 const READING: std::time::Duration = std::time::Duration::from_secs(150);
 
@@ -35,7 +39,8 @@ impl Research {
 
 const DETAILS: &str = "Нужны факты о том, как это аниме создавали: замысел, решения режиссёра и сценаристов, дизайн, анимация, музыка, озвучка, трудности и сроки. \
 Статья длинная, прочти её целиком. Если о создании мало, подойдёт то, чем тайтл известен помимо сюжета: влияние, необычный показ, традиции зрителей. \
-Выбирай конкретные и неожиданные, которые интересно пересказать другу. Имена людей и студий пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
+Важны причины и последствия: почему так решили и что вышло. Не выписывай титры и справку, если за ними нет истории: кто исполняет песни и озвучивает, какая студия, \
+кто лицензировал, даты и каналы показа, число серий, выпуски на дисках. Лучше вернуть пустой список, чем такие факты. Имена людей и студий пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
 const SCOPE: &str = "Нужны факты, которые объясняют явление: откуда взялось, как устроено, почему так делают, чем отличается от похожего. Выбирай конкретные и неожиданные. \
 Имена и термины пиши по-русски, если уверен в написании, иначе латиницей, как в источнике.";
 
@@ -97,7 +102,10 @@ pub(super) async fn microscope(
         progress.check(&idea.question).await?;
         let article = r.wiki.article("en", &idea.article).await?;
         let text = article.as_ref().and_then(|a| a.full());
-        let (found, verdict) = learn(claim, SCOPE, text).await?;
+        let subject = format!("{} {}", idea.question, idea.angle);
+        let (found, verdict) = learn(claim, SCOPE, &subject, EXPLANATION, text).await?;
+        // угол темы видит и одобряет владелец, поэтому его не меняем
+        let found = found.map(|p| p.facts).unwrap_or_default();
         missing -= i64::from(!found.is_empty());
         let material = Material {
             question: idea.question,
@@ -143,14 +151,15 @@ pub(super) async fn details(
             }
         }
         reads += usize::from(text.is_some());
-        let (found, verdict) = learn(claim, DETAILS, text).await?;
-        missing -= i64::from(!found.is_empty());
+        let (found, verdict) = learn(claim, DETAILS, &name, STORY, text).await?;
+        missing -= i64::from(found.is_some());
+        let (facts, angle) = found.map(|p| (p.facts, p.hook)).unwrap_or_default();
         let material = Material {
             question: name,
-            angle: String::new(),
+            angle,
             source,
             title: Some(id),
-            facts: found,
+            facts,
         };
         store(db, EditorialRubric::Details, material).await?;
         progress.verdict(verdict).await?;
@@ -171,7 +180,7 @@ async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Err
       select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,x.external_id
       from ranked r join catalog.titles t on t.id=r.id
       join catalog.title_external_ids x on x.title_id=t.id and x.provider='shikimori' and x.media_type='anime'
-      where r.popularity>=0.6 and t.score>=7 and t.kind in ('tv','movie','ona','ova') and t.release_status='released'),
+      where r.popularity>=0.8 and t.score>=7 and t.kind in ('tv','movie','ona','ova') and t.release_status='released'),
       mixed as materialized (select * from fit order by random())
       select t.id,m.name,m.external_id from mixed m join catalog.titles t on t.id=m.id
       where not exists(select from known k where k.title_id=t.id or k.name=lower(m.name)) and not ",
@@ -183,23 +192,32 @@ async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Err
     .await
 }
 
-/// Пустой ответ — фактов нет. Ошибка — модель не ответила: статью ещё прочитаем, помечать её рано.
+/// Читает статью и ищет в фактах историю. Пусто — поста не выйдет, причина в вердикте. Ошибка — модель не ответила: статью ещё прочитаем, помечать её рано.
 async fn learn(
     claim: &Claim,
     focus: &str,
+    subject: &str,
+    least: i32,
     text: Option<String>,
-) -> anyhow::Result<(Vec<EditorialFact>, EditorialSearchVerdict)> {
+) -> anyhow::Result<(Option<Pitch>, EditorialSearchVerdict)> {
     let Some(text) = text else {
-        return Ok((vec![], EditorialSearchVerdict::NoText));
+        return Ok((None, EditorialSearchVerdict::NoText));
     };
     let found = facts::extract(&claim.llm, &claim.reader, focus, &text, READING)
         .await
         .ok_or(Silent)?;
-    Ok(if found.len() < MIN_FACTS {
-        (vec![], EditorialSearchVerdict::FewFacts)
+    if found.len() < MIN_FACTS {
+        return Ok((None, EditorialSearchVerdict::FewFacts));
+    }
+    let story = pitch::choose(&claim.llm, &claim.model, subject, &found, least)
+        .await
+        .ok_or(Silent)?;
+    let verdict = if story.is_some() {
+        EditorialSearchVerdict::Found
     } else {
-        (found, EditorialSearchVerdict::Found)
-    })
+        EditorialSearchVerdict::Dull
+    };
+    Ok((story, verdict))
 }
 
 async fn store(db: &PgPool, rubric: EditorialRubric, m: Material) -> anyhow::Result<()> {
