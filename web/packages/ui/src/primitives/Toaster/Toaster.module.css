@@ -1,0 +1,52 @@
+/* плашка по ширине текста: место в очереди и движение считает sonner, поэтому трогаем только вид и ширину */
+.toast {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  margin-inline: auto;
+  padding: 8px 18px 8px 10px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--s2) 88%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--shadow-pop);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+/* без значка (обычное сообщение) поля одинаковые */
+.toast:not(:has(.icon)) { padding-inline: 18px; }
+
+.icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--r-round); background: color-mix(in srgb, var(--tone, var(--accent)) 18%, transparent); color: var(--tone, var(--accent)); }
+
+.toast[data-type='success'] { --tone: var(--ok); }
+
+.toast[data-type='error'] { --tone: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--bd)); }
+
+.content { min-width: 0; }
+
+.title { font-weight: 500; overflow-wrap: anywhere; }
+
+.description { color: var(--muted); font-size: 0.8125rem; }
+
+/* действие отделено чертой: это не часть фразы */
+.action { flex: none; align-self: stretch; margin: -8px -18px -8px 4px; padding: 0 18px; border: 0; border-left: 1px solid var(--bd); border-radius: 0 var(--r-lg) var(--r-lg) 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; transition: background-color var(--dur-fast); }
+
+.action:hover, .action:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* на телефоне ширину и отступы от краёв задаёт sonner: своё центрирование сдвинуло бы плашку вправо */
+@media (max-width: 600px) {
+  .toast { margin-inline: 0; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .toast { background: var(--s2); backdrop-filter: none; }
+}

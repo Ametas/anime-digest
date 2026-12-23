@@ -10,3 +10,4 @@ export const HiddenLabel: Story = { args: { hideLabel: true } };
 export const WithError: Story = { args: { error: 'Такого пользователя нет' } };
 export const Multiline: Story = { args: { multiline: true, label: 'Запрос', placeholder: 'Что посмотреть вечером?', rows: 4 } };
 export const AutoGrow: Story = { args: { multiline: true, autoGrow: true, label: 'Сообщение', hideLabel: true, placeholder: 'Растёт по тексту, без ручного ресайза' } };
+export const Bare: Story = { args: { multiline: true, autoGrow: true, bare: true, label: 'Сообщение', hideLabel: true, placeholder: 'Рамку рисует блок вокруг' } };

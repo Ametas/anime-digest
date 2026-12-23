@@ -24,8 +24,8 @@ export function NotePanel({ data }: { data: EditorialStatus }) {
     if (busy) return;
     const { title, ...body } = draft;
     send.mutate({ ...body, source: draft.source?.trim() || null, title_id: title?.id ?? null, test }, {
-      onSuccess: () => { if (!test) setDraft(empty); toast(t(test ? 'editorial.generate.testSent' : 'editorial.generate.draftSent')); },
-      onError: () => toast(t('editorial.note.error')),
+      onSuccess: () => { if (!test) setDraft(empty); toast.success(t(test ? 'editorial.generate.testSent' : 'editorial.generate.draftSent')); },
+      onError: () => toast.error(t('editorial.note.error')),
     });
   };
   return (

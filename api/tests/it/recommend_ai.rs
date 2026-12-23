@@ -111,7 +111,7 @@ async fn the_mascot_answers_pro_users_with_the_site_model_and_catalog_cards(pool
     .unwrap();
     let system = body["systemInstruction"].to_string();
     assert!(
-        system.contains("ироничный критик")
+        system.contains(anime_mascots::Mascot::Rei.character().samples[0])
             && system.contains("ТАЙТЛЫ:")
             && system.contains("Врата Штейна"),
         "{system}"

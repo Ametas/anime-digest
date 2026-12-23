@@ -74,7 +74,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
       replies: { aya: text(d.replies.aya), rei: text(d.replies.rei), yuki: text(d.replies.yuki), kai: text(d.replies.kai) },
       enabled: d.enabled, ...(d.reason.trim() !== '' && { reason: d.reason.trim() }),
     };
-    save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast(t('awards.saved')); onDone(); }, onError: () => toast(t('awards.failed')) });
+    save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast.success(t('awards.saved')); onDone(); }, onError: () => toast.error(t('awards.failed')) });
   };
 
   return (

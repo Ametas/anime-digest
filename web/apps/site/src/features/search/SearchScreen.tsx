@@ -72,16 +72,16 @@ export function SearchScreen() {
   const onAdd = (hit: Hit) => {
     setAdding(hit.key);
     add.mutate(hit.target, {
-      onSuccess: () => toast(t('search.added', { name: hit.name }), toDiary),
-      onError: (e) => toast(addErrorText(t, e)),
+      onSuccess: () => toast.success(t('search.added', { name: hit.name }), toDiary),
+      onError: (e) => toast.error(addErrorText(t, e)),
       onSettled: () => setAdding(null),
     });
   };
   const onAddGroup = (g: Group) => {
     setAdding(g.key);
     const handlers = {
-      onSuccess: (r: { limit_reached: boolean; added: number; existing: number }) => toast(r.limit_reached ? t('diary.sheet.limit') : t('search.group.added', { name: g.name, added: r.added, existing: r.existing }), r.limit_reached ? undefined : toDiary),
-      onError: (e: unknown) => toast(addErrorText(t, e)),
+      onSuccess: (r: { limit_reached: boolean; added: number; existing: number }) => r.limit_reached ? toast.error(t('diary.sheet.limit')) : toast.success(t('search.group.added', { name: g.name, added: r.added, existing: r.existing }), toDiary),
+      onError: (e: unknown) => toast.error(addErrorText(t, e)),
       onSettled: () => setAdding(null),
     };
     // франшиза каталога добавляется по её id, франшиза источника — по тайтлу у источника

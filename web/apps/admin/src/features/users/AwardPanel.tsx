@@ -72,8 +72,8 @@ function AwardList({ telegramId, timezone, created }: { telegramId: number; time
             {[...earned, ...items.filter((a) => !a.unlocked)].map((item) => (
               <AwardRow key={`${period}-${item.code}`} item={item} pending={change.isPending} submit={(action, reason, done) => {
                 change.mutate({ code: item.code, body: { action, reason } }, {
-                  onSuccess: () => { done(); toast(t('awardAdmin.done')); },
-                  onError: () => toast(t('awardAdmin.error')),
+                  onSuccess: () => { done(); toast.success(t('awardAdmin.done')); },
+                  onError: () => toast.error(t('awardAdmin.error')),
                 });
               }} />
             ))}

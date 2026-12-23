@@ -23,17 +23,17 @@ export function PasskeysPanel() {
     e.preventDefault();
     add.mutate(name.trim(), {
       onSuccess: (done) => {
-        if (done) { setName(''); toast(t('access.added')); }
+        if (done) { setName(''); toast.success(t('access.added')); }
       },
-      onError: () => toast(t('access.addFailed')),
+      onError: () => toast.error(t('access.addFailed')),
     });
   };
 
   const drop = (id: number) => {
     if (armed !== id) { setArmed(id); return; }
     remove.mutate(id, {
-      onSuccess: () => { setArmed(null); toast(t('access.removed')); },
-      onError: () => { setArmed(null); toast(t('access.removeFailed')); },
+      onSuccess: () => { setArmed(null); toast.success(t('access.removed')); },
+      onError: () => { setArmed(null); toast.error(t('access.removeFailed')); },
     });
   };
 

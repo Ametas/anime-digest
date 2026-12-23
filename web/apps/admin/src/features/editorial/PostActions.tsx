@@ -16,8 +16,8 @@ export function PostActions({ post, rubric = 'binge', full = false }: { post: Ed
       labels={[t(`editorial.${kind}.button`), t(`editorial.${kind}.sure`)]}
       names={[t(`editorial.${kind}.label`, name), t(`editorial.${kind}.sureLabel`, name)]}
       onConfirm={() => run({
-        onSuccess: () => toast(t(`editorial.${kind}.done`)),
-        onError: () => toast(t(`editorial.${kind}.failed`)),
+        onSuccess: () => toast.success(t(`editorial.${kind}.done`)),
+        onError: () => toast.error(t(`editorial.${kind}.failed`)),
       })} />
   );
   return (

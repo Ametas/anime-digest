@@ -2,10 +2,13 @@
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
 use super::{
     channel_memory::{Echo, no_strangers},
-    channel_style::{self, LIVE},
+    channel_style,
 };
 use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
-use anime_mascots::{Mascot, digest::voice};
+use anime_mascots::{
+    Mascot,
+    speech::{self, LIVE},
+};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -94,7 +97,7 @@ impl Ask<'_> {
     /// Образ автора, задача с правилами и пожелания — системной частью; сводка и прошлые реплики — сообщением.
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
-            voice(self.author).prompt(),
+            self.author.character().prompt(),
             format!("{} {SELF} {CLEAR} {RULES} {LIVE}", self.task),
         ];
         if !self.wishes.trim().is_empty() {
@@ -114,10 +117,7 @@ impl Ask<'_> {
         let seed = self.facts.chars().count()
             + self.memory.today.num_days_from_ce().unsigned_abs() as usize
             + self.author as usize;
-        text.push_str(&format!(
-            "\n{}\nНапиши реплику.",
-            channel_style::opening(seed)
-        ));
+        text.push_str(&format!("\n{}\nНапиши реплику.", speech::opening(seed)));
         ChatRequest {
             system,
             turns: vec![Turn {
@@ -228,7 +228,7 @@ impl Essay<'_> {
         fits: impl Fn(&str) -> bool,
     ) -> Option<String> {
         let system = vec![
-            voice(self.author).prompt(),
+            self.author.character().prompt(),
             self.wishes.into(),
             format!("{} {SELF} {CLEAR} {LIVE}", self.task),
         ];
@@ -432,7 +432,7 @@ mod tests {
             },
         };
         let req = ask.request();
-        assert_eq!(req.system[0], voice(Mascot::Rei).prompt());
+        assert_eq!(req.system[0], Mascot::Rei.character().prompt());
         assert_eq!(req.system[1], "Теплее");
         assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} {CLEAR} Одно-два")));
         assert!(

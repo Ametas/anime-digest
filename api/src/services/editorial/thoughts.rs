@@ -7,10 +7,8 @@ use super::{
     *,
 };
 use crate::services::channel_posts::still_posted;
-use crate::services::{
-    channel_style,
-    channel_voice::{Essay, Memory, escape, signature},
-};
+use crate::services::channel_voice::{Essay, Memory, escape, signature};
+use anime_mascots::speech;
 
 /// Меньше голосов — итогов нет, проценты ничего не значат.
 const VOTES: i32 = 5;
@@ -232,7 +230,7 @@ pub(super) async fn compose(
 
 /// Заход меняется и от выпуска к выпуску, и при переписывании.
 fn opening(job: &Job) -> String {
-    channel_style::opening(job.id.unsigned_abs() as usize + job.revision.unsigned_abs() as usize)
+    speech::opening(job.id.unsigned_abs() as usize + job.revision.unsigned_abs() as usize)
 }
 
 pub(super) async fn prepare(

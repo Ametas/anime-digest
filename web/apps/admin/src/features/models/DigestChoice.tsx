@@ -16,7 +16,7 @@ export function DigestChoice({ models }: { models: string[] }) {
       return result.data;
     },
     onSuccess: (data) => qc.setQueryData(connectionsKey, data),
-    onError: () => toast(t('arena.settings.failed')),
+    onError: () => toast.error(t('arena.settings.failed')),
   });
   if (!q.data) return null;
   const selected = q.data.digest_model;

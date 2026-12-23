@@ -10,6 +10,8 @@
 
 .grow { min-height: 44px; max-height: 12rem; overflow-y: auto; resize: none; }
 
+.bare, .bare:focus-visible { border-color: transparent; outline: none; }
+
 .input::placeholder { color: var(--faint); }
 .input:focus-visible { border-color: var(--accent); outline-offset: 2px; }
 .input[aria-invalid='true'] { border-color: var(--bad); }

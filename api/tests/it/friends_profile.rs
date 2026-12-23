@@ -184,7 +184,16 @@ async fn a_friend_sees_exactly_what_the_level_allows_and_never_the_plan_or_handl
             p.get("pro").is_none(),
             "{level}: тариф друга не показывается: {p}"
         );
-        let text = p.to_string().to_lowercase();
+        // дату проверяем отдельно: в её микросекундах номер может сложиться случайно
+        let mut shown = p.clone();
+        let since = shown.as_object_mut().unwrap().remove("member_since");
+        assert!(since.is_some_and(|d| d.is_string()), "{level}: {p}");
+        if let Some(list) = shown["activity"].as_array_mut() {
+            for item in list {
+                item.as_object_mut().unwrap().remove("at");
+            }
+        }
+        let text = shown.to_string().to_lowercase();
         for s in ["секретная заметка", "7101", "7102", "username"] {
             assert!(!text.contains(s), "{level}: «{s}» в ответе: {text}");
         }

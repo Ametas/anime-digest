@@ -16,7 +16,7 @@ export function ProvidersPanel() {
   const change = useSwitchProvider();
 
   const apply = (code: string, enabled: boolean | null) =>
-    change.mutate({ code, enabled }, { onError: () => toast(t('catalog.providers.switchFailed')) });
+    change.mutate({ code, enabled }, { onError: () => toast.error(t('catalog.providers.switchFailed')) });
 
   return (
     <Panel title={t('catalog.providers.title')} aside={t('catalog.providers.hint')} flow>

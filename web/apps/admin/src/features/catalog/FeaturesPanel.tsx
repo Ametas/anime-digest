@@ -7,7 +7,7 @@ export function FeaturesPanel() {
   const { t } = useTranslation('admin');
   const q = useFeatures();
   const change = useSwitchFeature();
-  const apply = (key: string, enabled: boolean | null) => change.mutate({ key, enabled }, { onError: () => toast(t('catalog.features.failed')) });
+  const apply = (key: string, enabled: boolean | null) => change.mutate({ key, enabled }, { onError: () => toast.error(t('catalog.features.failed')) });
   return (
     <Panel title={t('catalog.features.title')}>
       {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}

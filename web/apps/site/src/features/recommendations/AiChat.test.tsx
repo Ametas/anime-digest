@@ -7,6 +7,8 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { LookEffects } from '../look';
+import { resetPrefsCache } from '../look/prefs';
 import { RecommendationsScreen } from './RecommendationsScreen';
 
 const PERSONAS = ['aya', 'rei', 'yuki', 'kai'];
@@ -36,12 +38,12 @@ function Where() {
   return <output data-testid="where">{useLocation().search}</output>;
 }
 
-async function renderAi() {
+async function renderAi(extra?: React.ReactNode) {
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter initialEntries={['/recommendations?mode=ai']}><RecommendationsScreen /><Where /></MemoryRouter></UiProvider>
+        <UiProvider><MemoryRouter initialEntries={['/recommendations?mode=ai']}><RecommendationsScreen />{extra}<Where /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -55,9 +57,10 @@ describe('чат с ИИ-маскотом', () => {
     await renderAi();
     expect(await screen.findByRole('radio', { name: 'ИИ-маскот' })).toBeChecked();
     expect(await screen.findByText('Осталось 30 вопросов из 30 на сегодня')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Маскот' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Рэй' }));
-    expect(screen.getByText('Редактор: сухая ирония, у каждого тайтла — минус')).toBeInTheDocument();
+    // до первого вопроса здоровается выбранный маскот
+    expect(screen.getByText(/Какое сегодня настроение/)).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Маскот' })).getByRole('radio', { name: 'Рэй' }));
+    expect(screen.getByText(/Ваш дневник я уже прочла/)).toBeInTheDocument();
 
     const input = screen.getByRole('textbox', { name: 'Сообщение маскоту' });
     expect(input).toHaveAttribute('maxlength', '1000');
@@ -80,6 +83,33 @@ describe('чат с ИИ-маскотом', () => {
     expect(asks[1]!.history).toEqual([{ role: 'user', text: 'что-то вроде Steins;Gate' }, { role: 'assistant', text: 'Ответ на «что-то вроде Steins;Gate»' }]);
   });
 
+  it('готовый вопрос отправляется сразу, «Начать заново» возвращает к знакомству', async () => {
+    const asks = fakeApi();
+    await renderAi();
+    await userEvent.click(await screen.findByRole('button', { name: 'Что посмотреть сегодня вечером?' }));
+    expect(await screen.findByText('Ответ на «Что посмотреть сегодня вечером?»')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+    expect(screen.queryByRole('log')).toBeNull();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Сообщение маскоту' }), 'снова{Enter}');
+    await screen.findByText('Ответ на «снова»');
+    expect(asks[1]!.history).toEqual([]);
+  });
+
+  it('на фоне страницы стоит тот, с кем говорят, а личный выбор маскота не меняется', async () => {
+    fakeApi();
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'throne' }));
+    resetPrefsCache();
+    const { container } = await renderAi(<LookEffects />);
+    const stage = () => container.querySelector<HTMLElement>('[data-mascot]')?.dataset.mascot;
+    await screen.findByRole('textbox', { name: 'Сообщение маскоту' });
+    expect(stage()).toBe('aya');
+    await userEvent.click(screen.getByRole('radio', { name: 'Кай' }));
+    expect(stage()).toBe('kai');
+    await userEvent.click(screen.getByRole('radio', { name: 'Алгоритм' }));
+    expect(stage()).toBe('throne');
+    localStorage.clear();
+  });
+
   it('разговор не пропадает при переключении на алгоритм и обратно', async () => {
     fakeApi();
     await renderAi();
@@ -92,10 +122,15 @@ describe('чат с ИИ-маскотом', () => {
   });
 
   it('сбой модели: сообщение об ошибке, вопрос не засчитан', async () => {
-    fakeApi({ reply: () => json({ detail: 'model failed' }, 503) });
+    const asks = fakeApi({ reply: () => json({ detail: 'model failed' }, 503) });
     await renderAi();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Сообщение маскоту' }), 'привет{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Маскот не ответил');
+    // повтор шлёт тот же вопрос, а не дублирует его в ленте
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await screen.findByRole('alert');
+    expect(asks.map((a) => a.text)).toEqual(['привет', 'привет']);
+    expect(screen.getAllByText('привет')).toHaveLength(1);
     expect(screen.getByText('Осталось 30 вопросов из 30 на сегодня')).toBeInTheDocument();
   });
 

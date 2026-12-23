@@ -11,7 +11,7 @@ use crate::{
         events,
     },
 };
-use anime_mascots::{Mascot, relations};
+use anime_mascots::Mascot;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -281,7 +281,7 @@ impl Echo {
             self.author.wrote(),
             self.topic,
             self.text,
-            relations::about(me, self.author),
+            me.about(self.author),
             if self.about_me {
                 " В том посте тебя задели: можешь ответить."
             } else {

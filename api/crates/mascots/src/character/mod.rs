@@ -1,0 +1,177 @@
+//! Характеры маскотов. Всё, что задаёт голос маскота, лежит в одном файле на маскота: кто он, как говорит, как советует, что его цепляет, как он
+//! относится к коллегам и его готовые реплики. Канал, чат на сайте, арена и реакции берут характер отсюда и добавляют только своё задание:
+//! поменяли файл, и маскот изменился везде. Манера речи, общая для всех, — в `speech`.
+//!
+//! Модель подражает примерам сильнее, чем слушает описание, поэтому примеры и готовые реплики написаны так, как говорят люди: про быт, без
+//! тире, противопоставлений и афоризмов (проверяет тест). Хочется другой манеры — меняем примеры, а не добавляем запреты.
+
+mod aya;
+mod kai;
+mod rei;
+mod yuki;
+
+use crate::Mascot;
+
+pub struct Character {
+    /// Кто это: вкусы, привычки и манера. Без набора образов из ремесла: иначе они попадают в каждый текст.
+    pub persona: &'static str,
+    /// Как он говорит о чём-то своём. Ситуации чужие, чтобы их не переписывали дословно.
+    pub samples: [&'static str; 4],
+    /// Как подбирает тайтлы в чате.
+    pub advises: &'static str,
+    /// На что откликается: по этому редактор выбирает, кому есть что сказать о посте.
+    pub interests: &'static str,
+    /// Как смотрит на коллег: обращение к самому маскоту, на «ты». Подколки должны складываться в знакомые читателю отношения.
+    pub colleagues: [(Mascot, &'static str); 3],
+    /// Приветствия утреннего дайджеста.
+    pub greetings: [&'static str; 3],
+    /// Реплика дайджеста, когда модели нет.
+    pub fallback: &'static str,
+    pub lines: Lines,
+}
+
+/// Реплики рубрик на случай, когда модели нет: по две, чередуются.
+pub struct Lines {
+    pub binge: [&'static str; 2],
+    pub weekend: [&'static str; 2],
+    pub hidden: [&'static str; 2],
+    pub focus: [&'static str; 2],
+}
+
+impl Character {
+    /// Образ вместе с примерами речи: начало системной части любого запроса от лица маскота.
+    pub fn prompt(&self) -> String {
+        format!(
+            "{}\nТак ты говоришь о другом. Держи интонацию, а сами фразы и ситуации не повторяй:\n{}",
+            self.persona,
+            self.samples.join("\n")
+        )
+    }
+}
+
+impl Mascot {
+    pub fn character(self) -> &'static Character {
+        match self {
+            Mascot::Aya => &aya::AYA,
+            Mascot::Rei => &rei::REI,
+            Mascot::Yuki => &yuki::YUKI,
+            Mascot::Kai => &kai::KAI,
+        }
+    }
+
+    /// Отношение к коллеге; к самому себе — пусто.
+    pub fn about(self, other: Mascot) -> &'static str {
+        let known = self.character().colleagues.iter();
+        known
+            .into_iter()
+            .find(|(m, _)| *m == other)
+            .map_or("", |(_, text)| text)
+    }
+
+    /// Назван ли маскот в тексте, в любом падеже. Только целые слова: «Аяка» и «Каин» не считаются.
+    pub fn mentioned(self, text: &str) -> bool {
+        let forms: &[&str] = match self {
+            Mascot::Aya => &["Ая", "Аи", "Ае", "Аю", "Аей"],
+            Mascot::Rei => &["Рэй"],
+            Mascot::Yuki => &["Юки"],
+            Mascot::Kai => &["Кай", "Кая", "Каю", "Каем", "Кае"],
+        };
+        text.split(|c: char| !c.is_alphabetic())
+            .any(|w| forms.contains(&w))
+    }
+
+    /// «Писал» или «писала»: род маскота для служебных фраз.
+    pub fn wrote(self) -> &'static str {
+        match self {
+            Mascot::Kai => "писал",
+            _ => "писала",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::speech::{Tells, tells};
+    use Mascot::*;
+
+    #[test]
+    fn every_character_is_complete_and_named() {
+        for m in Mascot::ALL {
+            let c = m.character();
+            assert!(
+                c.persona.starts_with(&format!("Ты — {}", m.name())),
+                "{m:?}"
+            );
+            let gender = if m == Kai {
+                "в мужском роде"
+            } else {
+                "в женском роде"
+            };
+            assert!(c.persona.contains(gender), "{m:?}");
+            assert!(c.samples.iter().all(|s| c.prompt().contains(s)));
+        }
+    }
+
+    #[test]
+    fn every_pair_has_its_own_attitude_that_names_the_colleague() {
+        let mut seen = std::collections::HashSet::new();
+        for me in Mascot::ALL {
+            for other in Mascot::ALL {
+                let text = me.about(other);
+                assert_eq!(text.is_empty(), me == other);
+                assert!(
+                    text.is_empty() || (other.mentioned(text) && seen.insert(text)),
+                    "{me:?} {other:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn names_are_found_as_whole_words_in_any_case() {
+        assert!(Aya.mentioned("Спросите у Аи, она знает"));
+        assert!(Kai.mentioned("Каю бы понравилось"));
+        assert!(Yuki.mentioned("«Юки» права"));
+        assert!(!Aya.mentioned("Аяка вернулась") && !Kai.mentioned("Каин и какая-то каю"));
+    }
+
+    #[test]
+    fn ready_lines_are_free_of_what_we_forbid_the_model() {
+        for m in Mascot::ALL {
+            let c = m.character();
+            let l = &c.lines;
+            let ready = [&l.binge, &l.weekend, &l.hidden, &l.focus];
+            for line in c
+                .samples
+                .iter()
+                .chain(&c.greetings)
+                .chain([&c.fallback])
+                .chain(ready.into_iter().flatten())
+            {
+                assert_eq!(tells(line), Tells::default(), "{line}");
+            }
+        }
+    }
+
+    /// Реплики маскотов на сайте лежат в переводах, но говорит их тот же маскот: проверяем их теми же правилами.
+    #[test]
+    fn mascot_lines_on_the_site_follow_the_same_speech() {
+        let read = |path: &str| -> serde_json::Value {
+            let path = format!("{}/../../../web/{path}", env!("CARGO_MANIFEST_DIR"));
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let common = read("packages/i18n/locales/ru/common.json");
+        let site = read("apps/site/locales/ru/site.json");
+        for m in Mascot::ALL {
+            let id = m.key();
+            let hello = &common["mascots"][id]["hello"];
+            let answer = &site["landing"]["features"]["mascot"]["personas"][id]["answer"];
+            let awards = common["awards"]["lines"][id].as_object().unwrap();
+            for line in awards.values().chain([hello, answer]) {
+                let line = line.as_str().unwrap();
+                assert_eq!(tells(line), Tells::default(), "{id}: {line}");
+            }
+        }
+    }
+}

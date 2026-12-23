@@ -19,7 +19,7 @@ export function Providers({ i18n, children }: ProvidersProps) {
   return (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <UiProvider>{children}</UiProvider>
+        <UiProvider toastsLabel={i18n.t('toasts', { ns: 'common' })}>{children}</UiProvider>
       </QueryClientProvider>
     </I18nextProvider>
   );
