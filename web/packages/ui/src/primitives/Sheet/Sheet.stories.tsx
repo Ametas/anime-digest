@@ -43,8 +43,8 @@ function NarrowDemo() {
   return (
     <>
       <Button onClick={() => setOpen(true)}>Открыть настройки</Button>
-      <Sheet open={open} onOpenChange={setOpen} title="Настройки" closeLabel="Закрыть" size="narrow">
-        <p>Узкая шторка для форм и настроек</p>
+      <Sheet open={open} onOpenChange={setOpen} title="Настройки" closeLabel="Закрыть" size="narrow" footer={<Button variant="fill" onClick={() => setOpen(false)}>Готово</Button>}>
+        <p>Узкая шторка для форм и настроек, внизу полоса с главным действием</p>
       </Sheet>
     </>
   );

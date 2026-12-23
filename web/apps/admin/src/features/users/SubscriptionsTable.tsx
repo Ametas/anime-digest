@@ -16,8 +16,8 @@ export function SubscriptionsTable({ telegramId, items }: { telegramId: number; 
   const onRevoke = (id: number) => {
     if (confirm !== id) { setConfirm(id); return; }
     revoke.mutate(id, {
-      onSuccess: (r) => { setConfirm(null); toast(r.telegram_cancel_required ? t('users.subs.cancelInTelegram') : t('users.subs.revoked')); },
-      onError: () => toast(t('users.subs.failed')),
+      onSuccess: (r) => { setConfirm(null); if (r.telegram_cancel_required) toast.info(t('users.subs.cancelInTelegram')); else toast.success(t('users.subs.revoked')); },
+      onError: () => toast.error(t('users.subs.failed')),
     });
   };
 

@@ -1042,10 +1042,12 @@ async fn blurbs_that_sound_like_a_machine_are_edited_together(db: PgPool) {
     let draft = "Его жизнь — это не подвиг, это бесконечная очередь — и вот однажды очередь наконец доходит до него самого.";
     let edited = "Он всю жизнь стоял в какой-то очереди, и вот однажды она наконец дошла до него, а он к этому совсем не готов.";
     let mock = Mock::start().await;
-    // первые два запроса, реплика и описания, идут одновременно и получают один ответ; третий запрос — правка
+    // первые два запроса, реплика и описания, идут одновременно и получают один ответ, третий запрос — правка. Задержка держит порядок:
+    // без неё правка успевала уйти раньше реплики
+    let slow = || list(draft).slow(std::time::Duration::from_millis(700));
     mock.on(
         "POST /v1/chat/completions",
-        vec![list(draft), list(draft), list(edited)],
+        vec![slow(), slow(), list(edited)],
     );
     let llm = model(&db, &mock, "hidden").await;
     let body = EditorialGenerate {

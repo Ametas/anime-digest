@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
+import { SitePanel } from '../models/SitePanel';
 import { ArenaScreen } from './ArenaScreen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -166,9 +167,9 @@ describe('арена моделей', () => {
     await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ model: 'claude-sonnet-5-5', effort: null }));
   });
 
-  it('модель маскота на сайте выбирается в настройках из подключённых', async () => {
+  it('модель маскота на сайте выбирается в разделе «Модели» из подключённых', async () => {
     const calls = api();
-    await renderApp(<ArenaScreen />);
+    await renderApp(<SitePanel />);
     const select = await screen.findByRole('combobox', { name: 'Модель маскота на сайте' });
     expect(select).toHaveTextContent('claude-sonnet-5-5');
     await userEvent.click(select);

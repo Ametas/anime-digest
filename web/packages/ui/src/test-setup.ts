@@ -16,6 +16,8 @@ Element.prototype.scrollIntoView ??= () => {};
 // jsdom не умеет прокручивать окно: вызовы просто молчат (иначе он пишет «not implemented» в консоль)
 window.scrollTo = () => {};
 window.scrollBy = () => {};
+// захват указателя нужен свайпу уведомлений (sonner)
+Element.prototype.setPointerCapture ??= () => {};
 
 // jsdom не реализует matchMedia (его читает sonner).
 // В тестах система «просит уменьшить движение»: счёт чисел, рост полос и наклон обложек выключены, итог виден сразу (детерминированно).

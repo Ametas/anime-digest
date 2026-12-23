@@ -1,0 +1,20 @@
+.title { display: inline-flex; align-items: center; gap: 10px; }
+
+.group { display: flex; flex-direction: column; gap: 14px; }
+
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.years { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+
+.mode { align-self: flex-start; }
+
+.note { margin: 0; color: var(--muted); font-size: 0.75rem; }
+
+/* уровень: название слева, выбор справа, на узком месте друг под другом */
+.levels { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.levels li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; color: var(--fg); }
+
+.known { display: flex; flex-direction: column; gap: 8px; }
+
+.known h3 { font-size: 0.875rem; font-weight: 700; }

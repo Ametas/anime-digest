@@ -76,7 +76,8 @@ async fn a_draft_that_sounds_like_a_machine_is_edited_once(db: PgPool) {
     ] {
         assert!(seen[1].body.contains(part), "{part}: {}", seen[1].body);
     }
-    let invented = format!("{EDITED} Прошло 7 лет.");
+    // тема в этих тестах случайная, короткое число могло бы в ней оказаться и стать разрешённым
+    let invented = format!("{EDITED} Прошло 987654321 лет.");
     for bad in [invented.as_str(), DRAFT, "Не буду."] {
         let (task, mock) = edition(&db, &[DRAFT, bad], "never", false).await;
         assert!(task.markdown.contains("способ держать вечер"), "{bad}");

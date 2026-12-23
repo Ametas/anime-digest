@@ -60,6 +60,14 @@ async function renderScreen() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Открывает шторку фильтров и, если нужно, её раздел. */
+async function openFilters(section?: string) {
+  await userEvent.click(await screen.findByRole('button', { name: /^Фильтры/ }));
+  const sheet = await screen.findByRole('dialog', { name: 'Фильтры' });
+  if (section) await userEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${section}`) }));
+  return within(sheet);
+}
+
 describe('страница «Рекомендации»', () => {
   it('показывает размер пула, «лучшее совпадение» у первого и «почему подходит» из фактов API', async () => {
     fakeApi({ pool: 2, items: [rec(1, { matched_genres: ['Драма', 'Комедия'], synopsis: 'Короткий сюжет.' }), rec(2, { tag: 'sequel', after: brief(9, 'Первый сезон'), in_progress: true }), rec(3, { tag: 'in_plans' })] });
@@ -67,8 +75,8 @@ describe('страница «Рекомендации»', () => {
     expect(await screen.findByText('Подходящих тайтлов: 2')).toBeInTheDocument();
     expect(screen.getAllByText('Лучшее совпадение')).toHaveLength(1);
     expect(screen.getByText('Короткий сюжет.')).toBeInTheDocument();
-    expect(screen.getByText(/жанры, которых у вас в дневнике много: Драма и Комедия/)).toBeInTheDocument();
-    expect(screen.getByText(/продолжение того, что вы смотрите: Первый сезон/)).toBeInTheDocument();
+    expect(screen.getByText(/Любимые жанры: Драма и Комедия/)).toBeInTheDocument();
+    expect(screen.getByText(/Продолжение того, что вы смотрите: Первый сезон/)).toBeInTheDocument();
     expect(screen.getByText('В ваших планах')).toBeInTheDocument();
   });
 
@@ -87,15 +95,22 @@ describe('страница «Рекомендации»', () => {
     await screen.findByText('Подходящих тайтлов: 1');
     // «только основная история» включена в настройке дневника → побочные выключены
     expect(api.queries.at(-1)?.get('include_side')).toBe('false');
-    await userEvent.click(screen.getByRole('button', { name: 'Драма' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Фильм' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Побочные истории' }));
+    const sheet = await openFilters('Что показывать');
+    await userEvent.click(sheet.getByRole('button', { name: 'Драма' }));
+    await userEvent.click(sheet.getByRole('button', { name: 'Фильм' }));
+    await userEvent.click(sheet.getByRole('switch', { name: 'Побочные истории' }));
     await vi.waitFor(() => {
       const q = api.queries.at(-1);
       expect(q?.get('genres')).toBe('7');
       expect(q?.get('kinds')).toBe('movie');
       expect(q?.get('include_side')).toBe('true');
     });
+    // шторка закрывается главной кнопкой, выбранное видно чипами и снимается по одному
+    await userEvent.click(sheet.getByRole('button', { name: 'Показать тайтлы: 1' }));
+    expect(screen.getByRole('button', { name: 'Фильтры: 2' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать фильтр: Фильм' }));
+    await vi.waitFor(() => expect(api.queries.at(-1)?.get('kinds')).toBeNull());
+    expect(api.queries.at(-1)?.get('genres')).toBe('7');
   });
 
   it('когда подходящее закончилось, подсказывает ослабить условия и сбрасывает фильтры', async () => {
@@ -103,11 +118,13 @@ describe('страница «Рекомендации»', () => {
     await renderScreen();
     expect(await screen.findByText('Подходящее закончилось')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Комедия' }));
+    const sheet = await openFilters();
+    await userEvent.click(sheet.getByRole('button', { name: 'Комедия' }));
     await vi.waitFor(() => expect(api.queries.at(-1)?.get('genres')).toBe('8'));
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(await screen.findByRole('button', { name: 'Сбросить фильтры' }));
     // запрос без фильтров уже в кеше, поэтому проверяем сам экран: жанр снят, кнопки сброса больше нет
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Комедия' })).toHaveAttribute('aria-pressed', 'false'));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Убрать фильтр: Комедия' })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull();
   });
 
@@ -126,20 +143,19 @@ describe('страница «Рекомендации»', () => {
   it('«почему подходит» называет похожие любимые, любимые жанры и теги, у уровня с корзиной', async () => {
     fakeApi({ items: [rec(1, { similar_to: ['Sword Art Online'], matched_genres: ['Драма'], matched_tags: [{ key: 'isekai', ru: 'Исекай', bucket: null }, { key: 'fanservice', ru: 'Фансервис', bucket: 'high' }] })] });
     await renderScreen();
-    expect(await screen.findByText(/похоже на ваши тайтлы: Sword Art Online\. жанры, которых у вас в дневнике много: Драма\. теги, которых у вас в дневнике много: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Похоже на то, что вы смотрели: Sword Art Online\. Любимые жанры: Драма\. Знакомые мотивы: Исекай и Фансервис: высокий\./)).toBeInTheDocument();
   });
 
   it('«почему подходит» первым называет тайтл дневника, с которым его смотрят вместе', async () => {
     fakeApi({ items: [rec(1, { watched_with: 'Мастера Меча Онлайн', similar_to: ['Sword Art Online'] })] });
     await renderScreen();
-    expect(await screen.findByText(/его часто смотрят вместе с «Мастера Меча Онлайн»\. похоже на ваши тайтлы: Sword Art Online\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Его часто смотрят вместе с «Мастера Меча Онлайн»\. Похоже на то, что вы смотрели: Sword Art Online\./)).toBeInTheDocument();
   });
 
   it('тон — одна шкала, независимые настроения складываются; всё вместе уходит в запрос одним списком', async () => {
     const { queries } = fakeApi({ items: [rec(1)] });
     await renderScreen();
-    await screen.findByText('Настроение');
-    const tone = screen.getByRole('radiogroup', { name: 'Тон' });
+    const tone = await screen.findByRole('radiogroup', { name: 'Тон' });
     expect(within(tone).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Полегче', 'Как обычно', 'Помрачнее']);
     expect(within(tone).getByRole('radio', { name: 'Как обычно' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(within(tone).getByRole('radio', { name: 'Полегче' }));
@@ -156,15 +172,17 @@ describe('страница «Рекомендации»', () => {
   it('теги: нужные, исключённые и уровни уходят в запрос, тег на карточке виден, а число неразмеченных объяснено', async () => {
     const { queries } = fakeApi({ items: [rec(1, { tags: [{ key: 'isekai', ru: 'Исекай', level: null }, { key: 'fanservice', ru: 'Фансервис', level: 3 }] })], untaggedHidden: 7 });
     await renderScreen();
-    expect(await screen.findByText('Теги поставлены у 90 из 100 тайтлов каталога.')).toBeInTheDocument();
-    expect(await screen.findByLabelText('Теги тайтла')).toHaveTextContent('Фансервис: 3');
+    // на карточке признаки без уровней: «Фансервис: 3» новичку ничего не говорит
+    expect((await screen.findByLabelText('Теги тайтла')).textContent).toBe('Исекай');
     expect(screen.getByText(/Ещё 7 тайтлов подошли бы по остальным условиям, но у них нет тегов/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Исекай' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Уровни и исключения' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Фансервис: высокий' }));
-    const harems = screen.getAllByRole('button', { name: 'Гарем' });
-    await userEvent.click(harems[harems.length - 1]!);
+    const sheet = await openFilters('Теги');
+    expect(sheet.getByText('Теги поставлены у 90 из 100 тайтлов каталога.')).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole('button', { name: 'Исекай' }));
+    await userEvent.click(sheet.getByRole('button', { name: /^Уровни/ }));
+    await userEvent.click(within(sheet.getByRole('radiogroup', { name: 'Фансервис' })).getByRole('radio', { name: 'Высокий' }));
+    await userEvent.click(sheet.getByRole('radio', { name: 'Без них' }));
+    await userEvent.click(sheet.getByRole('button', { name: 'Гарем' }));
     await vi.waitFor(() => {
       const q = queries[queries.length - 1]!;
       expect(q.get('tags')).toBe('isekai');
@@ -172,7 +190,8 @@ describe('страница «Рекомендации»', () => {
       expect(q.get('levels')).toBe('fanservice:2-3');
     });
     // выбранный как нужный тег снимается из исключённых и наоборот
-    await userEvent.click(screen.getAllByRole('button', { name: 'Гарем' })[0]!);
+    await userEvent.click(sheet.getByRole('radio', { name: 'Только с ними' }));
+    await userEvent.click(sheet.getByRole('button', { name: 'Гарем' }));
     await vi.waitFor(() => {
       const q = queries[queries.length - 1]!;
       expect(q.get('tags')).toBe('isekai,harem');
@@ -183,7 +202,9 @@ describe('страница «Рекомендации»', () => {
   it('«Что я знаю о вашем вкусе» называет характерные для истории жанры и теги и честно говорит, влияют ли оценки', async () => {
     fakeApi({ items: [] });
     await renderScreen();
-    const block = await screen.findByRole('region', { name: 'Что я знаю о вашем вкусе' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Мой вкус' }));
+    const block = await screen.findByRole('dialog', { name: 'Что я знаю о вашем вкусе' });
+    await within(block).findByText('Экшен');
     expect(block).toHaveTextContent('по 40 вашим тайтлам, это 22 франшиз');
     expect(block).toHaveTextContent('Экшен');
     expect(block).toHaveTextContent('Игровой мир');
@@ -198,8 +219,9 @@ describe('страница «Рекомендации»', () => {
     const written: string[] = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (v: string) => { written.push(v); } } });
     await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Мой вкус' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Скопировать данные вкуса' }));
-    expect(await screen.findByText(/Скопировано в буфер обмена/)).toBeInTheDocument();
+    expect(await screen.findByText(/Данные вкуса скопированы/)).toBeInTheDocument();
     expect(JSON.parse(written[0] ?? '{}').entries[0].name).toBe('A');
   });
 

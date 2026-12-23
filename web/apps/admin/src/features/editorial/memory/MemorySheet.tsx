@@ -70,7 +70,7 @@ function Remembered({ post }: { post: RememberedPost }) {
       <p className={styles.text}>{post.text}</p>
       {post.reaction && <Quote reaction={post.reaction} />}
       <Button size="sm" loading={forget.isPending} aria-label={t(post.forgotten ? 'editorial.memory.recallLabel' : 'editorial.memory.forgetLabel', label)}
-        onClick={() => forget.mutate({ message_id: post.message_id, forgotten: !post.forgotten }, { onError: () => toast(t('editorial.error')) })}>
+        onClick={() => forget.mutate({ message_id: post.message_id, forgotten: !post.forgotten }, { onError: () => toast.error(t('editorial.error')) })}>
         {t(post.forgotten ? 'editorial.memory.recall' : 'editorial.memory.forget')}
       </Button>
     </li>

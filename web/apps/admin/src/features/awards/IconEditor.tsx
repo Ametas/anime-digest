@@ -43,7 +43,7 @@ export function IconEditor({ rarity, frames, onUploaded }: { rarity: string; fra
     // не blob:-адрес и не <img>: CSP страницы запрещает blob: в img-src, поэтому файл декодируется напрямую в битмап
     createImageBitmap(file).then(
       (next) => { setImg((prev) => { prev?.close(); return next; }); setPlace(centered); },
-      () => toast(t('awards.icon.unreadable')),
+      () => toast.error(t('awards.icon.unreadable')),
     );
   };
   const move = (dx: number, dy: number) => setPlace((p) => clamp({ ...p, dx: p.dx + dx, dy: p.dy + dy }));
@@ -53,10 +53,10 @@ export function IconEditor({ rarity, frames, onUploaded }: { rarity: string; fra
     out.width = out.height = OUT;
     paint(out, img, place);
     out.toBlob((blob) => {
-      if (!blob) return toast(t('awards.icon.failed'));
+      if (!blob) return toast.error(t('awards.icon.failed'));
       upload.mutate(blob, {
-        onSuccess: (info) => { onUploaded(info.id, out.toDataURL('image/png')); toast(t('awards.icon.uploaded')); },
-        onError: () => toast(t('awards.icon.failed')),
+        onSuccess: (info) => { onUploaded(info.id, out.toDataURL('image/png')); toast.success(t('awards.icon.uploaded')); },
+        onError: () => toast.error(t('awards.icon.failed')),
       });
     }, 'image/png');
   };

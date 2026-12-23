@@ -11,10 +11,7 @@ use crate::{
         llm::{Llm, ModelSpec, Provider, registry},
     },
 };
-use anime_mascots::{
-    Mascot,
-    digest::{Voice, voice},
-};
+use anime_mascots::{Mascot, character::Character};
 use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
 
@@ -24,7 +21,7 @@ fn mascot(by: &str) -> Mascot {
 }
 
 /// Приветствие дня: у автора три, по кругу (автор сменяется каждый день, его приветствие — раз в четыре дня).
-fn greeting(day: NaiveDate, v: &Voice) -> &'static str {
+fn greeting(day: NaiveDate, v: &Character) -> &'static str {
     v.greetings[day.num_days_from_ce().div_euclid(4).rem_euclid(3) as usize]
 }
 
@@ -41,7 +38,7 @@ pub(super) fn render(
     reaction: Option<&Reaction>,
 ) -> Edition {
     let m = mascot(by);
-    let v = voice(m);
+    let v = m.character();
     let greeting = greeting(day, v);
     let reply = remark.unwrap_or(v.fallback);
     // под обложкой приветствие и реплика отдельными абзацами, после черты — расписание, в самом низу — подпись маскота
@@ -156,7 +153,7 @@ const WEEKDAYS: [&str; 7] = [
 ];
 
 /// Сводка дня для модели: счётчики и уже выбранное приветствие, без названий.
-fn summary(day: NaiveDate, v: &Voice, rows: &[Episode]) -> String {
+fn summary(day: NaiveDate, v: &Character, rows: &[Episode]) -> String {
     let count = |f: fn(&Episode) -> bool| rows.iter().filter(|r| f(r)).count();
     let mut facts = format!(
         "Сегодня {}. Твоё приветствие уже стоит перед репликой: «{}».\nСводка дня: всего серий {}; с русской озвучкой {}; уже вышли в Японии {}; ещё ожидаются {}; финалов {}; премьер {}.",
@@ -206,7 +203,7 @@ pub(super) async fn personalize(
         author,
         task: TASK,
         wishes: "",
-        facts: summary(day, voice(author), rows),
+        facts: summary(day, author.character(), rows),
         recent: &channel_voice::recent(db, author).await?,
         memory: Memory {
             echo,
@@ -240,7 +237,7 @@ mod tests {
             episode(false, false, "18:55"),
         ];
         for m in Mascot::ALL {
-            let v = voice(m);
+            let v = m.character();
             let md = render(day, m.name(), &rows, Some("Тестовая реплика"), None).markdown;
             // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
@@ -283,7 +280,7 @@ mod tests {
             ep(false, false, false, 1.),
         ];
         for m in Mascot::ALL {
-            let v = voice(m);
+            let v = m.character();
             let text = summary(day, v, &rows);
             assert!(text.contains("Сегодня суббота"), "{text}");
             assert!(text.contains(greeting(day, v)));

@@ -5,10 +5,10 @@ use super::{preparation::Job, titles::Title, *};
 use crate::services::{
     catalog::excerpt,
     channel_memory::no_strangers,
-    channel_style::{self, LIVE, Tells, tells},
+    channel_style,
     channel_voice::{ask, numbers_within},
 };
-use anime_mascots::digest::voice;
+use anime_mascots::speech::{LIVE, Tells, tells};
 
 /// Знаков описания каталога в снимке и в запросе к модели.
 pub(super) const SOURCE: usize = 1200;
@@ -69,7 +69,7 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
     };
     let text = request(&titles, &wanted, &job.note);
     let system = vec![
-        voice(author).prompt(),
+        author.character().prompt(),
         job.prompt.clone(),
         format!("{TASK} {LIVE}"),
     ];

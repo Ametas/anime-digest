@@ -119,9 +119,5 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<St
         }
     }
     profile_text.push_str("\nДневник может быть неполным: он добавляет в него то, что вспомнил. Если сомневаешься, смотрел ли он тайтл, лучше спроси.");
-    Ok(vec![
-        chat::block(persona),
-        chat::RULES.to_string(),
-        profile_text,
-    ])
+    Ok(vec![chat::block(persona), chat::rules(), profile_text])
 }

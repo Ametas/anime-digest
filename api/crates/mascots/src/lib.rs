@@ -2,9 +2,9 @@
 //! в ИИ-чате (и на арене) и комментирует достижения. Образы — оригинальные архетипы, а не копии существующих персонажей.
 //! Идентификаторы совпадают с файлами контуров в `libs/go/mascots` (сайт рисует их на фоне).
 
+pub mod character;
 pub mod chat;
-pub mod digest;
-pub mod relations;
+pub mod speech;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
