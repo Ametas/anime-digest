@@ -28,7 +28,7 @@ pub async fn send(db: &PgPool, r: EditorialRequest) -> bool {
 pub async fn poll(db: &PgPool) -> Option<EditorialTask> {
     exchange(db, req("poll", 0, 0, 0)).await.unwrap().task
 }
-async fn seed(db: &PgPool, key: i64, episodes: i32) -> i64 {
+pub async fn seed(db: &PgPool, key: i64, episodes: i32) -> i64 {
     let id = sqlx::query_scalar(
         "insert into catalog.titles
         (name_orig,release_status,episodes_total,duration_min,shikimori_id,synced_at)
@@ -50,7 +50,7 @@ async fn seed(db: &PgPool, key: i64, episodes: i32) -> i64 {
     .unwrap();
     id
 }
-async fn create(db: &PgPool, test: bool) {
+pub async fn create(db: &PgPool, test: bool) {
     generate(
         db,
         EditorialRubric::Binge,

@@ -94,6 +94,30 @@ pub(super) async fn notice(
     Ok(())
 }
 
+/// Закреп в теме модерации показывает, что выйдет само: одобренное превью закреплено, а как только версию заменили, отклонили, опубликовали или
+/// она не вышла, закреп снимается. Старое превью снимаем в любом случае: его мог закрепить и человек. Без превью делать нечего.
+pub(super) async fn pin(
+    conn: &mut PgConnection,
+    id: i64,
+    revision: i32,
+    pinned: bool,
+) -> Result<(), sqlx::Error> {
+    let preview: Option<i32> = sqlx::query_scalar(
+        "select v.preview_id from hub.editorial_versions v join hub.editorial_posts p using(id)
+        where v.id=$1 and v.revision=$2 and p.channel is not null",
+    )
+    .bind(id)
+    .bind(revision)
+    .fetch_optional(&mut *conn)
+    .await?
+    .flatten();
+    if let Some(message_id) = preview {
+        let data = serde_json::json!({"message_id": message_id, "pinned": pinned});
+        events::emit(conn, "editorial.pin", None, data).await?;
+    }
+    Ok(())
+}
+
 /// Освобождает день, тайтлы и тему выпуска, который не вышел.
 async fn close(conn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -148,6 +172,7 @@ pub(super) async fn fail(
     .bind(loss.code())
     .execute(&mut *conn)
     .await?;
+    pin(conn, id, revision, false).await?;
     close(conn, id).await?;
     notice(conn, id, revision, loss, "").await
 }
@@ -184,6 +209,7 @@ pub async fn withdraw(
     .bind(Loss::Withdrawn.code())
     .execute(&mut *tx)
     .await?;
+    pin(&mut tx, id, revision, false).await?;
     close(&mut tx, id).await?;
     events::audit(
         &mut tx,
@@ -240,6 +266,9 @@ pub(super) async fn settle(
                 channel_posts::record(conn, channel, message, Origin::Edition(id)).await?;
             }
         }
+        if matches!(next, EditorialState::Published | EditorialState::Uncertain) {
+            pin(conn, id, revision, false).await?;
+        }
         if next == EditorialState::Uncertain {
             notice(conn, id, revision, Loss::Unconfirmed, "").await?;
         }
@@ -281,6 +310,7 @@ async fn approve_auto(conn: &mut PgConnection, id: i64, revision: i32) -> Result
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(minute) = minute {
+        pin(conn, id, revision, true).await?;
         let at = clock(minute);
         notice(conn, id, revision, Loss::Auto, &at).await?;
         wake(conn).await?;
@@ -321,6 +351,7 @@ pub(super) async fn expire(conn: &mut PgConnection, day: NaiveDate) -> Result<()
     .fetch_all(&mut *conn)
     .await?;
     for (id, revision) in rows {
+        pin(conn, id, revision, false).await?;
         close(conn, id).await?;
         notice(conn, id, revision, Loss::Expired, "").await?;
     }

@@ -33,6 +33,8 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 				return d.drainEditorial(ctx, client())
 			case "editorial.notice":
 				return d.editorialNotice(ctx, client(), ev.Fields["data"])
+			case "editorial.pin":
+				d.pinPreview(ctx, client(), ev.Fields["data"])
 			case "editorial.topic":
 				return d.proposeTopic(ctx, client(), ev.Fields["data"])
 			case "editorial.remove":
@@ -271,6 +273,10 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 		edit.ReplyMarkup = controls(r.Id, r.Revision, true, extra)
 	}
 	_, _ = tg.EditMessageReplyMarkup(ctx, edit)
+	// у одобренного превью кнопки «По расписанию» уже нет
+	if _, waiting := hasAction(m.ReplyMarkup, "approve"); !waiting && slices.Contains([]string{"rewrite", "author", "reselect"}, r.Action) {
+		return "Готовим новую версию. Одобрение снято: новую нужно одобрить заново"
+	}
 	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора", "reselect": "Подбираем другие тайтлы"}[r.Action]
 }
 
