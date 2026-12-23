@@ -1,4 +1,5 @@
-.home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(23rem, 26vw, 38rem)); gap: 0 var(--gutter); align-items: start; }
+/* Правая колонка выше короткой ленты: лишнюю высоту забирает строка ленты, иначе под дайджестами появляется пустота. */
+.home { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(23rem, 26vw, 38rem)); gap: 0 var(--gutter); align-items: start; }
 
 .pin, .feed { grid-column: 1; }
 
@@ -9,7 +10,7 @@
 .digs { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 16px; }
 
 @media (max-width: 60rem) {
-  .home { grid-template-columns: minmax(0, 1fr); }
+  .home { grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
 
   .side { grid-column: 1; grid-row: auto; }
 }

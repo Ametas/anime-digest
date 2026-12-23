@@ -188,6 +188,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   check "/: заголовки безопасности (nosniff, no-referrer)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'x-content-type-options: nosniff' && docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'referrer-policy: no-referrer'"
   expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
   expect_status "картинки наград (/api/v1/achievements/art) открыты на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/achievements/art/00000000-0000-4000-8000-000000000000/rare)"
+  expect_status "лента канала (/api/v1/site/channel) открыта на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/site/channel)"
   for closed in /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/openapi.json; do
     expect_status "$closed закрыт на уровне Caddy" 404 "$(edge_status "$closed")"
   done
