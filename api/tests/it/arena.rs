@@ -25,10 +25,6 @@ impl Rig {
     async fn put_setting(&self, body: Value) -> common::Resp {
         self.put("/v1/admin/arena/settings", body).await
     }
-    fn script(&self, anthropic_replies: Vec<Reply>, gemini_replies: Vec<Reply>) {
-        self.llm.on("POST /v1/messages", anthropic_replies);
-        self.llm.on("generateContent", gemini_replies);
-    }
     async fn start(&self, text: &str) -> Value {
         let r = self
             .post("/v1/admin/arena/battles", json!({"text": text}))

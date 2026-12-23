@@ -58,7 +58,7 @@ function Answer({ message, onAsk }: { message: ChatMessage; onAsk?: (question: s
           {picks.map((p, i) => <Pick key={p.id} title={p} index={i} />)}
         </ul>
       )}
-      {!typing && onAsk && <Followups onAsk={onAsk} />}
+      {!typing && onAsk && !message.refused && <Followups onAsk={onAsk} />}
     </li>
   );
 }

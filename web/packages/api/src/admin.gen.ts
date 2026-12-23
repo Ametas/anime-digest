@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/site-guard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку. */
+        put: operations["arena_put_site_guard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/site-model": {
         parameters: {
             query?: never;
@@ -1556,6 +1573,8 @@ export interface components {
         };
         ArenaSettings: {
             models: components["schemas"]["ArenaModelSetting"][];
+            /** @description Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет. */
+            site_guard?: string | null;
             /** @description Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет. */
             site_model?: string | null;
         };
@@ -2848,6 +2867,10 @@ export interface components {
             /** @description Название (1..60 символов): видно после получения. */
             title: string;
         };
+        PutSiteGuard: {
+            /** @description Идентификатор подключённой модели; `null` выключает проверку вопросов. */
+            model?: string | null;
+        };
         PutSiteModel: {
             /** @description Id подключённой модели (как в `models` настроек арены). */
             model: string;
@@ -4106,6 +4129,46 @@ export interface operations {
             };
             /** @description Такой модели нет в настройках */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    arena_put_site_guard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSiteGuard"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSettings"];
+                };
+            };
+            /** @description Такой модели нет в подключённых */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -30,7 +30,7 @@ pub async fn status(
 }
 
 /// Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-/// если модель не ответила, ход возвращается.
+/// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 #[utoipa::path(post, path = "/v1/me/recommendations/ai", operation_id = "ask_ai_chat", tag = "recommendations",
     security(("service_token" = [], "on_behalf_of" = [])),
     request_body = AiAsk,
@@ -50,6 +50,13 @@ pub async fn ask(
 ) -> Result<Json<AiReply>, ApiError> {
     ensure_enabled(&state)?;
     Ok(Json(
-        ai_chat::ask(&state.db, &state.models().await?, ctx.user_id, &body).await?,
+        ai_chat::ask(
+            &state.db,
+            &state.models().await?,
+            &state.config.payload_secret,
+            ctx.user_id,
+            &body,
+        )
+        .await?,
     ))
 }

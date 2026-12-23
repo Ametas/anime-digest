@@ -16,10 +16,15 @@ interface Props {
   note?: string;
 }
 
+/** С какой доли предела показываем счётчик знаков. */
+const NEAR_LIMIT = 0.8;
+
 /** Поле ввода чата: одна рамка на текст и круглую кнопку, прижато к низу экрана. Enter отправляет, Shift+Enter переносит строку. */
 export function Composer({ ref, onSend, busy, out, maxLength, note }: Props) {
   const { t } = useTranslation('site');
   const [text, setText] = useState('');
+  // вставленное сверх предела поле обрезает молча: ближе к концу показываем счётчик
+  const counter = text.length >= maxLength * NEAR_LIMIT ? t('recommendations.ai.length', { count: text.length, max: maxLength }) : null;
   const send = () => {
     const question = text.trim();
     if (!question || busy || out) return;
@@ -51,7 +56,7 @@ export function Composer({ ref, onSend, busy, out, maxLength, note }: Props) {
         />
         <Button type="submit" variant="fill" size="icon" className={styles.send} aria-label={t('recommendations.ai.send')} disabled={!text.trim() || out} loading={busy}><SendIcon /></Button>
       </div>
-      {note && <p className={styles.note}>{note}</p>}
+      {(counter ?? note) && <p className={styles.note}>{counter ?? note}</p>}
     </form>
   );
 }

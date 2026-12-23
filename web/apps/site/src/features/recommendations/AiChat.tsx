@@ -65,7 +65,7 @@ export function AiChat({ active }: { active: boolean }) {
   const out = s.remaining === 0;
 
   const run = (body: AiAsk) => ask.mutate(body, {
-    onSuccess: (reply) => setMessages((m) => [...m, { id: nextId++, role: 'assistant', text: reply.text, picks: reply.picks, persona: body.persona ?? current }]),
+    onSuccess: (reply) => setMessages((m) => [...m, { id: nextId++, role: 'assistant', text: reply.text, picks: reply.picks, persona: body.persona ?? current, seal: reply.seal, refused: reply.refused }]),
   });
   const send = (question: string) => {
     if (ask.isPending || out) return;

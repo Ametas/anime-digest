@@ -21,12 +21,14 @@ function api(over: { status?: object; battleView?: object; voteView?: object; st
   let view: object = over.battleView ?? battle();
   let effort: string | null = null;
   let site = 'claude-sonnet-5-5';
-  const settings = () => ({ site_model: site, models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
+  let guard: string | null = null;
+  const settings = () => ({ site_model: site, site_guard: guard, models: [{ model: 'claude-sonnet-5-5', provider: 'anthropic', supports_effort: true, effort }, { model: 'gemini:g-test', provider: 'gemini', supports_effort: false, effort: null }] });
   return stubApi((c) => {
     if (c.path === '/v1/admin/arena/connections') return { body: { writable: true, items: [], digest_model: null } };
     if (c.path === '/v1/admin/arena/settings' && c.method === 'GET') return { body: settings() };
     if (c.path === '/v1/admin/arena/settings' && c.method === 'PUT') { effort = (c.body as { effort: string | null }).effort; return { body: settings() }; }
     if (c.path === '/v1/admin/arena/site-model') { site = (c.body as { model: string }).model; return { body: settings() }; }
+    if (c.path === '/v1/admin/arena/site-guard') { guard = (c.body as { model: string | null }).model; return { body: settings() }; }
     if (c.path === '/v1/admin/arena') return { body: over.status ?? STATUS };
     if (c.path === '/v1/admin/arena/battles' && c.method === 'GET') return { body: { items: [{ id: 7, created_at: '2026-12-11T10:00:00Z', first_prompt: 'что-то вроде Врат Штейна', turns: 1, vote: null, model_a: null, model_b: null }] } };
     if (c.path === '/v1/admin/arena/stats') return { body: { models: [{ model: 'claude-sonnet-5-5', prompt_version: 'v3-mascot', effort: 'low', battles: 2, wins: 1, losses: 1, ties: 0, bad: 0, good: 0, avg_cost: 0.0073, avg_latency_ms: 4200, avg_output_tokens: 500, cache_share: 0.75, errors: 0 }] } };
@@ -176,5 +178,19 @@ describe('арена моделей', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'gemini:g-test' }));
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/arena/site-model')?.body).toEqual({ model: 'gemini:g-test' }));
     await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Модель маскота на сайте' })).toHaveTextContent('gemini:g-test'));
+  });
+
+  it('проверка вопросов: модель выбирается отдельно, проверку можно выключить', async () => {
+    const calls = api();
+    await renderApp(<SitePanel />);
+    const select = await screen.findByRole('combobox', { name: 'Проверка вопросов' });
+    expect(select).toHaveTextContent('Без проверки');
+    expect(screen.getByText(/любая просьба сразу уходит/)).toBeInTheDocument();
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole('option', { name: 'gemini:g-test' }));
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Проверка вопросов' })).toHaveTextContent('gemini:g-test'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Проверка вопросов' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Без проверки' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === '/v1/admin/arena/site-guard').map((c) => c.body)).toEqual([{ model: 'gemini:g-test' }, { model: null }]));
   });
 });
