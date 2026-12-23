@@ -23,10 +23,10 @@ describe('главная', () => {
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Главная' })).toBeInTheDocument();
     expect(await screen.findByText('В паблике пока нет постов')).toBeInTheDocument();
-    for (const name of ['Утренний дайджест', 'Вечерний дайджест', 'Популярное сегодня', 'Рекомендации', 'Случайное']) {
+    for (const name of ['Утренний дайджест', 'Ваш вечер', 'Популярное сегодня', 'Рекомендации', 'Случайное']) {
       expect(screen.getAllByRole('heading', { name }).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByRole('heading', { name: 'Лента паблика' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Скоро')).toHaveLength(4);
+    expect(screen.getAllByText('Скоро')).toHaveLength(3);
   });
 });
