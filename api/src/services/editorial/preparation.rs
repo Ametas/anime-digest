@@ -195,7 +195,7 @@ pub(super) fn reader_or(llm: &Llm, reader: Option<&str>, writer: &ModelSpec) -> 
 
 #[derive(FromRow)]
 pub(super) struct Job {
-    id: i64,
+    pub id: i64,
     pub revision: i32,
     pub rubric: EditorialRubric,
     started_at: DateTime<Utc>,

@@ -28,6 +28,7 @@ mod channel_pose;
 pub mod channel_posts;
 pub mod channel_reaction;
 mod channel_runtime;
+mod channel_style;
 pub mod channel_titles;
 mod channel_voice;
 pub mod csp;

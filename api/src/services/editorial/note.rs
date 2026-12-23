@@ -202,7 +202,7 @@ pub(super) async fn prepare(
                 colleague: None,
             },
         }
-        .write(&llm, &model)
+        .write(&llm, &model, |_| true)
         .await
     };
     let cover = titles::cover(bin, job, draft.section.cover(), &draft.headline, &titles);
