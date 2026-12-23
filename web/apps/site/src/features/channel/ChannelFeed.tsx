@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState, Placeholder, SkeletonList } from '@anime-hub/ui';
 import { PostCard } from './PostCard';
-import { useChannel } from './hooks';
+import { DigestSheet } from './DigestSheet';
+import { useChannel, useIssue } from './hooks';
 import styles from './Channel.module.css';
 
 /** Лента паблика: последние посты, старые — по кнопке. */
@@ -20,12 +21,20 @@ export function ChannelFeed() {
   );
 }
 
-/** Утренний дайджест паблика; пока его нет, на его месте пояснение. */
+/** Утренний дайджест паблика: нажатие на карточку открывает тайтлы дня. Пока выпуска нет, на его месте пояснение. */
 export function MorningDigest() {
   const { t } = useTranslation('site');
   const q = useChannel();
+  const [issue, setIssue] = useIssue();
   const digest = q.data?.pages[0]?.digest;
   if (q.isPending) return <SkeletonList rows={2} aria-label={t('home.news.loading')} />;
-  if (digest) return <PostCard post={digest} label={t('home.digests.morning')} />;
+  if (digest) {
+    return (
+      <>
+        <PostCard post={digest} label={t('home.digests.morning')} onOpen={() => setIssue(digest.id)} />
+        <DigestSheet id={digest.id} open={issue === digest.id} onClose={() => setIssue(null)} />
+      </>
+    );
+  }
   return <Placeholder title={t('home.digests.morning')} label={t('home.digests.waiting')}>{t(q.isError ? 'home.news.error' : 'home.digests.none')}</Placeholder>;
 }

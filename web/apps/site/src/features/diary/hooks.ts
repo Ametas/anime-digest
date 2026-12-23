@@ -6,7 +6,7 @@ import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxPro
 const KEY = ['diary'] as const;
 
 /** Что на экране зависит от записей: список, счётчики, «Продолжить», шторки. Настройки, вид списка и карточки каталога не перезапрашиваем. */
-const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'entry', 'franchise', 'continuations'];
+const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'watching', 'digest-titles', 'entry', 'franchise', 'continuations'];
 
 /**
  * После изменения записей перезапрашивается только зависимое от них (а не весь дневник): одно нажатие «±1 серия» не должно
@@ -90,6 +90,14 @@ export function useContinue() {
   return useQuery({
     queryKey: [...KEY, 'continue'],
     queryFn: async () => (await createSiteClient().GET('/v1/me/diary/entries', { params: { query: { status: 'watching', sort: 'recent', limit: 1 } } })).data!.items[0] ?? null,
+  });
+}
+
+/** Свежие записи «Смотрю» для «Вашего вечера». */
+export function useWatching() {
+  return useQuery({
+    queryKey: [...KEY, 'watching'],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/diary/entries', { params: { query: { status: 'watching', sort: 'recent', limit: PAGE_SIZE } }, signal })).data!.items,
   });
 }
 

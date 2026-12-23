@@ -7309,6 +7309,40 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/site/channel/{message_id}/titles:
+    get:
+      tags:
+      - site
+      summary: Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+      operationId: site_digest_titles
+      parameters:
+      - name: message_id
+        in: path
+        description: Номер сообщения дайджеста
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestTitles'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такого дайджеста в канале нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/site/news:
     get:
       tags:
@@ -9266,6 +9300,60 @@ components:
           - string
           - 'null'
           format: date
+    DigestTitle:
+      type: object
+      description: 'Тайтл дня: несколько серий одного тайтла собраны вместе.'
+      required:
+      - title
+      - episodes
+      - aired
+      - dub
+      - premiere
+      - finale
+      properties:
+        aired:
+          type: boolean
+          description: Эфир уже прошёл.
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Время первого эфира; пусто — известен только день.
+        dub:
+          type: boolean
+          description: Хотя бы одна из этих серий уже есть с русской озвучкой.
+        episodes:
+          type: array
+          items:
+            type: number
+            format: double
+          description: 'Серии этого дня по возрастанию (бывают дробными: 12.5).'
+        finale:
+          type: boolean
+        premiere:
+          type: boolean
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи дневника; пусто — тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    DigestTitles:
+      type: object
+      required:
+      - day
+      - titles
+      properties:
+        day:
+          type: string
+          format: date
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestTitle'
+          description: В порядке эфира; тайтлы без точного времени — последними.
     DigestUpdate:
       type: object
       required:

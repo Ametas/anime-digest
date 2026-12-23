@@ -32,7 +32,7 @@ export function todayIn(timeZone: string, now: Date = new Date()): IsoDay {
 export const episodeLabel = (episode: number): string => String(episode);
 
 /** Серию можно отметить просмотренной, если запись в «Смотрю» и серия ещё не отмечена. Отмечается целая часть номера. */
-export function canMark(item: ScheduleItem): boolean {
+export function canMark(item: Pick<ScheduleItem, 'status' | 'progress' | 'episode'>): boolean {
   return item.status === 'watching' && (item.progress ?? 0) < Math.floor(item.episode);
 }
 

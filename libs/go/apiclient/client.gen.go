@@ -1791,6 +1791,35 @@ type DigestTest struct {
 	Day    *openapi_types.Date `json:"day"`
 }
 
+// DigestTitle Тайтл дня: несколько серий одного тайтла собраны вместе.
+type DigestTitle struct {
+	// Aired Эфир уже прошёл.
+	Aired bool `json:"aired"`
+
+	// At Время первого эфира; пусто — известен только день.
+	At *time.Time `json:"at"`
+
+	// Dub Хотя бы одна из этих серий уже есть с русской озвучкой.
+	Dub bool `json:"dub"`
+
+	// Episodes Серии этого дня по возрастанию (бывают дробными: 12.5).
+	Episodes []float64 `json:"episodes"`
+	Finale   bool      `json:"finale"`
+	Premiere bool      `json:"premiere"`
+	Status   *Status   `json:"status"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// DigestTitles defines model for DigestTitles.
+type DigestTitles struct {
+	Day openapi_types.Date `json:"day"`
+
+	// Titles В порядке эфира; тайтлы без точного времени — последними.
+	Titles []DigestTitle `json:"titles"`
+}
+
 // DigestUpdate defines model for DigestUpdate.
 type DigestUpdate struct {
 	// Rewrite Написать реплику заново; иначе обновляется только расписание.
@@ -8022,6 +8051,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
 	SiteChannel(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SiteDigestTitles Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+	//
+	// Corresponds with GET /v1/site/channel/{message_id}/titles (the `SiteDigestTitles` operationId).
+	SiteDigestTitles(ctx context.Context, messageId int32, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SiteNews Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 	//
 	// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
@@ -12984,6 +13018,21 @@ func (c *Client) Get(ctx context.Context, reqEditors ...RequestEditorFn) (*http.
 // Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
 func (c *Client) SiteChannel(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSiteChannelRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SiteDigestTitles Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+//
+// Corresponds with GET /v1/site/channel/{message_id}/titles (the `SiteDigestTitles` operationId).
+func (c *Client) SiteDigestTitles(ctx context.Context, messageId int32, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteDigestTitlesRequest(c.Server, messageId)
 	if err != nil {
 		return nil, err
 	}
@@ -22798,6 +22847,40 @@ func NewSiteChannelRequest(server string, params *SiteChannelParams) (*http.Requ
 	return req, nil
 }
 
+// NewSiteDigestTitlesRequest constructs an http.Request for the SiteDigestTitles method
+func NewSiteDigestTitlesRequest(server string, messageId int32) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/channel/" + pathParam0 + "/titles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSiteNewsRequest constructs an http.Request for the SiteNews method
 func NewSiteNewsRequest(server string, params *SiteNewsParams) (*http.Request, error) {
 	var err error
@@ -25175,6 +25258,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/site/channel (the `SiteChannel` operationId).
 	SiteChannelWithResponse(ctx context.Context, params *SiteChannelParams, reqEditors ...RequestEditorFn) (*SiteChannelResponse, error)
+
+	// SiteDigestTitlesWithResponse Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/channel/{message_id}/titles (the `SiteDigestTitles` operationId).
+	SiteDigestTitlesWithResponse(ctx context.Context, messageId int32, reqEditors ...RequestEditorFn) (*SiteDigestTitlesResponse, error)
 
 	// SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
 	//
@@ -37392,6 +37482,61 @@ func (r SiteChannelResponse) ContentType() string {
 	return ""
 }
 
+type SiteDigestTitlesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DigestTitles
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteDigestTitlesResponse) GetJSON200() *DigestTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteDigestTitlesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SiteDigestTitlesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteDigestTitlesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteDigestTitlesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteDigestTitlesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteDigestTitlesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SiteNewsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -41602,6 +41747,19 @@ func (c *ClientWithResponses) SiteChannelWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseSiteChannelResponse(rsp)
+}
+
+// SiteDigestTitlesWithResponse Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/channel/{message_id}/titles (the `SiteDigestTitles` operationId).
+func (c *ClientWithResponses) SiteDigestTitlesWithResponse(ctx context.Context, messageId int32, reqEditors ...RequestEditorFn) (*SiteDigestTitlesResponse, error) {
+	rsp, err := c.SiteDigestTitles(ctx, messageId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteDigestTitlesResponse(rsp)
 }
 
 // SiteNewsWithResponse Новости. Полный текст и слайды доступны по slug через site/stories/{slug}.
@@ -50426,6 +50584,46 @@ func ParseSiteChannelResponse(rsp *http.Response) (*SiteChannelResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteDigestTitlesResponse parses an HTTP response from a SiteDigestTitlesWithResponse call
+func ParseSiteDigestTitlesResponse(rsp *http.Response) (*SiteDigestTitlesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteDigestTitlesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DigestTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

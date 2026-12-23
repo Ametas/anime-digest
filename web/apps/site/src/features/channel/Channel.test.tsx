@@ -23,7 +23,8 @@ function Where() {
 async function show(pages: Record<string, object>) {
   const calls: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-    const { search } = new URL((input as Request).url);
+    const { search, pathname } = new URL((input as Request).url);
+    if (!pathname.endsWith('/site/channel')) return new Response(JSON.stringify(pages[pathname.replace(/^\/api/, '')] ?? {}), { status: 200, headers: { 'content-type': 'application/json' } });
     calls.push(search);
     return new Response(JSON.stringify(pages[search] ?? {}), { status: pages[search] ? 200 : 500, headers: { 'content-type': 'application/json' } });
   });
@@ -49,8 +50,8 @@ it('показывает дайджест, посты с рубрикой и г�
   });
   const digest = (await screen.findByText('Доброе утро')).closest('article')!;
   expect(within(digest).getByText('Утренний дайджест')).toBeInTheDocument();
-  expect(within(digest).getByText('Юки')).toBeInTheDocument();
-  expect(within(digest).getByRole('figure')).toHaveTextContent('Тихо? Сейчас разгоним!— Кай');
+  expect(within(digest).getByText('Юки').parentElement).toHaveTextContent('Юкиархивариус');
+  expect(within(digest).getByRole('figure')).toHaveTextContent('Тихо? Сейчас разгоним!Кай');
   // оба блока берут один ответ
   expect(calls).toEqual(['']);
   const news = screen.getByText('Пост 8').closest('article')!;
@@ -76,4 +77,22 @@ it('пустой канал и сбой не похожи друг на друг
 it('при сбое говорит об ошибке', async () => {
   await show({});
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить ленту');
+});
+
+it('нажатие на дайджест открывает тайтлы дня, каждый можно добавить в дневник', async () => {
+  const row = (id: number, extra: object) => ({ title: { id, name: `Тайтл ${id}`, sources: [] }, episodes: [1], at: '2026-12-22T15:30:00Z', aired: false, dub: false, premiere: false, finale: false, status: null, ...extra });
+  await show({
+    '': { digest: post(9, { rubric: null, title: 'Доброе утро' }), posts: [], next: null },
+    '/v1/me': { timezone: 'Europe/Moscow' },
+    '/v1/site/channel/9/titles': { day: '2026-12-22', titles: [row(1, { episodes: [11, 12], finale: true }), row(2, { dub: true, aired: true, status: 'watching' })] },
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Тайтлы выпуска' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Что сегодня выходит' });
+  expect((await within(sheet).findAllByRole('heading', { level: 3 })).map((h) => h.textContent)).toEqual(['Уже с русской озвучкой', 'Ещё выйдут']);
+  expect(await within(sheet).findByText('серии 11, 12 · 18:30 · финал')).toBeInTheDocument();
+  expect(within(sheet).getByText('в дневнике: смотрю')).toBeInTheDocument();
+  expect(within(sheet).getByRole('button', { name: 'Добавить в дневник: Тайтл 1' })).toBeInTheDocument();
+  // тайтл открывается поверх списка, список в адресе остаётся
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Тайтл 1' }));
+  expect(screen.getByLabelText('адрес')).toHaveTextContent('?issue=9&title=1');
 });

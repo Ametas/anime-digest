@@ -2156,6 +2156,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site/channel/{message_id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя. */
+        get: operations["site_digest_titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/site/news": {
         parameters: {
             query?: never;
@@ -2709,6 +2726,30 @@ export interface components {
             /** Format: int32 */
             message_id: number;
             state: string;
+        };
+        /** @description Тайтл дня: несколько серий одного тайтла собраны вместе. */
+        DigestTitle: {
+            /** @description Эфир уже прошёл. */
+            aired: boolean;
+            /**
+             * Format: date-time
+             * @description Время первого эфира; пусто — известен только день.
+             */
+            at?: string | null;
+            /** @description Хотя бы одна из этих серий уже есть с русской озвучкой. */
+            dub: boolean;
+            /** @description Серии этого дня по возрастанию (бывают дробными: 12.5). */
+            episodes: number[];
+            finale: boolean;
+            premiere: boolean;
+            status?: components["schemas"]["Status"] | null;
+            title: components["schemas"]["TitleBrief"];
+        };
+        DigestTitles: {
+            /** Format: date */
+            day: string;
+            /** @description В порядке эфира; тайтлы без точного времени — последними. */
+            titles: components["schemas"]["DigestTitle"][];
         };
         /** @description Скрытый тайтл в списке «Скрытое». */
         Dismissed: {
@@ -9843,6 +9884,45 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_digest_titles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Номер сообщения дайджеста */
+                message_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestTitles"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такого дайджеста в канале нет */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

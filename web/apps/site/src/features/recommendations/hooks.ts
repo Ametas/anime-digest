@@ -68,6 +68,20 @@ export function useRecommendations(filters: Filters, side: boolean, enabled: boo
   });
 }
 
+/** Один лучший совет подбора (для «Вашего вечера»); функция выключена — `404`, совета просто нет. */
+export function useTopPick() {
+  return useQuery({
+    queryKey: [...KEY, 'top'],
+    retry: false,
+    staleTime: 10 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { limit: 1, offset: 0 } }, signal });
+      if (!data) throw error ?? new Error('top pick');
+      return data.items[0] ?? null;
+    },
+  });
+}
+
 /** Скрытое из подбора («Не интересно»); недоступность не мешает странице. */
 export function useDismissed() {
   return useQuery({

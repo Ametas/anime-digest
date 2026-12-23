@@ -224,6 +224,8 @@ mod tests {
     fn rich_tables_are_chronological_without_headings_and_escape_names() {
         let day = "2026-12-19".parse().unwrap();
         let episode = |dub, aired, time: &str| Episode {
+            title_id: 1,
+            at: None,
             name: "Тайтл | *ссылка*\n# тест".into(),
             episode: 5.,
             dub,
@@ -266,6 +268,8 @@ mod tests {
     fn the_day_summary_has_counts_and_the_greeting_but_no_titles() {
         let day: NaiveDate = "2026-12-19".parse().unwrap();
         let ep = |dub, aired, finale, episode| Episode {
+            title_id: 1,
+            at: None,
             name: "Секретный тайтл".into(),
             episode,
             dub,

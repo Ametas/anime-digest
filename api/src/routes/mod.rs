@@ -97,6 +97,10 @@ pub fn router(state: AppState) -> Router {
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))
         .route("/site/channel", get(channel_posts::feed))
+        .route(
+            "/site/channel/{message_id}/titles",
+            get(channel_posts::digest_titles),
+        )
         .route("/me/achievements", get(achievements::my_achievements))
         .route(
             "/achievements/art/{icon_id}/{rarity}",

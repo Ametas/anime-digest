@@ -6,7 +6,10 @@ use super::{
 use anime_api::services::{
     channel_feed::{ChannelFeed, ChannelFeedQuery, feed},
     channel_posts::{ChannelSeen, ChannelSync, ChannelWork, remove, sync},
+    channel_titles,
+    diary::Status,
     editorial::*,
+    providers::ProvidersConfig,
 };
 use chrono::Utc;
 use sqlx::PgPool;
@@ -213,4 +216,79 @@ async fn the_feed_shows_what_is_in_the_channel(db: PgPool) {
             .iter()
             .any(|p| p.message_id == Some(21) && p.deletable)
     );
+}
+
+#[sqlx::test]
+async fn the_digest_lists_its_titles_with_the_diary_status(db: PgPool) {
+    let mut ids = vec![];
+    for (key, name, adult) in [
+        (1, "Monster", false),
+        (2, "Mushishi", false),
+        (3, "Hidden", true),
+    ] {
+        let id: i64 = sqlx::query_scalar(
+            "insert into catalog.titles(name_orig,release_status,shikimori_id,synced_at,is_adult,episodes_total) values($1,'ongoing',$2,now(),$3,12) returning id",
+        )
+        .bind(name)
+        .bind(key as i64)
+        .bind(adult)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    // у первого сегодня две серии, вторая — финал; у второго премьера с уже вышедшей озвучкой
+    for (title, episode, kind, hour) in [
+        (ids[0], 12, "air_jp", 12),
+        (ids[0], 11, "air_jp", 11),
+        (ids[1], 1, "air_jp", 1),
+        (ids[1], 1, "dub_ru", 0),
+        (ids[2], 1, "air_jp", 1),
+    ] {
+        sqlx::query(
+            "insert into catalog.schedule_events(title_id,episode,kind,at,precision,provider)
+             values($1,$2,$3,(date_trunc('day',now() at time zone 'Europe/Moscow') + make_interval(hours=>$4)) at time zone 'Europe/Moscow','exact','shikimori')",
+        )
+        .bind(title)
+        .bind(episode)
+        .bind(kind)
+        .bind(hour)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    let digest = morning(&db).await;
+    sqlx::query("insert into hub.channel_posts(channel,message_id,digest_id) values($1,30,$2)")
+        .bind(CHANNEL)
+        .bind(digest)
+        .execute(&db)
+        .await
+        .unwrap();
+    let user: i64 =
+        sqlx::query_scalar("insert into hub.users(display_name) values('Гость') returning id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    sqlx::query("insert into diary.entries(user_id,title_id,status) values($1,$2,'watching')")
+        .bind(user)
+        .bind(ids[0])
+        .execute(&db)
+        .await
+        .unwrap();
+    let cfg = ProvidersConfig::defaults();
+    let get = |id| channel_titles::get(&db, &cfg, Some(CHANNEL), user, id);
+    let list = get(30).await.unwrap().titles;
+    // 18+ нет, серии одного тайтла вместе
+    assert_eq!(
+        list.iter().map(|t| t.title.id).collect::<Vec<_>>(),
+        [ids[1], ids[0]]
+    );
+    assert!(list[0].dub && list[0].premiere && !list[0].finale && list[0].status.is_none());
+    assert_eq!(list[1].episodes, [11.0, 12.0]);
+    assert!(list[1].finale && !list[1].dub && list[1].status == Some(Status::Watching));
+    // время — первой из серий
+    assert!(list[1].at.unwrap() > list[0].at.unwrap());
+    assert_eq!(get(99).await.err().unwrap().code(), "not_found");
+    gone(&db, 30).await;
+    assert_eq!(get(30).await.err().unwrap().code(), "not_found");
 }

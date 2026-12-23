@@ -8,7 +8,7 @@ use crate::{
     services::{channel_reaction::Reaction, editorial_flow::Outcome, events},
 };
 use anime_mascots::Mascot;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use editorial::render;
 use preparation::ready;
 pub use preparation::{prepare_one, refresh, run};
@@ -131,15 +131,25 @@ pub async fn save(db: &PgPool, actor: &str, body: DigestSettings) -> Result<(), 
 }
 
 #[derive(FromRow, Serialize, Deserialize)]
-struct Episode {
+pub(super) struct Episode {
+    /// Нет у строк, отложенных до появления поля.
+    #[serde(default)]
+    pub(super) title_id: i64,
     name: String,
-    episode: f64,
-    dub: bool,
-    aired: bool,
+    pub(super) episode: f64,
+    pub(super) dub: bool,
+    pub(super) aired: bool,
+    #[serde(default)]
+    pub(super) at: Option<DateTime<Utc>>,
+    /// Время эфира по Москве, `ЧЧ:ММ`.
     air: Option<String>,
-    finale: bool,
+    pub(super) finale: bool,
 }
-async fn schedule(db: &mut PgConnection, day: NaiveDate) -> Result<Vec<Episode>, ApiError> {
+/// Что выходит в этот день по Москве: из этого собирается выпуск и список тайтлов на сайте.
+pub(super) async fn schedule(
+    db: &mut PgConnection,
+    day: NaiveDate,
+) -> Result<Vec<Episode>, ApiError> {
     Ok(sqlx::query_as(concat!("with daily as (
  select e.title_id,e.episode,bool_or(e.kind='dub_ru') dub,
  min(e.at) filter(where e.kind='air_jp' and e.precision='exact') air_at
@@ -148,7 +158,7 @@ async fn schedule(db: &mut PgConnection, day: NaiveDate) -> Result<Vec<Episode>,
  and e.at >= $1::date::timestamp at time zone 'Europe/Moscow'
  and e.at < ($1::date+1)::timestamp at time zone 'Europe/Moscow'
  group by e.title_id,e.episode)
- select coalesce(nullif(t.name_ru,''),t.name_orig) as name,d.episode::float8 episode,
+ select t.id as title_id,d.air_at as at,coalesce(nullif(t.name_ru,''),t.name_orig) as name,d.episode::float8 episode,
  (d.dub or exists(select 1 from catalog.schedule_events s where s.title_id=d.title_id and s.episode=d.episode and s.kind='dub_ru' and s.at<=now() and s.at<($1::date+1)::timestamp at time zone 'Europe/Moscow')) dub,
  coalesce(d.air_at <= date_bin('5 minutes',now(),timestamptz '2000-01-01 00:00Z'),false) aired,
  to_char(d.air_at at time zone 'Europe/Moscow','HH24:MI') air,

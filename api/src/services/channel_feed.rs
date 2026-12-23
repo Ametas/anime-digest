@@ -126,7 +126,10 @@ pub async fn feed(
     })
 }
 
-async fn briefs(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, TitleBrief>, sqlx::Error> {
+pub(super) async fn briefs(
+    db: &PgPool,
+    ids: &[i64],
+) -> Result<HashMap<i64, TitleBrief>, sqlx::Error> {
     #[derive(FromRow)]
     struct Found {
         #[sqlx(flatten)]
