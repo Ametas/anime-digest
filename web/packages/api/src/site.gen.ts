@@ -4761,22 +4761,8 @@ export interface components {
             /** Format: int64 */
             used: number;
         };
-        /** @description Решение редактора: уместна ли реакция. В канал не идёт. */
-        Verdict: {
-            /**
-             * Format: int32
-             * @description С какой оценки реакция выходит.
-             */
-            needed: number;
-            /**
-             * Format: int32
-             * @description От 1 (лучше промолчать) до 5 (промолчать было бы странно).
-             */
-            score: number;
-            who?: components["schemas"]["Mascot"] | null;
-            /** @description За что зацепиться или почему лучше промолчать. */
-            why: string;
-        };
+        /** @enum {string} */
+        Verdict: "approve" | "reject";
         /** @description Ссылка записи дневника и вердикт по её сайту. */
         WatchLink: {
             host: string;

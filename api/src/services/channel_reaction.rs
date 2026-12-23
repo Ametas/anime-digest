@@ -44,7 +44,7 @@ pub enum Reactions {
 
 /// Решение редактора: уместна ли реакция. В канал не идёт.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Verdict {
+pub struct ReactionVerdict {
     /// Кому есть что сказать; пусто — никому.
     pub who: Option<Mascot>,
     /// От 1 (лучше промолчать) до 5 (промолчать было бы странно).
@@ -55,7 +55,7 @@ pub struct Verdict {
     pub why: String,
 }
 
-impl Verdict {
+impl ReactionVerdict {
     /// Строка для модератора под превью.
     pub(super) fn note(&self, reacted: bool) -> String {
         let who = self.who.map_or("никто", Mascot::name);
@@ -78,7 +78,7 @@ impl Verdict {
 #[derive(Default)]
 pub(super) struct Response {
     pub reaction: Option<Reaction>,
-    pub verdict: Option<Verdict>,
+    pub verdict: Option<ReactionVerdict>,
 }
 
 impl Reaction {
@@ -225,7 +225,7 @@ struct Opinion {
 }
 
 /// Мнение редактора из ответа модели. `None` — ответ не разобрать.
-fn opinion(answer: &str, post: &Post<'_>, needed: i16) -> Option<Verdict> {
+fn opinion(answer: &str, post: &Post<'_>, needed: i16) -> Option<ReactionVerdict> {
     let raw = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
     let o: Opinion = serde_json::from_str(raw).ok()?;
     let named = o.who.as_deref().map(str::trim).and_then(|name| {
@@ -234,7 +234,7 @@ fn opinion(answer: &str, post: &Post<'_>, needed: i16) -> Option<Verdict> {
     // обращение важнее выбора модели, а автора она назвать не может
     let who = post.addressed().or(named).filter(|m| *m != post.author);
     let why = o.why.split_whitespace().collect::<Vec<_>>().join(" ");
-    Some(Verdict {
+    Some(ReactionVerdict {
         // без имени отвечать некому, какой бы ни была оценка
         score: if who.is_some() {
             o.score.clamp(1, 5)
