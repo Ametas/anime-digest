@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -204,5 +205,46 @@ func TestReselectButtonSurvivesApproval(t *testing.T) {
 	}
 	if _, ok := parseEditorial("ed:reselect:12:2"); !ok {
 		t.Error("действие не распознано")
+	}
+}
+
+// Одобренное превью закрепляется, снятое с выхода открепляется; ошибки Telegram очередь не останавливают.
+func TestPreviewPinFollowsTheApproval(t *testing.T) {
+	var calls []string
+	d, tg := editorialPair(t, func(http.ResponseWriter, *http.Request) { t.Error("API не нужен") }, func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]+" "+r.FormValue("chat_id")+" "+r.FormValue("message_id"))
+		if strings.HasSuffix(r.URL.Path, "/unpinChatMessage") {
+			fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: message to unpin not found"}`)
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"result":true}`)
+	})
+	for _, data := range []string{`{"message_id":49,"pinned":true}`, `{"message_id":49,"pinned":false}`, `{"message_id":0,"pinned":true}`, `broken`} {
+		d.pinPreview(t.Context(), tg, data)
+	}
+	if want := []string{"pinChatMessage -7 49", "unpinChatMessage -7 49"}; !slices.Equal(calls, want) {
+		t.Errorf("вызовы %q", calls)
+	}
+}
+
+// Модератор должен узнать, что прежнее одобрение на новую версию не переходит.
+func TestRewritingAnApprovedEditionSaysThatApprovalIsGone(t *testing.T) {
+	d, tg := editorialPair(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"accepted":true}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getChatMember") {
+			fmt.Fprint(w, `{"ok":true,"result":{"status":"administrator"}}`)
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"result":true}`)
+	})
+	for _, approved := range []bool{true, false} {
+		kb := controls(12, 2, approved, []string{"rewrite"})
+		m := &models.Message{ID: 49, Chat: models.Chat{ID: -7}, From: &models.User{ID: 123, IsBot: true}, ReplyMarkup: &kb}
+		got := d.moderateEditorial(t.Context(), tg, m, &models.User{ID: 55}, "ed:rewrite:12:2", "")
+		if strings.Contains(got, "Одобрение снято") != approved {
+			t.Errorf("approved=%v: %q", approved, got)
+		}
 	}
 }

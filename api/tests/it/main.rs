@@ -26,6 +26,7 @@ mod digest_alarm;
 mod discover;
 mod dub;
 mod editorial;
+mod editorial_pins;
 mod editorial_rubrics;
 mod franchise_flags;
 mod franchises;
