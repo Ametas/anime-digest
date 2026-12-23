@@ -60,8 +60,11 @@ it('показывает дайджест, посты с рубрикой и г�
   expect(within(news).queryByText(/конец/)).toBeNull();
   await userEvent.click(within(news).getByRole('button', { name: 'Читать дальше' }));
   expect(within(news).getByText(/конец/)).toBeInTheDocument();
-  await userEvent.click(within(news).getByRole('button', { name: 'Монстр' }));
+  // тайтлы поста — слайдер обложек
+  const slider = within(news).getByRole('group', { name: 'Тайтлы поста' });
+  await userEvent.click(within(slider).getByRole('button', { name: 'Монстр' }));
   expect(screen.getByLabelText('адрес')).toHaveTextContent('?title=5');
+  expect(within(screen.getByText('Пишу сам').closest('article')!).queryByRole('group')).toBeNull();
   expect(within(screen.getByText('Пишу сам').closest('article')!).getByText('Редакция')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Более старые посты' }));
   expect(await screen.findByText('Пост 6')).toBeInTheDocument();

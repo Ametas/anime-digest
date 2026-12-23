@@ -1,12 +1,10 @@
 import { useTranslation } from '@anime-hub/i18n';
 import type { components } from '@anime-hub/api/site';
-import { Button, Carousel, OverlayButton, useRise } from '@anime-hub/ui';
+import { Button, Carousel } from '@anime-hub/ui';
 import { useAddToDiary } from '../search';
 import { useProfile } from '../session';
 import { useContinuations } from './hooks';
-import { TitleCover } from './TitleCover';
-import { useOpenTitle } from './useOpenTitle';
-import cards from './cards.module.css';
+import { TitleTile } from './TitleTile';
 import styles from './Continuations.module.css';
 
 type Continuation = components['schemas']['Continuation'];
@@ -28,19 +26,14 @@ function useStateLine() {
 
 function Slide({ item }: { item: Continuation }) {
   const { t } = useTranslation('site');
-  const rise = useRise();
   const add = useAddToDiary();
-  const { openTitle } = useOpenTitle();
   const stateLine = useStateLine();
   return (
-    <li {...rise} className={`${cards.card} ${styles.slide}`}>
-      <div data-zoom className={cards.cover}><TitleCover title={item.title} bare /></div>
-      <p className={cards.name} title={item.title.name}>{item.title.name}</p>
-      <OverlayButton aria-label={item.title.name} onClick={() => openTitle(item.title.id)} />
+    <TitleTile title={item.title} className={styles.slide}>
       <p className={styles.after}>{t(item.in_progress ? 'diary.continuations.afterWatching' : 'diary.continuations.after', { name: item.after.name })}</p>
       <p className={styles.state}>{stateLine(item)}</p>
       <Button size="sm" className={styles.add} loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id: item.title.id })}>{t('diary.preview.add')}</Button>
-    </li>
+    </TitleTile>
   );
 }
 
