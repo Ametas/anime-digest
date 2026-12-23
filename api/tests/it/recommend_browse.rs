@@ -4,7 +4,7 @@
 use crate::common;
 
 use anime_api::services::catalog::franchise_link;
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use common::{TOK_DIARY, TestApp, shiki::Fixture, tags::tagged};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -434,8 +434,12 @@ async fn tag_filters_pick_by_flags_exclusions_and_level_ranges_and_say_how_many_
 
     // более свежий боевой прогон заменяет теги
     tagged(&app, a, "batch", &[("harem", None)]).await;
-    assert_eq!(sorted_ids(&app, "tags=isekai").await.0, [b]);
-    assert_eq!(sorted_ids(&app, "tags=harem").await.0, sorted(vec![a, b]));
+    // правки каталога готовая страница увидит через час, поэтому здесь другой размер страницы
+    assert_eq!(sorted_ids(&app, "tags=isekai&limit=49").await.0, [b]);
+    assert_eq!(
+        sorted_ids(&app, "tags=harem&limit=49").await.0,
+        sorted(vec![a, b])
+    );
 
     for bad in [
         "tags=made_up",
@@ -842,7 +846,8 @@ async fn titles_watched_with_your_favourite_rise_and_say_so(pool: PgPool) {
     .execute(&app.pool)
     .await
     .unwrap();
-    let after = app.get(PATH, TOK_DIARY, USER).await;
+    // список обновился в каталоге: другой размер страницы, чтобы ответ был не из кеша
+    let after = app.get(&format!("{PATH}?limit=49"), TOK_DIARY, USER).await;
     assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
     assert!(
         position(&after.body, co) < position(&after.body, plain),
@@ -994,4 +999,54 @@ async fn the_title_card_carries_tags_and_levels_and_facets_split_the_tone(pool: 
         )
         .await;
     assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
+}
+
+/// Подбор тяжёлый, поэтому одинаковый запрос отвечает из памяти. Дневник изменился — считается заново, отметка серии ничего не меняет,
+/// скрытый тайтл пропадает сразу, чужой ответ не достаётся никому.
+#[sqlx::test]
+async fn the_same_page_is_cached_until_the_diary_changes(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    app.user_id(USER + 1).await;
+    let watching = seed(&app, show(10, "Watching", &[DRAMA]), "tv", "2018-04-01").await;
+    let first = seed(&app, show(11, "First", &[DRAMA]), "tv", "2019-04-01").await;
+    let second = seed(&app, show(12, "Second", &[COMEDY]), "tv", "2019-04-01").await;
+    watch(&app, watching, "watching", None).await;
+    let get = async |user: i64| {
+        let r = app.get(PATH, TOK_DIARY, user).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let mut got = ids(&r.body);
+        got.sort_unstable();
+        got
+    };
+    let mut both = vec![first, second];
+    both.sort_unstable();
+    assert_eq!(get(USER).await, both);
+    // новый тайтл каталога в готовый ответ не попал: значит, он из кеша
+    let third = seed(&app, show(13, "Third", &[COMEDY]), "tv", "2020-04-01").await;
+    assert_eq!(get(USER).await, both);
+    assert!(
+        get(USER + 1).await.contains(&third),
+        "у другого человека свой ответ"
+    );
+    // отметка серии советы не меняет
+    let url = format!("/v1/me/diary/entries/{watching}");
+    let patch = async |body: Value| {
+        let r = app
+            .call(Method::PATCH, &url, Some(TOK_DIARY), Some(USER), Some(body))
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    patch(json!({"progress": 1})).await;
+    assert_eq!(get(USER).await, both);
+    // оценка меняет вкус: подбор считается заново
+    patch(json!({"rating": 9})).await;
+    assert!(get(USER).await.contains(&third));
+    // скрытое из каталога не доживает в кеше
+    sqlx::query("update catalog.titles set is_hidden = true where id = $1")
+        .bind(third)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(get(USER).await, both);
 }

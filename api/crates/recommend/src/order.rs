@@ -29,7 +29,7 @@ const MATCHED_GENRES: usize = 3;
 const MATCHED_TAGS: usize = 3;
 
 /// Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MatchedTag {
     pub key: String,
     pub ru: String,
