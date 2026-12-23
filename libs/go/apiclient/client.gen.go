@@ -616,9 +616,9 @@ func (e ProviderUnavailable) Valid() bool {
 
 // Defines values for Reactions.
 const (
-	Always    Reactions = "always"
-	Never     Reactions = "never"
-	Sometimes Reactions = "sometimes"
+	Always Reactions = "always"
+	Apt    Reactions = "apt"
+	Never  Reactions = "never"
 )
 
 // Valid indicates whether the value is a known member of the Reactions enum.
@@ -626,9 +626,9 @@ func (e Reactions) Valid() bool {
 	switch e {
 	case Always:
 		return true
-	case Never:
+	case Apt:
 		return true
-	case Sometimes:
+	case Never:
 		return true
 	default:
 		return false
@@ -812,24 +812,6 @@ func (e Tag) Valid() bool {
 	case Sequel:
 		return true
 	case SideStory:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for Verdict.
-const (
-	Approve Verdict = "approve"
-	Reject  Verdict = "reject"
-)
-
-// Valid indicates whether the value is a known member of the Verdict enum.
-func (e Verdict) Valid() bool {
-	switch e {
-	case Approve:
-		return true
-	case Reject:
 		return true
 	default:
 		return false
@@ -1942,6 +1924,7 @@ type EditorialPost struct {
 	Rubric   *EditorialRubric `json:"rubric"`
 	State    EditorialState   `json:"state"`
 	Test     bool             `json:"test"`
+	Verdict  *Verdict         `json:"verdict"`
 }
 
 // EditorialRemoval defines model for EditorialRemoval.
@@ -3824,8 +3807,10 @@ type PutTitleSource struct {
 // PutVerdict defines model for PutVerdict.
 type PutVerdict struct {
 	// ModeratorTelegramId Telegram id админа, нажавшего кнопку (для журнала аудита). Права админа бот модерации проверяет сам.
-	ModeratorTelegramId int64   `json:"moderator_telegram_id"`
-	Verdict             Verdict `json:"verdict"`
+	ModeratorTelegramId int64 `json:"moderator_telegram_id"`
+
+	// Verdict Решение редактора: уместна ли реакция. В канал не идёт.
+	Verdict Verdict `json:"verdict"`
 }
 
 // PutWatchLink defines model for PutWatchLink.
@@ -5276,8 +5261,18 @@ type UserListItem struct {
 	Username   *string `json:"username"`
 }
 
-// Verdict defines model for Verdict.
-type Verdict string
+// Verdict Решение редактора: уместна ли реакция. В канал не идёт.
+type Verdict struct {
+	// Needed С какой оценки реакция выходит.
+	Needed int32 `json:"needed"`
+
+	// Score От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+	Score int32   `json:"score"`
+	Who   *Mascot `json:"who"`
+
+	// Why За что зацепиться или почему лучше промолчать.
+	Why string `json:"why"`
+}
 
 // VibixSettings defines model for VibixSettings.
 type VibixSettings struct {
