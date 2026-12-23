@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { AutoHeight, Badge, Button, ChevronRightIcon, ExternalLink, OverlayButton } from '@anime-hub/ui';
+import { AutoHeight, Badge, Button, Carousel, ChevronRightIcon, ExternalLink, OverlayButton } from '@anime-hub/ui';
 import { useState } from 'react';
-import { TitleList, TitleRow } from '../diary';
+import { TitleTile } from '../diary';
 import { MascotSign } from '../look';
 import type { ChannelPost } from './hooks';
 import styles from './Channel.module.css';
@@ -22,7 +22,10 @@ interface Props {
   onOpen?: () => void;
 }
 
-/** Пост паблика: чей голос, рубрика, текст, тайтлы и ссылка на Telegram. Тот же вид у утреннего дайджеста (`label`, `onOpen`). */
+/**
+ * Пост паблика: чей голос, рубрика, текст, тайтлы и ссылка на Telegram. Тайтлы — слайдер обложек: на широкой карточке справа от текста, на узкой под ним.
+ * Тот же вид у утреннего дайджеста (`label`, `onOpen`).
+ */
 export function PostCard({ post, label, onOpen }: Props) {
   const { t } = useTranslation('site');
   const { dateTime } = useFormat();
@@ -38,22 +41,30 @@ export function PostCard({ post, label, onOpen }: Props) {
           <time dateTime={post.posted_at}>{dateTime(post.posted_at)}</time>
         </p>
       </header>
-      {post.title && <h4 className={styles.title}>{post.title}</h4>}
-      <AutoHeight><p className={styles.text}>{long && !open ? start(post.text) : post.text}</p></AutoHeight>
-      {post.reaction && (
-        <figure className={styles.quote}>
-          <blockquote>{post.reaction.text}</blockquote>
-          <figcaption><MascotSign id={post.reaction.author} compact /></figcaption>
-        </figure>
-      )}
-      {post.titles.length > 0 && <TitleList className={styles.titles}>{post.titles.map((title) => <TitleRow key={title.id} title={title} />)}</TitleList>}
+      <div className={styles.body}>
+        <div className={styles.words}>
+          {post.title && <h4 className={styles.title}>{post.title}</h4>}
+          <AutoHeight><p className={styles.text}>{long && !open ? start(post.text) : post.text}</p></AutoHeight>
+          {post.reaction && (
+            <figure className={styles.quote}>
+              <blockquote>{post.reaction.text}</blockquote>
+              <figcaption><MascotSign id={post.reaction.author} compact /></figcaption>
+            </figure>
+          )}
+        </div>
+        {post.titles.length > 0 && (
+          <Carousel className={styles.titles} label={t('home.news.titles')} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
+            {post.titles.map((title) => <TitleTile key={title.id} title={title} />)}
+          </Carousel>
+        )}
+        <footer className={styles.foot}>
+          {/* видимая подсказка; нажимается вся карточка (кнопка выше) */}
+          {onOpen && <span className={styles.hint} aria-hidden="true">{t('home.issue.open')}<ChevronRightIcon /></span>}
+          {long && <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? 'home.news.less' : 'home.news.more')}</Button>}
+          <ExternalLink href={post.url} className={styles.link}>{t('home.news.telegram')}</ExternalLink>
+        </footer>
+      </div>
       {onOpen && <OverlayButton aria-label={t('home.issue.open')} aria-haspopup="dialog" onClick={onOpen} />}
-      <footer className={styles.foot}>
-        {/* видимая подсказка; нажимается вся карточка (кнопка выше) */}
-        {onOpen && <span className={styles.hint} aria-hidden="true">{t('home.issue.open')}<ChevronRightIcon /></span>}
-        {long && <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? 'home.news.less' : 'home.news.more')}</Button>}
-        <ExternalLink href={post.url} className={styles.link}>{t('home.news.telegram')}</ExternalLink>
-      </footer>
     </article>
   );
 }

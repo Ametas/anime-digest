@@ -2,7 +2,7 @@
 
 .feed > button { align-self: flex-start; }
 
-.post { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.post { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
 
 /* карточка целиком — кнопка: подсвечивается рамкой, ссылки и кнопки внутри лежат выше накладки */
 .opens { position: relative; transition: border-color var(--dur); }
@@ -25,7 +25,29 @@
 
 .quote figcaption { display: flex; justify-content: flex-end; margin-top: 4px; }
 
-.titles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+/* текст и слайдер тайтлов: друг под другом, а когда карточка широкая — рядом, слайдер у правого края */
+.body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px clamp(24px, 3cqi, 48px); min-width: 0; }
+
+.words { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.titles { --slide: clamp(7.5rem, 13cqi, 12rem); }
+
+@container (min-width: 46rem) {
+  .body:has(.titles) { grid-template-rows: auto 1fr; grid-template-columns: minmax(45%, 1fr) minmax(0, max-content); }
+
+  .titles { grid-column: 2; grid-row: 1 / 3; }
+
+  .titles + .foot { align-self: end; }
+}
+
+/* очень широкая карточка: текст крупнее, иначе он теряется рядом с обложками */
+@container (min-width: 75rem) {
+  .text { font-size: 1rem; }
+
+  .quote { font-size: 0.9375rem; }
+
+  .title { font-size: 1.25rem; }
+}
 
 .issue { display: flex; flex-direction: column; gap: 24px; }
 
