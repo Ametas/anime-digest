@@ -1,5 +1,5 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { AutoHeight, Badge, Button, Carousel, ChevronRightIcon, ExternalLink, OverlayButton } from '@anime-hub/ui';
+import { AutoHeight, Badge, Button, Carousel, ChevronRightIcon, ExternalLink, OverlayButton, useRise } from '@anime-hub/ui';
 import { useState } from 'react';
 import { TitleTile } from '../diary';
 import { MascotSign } from '../look';
@@ -29,11 +29,12 @@ interface Props {
 export function PostCard({ post, label, onOpen }: Props) {
   const { t } = useTranslation('site');
   const { dateTime } = useFormat();
+  const rise = useRise();
   const [open, setOpen] = useState(false);
   const long = post.text.length > LONG;
   const topic = label ?? (post.rubric ? t(`home.news.rubrics.${post.rubric}`) : null);
   return (
-    <article className={onOpen ? `${styles.post} ${styles.opens}` : styles.post} data-snow data-glass>
+    <article {...rise} className={onOpen ? `${styles.post} ${styles.opens}` : styles.post} data-snow data-glass>
       <header className={styles.head}>
         {post.author ? <MascotSign id={post.author} /> : <b>{t('home.news.team')}</b>}
         <p className={styles.meta}>

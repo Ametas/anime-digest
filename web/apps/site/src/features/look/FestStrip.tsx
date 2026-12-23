@@ -28,7 +28,7 @@ export function FestStrip() {
   return (
     <section {...rise} data-glass className={styles.fest} aria-label={t('look.fest.label')}>
       <span className={styles.orns} aria-hidden="true">
-        {ORNAMENTS.map((o) => <i key={o.x} style={{ '--x': o.x, '--l': o.l, '--c': o.c, '--d': o.d } as React.CSSProperties} />)}
+        {ORNAMENTS.map((o) => <i key={o.x} data-ambient style={{ '--x': o.x, '--l': o.l, '--c': o.c, '--d': o.d } as React.CSSProperties} />)}
       </span>
       <div className={styles.text}>
         <b>{after ? t('look.fest.happy', { year: now.getFullYear() }) : t('look.fest.soon')}</b>

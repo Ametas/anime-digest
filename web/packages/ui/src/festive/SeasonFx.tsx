@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { onAwake } from '../hooks/awake';
 import { build, draw, type Particle, type Season, step } from './fx';
 import styles from './SeasonFx.module.css';
 
@@ -12,7 +13,7 @@ interface Props {
   on: boolean;
 }
 
-/** Слой сезонных эффектов поверх фона и под содержимым: снег, лепестки, светлячки, листопад. Холст декоративный и неинтерактивный; в скрытой вкладке не рисует. */
+/** Слой сезонных эффектов поверх фона и под содержимым: снег, лепестки, светлячки, листопад. Холст декоративный и неинтерактивный; в скрытой вкладке не рисует, после возврата ждёт, пока страница дорисуется. */
 export function SeasonFx({ season, light, on }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -48,22 +49,22 @@ export function SeasonFx({ season, light, on }: Props) {
       step(ps, dt, season, light, w, h);
       ps.forEach((p) => draw(ctx, p, season, ts / 1000, light));
     };
-    const onVisibility = () => {
+    const run = (awake: boolean) => {
       cancelAnimationFrame(raf);
-      if (!document.hidden) {
+      if (awake) {
         last = performance.now();
         next = last;
         raf = requestAnimationFrame(loop);
       }
     };
     size();
-    onVisibility();
+    run(!document.hidden);
     window.addEventListener('resize', size);
-    document.addEventListener('visibilitychange', onVisibility);
+    const stop = onAwake(run);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', size);
-      document.removeEventListener('visibilitychange', onVisibility);
+      stop();
       ctx.clearRect(0, 0, el.width, el.height);
     };
   }, [season, light, on]);
