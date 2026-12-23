@@ -97,8 +97,6 @@ pub struct DigestTask {
     pub caption: String,
     pub date_label: String,
     pub message_id: i32,
-    /// Пост канала, на который отвечает публикация (маскот обратился к коллеге).
-    pub reply_to: Option<i32>,
 }
 
 pub async fn status(db: &PgPool) -> Result<DigestStatus, ApiError> {
@@ -392,8 +390,7 @@ pub async fn exchange_at(
                 task=Some(sqlx::query_as(
                     "update hub.channel_digest set state=$2, checked_at=now() where id=$1
                      returning case when state not in ('pinning','unpinning') then replace(encode(cover,'base64'),chr(10),'') end cover_base64,id, state, author, caption, markdown, to_char(day,'DD.MM.YYYY') date_label,
-                     coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id,
-                     case when state='publishing' then (echo->>'message_id')::int end reply_to"
+                     coalesce(case when state='unpinning' then previous_id else message_id end,0) message_id"
                 ).bind(id).bind(state).fetch_one(&mut *tx).await?);
             }
             true

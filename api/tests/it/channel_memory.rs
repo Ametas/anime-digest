@@ -351,14 +351,16 @@ async fn the_morning_digest_answers_yesterdays_author(db: PgPool) {
     digest(&db, "poll", 0, 0, false, "08:45").await;
     assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
     assert!(digest(&db, "approve", id, 0, false, "08:50").await.0);
-    assert_eq!(
-        digest(&db, "poll", 0, 0, false, "09:01")
+    let task = digest(&db, "poll", 0, 0, false, "09:01").await.1.unwrap();
+    assert_eq!(task.state, "publishing");
+    // в канале дайджест сам по себе, не реплаем, но память знает, что Каю ответили
+    let answered: Option<i32> =
+        sqlx::query_scalar("select (echo->>'message_id')::int from hub.channel_digest where id=$1")
+            .bind(id)
+            .fetch_one(&db)
             .await
-            .1
-            .unwrap()
-            .reply_to,
-        Some(41)
-    );
+            .unwrap();
+    assert_eq!(answered, Some(41));
 }
 
 /// Дайджест вне расписания: расписание выключено, вечер, одобрения нет. На день он по-прежнему один.
