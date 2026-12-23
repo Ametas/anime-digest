@@ -19,3 +19,11 @@ describe('Panel', () => {
     expect(screen.getByText('а').parentElement).toBe(container.querySelector('section'));
   });
 });
+
+it('стекло — только у обычной панели: у цветных своя заливка', () => {
+  const { rerender } = render(<Panel title="Панель">текст</Panel>);
+  const panel = () => screen.getByText('Панель').closest('section');
+  expect(panel()).toHaveAttribute('data-glass');
+  rerender(<Panel title="Панель" tone="fill">текст</Panel>);
+  expect(panel()).not.toHaveAttribute('data-glass');
+});

@@ -22,3 +22,16 @@ describe('наведение на строку списка (base.css)', () => {
     expect(css).toMatch(/^\* \{ scrollbar-width: thin; scrollbar-color: var\(--bd3\) transparent; \}$/m);
   });
 });
+
+describe('общие приёмы блоков и карточек (base.css)', () => {
+  it('стекло становится сплошным, если просят меньше прозрачности, и не размывает фон на сенсорных экранах', () => {
+    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*\[data-glass\] \{ background: var\(--s1\); backdrop-filter: none; \}/);
+    // размытие только внутри (hover: hover): на телефоне оно пересчитывалось бы на каждый кадр снега
+    expect(css.match(/backdrop-filter: var\(--glass-blur\)/g)).toHaveLength(1);
+    expect(css).toMatch(/@media \(hover: hover\) \{\s*\[data-glass\] \{ backdrop-filter: var\(--glass-blur\); \}/);
+  });
+
+  it('обложка увеличивается от наведения и от фокуса на всю карточку', () => {
+    expect(css).toMatch(/:hover > \[data-zoom\], :focus-within > \[data-zoom\] \{ transform: scale\(/);
+  });
+});

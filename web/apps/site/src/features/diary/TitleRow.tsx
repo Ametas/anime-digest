@@ -7,7 +7,7 @@ import { useOpenTitle } from './useOpenTitle';
 
 interface Props {
   title: ComponentProps<typeof TitleCover>['title'];
-  meta?: ReactNode;
+  meta?: string | null;
   /** Кнопка или метка справа. */
   action?: ReactNode;
 }
@@ -21,11 +21,11 @@ export function TitleList({ className, children }: { className?: string; childre
 export function TitleRow({ title, meta, action }: Props) {
   const { openTitle } = useOpenTitle();
   return (
-    <li className={styles.row}>
+    <li data-row className={styles.row}>
       <TitleCover className={styles.cover} title={title} bare compact />
       <div className={styles.text}>
         <Button variant="row" className={styles.name} title={title.name} {...sheetIntent} onClick={() => openTitle(title.id)}>{title.name}</Button>
-        {meta && <p className={styles.meta}>{meta}</p>}
+        {meta && <p className={styles.meta} title={meta}>{meta}</p>}
       </div>
       {action && <div className={styles.action}>{action}</div>}
     </li>

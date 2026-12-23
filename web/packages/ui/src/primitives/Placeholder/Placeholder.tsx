@@ -16,7 +16,7 @@ export interface PlaceholderProps extends Omit<HTMLAttributes<HTMLElement>, 'tit
 export function Placeholder({ title, label, className, children, ...rest }: PlaceholderProps) {
   const rise = useRise();
   return (
-    <section {...rise} data-snow className={clsx(styles.placeholder, className)} {...rest}>
+    <section {...rise} data-snow data-glass className={clsx(styles.placeholder, className)} {...rest}>
       <header className={styles.head}>
         {title && <h3 className={styles.title}>{title}</h3>}
         <span className={styles.label}>{label}</span>

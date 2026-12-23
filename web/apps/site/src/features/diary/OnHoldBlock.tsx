@@ -17,7 +17,7 @@ function Slide({ item }: { item: Item }) {
   const { title, progress } = item;
   return (
     <li {...rise} className={`${cards.card} ${styles.slide}`}>
-      <div className={cards.cover}><TitleCover title={title} bare /></div>
+      <div data-zoom className={cards.cover}><TitleCover title={title} bare /></div>
       <p className={cards.name} title={title.name}>{title.name}</p>
       <OverlayButton aria-label={title.name} onClick={() => openTitle(title.id)} />
       <p className={styles.state}>{title.episodes_total ? t('diary.onHold.progress', { progress, total: title.episodes_total }) : t('diary.onHold.progressOpen', { progress })}</p>

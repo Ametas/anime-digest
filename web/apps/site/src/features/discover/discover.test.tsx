@@ -48,9 +48,12 @@ it('сбой не выдаётся за пустой список', async () => 
 });
 
 it('для вас: три совета с объяснением; рекомендации выключены — блока нет', async () => {
-  const items = [rec(1, { similar_to: ['Монстр'] }), rec(2, { tag: 'in_plans' }), rec(3), rec(4)];
+  const long = { similar_to: ['Монстр', 'Берсерк'], watched_with: 'Ван-Пис', matched_genres: ['драма', 'детектив', 'триллер'] };
+  const items = [rec(1, long), rec(2, { tag: 'in_plans' }), rec(3, { matched_genres: ['драма', 'детектив', 'триллер'] }), rec(4)];
   const { unmount } = await show(<ForYouBlock />, { 'GET /v1/me/recommendations': () => ({ items }) });
-  expect(await rowOf('Тайтл 1')).toHaveTextContent('Монстр');
+  // на главной — одна причина, а не всё сразу
+  expect(within(await rowOf('Тайтл 1')).getByText('похоже на «Монстр»')).toBeInTheDocument();
+  expect(within(await rowOf('Тайтл 3')).getByText('вы любите: драма и детектив')).toBeInTheDocument();
   expect(within(await rowOf('Тайтл 2')).getByText('в дневнике: в планах')).toBeInTheDocument();
   // четвёртый совет оставлен «Вашему вечеру»
   expect(screen.queryByText('Тайтл 4')).toBeNull();
