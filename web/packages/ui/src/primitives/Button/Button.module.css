@@ -14,7 +14,7 @@
   min-height: 44px;
   padding: 0 20px;
   border: 1px solid var(--bc);
-  background: transparent;
+  background: var(--btn);
   color: var(--tc);
   border-radius: var(--r-pill);
   cursor: pointer;
@@ -54,9 +54,9 @@
 
 .light { --fc: var(--fill); --hc: var(--on-fill); --tc: var(--ink); --bc: var(--lav); background: var(--lav); font-weight: 700; }
 
-.onFill { --fc: var(--lav); --hc: var(--ink); --tc: var(--on-fill); --bc: color-mix(in srgb, var(--on-fill) 55%, transparent); }
+.onFill { background: transparent; --fc: var(--lav); --hc: var(--ink); --tc: var(--on-fill); --bc: color-mix(in srgb, var(--on-fill) 55%, transparent); }
 
-.link { --fc: transparent; --hc: var(--accent); --tc: inherit; --bc: transparent; min-height: 0; padding: 0; border: 0; border-radius: 0; font-weight: 700; text-align: left; overflow: visible; }
+.link { background: transparent; --fc: transparent; --hc: var(--accent); --tc: inherit; --bc: transparent; min-height: 0; padding: 0; border: 0; border-radius: 0; font-weight: 700; text-align: left; overflow: visible; }
 
 .link::before { display: none; }
 
@@ -67,7 +67,7 @@
  * по любому месту строки, а не только по тексту. При наведении подсвечивается вся строка, текст не подчёркивается. Вложенные кнопки строки
  * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки. Предкам кнопки между ней и строкой нельзя давать `transform`, `filter`, `contain`, `will-change`: они становятся рамкой растяжения, и подсветка сжимается до них. Поэтому в строках с `data-row` по наведению сдвигается подпись внутри кнопки (`data-row-label`), а не колонка, которая её содержит (`base.css`).
  */
-.row { --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; display: block; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
+.row { background: transparent; --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; display: block; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
 
 .row::before { display: none; }
 

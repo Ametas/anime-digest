@@ -17,7 +17,7 @@ export function FavoritesBlock({ items, aside }: { items: Profile['favorites']; 
           const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
           const meta = [kind, title.year, title.episodes_total ? t('profile.episode', { count: title.episodes_total }) : null].filter(Boolean).join(' · ');
           return (
-            <li key={title.id} className={styles.rank}>
+            <li key={title.id} data-row className={styles.rank}>
               <span className={styles.place} aria-hidden="true">{number.format(i + 1)}</span>
               <TitleCover title={title} className={styles.thumb} bare compact />
               <div className={styles.rankText}>

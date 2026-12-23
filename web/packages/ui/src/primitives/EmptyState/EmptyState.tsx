@@ -12,7 +12,7 @@ export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
 export function EmptyState({ title, action, className, children, ...rest }: EmptyStateProps) {
   const rise = useRise();
   return (
-    <div {...rise} className={className ? `${styles.empty} ${className}` : styles.empty} {...rest}>
+    <div {...rise} data-glass className={className ? `${styles.empty} ${className}` : styles.empty} {...rest}>
       <b>{title}</b>
       {children}
       {action && <div className={styles.action}>{action}</div>}

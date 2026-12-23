@@ -16,7 +16,7 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
   const restore = useRestore();
   const [hidden, setHidden] = useState(false);
   const { openTitle } = useOpenTitle();
-  const why = useWhy()(rec);
+  const why = useWhy().full(rec);
   const { title } = rec;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [title.name_orig !== title.name ? title.name_orig : null, [kind, title.year].filter(Boolean).join(' · ')].filter(Boolean).join(' — ');

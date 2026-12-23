@@ -30,7 +30,7 @@ export function PostCard({ post, label, onOpen }: Props) {
   const long = post.text.length > LONG;
   const topic = label ?? (post.rubric ? t(`home.news.rubrics.${post.rubric}`) : null);
   return (
-    <article className={onOpen ? `${styles.post} ${styles.opens}` : styles.post} data-snow>
+    <article className={onOpen ? `${styles.post} ${styles.opens}` : styles.post} data-snow data-glass>
       <header className={styles.head}>
         {post.author ? <MascotSign id={post.author} /> : <b>{t('home.news.team')}</b>}
         <p className={styles.meta}>

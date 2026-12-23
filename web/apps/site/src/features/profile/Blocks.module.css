@@ -7,9 +7,9 @@
 
 .cover { border-radius: var(--r-sm); }
 
-.cardName { display: -webkit-box; overflow: hidden; margin: 0; overflow-wrap: anywhere; font-size: 0.8125rem; font-weight: 600; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cardName { display: -webkit-box; overflow: hidden; margin: 0; overflow-wrap: anywhere; font-size: 0.8125rem; font-weight: 600; line-height: 1.3; transition: color var(--dur-fast); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
-/* наведение подсвечивает всю карточку: название вспыхивает акцентом */
+/* наведение подсвечивает всю карточку: обложка увеличивается (`data-zoom`), название вспыхивает акцентом */
 .card:hover .cardName, .card:focus-within .cardName { color: var(--accent); }
 
 .foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }

@@ -1,8 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Section, SkeletonList } from '@anime-hub/ui';
+import { Panel, SkeletonList } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { TitleList } from '../diary';
-import styles from './Discover.module.css';
 
 interface Props<T> {
   title: string;
@@ -17,16 +16,16 @@ interface Props<T> {
   children?: ReactNode;
 }
 
-/** Раздел главной со списком тайтлов: загрузка, сбой, пусто и сам список. */
+/** Блок главной со списком тайтлов: загрузка, сбой, пусто и сам список. */
 export function TitleBlock<T>({ title, aside, query, rows, empty, row, children }: Props<T>) {
   const { t } = useTranslation('site');
   return (
-    <Section title={title} aside={aside}>
+    <Panel flow title={title} aside={aside}>
       {query.isPending ? <SkeletonList rows={rows} trailing aria-label={t('home.blocks.loading')} />
         : !query.data ? <p role="alert">{t('home.blocks.error')}</p>
-        : query.data.length === 0 ? <p className={styles.empty}>{empty}</p>
+        : query.data.length === 0 ? <p>{empty}</p>
         : <TitleList>{query.data.map(row)}</TitleList>}
-      {children && <div className={styles.more}>{children}</div>}
-    </Section>
+      {children}
+    </Panel>
   );
 }

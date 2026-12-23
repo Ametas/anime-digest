@@ -2,7 +2,7 @@
 
 .feed > button { align-self: flex-start; }
 
-.post { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
+.post { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
 
 /* карточка целиком — кнопка: подсвечивается рамкой, ссылки и кнопки внутри лежат выше накладки */
 .opens { position: relative; transition: border-color var(--dur); }

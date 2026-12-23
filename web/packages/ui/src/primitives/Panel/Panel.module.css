@@ -1,4 +1,4 @@
-.panel { min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
+.panel { min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
 
 .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
 

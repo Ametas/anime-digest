@@ -60,10 +60,10 @@
 
 .toggle { display: inline-flex; align-items: center; gap: 10px; font-size: 0.8125rem; cursor: pointer; }
 
-/* карточка ленты открывается целиком (растянутая ссылка), по наведению обложка чуть увеличивается */
+/* карточка ленты открывается целиком (растянутая ссылка), по наведению обложка увеличивается (`data-zoom`) */
 .card { position: relative; display: flex; flex-direction: column; gap: 6px; width: clamp(8.5rem, 14vw, 11rem); min-width: 0; }
 
-.cardCover { position: relative; border-radius: var(--r-sm); transition: transform var(--dur) var(--out); }
+.cardCover { position: relative; border-radius: var(--r-sm); }
 
 .card[data-current] .cardCover { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -72,10 +72,6 @@
 .cardName { margin: 0; font-size: 0.8125rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 
 .cardMeta { margin: 0; color: var(--muted); font-size: 0.75rem; }
-
-@media (hover: hover) {
-  .card:hover .cardCover, .card:focus-within .cardCover { transform: scale(1.04); }
-}
 
 @media (max-width: 52rem) {
   .top { grid-template-columns: minmax(0, 1fr); }

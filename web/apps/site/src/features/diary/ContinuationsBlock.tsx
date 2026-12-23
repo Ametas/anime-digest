@@ -34,7 +34,7 @@ function Slide({ item }: { item: Continuation }) {
   const stateLine = useStateLine();
   return (
     <li {...rise} className={`${cards.card} ${styles.slide}`}>
-      <div className={cards.cover}><TitleCover title={item.title} bare /></div>
+      <div data-zoom className={cards.cover}><TitleCover title={item.title} bare /></div>
       <p className={cards.name} title={item.title.name}>{item.title.name}</p>
       <OverlayButton aria-label={item.title.name} onClick={() => openTitle(item.title.id)} />
       <p className={styles.after}>{t(item.in_progress ? 'diary.continuations.afterWatching' : 'diary.continuations.after', { name: item.after.name })}</p>

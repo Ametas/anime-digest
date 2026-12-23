@@ -25,12 +25,12 @@ export function PopularBlock() {
 export function ForYouBlock() {
   const { t } = useTranslation('site');
   const meta = useTitleMeta();
-  const why = useWhy();
+  const { brief } = useWhy();
   const picks = useTopPicks();
   if (picks.error instanceof ApiError && picks.error.status === 404) return null;
   return (
     <TitleBlock title={t('home.forYou.title')} aside={t('home.forYou.hint')} query={{ isPending: picks.isPending, data: picks.data?.slice(0, FOR_YOU) }} rows={FOR_YOU} empty={t('home.forYou.empty')}
-      row={(rec) => <TitleRow key={rec.title.id} title={rec.title} meta={why(rec) ?? meta(rec.title)} action={<AddToDiary title={rec.title} status={rec.tag === 'in_plans' ? 'planned' : null} />} />}>
+      row={(rec) => <TitleRow key={rec.title.id} title={rec.title} meta={brief(rec) ?? meta(rec.title)} action={<AddToDiary title={rec.title} status={rec.tag === 'in_plans' ? 'planned' : null} />} />}>
       <Button asChild size="sm"><Link to="/recommendations">{t('home.forYou.all')}</Link></Button>
     </TitleBlock>
   );

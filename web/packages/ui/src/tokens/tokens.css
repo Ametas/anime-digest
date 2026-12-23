@@ -59,6 +59,14 @@
   /* тень всплывающих панелей (выпадающий список) */
   --shadow-pop: 0 16px 48px color-mix(in srgb, var(--ink) 55%, transparent);
 
+  /* стекло: полупрозрачная подложка блоков, сквозь неё виден фон страницы (маскот, снег); блик по верхней кромке */
+  --glass: color-mix(in srgb, var(--s1) 42%, transparent);
+  --glass-blur: blur(2.5px) saturate(1.6);
+  --glass-edge: inset 0 1px 0 color-mix(in srgb, var(--fg) 9%, transparent);
+
+  /* подложка кнопки с рамкой: плотная, чтобы кнопка не сливалась с фоном */
+  --btn: color-mix(in srgb, var(--fg) 9%, var(--s1));
+
   /* движение: тайминги и кривые живут только здесь */
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);

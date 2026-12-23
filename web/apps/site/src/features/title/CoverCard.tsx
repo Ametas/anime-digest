@@ -20,7 +20,7 @@ export function CoverCard({ title, current, order }: { title: CoverCardTitle; cu
   const meta = [kind, title.year].filter(Boolean).join(' · ');
   return (
     <li className={styles.card} data-current={current || undefined}>
-      <div className={styles.cardCover}>
+      <div data-zoom className={styles.cardCover}>
         <TitleCover title={title} bare compact />
         {order != null && <span className={styles.order} aria-hidden="true">{order}</span>}
       </div>
