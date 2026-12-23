@@ -1,7 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, ContrastIcon, MoonIcon, Segmented, Select, SettingRow, SunIcon, Switch, ThemePicker } from '@anime-hub/ui';
 import { fireConfetti } from './lazy';
-import { MASCOTS } from './mascots';
+import { BASE_POSE, MASCOTS } from './mascots';
 import { useAppearance } from './hooks';
 import { festOn, LOOKS, type Look, SEASONS } from './model';
 import { setPrefs, usePrefs } from './prefs';
@@ -19,6 +19,7 @@ export function LookSettings() {
   const prefs = usePrefs();
   const admin = useAppearance().data;
   const state = useLookState();
+  const mascot = MASCOTS.find((m) => m.id === prefs.mascot);
   const holiday = state.holiday;
   const holidayName = holiday ? t(`look.holiday.${holiday.key}.name`) : '';
   const holidayNote = !holiday ? t('look.holidayNone') : holiday.ready ? t('look.holidayNow', { name: holidayName }) : t('look.holidayNotReady', { name: holidayName });
@@ -49,8 +50,19 @@ export function LookSettings() {
             label={t('look.mascot.which')}
             hideLabel
             value={prefs.mascot}
-            onValueChange={(mascot) => setPrefs({ mascot })}
+            onValueChange={(id) => setPrefs({ mascot: id, pose: 'auto' })}
             options={[{ value: 'daily', label: t('look.mascot.daily') }, ...MASCOTS.map((m) => ({ value: m.id, label: t(`look.mascot.names.${m.id}`) }))]}
+          />
+        </SettingRow>
+      )}
+      {prefs.mascotOn && mascot && mascot.poses.length > 1 && (
+        <SettingRow title={t('look.mascot.pose')}>
+          <Select
+            label={t('look.mascot.pose')}
+            hideLabel
+            value={prefs.pose}
+            onValueChange={(pose) => setPrefs({ pose })}
+            options={['auto', ...mascot.poses.map((p) => p.id)].map((p) => ({ value: p, label: t(p === 'auto' || p === BASE_POSE ? `look.mascot.poses.${p}` : `look.mascot.poses.${mascot.id}.${p}`) }))}
           />
         </SettingRow>
       )}
