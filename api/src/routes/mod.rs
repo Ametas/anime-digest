@@ -11,6 +11,7 @@ pub mod channel_digest;
 pub mod channel_posts;
 pub mod csp;
 pub mod diary;
+pub mod discover;
 pub mod editorial;
 pub mod friends;
 pub mod identify;
@@ -106,6 +107,8 @@ pub fn router(state: AppState) -> Router {
             "/achievements/art/{icon_id}/{rarity}",
             get(achievements::art),
         )
+        .route("/site/popular", get(discover::popular))
+        .route("/site/random", get(discover::random))
         .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))

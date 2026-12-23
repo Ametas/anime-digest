@@ -25,15 +25,12 @@
 
 .quote figcaption { display: flex; justify-content: flex-end; margin-top: 4px; }
 
-/* отрицательный отступ: у строки свой, для подсветки по наведению */
-.list { display: grid; gap: 4px 12px; margin: 0 -6px; padding: 0; list-style: none; }
-
 .titles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
 
 .issue { display: flex; flex-direction: column; gap: 24px; }
 
 /* у шторки край жёсткий: подсветка строки не должна выходить за него */
-.issue .list { margin: 0; }
+.issue ul { margin: 0; }
 
 .issue h3 { margin: 0 0 8px; font-size: 1rem; }
 

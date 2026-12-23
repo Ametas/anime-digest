@@ -1,4 +1,1 @@
-/* строки выровнены по краю карточки: у строки свой отступ для подсветки */
-.list { display: grid; gap: 4px; margin: 0 -6px; padding: 0; list-style: none; }
-
 .search { align-self: flex-start; }

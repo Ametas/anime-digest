@@ -24,6 +24,7 @@ mod titles;
 mod topics;
 mod wikipedia;
 pub use super::editorial_flow::EditorialState;
+pub(super) use picks::sequel;
 pub use rubric::EditorialRubric;
 #[derive(
     Debug,

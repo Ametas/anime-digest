@@ -1,2 +1,3 @@
-export { useRecFacets, useTopPick } from './hooks';
+export { FOR_YOU, useRecFacets, useTopPicks } from './hooks';
+export { useWhy } from './useWhy';
 export { RecommendationsScreen, useRecMode } from './RecommendationsScreen';

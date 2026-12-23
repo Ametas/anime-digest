@@ -15,7 +15,9 @@ interface Props {
 export function AddToDiary({ title, status, onAdded }: Props) {
   const { t } = useTranslation('site');
   const add = useAddToDiary();
-  if (status) return <Badge tone="lav">{t('schedule.inDiary', { status: t(`diary.status.${status}`).toLowerCase() })}</Badge>;
+  // список мог и не перезапроситься (случайные тайтлы, советы): тогда статус берём из ответа на добавление
+  const now = status ?? add.data?.entry.status;
+  if (now) return <Badge tone="lav">{t('schedule.inDiary', { status: t(`diary.status.${now}`).toLowerCase() })}</Badge>;
   return (
     <Button size="sm" loading={add.isPending} aria-label={t('schedule.addNamed', { name: title.name })} onClick={() => add.mutate({ kind: 'title', id: title.id }, { onSuccess: onAdded })}>
       {t('schedule.add')}

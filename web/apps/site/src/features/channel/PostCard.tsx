@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { AutoHeight, Badge, Button, ChevronRightIcon, ExternalLink, OverlayButton } from '@anime-hub/ui';
 import { useState } from 'react';
-import { TitleRow } from '../diary';
+import { TitleList, TitleRow } from '../diary';
 import { MascotSign } from '../look';
 import type { ChannelPost } from './hooks';
 import styles from './Channel.module.css';
@@ -46,7 +46,7 @@ export function PostCard({ post, label, onOpen }: Props) {
           <figcaption><MascotSign id={post.reaction.author} compact /></figcaption>
         </figure>
       )}
-      {post.titles.length > 0 && <ul className={`${styles.list} ${styles.titles}`}>{post.titles.map((title) => <TitleRow key={title.id} title={title} />)}</ul>}
+      {post.titles.length > 0 && <TitleList className={styles.titles}>{post.titles.map((title) => <TitleRow key={title.id} title={title} />)}</TitleList>}
       {onOpen && <OverlayButton aria-label={t('home.issue.open')} aria-haspopup="dialog" onClick={onOpen} />}
       <footer className={styles.foot}>
         {/* видимая подсказка; нажимается вся карточка (кнопка выше) */}

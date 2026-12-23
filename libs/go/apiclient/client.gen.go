@@ -3475,9 +3475,25 @@ type Pong struct {
 	Service string `json:"service"`
 }
 
+// PopularTitle defines model for PopularTitle.
+type PopularTitle struct {
+	Status *Status `json:"status"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+
+	// Watchers Сколько человек отмечали серии за последние сутки; пусто — слишком мало, чтобы называть число.
+	Watchers *int64 `json:"watchers"`
+}
+
 // PopularTitles defines model for PopularTitles.
 type PopularTitles struct {
 	Items []TitleBrief `json:"items"`
+}
+
+// PopularToday defines model for PopularToday.
+type PopularToday struct {
+	Items []PopularTitle `json:"items"`
 }
 
 // PreCheckoutDecision defines model for PreCheckoutDecision.
@@ -3920,6 +3936,11 @@ type QuarantineSource struct {
 	// Url Страница тайтла у источника.
 	Url  *string `json:"url"`
 	Year *int32  `json:"year"`
+}
+
+// RandomTitles defines model for RandomTitles.
+type RandomTitles struct {
+	Items []TitleBrief `json:"items"`
 }
 
 // Reaction defines model for Reaction.
@@ -8060,6 +8081,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
 	SiteNews(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SitePopular Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.
+	//
+	// Corresponds with GET /v1/site/popular (the `SitePopular` operationId).
+	SitePopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SiteRandom Случайные тайтлы не из дневника; каждый запрос — новые.
+	//
+	// Corresponds with GET /v1/site/random (the `SiteRandom` operationId).
+	SiteRandom(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SiteStories Опубликованные истории, сначала новые.
 	//
@@ -13048,6 +13079,36 @@ func (c *Client) SiteDigestTitles(ctx context.Context, messageId int32, reqEdito
 // Corresponds with GET /v1/site/news (the `SiteNews` operationId).
 func (c *Client) SiteNews(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSiteNewsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SitePopular Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.
+//
+// Corresponds with GET /v1/site/popular (the `SitePopular` operationId).
+func (c *Client) SitePopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSitePopularRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SiteRandom Случайные тайтлы не из дневника; каждый запрос — новые.
+//
+// Corresponds with GET /v1/site/random (the `SiteRandom` operationId).
+func (c *Client) SiteRandom(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteRandomRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -22947,6 +23008,60 @@ func NewSiteNewsRequest(server string, params *SiteNewsParams) (*http.Request, e
 	return req, nil
 }
 
+// NewSitePopularRequest constructs an http.Request for the SitePopular method
+func NewSitePopularRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/popular"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSiteRandomRequest constructs an http.Request for the SiteRandom method
+func NewSiteRandomRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/site/random"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSiteStoriesRequest constructs an http.Request for the SiteStories method
 func NewSiteStoriesRequest(server string, params *SiteStoriesParams) (*http.Request, error) {
 	var err error
@@ -25272,6 +25387,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/site/news (the `SiteNews` operationId).
 	SiteNewsWithResponse(ctx context.Context, params *SiteNewsParams, reqEditors ...RequestEditorFn) (*SiteNewsResponse, error)
+
+	// SitePopularWithResponse Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/popular (the `SitePopular` operationId).
+	SitePopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SitePopularResponse, error)
+
+	// SiteRandomWithResponse Случайные тайтлы не из дневника; каждый запрос — новые.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/site/random (the `SiteRandom` operationId).
+	SiteRandomWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SiteRandomResponse, error)
 
 	// SiteStoriesWithResponse Опубликованные истории, сначала новые.
 	//
@@ -37592,6 +37721,102 @@ func (r SiteNewsResponse) ContentType() string {
 	return ""
 }
 
+type SitePopularResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PopularToday
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SitePopularResponse) GetJSON200() *PopularToday {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SitePopularResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r SitePopularResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SitePopularResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SitePopularResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SitePopularResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SiteRandomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RandomTitles
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SiteRandomResponse) GetJSON200() *RandomTitles {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SiteRandomResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r SiteRandomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteRandomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteRandomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SiteRandomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SiteStoriesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -41773,6 +41998,32 @@ func (c *ClientWithResponses) SiteNewsWithResponse(ctx context.Context, params *
 		return nil, err
 	}
 	return ParseSiteNewsResponse(rsp)
+}
+
+// SitePopularWithResponse Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/popular (the `SitePopular` operationId).
+func (c *ClientWithResponses) SitePopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SitePopularResponse, error) {
+	rsp, err := c.SitePopular(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSitePopularResponse(rsp)
+}
+
+// SiteRandomWithResponse Случайные тайтлы не из дневника; каждый запрос — новые.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/site/random (the `SiteRandom` operationId).
+func (c *ClientWithResponses) SiteRandomWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SiteRandomResponse, error) {
+	rsp, err := c.SiteRandom(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteRandomResponse(rsp)
 }
 
 // SiteStoriesWithResponse Опубликованные истории, сначала новые.
@@ -50657,6 +50908,72 @@ func ParseSiteNewsResponse(rsp *http.Response) (*SiteNewsResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSitePopularResponse parses an HTTP response from a SitePopularWithResponse call
+func ParseSitePopularResponse(rsp *http.Response) (*SitePopularResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SitePopularResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PopularToday
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteRandomResponse parses an HTTP response from a SiteRandomWithResponse call
+func ParseSiteRandomResponse(rsp *http.Response) (*SiteRandomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteRandomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RandomTitles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Problem

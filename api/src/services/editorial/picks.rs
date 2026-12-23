@@ -117,7 +117,7 @@ macro_rules! sequel {
              or (o.media_type='anime' and other.side_story is not true and (o.aired_on,o.id)<(t.aired_on,t.id))))"
     };
 }
-pub(super) use sequel;
+pub(in crate::services) use sequel;
 
 // Начало истории (не продолжение и не побочный тайтл), один тайтл на франшизу, с постером и описанием.
 // Дешёвые условия — первым шагом (`fit`): иначе жанры и франшизы проверяются по всему каталогу.

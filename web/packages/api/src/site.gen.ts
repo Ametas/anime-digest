@@ -2190,6 +2190,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге. */
+        get: operations["site_popular"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/random": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Случайные тайтлы не из дневника; каждый запрос — новые. */
+        get: operations["site_random"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/site/stories": {
         parameters: {
             query?: never;
@@ -3696,8 +3730,20 @@ export interface components {
             /** @description Имя сервиса по `X-Service-Token`. */
             service: string;
         };
+        PopularTitle: {
+            status?: components["schemas"]["Status"] | null;
+            title: components["schemas"]["TitleBrief"];
+            /**
+             * Format: int64
+             * @description Сколько человек отмечали серии за последние сутки; пусто — слишком мало, чтобы называть число.
+             */
+            watchers?: number | null;
+        };
         PopularTitles: {
             items: components["schemas"]["TitleBrief"][];
+        };
+        PopularToday: {
+            items: components["schemas"]["PopularTitle"][];
         };
         PreCheckoutDecision: {
             ok: boolean;
@@ -3875,6 +3921,9 @@ export interface components {
         PutWatchLink: {
             /** @description Адрес сайта или страницы; схему можно опустить. */
             url: string;
+        };
+        RandomTitles: {
+            items: components["schemas"]["TitleBrief"][];
         };
         Reaction: {
             author: components["schemas"]["Mascot"];
@@ -9959,6 +10008,60 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_popular: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopularToday"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_random: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RandomTitles"];
                 };
             };
             401: {

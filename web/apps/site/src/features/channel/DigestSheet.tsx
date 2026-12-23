@@ -1,6 +1,6 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Sheet, SkeletonList } from '@anime-hub/ui';
-import { TitleRow } from '../diary';
+import { TitleList, TitleRow } from '../diary';
 import { useToday } from '../schedule';
 import { AddToDiary } from '../search';
 import { type DigestTitle, useDigestTitles } from './hooks';
@@ -41,9 +41,9 @@ function Titles({ id }: { id: number }) {
         return rows.length > 0 && (
           <section key={group}>
             <h3>{t(`home.issue.groups.${group}`)}</h3>
-            <ul className={styles.list}>
+            <TitleList>
               {rows.map((row) => <TitleRow key={row.title.id} title={row.title} meta={meta(row)} action={<AddToDiary title={row.title} status={row.status} />} />)}
-            </ul>
+            </TitleList>
           </section>
         );
       })}
