@@ -58,20 +58,18 @@ fn taste_text(profile: &TasteProfile) -> String {
     let disliked = names(profile.disliked_genres(GENRES / 2));
     let mut out = String::new();
     if !loved.is_empty() {
-        out.push_str(&format!(
-            "Жанры, которые ему нравятся по его оценкам: {loved}.\n"
-        ));
+        out.push_str(&format!("Любимые жанры, судя по оценкам: {loved}.\n"));
     }
     if !disliked.is_empty() {
-        out.push_str(&format!("Жанры, которые ему не заходят: {disliked}.\n"));
+        out.push_str(&format!("Жанры, которые не заходят: {disliked}.\n"));
     }
     if profile.scale.is_relative() {
-        out.push_str("Оценки он ставит по своей шкале: «хорошо» у него — верхняя часть его собственных оценок, а не абстрактные 7 из 10.\n");
+        out.push_str("Шкала оценок своя: «хорошо» здесь — верхняя часть собственных оценок зрителя, а не абстрактные 7 из 10.\n");
     }
     out
 }
 
-/// Блоки системной части: образ, общие правила и профиль владельца (каждый блок кэшируется у поставщика отдельно).
+/// Блоки системной части: образ, общие правила, профиль владельца и напоминание о роли. Точка кэша стоит на последнем блоке.
 pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<String>, ApiError> {
     let profile = taste::load(db, owner_id).await?;
     let seen: Vec<Seen> = sqlx::query_as(
@@ -118,6 +116,11 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<St
             profile_text.push_str(&format!("- {p}\n"));
         }
     }
-    profile_text.push_str("\nДневник может быть неполным: он добавляет в него то, что вспомнил. Если сомневаешься, смотрел ли он тайтл, лучше спроси.");
-    Ok(vec![chat::block(persona), chat::rules(), profile_text])
+    profile_text.push_str("\nДневник может быть неполным: в нём то, что удалось вспомнить. Если сомневаешься, знакомо ли зрителю какое-то аниме, лучше спроси.");
+    Ok(vec![
+        chat::block(persona),
+        chat::rules(),
+        profile_text,
+        chat::cue(persona),
+    ])
 }
