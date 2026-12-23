@@ -137,7 +137,6 @@ async fn approve_auto(conn: &mut PgConnection, id: i64) -> Result<(), ApiError> 
     .await?;
     if let Some(minute) = minute {
         notice(conn, id, "digest_auto", &editorial::clock(minute)).await?;
-        wake(conn).await?;
     }
     Ok(())
 }

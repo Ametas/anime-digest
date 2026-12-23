@@ -1,6 +1,6 @@
 //! Недельный план канала: когда и какие рубрики выходят. Экран правит его целиком, поэтому сохраняется он одной операцией.
 use super::*;
-use crate::services::channel_reaction::Reactions;
+use crate::services::{channel_digest, channel_reaction::Reactions};
 
 /// Границы времени выхода рубрик, минуты от полуночи по Москве.
 const RUBRIC_TIME: std::ops::RangeInclusive<i16> = 540..=1380;
@@ -259,9 +259,7 @@ pub async fn save_schedule(
     )
     .await?;
     wake(&mut tx).await?;
-    sqlx::query("select pg_notify('channel_digest','')")
-        .execute(&mut *tx)
-        .await?;
+    channel_digest::wake(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }

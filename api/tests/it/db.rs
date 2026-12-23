@@ -2009,34 +2009,3 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
     assert!(review.cover_base64.is_some());
     assert_eq!(edit.cover_base64, review.cover_base64);
 }
-
-#[sqlx::test]
-async fn digest_clock_wakes_once_per_slot_and_manual_test_wakes_immediately(pool: PgPool) {
-    use anime_api::{
-        jobs::digest,
-        services::channel_digest::{DigestTest, enqueue},
-    };
-    assert!(!digest::tick(&pool).await.unwrap());
-    enqueue(
-        &pool,
-        "test",
-        DigestTest {
-            day: None,
-            author: None,
-        },
-    )
-    .await
-    .unwrap();
-    let count = "select count(*) from hub.outbox where topic='digest.ready'";
-    assert_eq!(scalar_i64(&pool, count).await, 0);
-    let (first, second) = tokio::join!(digest::tick(&pool), digest::tick(&pool));
-    assert_ne!(first.unwrap(), second.unwrap());
-    assert_eq!(scalar_i64(&pool, count).await, 0);
-    exec(&pool,"update hub.channel_digest set state='preparing', started_at=now()-interval '7 minutes', revision=1").await;
-    crate::common::prepare_digest(&pool).await;
-    assert_eq!(scalar_i64(&pool, count).await, 1);
-    assert_eq!(
-        scalar_i64(&pool, "select revision from hub.channel_digest").await,
-        2
-    );
-}

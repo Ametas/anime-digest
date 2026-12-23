@@ -10,6 +10,8 @@ use chrono::Timelike;
 /// Сколько раз за день автосбор может начать выпуск заново, если предыдущий не вышел.
 const AUTO_TRIES: i64 = 3;
 const QUEUE: &str = "editorial_queue";
+/// Как часто проверяем расписание рубрик.
+const STEP: chrono::Duration = chrono::Duration::minutes(5);
 
 /// `site` — публичный адрес сайта для ссылок на тайтлы (`https://host`); без него посты выходят без ссылок.
 pub async fn run(
@@ -38,7 +40,7 @@ pub async fn run(
             stock,
             channel,
             QUEUE,
-            async |_, _, _| Ok(()),
+            async |_, _, now| Ok(now + STEP),
             restock
         ),
     );
@@ -55,7 +57,11 @@ async fn restock(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
     Ok(false)
 }
 
-pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> anyhow::Result<()> {
+pub async fn refresh(
+    db: &PgPool,
+    channel: Option<i64>,
+    now: DateTime<Utc>,
+) -> anyhow::Result<DateTime<Utc>> {
     let local = now + chrono::Duration::hours(3);
     let day = local.date_naive();
     let mut tx = db.begin().await?;
@@ -120,7 +126,7 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
     }
     delivery::remind(&mut tx, now).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(now + STEP)
 }
 
 /// Сколько новостей и своих постов в неделю остаётся сверх постоянной сетки; если новостям назначено больше дней, решает расписание. План — 17–18 публикаций: 7 дайджестов, 7 вечерних рубрик,

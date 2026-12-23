@@ -1,5 +1,6 @@
 //! Утренний выпуск. Снимок для проверки неизменяем до публикации.
 //! Не повторяем отправку вслепую при потере ответа Telegram.
+mod alarm;
 mod editorial;
 mod preparation;
 mod recovery;
@@ -15,6 +16,8 @@ pub use preparation::{prepare_one, refresh, run};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
+
+pub(super) use alarm::{schedule_changed, wake};
 
 /// Окно утреннего выпуска в минутах от полуночи по Москве: за двадцать минут до выхода превью, час на одобрение и отправку.
 struct Window {
@@ -160,7 +163,7 @@ pub(super) async fn schedule(
  group by e.title_id,e.episode)
  select t.id as title_id,d.air_at as at,coalesce(nullif(t.name_ru,''),t.name_orig) as name,d.episode::float8 episode,
  (d.dub or exists(select 1 from catalog.schedule_events s where s.title_id=d.title_id and s.episode=d.episode and s.kind='dub_ru' and s.at<=now() and s.at<($1::date+1)::timestamp at time zone 'Europe/Moscow')) dub,
- coalesce(d.air_at <= date_bin('5 minutes',now(),timestamptz '2000-01-01 00:00Z'),false) aired,
+ coalesce(d.air_at<=now(),false) aired,
  to_char(d.air_at at time zone 'Europe/Moscow','HH24:MI') air,
  coalesce(t.episodes_total=d.episode,false) finale
  from daily d join catalog.titles t on t.id=d.title_id where ",visible!("t"),
@@ -428,7 +431,8 @@ pub async fn exchange_at(
         }
         _ => acknowledge(&mut tx, &r).await?,
     };
-    if accepted && r.action == "approve" && minute >= window.publish {
+    // состояние выпуска изменилось, вместе с ним и время следующей проверки
+    if accepted && (r.action != "poll" || task.is_some()) {
         wake(&mut tx).await?;
     }
     tx.commit().await?;
@@ -474,11 +478,4 @@ async fn daily(
         _ => return Ok(None),
     };
     Ok(Some((id, action.into())))
-}
-
-async fn wake(db: &mut PgConnection) -> Result<(), ApiError> {
-    sqlx::query("select pg_notify('channel_digest','')")
-        .execute(db)
-        .await?;
-    Ok(())
 }
