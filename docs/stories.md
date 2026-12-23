@@ -117,7 +117,7 @@ API не загружает файлы и не обращается к внеш�
 Утверждённые исходники для конструктора в формате PNG, 1254 × 1254. Рамку добавляет сервис по редкости награды.
 
 - Ая — [«Ая присмотрелась»](assets/achievements/favorite_aya_1.png) (`favorite_aya_1`), [«Слабость Аи»](assets/achievements/favorite_aya_2.png) (`favorite_aya_2`) и [«Любимец Аи»](assets/achievements/favorite_aya_3.png) (`favorite_aya_3`).
-- Рэй — [«Рэй не возражает»](assets/achievements/favorite_rei_1.png) (`favorite_rei_1`) и [«Исключение для Рэй»](assets/achievements/favorite_rei_2.png) (`favorite_rei_2`).
+- Рэй — [«Рэй не возражает»](assets/achievements/favorite_rei_1.png) (`favorite_rei_1`), [«Исключение для Рэй»](assets/achievements/favorite_rei_2.png) (`favorite_rei_2`) и [«Любимец Рэй»](assets/achievements/favorite_rei_3.png) (`favorite_rei_3`).
 
 Подсчёт — `api/src/services/mascot_picks.rs`, один запрос на коллекцию.
 
