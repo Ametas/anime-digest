@@ -204,6 +204,11 @@ async fn one_address_is_rate_limited_and_others_are_not(pool: PgPool) {
         .seed(&Fixture::new(1, "Monster", "Монстр", "released"))
         .await;
     let path = format!("/v1/public/titles/{id}");
+    // лимит считается по календарным минутам: на границе счётчик обнулился бы посреди проверки
+    let left = 60 - chrono::Utc::now().timestamp().rem_euclid(60);
+    if left <= 5 {
+        tokio::time::sleep(std::time::Duration::from_secs(left as u64)).await;
+    }
     for _ in 0..3 {
         assert_eq!(get(&app, &path, "203.0.113.9").await.0, StatusCode::OK);
     }
