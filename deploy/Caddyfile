@@ -78,7 +78,7 @@
 	handle_path /api/* {
 		# Вход через Telegram, выход, состояние админского доступа и открытие админской сессии (passkey) — для обычной сессии сайта.
 		# `/v1/auth/admin/logout` — выход из админской сессии; `/v1/auth/admin/verify` (проверка шлюза) наружу не выставляем.
-		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/site/appearance /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
+		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/site/appearance /v1/site/channel /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
 		handle @public {
 			reverse_proxy api:8080 {
 				# Служебные заголовки ботов из браузера не принимаем вообще: сайт ходит только по сессии (cookie).
