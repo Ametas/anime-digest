@@ -57,6 +57,33 @@ fn opinion(who: &str, score: i32) -> String {
     serde_json::json!({"who":who,"score":score,"why":"спор о планах"}).to_string()
 }
 
+/// Текст с приметами машинного письма автор правит один раз; правка, которая не лучше или не проходит проверки, не берётся.
+#[sqlx::test]
+async fn a_draft_that_sounds_like_a_machine_is_edited_once(db: PgPool) {
+    const DRAFT: &str = "Привычка — это не слабость, это способ держать вечер в порядке. Я пробовала иначе; вышло хуже, чем с привычкой.";
+    const EDITED: &str = "Без привычки у меня разваливается весь вечер. Один раз попробовала обойтись без неё и до ночи искала, что включить.";
+    let (task, mock) = edition(&db, &[DRAFT, EDITED], "never", false).await;
+    assert!(task.markdown.contains("разваливается весь вечер"));
+    assert!(!task.markdown.contains("способ держать"));
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 2);
+    for part in [
+        "Ты — Рэй",
+        "способ держать вечер",
+        "тире: 1",
+        "точка с запятой",
+        "противопоставление",
+    ] {
+        assert!(seen[1].body.contains(part), "{part}: {}", seen[1].body);
+    }
+    let invented = format!("{EDITED} Прошло 7 лет.");
+    for bad in [invented.as_str(), DRAFT, "Не буду."] {
+        let (task, mock) = edition(&db, &[DRAFT, bad], "never", false).await;
+        assert!(task.markdown.contains("способ держать вечер"), "{bad}");
+        assert_eq!(mock.seen().len(), 2);
+    }
+}
+
 #[sqlx::test]
 async fn the_addressed_colleague_answers_for_himself(db: PgPool) {
     published(&db, 1, "Кай", "Второй сезон! Смотрю всё залпом!", 41, None).await;

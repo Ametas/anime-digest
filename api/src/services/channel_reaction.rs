@@ -7,6 +7,7 @@
 use super::{
     catalog::{excerpt, public::page::esc},
     channel_memory::{Echo, no_strangers},
+    channel_style::LIVE,
     channel_voice::{self, CLEAR, RULES, SELF},
     llm::{Llm, ModelSpec},
 };
@@ -160,7 +161,7 @@ impl Post<'_> {
         let by = self.author;
         let task = format!(
             "Под постом коллеги ты оставляешь одну короткую реакцию для читателей: дополни, поддень или согласись. Говори о том, что в посте написано, \
-и по-доброму. Не пересказывай пост и не упоминай других коллег. Если сказать по делу нечего, ответь одним тире. {SELF} {CLEAR} {RULES}"
+и по-доброму. Не пересказывай пост и не упоминай других коллег. Если сказать по делу нечего, ответь одним тире. {SELF} {CLEAR} {RULES} {LIVE}"
         );
         let mut text = format!(
             "Пост в рубрике «{}» {} {}:\n«{}»\n\n{}",
@@ -192,7 +193,7 @@ impl Post<'_> {
             ));
         }
         text.push_str("\nНапиши реакцию.");
-        (vec![voice(me).persona.to_owned(), task], text)
+        (vec![voice(me).prompt(), task], text)
     }
 }
 

@@ -5,6 +5,7 @@ use super::{preparation::Job, titles::Title, *};
 use crate::services::{
     catalog::excerpt,
     channel_memory::no_strangers,
+    channel_style::{self, LIVE, Tells, tells},
     channel_voice::{ask, numbers_within},
 };
 use anime_mascots::digest::voice;
@@ -68,16 +69,35 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
     };
     let text = request(&titles, &wanted, &job.note);
     let system = vec![
-        voice(author).persona.into(),
+        voice(author).prompt(),
         job.prompt.clone(),
-        TASK.into(),
+        format!("{TASK} {LIVE}"),
     ];
     let Ok(answer) = ask(&llm, &model, system, text).await else {
         return titles;
     };
+    // правим все описания одним запросом, а берём из правки только те, что стали лучше
+    let mut found = Tells::default();
+    for n in 1..=wanted.len() {
+        if let Some(blurb) = pick(&answer, n) {
+            found.extend(n, tells(&blurb));
+        }
+    }
+    let edited = match found.weight {
+        0 => None,
+        _ => channel_style::rewrite(&llm, &model, author, &answer, &found).await,
+    };
     let mut missed = 0;
     for (n, i) in wanted.iter().enumerate() {
-        match pick(&answer, n + 1).filter(|b| faithful(b, &titles[*i], author)) {
+        let accepted =
+            |answer: &str| pick(answer, n + 1).filter(|b| faithful(b, &titles[*i], author));
+        let draft = accepted(&answer);
+        let better = edited.as_deref().and_then(accepted).filter(|t| {
+            draft
+                .as_ref()
+                .is_none_or(|d| tells(t).weight < tells(d).weight)
+        });
+        match better.or(draft) {
             Some(text) => {
                 titles[*i].blurb = Some(Blurb {
                     author: job.author.clone(),

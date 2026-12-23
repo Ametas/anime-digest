@@ -239,7 +239,7 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
 
 #[sqlx::test]
 async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) {
-    let told = "Студия вернулась к истории, которую все уже успели оплакать. Я сверила даты: тишина длилась 3 года.\n\nРаботаем дальше.";
+    let told = "Студия вернулась к истории, которую все уже успели оплакать. Я сверила даты, тишина длилась 3 года.\n\nРаботаем дальше.";
     let mock = Mock::start().await;
     mock.on(
         "POST /v1/chat/completions",
@@ -444,7 +444,7 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     );
     // итоги ждут голосов: сначала бота просят закрыть опрос
     let mock = Mock::start().await;
-    mock.on("POST /v1/chat/completions", vec![reply("Коллега снова поёт под дверью, а большинство его в этом поддержало. Ладно, сдаюсь: опенинг не враг.")]);
+    mock.on("POST /v1/chat/completions", vec![reply("Коллега снова поёт под дверью, а большинство его в этом поддержало. Ладно, сдаюсь, опенинг не враг.")]);
     let llm = model(&db, &mock, "recap").await;
     let body = |test| EditorialGenerate {
         test,
@@ -1028,6 +1028,49 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
         serde_json::from_str::<serde_json::Value>(b).unwrap()["messages"][0]["content"].to_string()
     };
     assert_ne!(persona(&first[0]), persona(&second[0]));
+}
+
+/// Описания с приметами машинного текста правятся одним запросом на весь список, а в карточку идёт лучший из двух вариантов.
+#[sqlx::test]
+async fn blurbs_that_sound_like_a_machine_are_edited_together(db: PgPool) {
+    shelf(&db, "action", 200..210, 7.5, 1000).await;
+    let list = |first: &str| {
+        reply(&format!(
+            "1. {first}\n2. Второй герой просто хочет выспаться, а его каждое утро будят чужие неприятности и очень громкий сосед.\n3. Третья история начинается с того, что герой опаздывает на поезд и остаётся на станции до самого утра."
+        ))
+    };
+    let draft = "Его жизнь — это не подвиг, это бесконечная очередь — и вот однажды очередь наконец доходит до него самого.";
+    let edited = "Он всю жизнь стоял в какой-то очереди, и вот однажды она наконец дошла до него, а он к этому совсем не готов.";
+    let mock = Mock::start().await;
+    // первые два запроса, реплика и описания, идут одновременно и получают один ответ; третий запрос — правка
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![list(draft), list(draft), list(edited)],
+    );
+    let llm = model(&db, &mock, "hidden").await;
+    let body = EditorialGenerate {
+        test: false,
+        day: None,
+        now: false,
+    };
+    generate(&db, EditorialRubric::Hidden, "admin", body, Some(CHANNEL))
+        .await
+        .unwrap();
+    assert!(
+        prepare_one(&db, &llm, crate::common::COVER, None)
+            .await
+            .unwrap()
+    );
+    let t = poll(&db).await.unwrap();
+    assert!(
+        t.markdown.contains("стоял в какой-то очереди") && t.markdown.contains("громкий сосед"),
+        "{}",
+        t.markdown
+    );
+    assert!(!t.markdown.contains("бесконечная очередь"));
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 3);
+    assert!(seen[2].body.contains("1. тире: 2") && !seen[2].body.contains("2. тире"));
 }
 
 /// Выпуск не ждёт, пока модель придумывает темы про запас.
