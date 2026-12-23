@@ -12,6 +12,11 @@ interface Props {
   action?: ReactNode;
 }
 
+/** Список строк `TitleRow`: выровнен по краю карточки. */
+export function TitleList({ className, children }: { className?: string; children: ReactNode }) {
+  return <ul className={className ? `${styles.list} ${className}` : styles.list}>{children}</ul>;
+}
+
 /** Короткая строка тайтла внутри карточки или шторки: миниатюра, название, пояснение и действие. Нажатие на строку открывает тайтл. */
 export function TitleRow({ title, meta, action }: Props) {
   const { openTitle } = useOpenTitle();

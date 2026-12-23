@@ -6,7 +6,7 @@ import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxPro
 const KEY = ['diary'] as const;
 
 /** Что на экране зависит от записей: список, счётчики, «Продолжить», шторки. Настройки, вид списка и карточки каталога не перезапрашиваем. */
-const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'watching', 'digest-titles', 'entry', 'franchise', 'continuations'];
+const ENTRY_DEPENDENT = ['groups', 'entries', 'summary', 'continue', 'watching', 'digest-titles', 'popular', 'entry', 'franchise', 'continuations'];
 
 /**
  * После изменения записей перезапрашивается только зависимое от них (а не весь дневник): одно нажатие «±1 серия» не должно

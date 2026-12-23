@@ -44,7 +44,7 @@ function fakeApi(opts: { items?: object[]; approximate?: boolean } = {}) {
         return ok({ approximate: opts.approximate ?? false, days, from, to, timezone: 'UTC' });
       }
       case 'PATCH /v1/me/diary/entries/1': return ok({});
-      case 'POST /v1/me/diary/entries': return ok({});
+      case 'POST /v1/me/diary/entries': return ok({ created: true, entry: { status: 'planned' } });
       default: return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
     }
   };

@@ -68,16 +68,19 @@ export function useRecommendations(filters: Filters, side: boolean, enabled: boo
   });
 }
 
-/** Один лучший совет подбора (для «Вашего вечера»); функция выключена — `404`, совета просто нет. */
-export function useTopPick() {
+/** Сколько советов показывает «Для вас» на главной; следующий за ними — запасной для «Вашего вечера». */
+export const FOR_YOU = 3;
+
+/** Лучшие советы подбора для главной; функция выключена — `404`, советов просто нет. */
+export function useTopPicks() {
   return useQuery({
     queryKey: [...KEY, 'top'],
     retry: false,
     staleTime: 10 * 60_000,
     queryFn: async ({ signal }) => {
-      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { limit: 1, offset: 0 } }, signal });
-      if (!data) throw error ?? new Error('top pick');
-      return data.items[0] ?? null;
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { limit: FOR_YOU + 1, offset: 0 } }, signal });
+      if (!data) throw error ?? new Error('top picks');
+      return data.items;
     },
   });
 }

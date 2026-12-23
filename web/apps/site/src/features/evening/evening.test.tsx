@@ -50,7 +50,7 @@ async function show(answers: Record<string, unknown>) {
     const request = input as Request;
     const path = new URL(request.url).pathname.replace(/^\/api/, '');
     if (request.method !== 'GET') writes.push(`${request.method} ${path} ${await request.text()}`);
-    const body = path === '/v1/me' ? { timezone: 'Europe/Moscow' } : answers[path];
+    const body = path === '/v1/me' ? { timezone: 'Europe/Moscow' } : request.method === 'POST' ? { created: true, entry: { status: 'planned' } } : answers[path];
     return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404, headers: { 'content-type': 'application/json' } });
   });
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
@@ -85,6 +85,7 @@ describe('карточка «Ваш вечер»', () => {
     expect(await screen.findByText('Всё, что вы смотрите, досмотрено. Может, начать это?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Тайтл 7' }));
     await waitFor(() => expect(writes[0]).toContain('"title_id":7'));
+    expect(await screen.findByText('в дневнике: в планах')).toBeInTheDocument();
   });
 
   it('без подбора ведёт в поиск', async () => {

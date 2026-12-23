@@ -1,8 +1,8 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Panel, SkeletonList } from '@anime-hub/ui';
 import { Link } from 'react-router';
-import { TitleRow, useWatching } from '../diary';
-import { useTopPick } from '../recommendations';
+import { TitleList, TitleRow, useTitleMeta, useWatching } from '../diary';
+import { FOR_YOU, useTopPicks } from '../recommendations';
 import { episodeLabel, SlotAction, useSchedule, useToday } from '../schedule';
 import { AddToDiary } from '../search';
 import styles from './Evening.module.css';
@@ -28,7 +28,7 @@ function Tonight({ today, timeZone }: { today: string; timeZone: string }) {
   const rows = evening(schedule.data?.days.find((d) => d.date === today)?.items ?? [], watching.data ?? [], today, new Date());
   return (
     <>
-      {rows.length > 0 ? <ul className={styles.list}>{rows.map((row) => <Row key={row.title.id} row={row} timeZone={timeZone} />)}</ul> : <Idle />}
+      {rows.length > 0 ? <TitleList>{rows.map((row) => <Row key={row.title.id} row={row} timeZone={timeZone} />)}</TitleList> : <Idle />}
       {/* одна половина не загрузилась: показываем вторую, но не выдаём её за полный список */}
       {!schedule.data ? <p role="note">{t('schedule.error')}</p> : schedule.data.approximate && <p role="note">{t('schedule.approximate')}</p>}
     </>
@@ -52,9 +52,12 @@ function Row({ row, timeZone }: { row: EveningRow; timeZone: string }) {
 /** Смотреть нечего: один совет из подбора, а без него — путь в поиск. */
 function Idle() {
   const { t } = useTranslation('site');
-  const pick = useTopPick();
-  if (pick.isLoading) return <SkeletonList rows={1} trailing aria-label={t('home.evening.loading')} />;
-  if (!pick.data) {
+  const titleMeta = useTitleMeta();
+  const picks = useTopPicks();
+  // первые советы стоят рядом, в блоке «Для вас»: здесь берём следующий, чтобы не повторяться
+  const pick = picks.data?.[FOR_YOU] ?? picks.data?.[0];
+  if (picks.isLoading) return <SkeletonList rows={1} trailing aria-label={t('home.evening.loading')} />;
+  if (!pick) {
     return (
       <>
         <p>{t('home.evening.empty')}</p>
@@ -62,13 +65,11 @@ function Idle() {
       </>
     );
   }
-  const { title } = pick.data;
-  const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
-  const meta = [kind, title.year, title.score != null && t('recommendations.score', { value: title.score.toFixed(1) })].filter(Boolean).join(' · ');
+  const { title } = pick;
   return (
     <>
       <p>{t('home.evening.idle')}</p>
-      <ul className={styles.list}><TitleRow title={title} meta={meta} action={<AddToDiary title={title} status={pick.data.tag === 'in_plans' ? 'planned' : null} />} /></ul>
+      <TitleList><TitleRow title={title} meta={titleMeta(title)} action={<AddToDiary title={title} status={pick.tag === 'in_plans' ? 'planned' : null} />} /></TitleList>
     </>
   );
 }

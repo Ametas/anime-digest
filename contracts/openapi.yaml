@@ -7382,6 +7382,46 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/site/popular:
+    get:
+      tags:
+      - site
+      summary: 'Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.'
+      operationId: site_popular
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PopularToday'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/site/random:
+    get:
+      tags:
+      - site
+      summary: Случайные тайтлы не из дневника; каждый запрос — новые.
+      operationId: site_random
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RandomTitles'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/site/stories:
     get:
       tags:
@@ -12604,6 +12644,24 @@ components:
         service:
           type: string
           description: Имя сервиса по `X-Service-Token`.
+    PopularTitle:
+      type: object
+      required:
+      - title
+      properties:
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи дневника; пусто — тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+        watchers:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сколько человек отмечали серии за последние сутки; пусто — слишком мало, чтобы называть число.
     PopularTitles:
       type: object
       required:
@@ -12613,6 +12671,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TitleBrief'
+    PopularToday:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PopularTitle'
     PreCheckoutDecision:
       type: object
       required:
@@ -13462,6 +13529,15 @@ components:
           - integer
           - 'null'
           format: int32
+    RandomTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
     Reaction:
       type: object
       required:

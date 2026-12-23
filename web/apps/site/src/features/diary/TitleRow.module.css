@@ -1,3 +1,6 @@
+/* у строки свой отступ для подсветки по наведению, поэтому список на столько же шире карточки */
+.list { display: grid; gap: 4px 12px; margin: 0 -6px; padding: 0; list-style: none; }
+
 /* вся строка открывает тайтл: кнопка-название растянута на неё, действие лежит выше */
 .row { --row-radius: var(--r-sm); position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px; border-radius: var(--r-sm); }
 

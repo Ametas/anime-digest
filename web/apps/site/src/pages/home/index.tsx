@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { PageHeader, Placeholder, Section } from '@anime-hub/ui';
+import { PageHeader, Section } from '@anime-hub/ui';
 import { lazy, Suspense } from 'react';
 import { ChannelFeed, MorningDigest } from '../../features/channel';
+import { ForYouBlock, PopularBlock, RandomBlock } from '../../features/discover';
 import { EveningCard } from '../../features/evening';
 import { Festive, FestStrip, useLookState } from '../../features/look';
 import { useViewer } from '../../features/session';
@@ -24,12 +25,10 @@ export function HomePage() {
 }
 
 /**
- * Главная в раскладке демо: слева дайджесты и лента паблика, справа популярное, «Для вас» и случайное.
- * Дайджест и лента берутся из канала, «Ваш вечер» — из дневника и расписания человека; у остальных блоков данных пока нет (не заведены задачей), поэтому там заглушки «Скоро».
+ * Главная в раскладке демо: слева дайджест, «Ваш вечер» и лента паблика, справа популярное, «Для вас» и случайное.
  */
 function UserHome() {
   const { t } = useTranslation('site');
-  const soon = t('home.soon');
   const { fest } = useLookState();
   return (
     <main>
@@ -46,15 +45,9 @@ function UserHome() {
           <ChannelFeed />
         </Section>
         <aside className={styles.side}>
-          <Section title={t('home.popular.title')}>
-            <Placeholder label={soon}>{t('home.popular.hint')}</Placeholder>
-          </Section>
-          <Section title={t('home.forYou.title')}>
-            <Placeholder title={t('home.forYou.card')} label={soon}>{t('home.forYou.hint')}</Placeholder>
-          </Section>
-          <Section title={t('home.random.title')}>
-            <Placeholder label={soon}>{t('home.random.hint')}</Placeholder>
-          </Section>
+          <PopularBlock />
+          <ForYouBlock />
+          <RandomBlock />
         </aside>
       </div>
     </main>
