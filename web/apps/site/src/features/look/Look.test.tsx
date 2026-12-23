@@ -137,6 +137,17 @@ describe('настройки вида', () => {
     }
   });
 
+  it('прежний маскот растворяется и убирается, на фоне остаётся один', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+    const layer = (choice: string) => <MascotLayer choice={choice} pose="base" glow themeEyes={false} />;
+    const { container, rerender } = render(layer('aya'));
+    rerender(layer('kai'));
+    expect(container.children).toHaveLength(2);
+    expect(container.querySelectorAll('[data-mascot]')).toHaveLength(1);
+    await vi.waitFor(() => expect(container.children).toHaveLength(1));
+    expect(container.querySelector<HTMLElement>('[data-mascot]')?.dataset.mascot).toBe('kai');
+  });
+
   it('глаза светятся у маскота с разметкой, пока включены эффекты; в цвет темы — по переключателю', async () => {
     stub(appearance());
     localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'rei', pose: 'base' }));

@@ -27,6 +27,8 @@ export function Field(props: FieldProps) {
     if (!autoGrow || !el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    // полоса прокрутки — только когда текст упёрся в предел: дробная высота строки иначе показывала бы её и в пустом поле
+    el.style.overflowY = el.scrollHeight > el.clientHeight + 2 ? 'auto' : 'hidden';
   }, [autoGrow, value]);
   const id = useId();
   const errId = `${id}-err`;
