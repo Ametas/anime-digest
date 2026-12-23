@@ -74,12 +74,13 @@ async fn write_events(
     let episodes: Vec<f64> = rows.iter().map(|r| r.3).collect();
     let ats: Vec<DateTime<Utc>> = rows.iter().map(|r| r.4).collect();
     let precisions: Vec<&str> = rows.iter().map(|r| r.5.as_str()).collect();
-    Ok(sqlx::query(
+    let changed: Vec<(Option<DateTime<Utc>>, DateTime<Utc>)> = sqlx::query_as(
         "insert into catalog.schedule_events (title_id, provider, kind, episode, at, precision)
          select * from unnest($1::bigint[], $2::text[], $3::text[], $4::float8[], $5::timestamptz[], $6::text[])
          on conflict (title_id, provider, kind, episode) do update
              set at = excluded.at, precision = excluded.precision, fetched_at = now()
-         where $7 and (catalog.schedule_events.at, catalog.schedule_events.precision) is distinct from (excluded.at, excluded.precision)",
+         where $7 and (catalog.schedule_events.at, catalog.schedule_events.precision) is distinct from (excluded.at, excluded.precision)
+         returning old.at, new.at",
     )
     .bind(&titles)
     .bind(&providers)
@@ -88,9 +89,15 @@ async fn write_events(
     .bind(&ats)
     .bind(&precisions)
     .bind(update_existing)
-    .execute(tx)
-    .await?
-    .rows_affected())
+    .fetch_all(&mut *tx)
+    .await?;
+    let times: Vec<_> = changed
+        .iter()
+        .flat_map(|(was, at)| [*was, Some(*at)])
+        .flatten()
+        .collect();
+    schedule_changed(tx, &times).await?;
+    Ok(changed.len() as u64)
 }
 
 /// Принимает события выхода серий: события неизвестных, скрытых и взрослых тайтлов отбрасываются, повторный приём ничего не меняет.

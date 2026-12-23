@@ -1,5 +1,5 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
-use super::{Published, Window, editorial, events, recovery, render, schedule};
+use super::{Published, Window, alarm, editorial, events, recovery, render, schedule};
 use crate::services::{
     channel_memory,
     channel_reaction::{self, Reaction},
@@ -33,8 +33,12 @@ pub(super) async fn ready(
     Ok(())
 }
 
-/// Проверяем расписание до обращения бота. Для правок сохраняем подпись и JPEG.
-pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> anyhow::Result<()> {
+/// Проверяем расписание до обращения бота. Для правок сохраняем подпись и JPEG. Возвращает, когда проверить снова.
+pub async fn refresh(
+    db: &PgPool,
+    channel: Option<i64>,
+    now: DateTime<Utc>,
+) -> anyhow::Result<DateTime<Utc>> {
     let local = now + chrono::Duration::hours(3);
     let day = local.date_naive();
     let minute = local.hour() * 60 + local.minute();
@@ -92,8 +96,9 @@ pub async fn refresh(db: &PgPool, channel: Option<i64>, now: DateTime<Utc>) -> a
             }
         }
     }
+    let next = alarm::next(&mut tx, channel, now, enabled.then_some(&window)).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(next)
 }
 
 async fn cover(bin: &str, by: &str, day: NaiveDate) -> anyhow::Result<Vec<u8>> {

@@ -260,15 +260,16 @@ async fn schedule_next_episode(
         )],
     )
     .await?;
-    sqlx::query(
+    let gone: Vec<DateTime<Utc>> = sqlx::query_scalar(
         "delete from catalog.schedule_events
-         where title_id = $1 and provider = $2 and kind = 'air_jp' and episode <> $3 and at > now()",
+         where title_id = $1 and provider = $2 and kind = 'air_jp' and episode <> $3 and at > now() returning at",
     )
     .bind(title_id)
     .bind(&rec.provider)
     .bind(f64::from(episode))
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    schedule_changed(tx, &gone).await?;
     Ok(())
 }
 

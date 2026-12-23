@@ -21,6 +21,7 @@ mod diary_import;
 mod diary_list_view;
 mod diary_perf;
 mod diary_stats;
+mod digest_alarm;
 mod discover;
 mod dub;
 mod editorial;
