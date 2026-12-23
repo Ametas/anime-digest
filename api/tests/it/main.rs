@@ -9,6 +9,7 @@ mod arena;
 mod catalog;
 mod catalog_admin;
 mod channel_memory;
+mod channel_poses;
 mod channel_posts;
 mod channel_reactions;
 mod channel_schedule;

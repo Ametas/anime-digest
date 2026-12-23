@@ -26,7 +26,7 @@ export function FestStrip() {
   const after = now.getMonth() === 0 && now.getDate() <= 7;
   const left = untilNewYear(now);
   return (
-    <section {...rise} className={styles.fest} aria-label={t('look.fest.label')}>
+    <section {...rise} data-glass className={styles.fest} aria-label={t('look.fest.label')}>
       <span className={styles.orns} aria-hidden="true">
         {ORNAMENTS.map((o) => <i key={o.x} style={{ '--x': o.x, '--l': o.l, '--c': o.c, '--d': o.d } as React.CSSProperties} />)}
       </span>

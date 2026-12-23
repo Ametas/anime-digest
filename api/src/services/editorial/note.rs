@@ -205,7 +205,7 @@ pub(super) async fn prepare(
         .write(&llm, &model)
         .await
     };
-    let cover = titles::cover(bin, author, draft.section.cover(), &draft.headline, &titles);
+    let cover = titles::cover(bin, job, draft.section.cover(), &draft.headline, &titles);
     let (cover, told) = tokio::join!(cover, told);
     let (plain, rich) = render(&draft, told.as_deref(), titles.first(), author, site);
     Ok(Edition {

@@ -7,36 +7,70 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/ametas/anime-digest/libs/go/mascots"
 )
 
-func TestCovers(t *testing.T) {
+func render(t *testing.T, c Cover) []byte {
+	t.Helper()
+	data, err := Render(c)
+	if err != nil {
+		t.Fatal(c.Author, c.Pose, err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width != width || cfg.Height != height {
+		t.Fatal(c.Author, c.Pose, cfg, err)
+	}
+	return data
+}
+
+// У каждой позы есть спрайт и размещение, и обложка с ней отличается от остальных. DIGEST_SAMPLES=каталог сохраняет картинки.
+func TestEveryPose(t *testing.T) {
 	for name, p := range portraits {
-		b, err := Render(name, "21.12.2026")
-		if err != nil {
-			t.Fatal(err)
+		t.Run(p.id, func(t *testing.T) {
+			t.Parallel()
+			everyPose(t, name, p)
+		})
+	}
+	if _, err := Render(Digest("?", "21.12.2026", "")); err == nil {
+		t.Error("нужен известный автор")
+	}
+}
+
+func everyPose(t *testing.T, name string, p portrait) {
+	files := mascots.Poses(p.id)
+	if len(files) != len(p.poses)-1 {
+		t.Errorf("спрайты %v, размещений %d", files, len(p.poses)-1)
+	}
+	seen := map[string]string{}
+	for _, pose := range append([]string{""}, files...) {
+		if _, ok := p.poses[pose]; !ok {
+			t.Errorf("нет размещения для %q", pose)
 		}
-		c, err := jpeg.DecodeConfig(bytes.NewReader(b))
-		if err != nil || c.Width != 1280 || c.Height != 720 {
-			t.Fatal(c, err)
+		data := render(t, Digest(name, "21.12.2026", pose))
+		if other, ok := seen[string(data)]; ok {
+			t.Errorf("%q и %q неотличимы", pose, other)
 		}
+		seen[string(data)] = pose
 		if dir := os.Getenv("DIGEST_SAMPLES"); dir != "" {
-			if err = os.WriteFile(dir+"/"+p.file+".jpg", b, 0600); err != nil {
+			if err := os.WriteFile(dir+"/"+p.id+"_"+pose+".jpg", data, 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+	if _, ok := seen[string(render(t, Digest(name, "21.12.2026", "unknown")))]; !ok {
+		t.Error("незнакомая поза должна заменяться исходной")
+	}
 }
 
 func TestRubric(t *testing.T) {
-	headline := [2]string{"Теперь можно", "смотреть залпом"}
-	caption := strings.Repeat("Тайтл без пробелов ", 20)
-	fallback, err := Rubric("Ая", headline, caption, nil)
-	if err != nil {
-		t.Fatal(err)
+	t.Parallel()
+	cover := func(posters [][]byte) []byte {
+		return render(t, Cover{Author: "Ая", Headline: [2]string{"Теперь можно", "смотреть залпом"}, Caption: strings.Repeat("Тайтл без пробелов ", 20), Posters: posters})
 	}
-	broken, err := Rubric("Ая", headline, caption, [][]byte{[]byte("broken"), make([]byte, PosterLimit+1)})
-	if err != nil || !bytes.Equal(broken, fallback) {
-		t.Fatal("должен использоваться вариант без постера", err)
+	fallback := cover(nil)
+	if broken := cover([][]byte{[]byte("broken"), make([]byte, PosterLimit+1)}); !bytes.Equal(broken, fallback) {
+		t.Fatal("должен использоваться вариант без постера")
 	}
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 320, 120)), nil); err != nil {
@@ -48,21 +82,27 @@ func TestRubric(t *testing.T) {
 		for range n {
 			posters = append(posters, buf.Bytes())
 		}
-		got, err := Rubric("Ая", headline, caption, posters)
-		if err != nil {
-			t.Fatal(n, err)
-		}
+		got := cover(posters)
 		if same := bytes.Equal(got, previous); same != (n > PosterCount) {
 			t.Errorf("%d постеров: совпадение с предыдущей обложкой %v", n, same)
 		}
-		cfg, err := jpeg.DecodeConfig(bytes.NewReader(got))
-		if err != nil || cfg.Width != 1280 || cfg.Height != 720 {
-			t.Fatal(n, cfg, err)
-		}
 		previous = got
 	}
-	if _, err := Rubric("?", headline, caption, nil); err == nil {
-		t.Error("нужен известный автор")
+}
+
+// Длинная подпись не наезжает на самый крупный заголовок: между ними остаётся полоса без белого текста.
+func TestLongCaptionStaysBelowTheHeadline(t *testing.T) {
+	t.Parallel()
+	img, err := jpeg.Decode(bytes.NewReader(render(t, Cover{Author: "Юки", Headline: [2]string{"Мысли", "вслух"}, Caption: strings.Repeat("слово ", 60)})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := 318; y < 334; y++ {
+		for x := left; x < left+400; x++ {
+			if r, _, _, _ := img.At(x, y).RGBA(); r>>8 > 215 {
+				t.Fatalf("белый текст в точке %d,%d", x, y)
+			}
+		}
 	}
 }
 

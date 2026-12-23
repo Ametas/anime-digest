@@ -34,7 +34,7 @@ impl Listing<'_> {
         let author = job.mascot()?;
         let Facts { theme, titles } = self.snapshot;
         let (cover, remark, titles) = tokio::join!(
-            titles::cover(bin, author, self.cover, self.label, &titles),
+            titles::cover(bin, job, self.cover, self.label, &titles),
             job.remark(db, llm, self.task, self.summary),
             blurbs::write(db, llm, job, titles.clone())
         );

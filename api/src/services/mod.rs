@@ -24,6 +24,7 @@ pub mod catalog;
 pub mod channel_digest;
 pub mod channel_feed;
 pub mod channel_memory;
+mod channel_pose;
 pub mod channel_posts;
 pub mod channel_reaction;
 mod channel_runtime;

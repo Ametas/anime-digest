@@ -8,9 +8,9 @@ import (
 	"golang.org/x/image/font/opentype"
 	_ "golang.org/x/image/webp"
 	"image"
-	"image/color"
 	_ "image/png"
 	"io"
+	"math"
 	"strings"
 )
 
@@ -20,16 +20,10 @@ const (
 	// PosterCount — больше постеров в ряд не помещается.
 	PosterCount = 5
 
-	left, right = 76, 686 // поля текста: справа стоит маскот
-	posterTop   = 334
+	posterTop    = 334
+	posterGap    = 16
+	posterRadius = 12
 )
-
-type label struct {
-	text string
-	size float64
-	x, y int
-	ink  color.Color
-}
 
 // ReadPosters разбирает кадры «длина (4 байта, big-endian) и картинка». Обрыв или слишком длинный кадр завершает чтение.
 func ReadPosters(r io.Reader) [][]byte {
@@ -64,51 +58,20 @@ func decodePoster(data []byte) image.Image {
 	return img
 }
 
-// Rubric рисует обложку рубрики: заголовок в две строки, постеры и подпись. Один постер стоит слева от подписи, несколько — в ряд над ней.
-func Rubric(author string, headline [2]string, caption string, data [][]byte) ([]byte, error) {
+func decodePosters(data [][]byte) []image.Image {
 	var posters []image.Image
 	for _, d := range data {
 		if img := decodePoster(d); img != nil && len(posters) < PosterCount {
 			posters = append(posters, img)
 		}
 	}
-	return render(author, 218, func(dst *image.RGBA, face *opentype.Font, accent color.Color) ([]label, error) {
-		size, err := fit(face, headline[:], 72)
-		if err != nil {
-			return nil, err
-		}
-		lines := []label{{headline[0], size, left, 210, color.White}, {headline[1], size, left, 289, accent}}
-		x, center, maxRows := left, 461, 5
-		switch n := len(posters); {
-		case n == 1:
-			drawPoster(dst, posters[0], x, 156)
-			x += 156 + 28
-		case n > 1:
-			const gap = 12
-			w := min(132, (right-left-gap*(n-1))/n)
-			for i, p := range posters {
-				drawPoster(dst, p, left+i*(w+gap), w)
-			}
-			center, maxRows = posterTop+w*3/2+48, 1
-		}
-		f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: 36, DPI: 72})
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		rows := wrap(f, strings.Join(strings.Fields(caption), " "), right-x, maxRows)
-		y := center - 22*(len(rows)-1)
-		for _, line := range rows {
-			lines = append(lines, label{line, 36, x, y, color.White})
-			y += 44
-		}
-		return lines, nil
-	})
+	return posters
 }
 
 // Размер заголовка, при котором обе строки помещаются до маскота.
-func fit(face *opentype.Font, lines []string, size float64) (float64, error) {
-	for ; size > 40; size -= 4 {
+func fit(face *opentype.Font, lines []string) (float64, error) {
+	size := float64(titleMax)
+	for ; size > titleMin; size -= 4 {
 		f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: size, DPI: 72})
 		if err != nil {
 			return 0, err
@@ -118,14 +81,14 @@ func fit(face *opentype.Font, lines []string, size float64) (float64, error) {
 			widest = max(widest, font.MeasureString(f, line).Ceil())
 		}
 		f.Close()
-		if widest <= right-left+10 {
+		if widest <= textWidth {
 			break
 		}
 	}
 	return size, nil
 }
 
-// Постер 2:3 с обрезкой по центру.
+// Постер 2:3 с обрезкой по центру и скруглёнными углами.
 func drawPoster(dst *image.RGBA, poster image.Image, x, width int) {
 	src := poster.Bounds()
 	w, h := src.Dx(), src.Dy()
@@ -138,7 +101,23 @@ func drawPoster(dst *image.RGBA, poster image.Image, x, width int) {
 		return
 	}
 	dx, dy := (src.Dx()-w)/2, (src.Dy()-h)/2
-	draw.CatmullRom.Scale(dst, image.Rect(x, posterTop, x+width, posterTop+width*3/2), poster, image.Rect(dx, dy, dx+w, dy+h).Add(src.Min), draw.Over, nil)
+	card := image.NewRGBA(image.Rect(0, 0, width, width*3/2))
+	draw.CatmullRom.Scale(card, card.Rect, poster, image.Rect(dx, dy, dx+w, dy+h).Add(src.Min), draw.Src, nil)
+	draw.DrawMask(dst, card.Rect.Add(image.Pt(x, posterTop)), card, image.Point{}, rounded(card.Rect.Dx(), card.Rect.Dy()), image.Point{}, draw.Over)
+}
+
+// rounded — маска прямоугольника со сглаженными углами радиуса posterRadius.
+func rounded(w, h int) *image.Alpha {
+	mask := image.NewAlpha(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			px, py := float64(x)+0.5, float64(y)+0.5
+			dx := max(posterRadius-px, px-float64(w-posterRadius), 0)
+			dy := max(posterRadius-py, py-float64(h-posterRadius), 0)
+			mask.Pix[y*mask.Stride+x] = uint8(255 * clamp01(posterRadius+0.5-math.Hypot(dx, dy)))
+		}
+	}
+	return mask
 }
 
 // Переносим по словам, длинные слова по рунам. Резервируем место для многоточия.

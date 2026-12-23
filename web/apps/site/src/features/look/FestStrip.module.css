@@ -1,4 +1,4 @@
-.fest { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0 0 28px; padding: 28px 22px 18px; overflow: hidden; border: 1px solid var(--bd); border-radius: var(--r-md); background: var(--card); }
+.fest { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0 0 28px; padding: 28px 22px 18px; overflow: hidden; border: 1px solid var(--bd); border-radius: var(--r-md); }
 
 .fest::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, #e5484d, #f2b84b, #4aa3ff, #ff7ab8, #a78bfa); }
 
