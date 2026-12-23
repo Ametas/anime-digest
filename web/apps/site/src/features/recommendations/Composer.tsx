@@ -1,9 +1,11 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field, SendIcon } from '@anime-hub/ui';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, type Ref, useState } from 'react';
 import styles from './AiChat.module.css';
 
 interface Props {
+  /** Рамка поля: лента по ней знает, где кончается свободное место. */
+  ref?: Ref<HTMLFormElement>;
   onSend: (question: string) => void;
   /** Маскот отвечает: писать можно, отправить нельзя. */
   busy: boolean;
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** Поле ввода чата: одна рамка на текст и круглую кнопку, прижато к низу экрана. Enter отправляет, Shift+Enter переносит строку. */
-export function Composer({ onSend, busy, out, maxLength, note }: Props) {
+export function Composer({ ref, onSend, busy, out, maxLength, note }: Props) {
   const { t } = useTranslation('site');
   const [text, setText] = useState('');
   const send = () => {
@@ -31,7 +33,7 @@ export function Composer({ onSend, busy, out, maxLength, note }: Props) {
     }
   };
   return (
-    <form className={styles.composer} onSubmit={(e) => { e.preventDefault(); send(); }}>
+    <form ref={ref} className={styles.composer} onSubmit={(e) => { e.preventDefault(); send(); }}>
       <div className={styles.box}>
         <Field
           multiline

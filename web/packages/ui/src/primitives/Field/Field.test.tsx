@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Field } from './Field';
 
 describe('Field', () => {
@@ -27,5 +27,17 @@ describe('Field', () => {
     const area = screen.getByRole('textbox', { name: 'Сообщение' });
     expect(area).toHaveAttribute('rows', '1');
     expect(area.className).toMatch(/grow/);
+  });
+
+  it('autoGrow: полоса прокрутки появляется, только когда текст не влез', () => {
+    const size = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockReturnValue(46);
+    vi.spyOn(HTMLTextAreaElement.prototype, 'clientHeight', 'get').mockReturnValue(45);
+    const { rerender } = render(<Field multiline autoGrow label="Сообщение" value="" onChange={() => {}} />);
+    const area = screen.getByRole('textbox', { name: 'Сообщение' });
+    expect(area.style.overflowY).toBe('hidden');
+    size.mockReturnValue(400);
+    rerender(<Field multiline autoGrow label="Сообщение" value="длинный текст" onChange={() => {}} />);
+    expect(area.style.overflowY).toBe('auto');
+    vi.restoreAllMocks();
   });
 });

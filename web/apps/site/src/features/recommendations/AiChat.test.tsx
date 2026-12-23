@@ -58,7 +58,7 @@ describe('чат с ИИ-маскотом', () => {
     expect(await screen.findByRole('radio', { name: 'ИИ-маскот' })).toBeChecked();
     expect(await screen.findByText('Осталось 30 вопросов из 30 на сегодня')).toBeInTheDocument();
     // до первого вопроса здоровается выбранный маскот
-    expect(screen.getByText(/Какое сегодня настроение/)).toBeInTheDocument();
+    expect(screen.getByText(/пара неудобных вопросов/)).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Маскот' })).getByRole('radio', { name: 'Рэй' }));
     expect(screen.getByText(/Ваш дневник я уже прочла/)).toBeInTheDocument();
 
@@ -93,6 +93,20 @@ describe('чат с ИИ-маскотом', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Сообщение маскоту' }), 'снова{Enter}');
     await screen.findByText('Ответ на «снова»');
     expect(asks[1]!.history).toEqual([]);
+  });
+
+  it('ответ печатается, а карточки и уточнения выходят, когда маскот договорил; «Показать сразу» не заставляет ждать', async () => {
+    const asks = fakeApi();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+    await renderAi();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Сообщение маскоту' }), 'посоветуй что-нибудь длинное и очень подробное, чтобы ответ печатался{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Показать сразу' }));
+    expect(screen.queryByRole('button', { name: 'Показать сразу' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Тайтлы из ответа' })).toBeInTheDocument();
+    // уточнение под последним ответом уходит как обычный вопрос
+    await userEvent.click(screen.getByRole('button', { name: 'Давай помрачнее' }));
+    await vi.waitFor(() => expect(asks.at(-1)?.text).toBe('Давай помрачнее'));
+    expect(asks.at(-1)?.history).toHaveLength(2);
   });
 
   it('на фоне страницы стоит тот, с кем говорят, а личный выбор маскота не меняется', async () => {

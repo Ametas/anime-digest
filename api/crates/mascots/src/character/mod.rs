@@ -17,6 +17,8 @@ pub struct Character {
     pub persona: &'static str,
     /// Как он говорит о чём-то своём. Ситуации чужие, чтобы их не переписывали дословно.
     pub samples: [&'static str; 4],
+    /// Как он отвечает зрителю в чате: здесь характер слышен в разговоре о тайтлах. Факты в примерах настоящие, модель может на них опереться.
+    pub replies: [&'static str; 3],
     /// Как подбирает тайтлы в чате.
     pub advises: &'static str,
     /// На что откликается: по этому редактор выбирает, кому есть что сказать о посте.
@@ -145,6 +147,7 @@ mod tests {
             for line in c
                 .samples
                 .iter()
+                .chain(&c.replies)
                 .chain(&c.greetings)
                 .chain([&c.fallback])
                 .chain(ready.into_iter().flatten())
@@ -168,7 +171,8 @@ mod tests {
             let hello = &common["mascots"][id]["hello"];
             let answer = &site["landing"]["features"]["mascot"]["personas"][id]["answer"];
             let awards = common["awards"]["lines"][id].as_object().unwrap();
-            for line in awards.values().chain([hello, answer]) {
+            let thinking = common["mascots"][id]["thinking"].as_array().unwrap();
+            for line in awards.values().chain(thinking).chain([hello, answer]) {
                 let line = line.as_str().unwrap();
                 assert_eq!(tells(line), Tells::default(), "{id}: {line}");
             }

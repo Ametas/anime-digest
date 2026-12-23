@@ -8,7 +8,7 @@
 
 .multiline { min-height: 96px; padding: 12px 16px; border-radius: var(--r-md); line-height: 1.45; resize: vertical; }
 
-.grow { min-height: 44px; max-height: 12rem; overflow-y: auto; resize: none; }
+.grow { min-height: 44px; max-height: 12rem; overflow-y: hidden; resize: none; }
 
 .bare, .bare:focus-visible { border-color: transparent; outline: none; }
 

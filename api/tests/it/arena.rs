@@ -270,7 +270,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
             .as_array()
             .unwrap()
             .iter()
-            .all(|m| m["prompt_version"] == "v7-rei"),
+            .all(|m| m["prompt_version"] == "v8-rei"),
         "{:?}",
         stats.body
     );
