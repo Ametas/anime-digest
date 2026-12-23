@@ -12,7 +12,7 @@ const MASCOTS_DIR = resolve(import.meta.dirname, '../../../libs/go/mascots');
 const mascotsGuard = {
   name: 'mascots-guard',
   buildStart() {
-    const ok = existsSync(MASCOTS_DIR) && readdirSync(MASCOTS_DIR).some((f) => f.endsWith('.webp')) && existsSync(resolve(MASCOTS_DIR, 'eyes.json'));
+    const ok = [MASCOTS_DIR, resolve(MASCOTS_DIR, 'poses')].every((dir) => existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.webp'))) && existsSync(resolve(MASCOTS_DIR, 'eyes.json'));
     if (!ok) throw new Error(`mascots-guard: нет контуров маскотов в ${MASCOTS_DIR} (в Docker-сборку их копирует deploy/proxy.Dockerfile)`);
   },
 };

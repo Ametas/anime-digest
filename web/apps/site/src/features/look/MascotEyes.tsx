@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { type EyeMarks, GLOW, glowGain, glowValue, HAZE, parseColor } from './eyeGlow';
 
-/** Шлейфы дымки от центра глаза наружу и вверх (длина около 100 единиц контура); у левого глаза отражены по горизонтали. */
+/** Шлейфы дымки от центра глаза наружу и вверх (длина около 100 единиц контура); у левого глаза из двух отражены по горизонтали. */
 const PLUMES = [
   'M2 -2 C30 -8 52 -30 70 -62 S92 -96 104 -100',
   'M4 0 C34 0 62 -14 84 -38 S104 -62 112 -58',
@@ -33,7 +33,7 @@ export function MascotEyes({ marks, color }: { marks: EyeMarks; color: string })
       </defs>
       <g opacity={HAZE} filter={`url(#${uid}b)`} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round" strokeOpacity="0.2">
         {marks.eyes.map(([cx, cy], i) => (
-          <g key={i} transform={`translate(${cx} ${cy}) scale(${cx === leftX ? -1 : 1} 1)`}>
+          <g key={i} transform={`translate(${cx} ${cy}) scale(${marks.eyes.length > 1 && cx === leftX ? -1 : 1} 1)`}>
             {PLUMES.map((d) => <path key={d} d={d} />)}
           </g>
         ))}

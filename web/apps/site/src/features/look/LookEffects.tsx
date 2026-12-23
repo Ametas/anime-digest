@@ -30,7 +30,7 @@ export function LookEffects({ guest = false }: { /** Страница входа
   }, [prefs.look, state.season]);
   return (
     <>
-      {prefs.mascotOn && !guest && <MascotLayer choice={prefs.mascot} glow={prefs.fx && !state.fxForbidden} themeEyes={prefs.eyesTheme} />}
+      {prefs.mascotOn && !guest && <MascotLayer choice={prefs.mascot} pose={prefs.pose} glow={prefs.fx && !state.fxForbidden} themeEyes={prefs.eyesTheme} />}
       <Festive>
         {state.fx && <SeasonFx season={state.season} light={state.look === 'light'} on />}
         {state.fest && <Garland />}

@@ -1,8 +1,10 @@
 import marks from '../../../../../../libs/go/mascots/eyes.json';
+import { BASE_POSE } from './mascots';
 
 /**
  * Свечение глаз фоновых маскотов (docs/mascot-eye-glow.md): разметка из общей библиотеки контуров и расчёт силы эффекта.
  * Глаз — `[cx, cy, угол°, rx, ry]` в координатах контура 1024 × 1536, стороны — для зрителя. Нет разметки — только контур.
+ * У другой позы свои глаза, цвет и зрачок общие: в профиль глаз один, у закрытых список пустой.
  */
 export type Eye = readonly [number, number, number, number, number];
 export interface EyeMarks {
@@ -11,21 +13,38 @@ export interface EyeMarks {
   /** Круглый зрачок с двумя кольцами или вертикальный с одним кольцом. */
   pupil: 'slit' | 'round';
   eyes: readonly Eye[];
+  poses: Readonly<Record<string, readonly Eye[]>>;
 }
 
+interface RawMarks {
+  color: string;
+  pupil: string;
+  eyes: number[][];
+  poses?: Record<string, number[][]>;
+}
+
+const readEyes = (raw: number[][]): Eye[] => raw.filter((e): e is [number, number, number, number, number] => e.length === 5 && e.every(Number.isFinite));
+
 /** Разметка из JSON общей библиотеки: проверяем форму, неподходящую запись пропускаем (маскот останется с одним контуром). */
-function readMarks(raw: Record<string, { color: string; pupil: string; eyes: number[][] }>): Record<string, EyeMarks> {
+function readMarks(raw: Record<string, RawMarks>): Record<string, EyeMarks> {
   const out: Record<string, EyeMarks> = {};
   for (const [id, m] of Object.entries(raw)) {
-    const eyes = m.eyes.filter((e): e is [number, number, number, number, number] => e.length === 5 && e.every(Number.isFinite));
-    if ((m.pupil === 'slit' || m.pupil === 'round') && parseColor(m.color) && eyes.length > 0) out[id] = { color: m.color, pupil: m.pupil, eyes };
+    const eyes = readEyes(m.eyes);
+    const poses = Object.fromEntries(Object.entries(m.poses ?? {}).map(([pose, list]) => [pose, readEyes(list)]));
+    if ((m.pupil === 'slit' || m.pupil === 'round') && parseColor(m.color) && eyes.length > 0) out[id] = { color: m.color, pupil: m.pupil, eyes, poses };
   }
   return out;
 }
 
 const MARKS = readMarks(marks);
 
-export const eyesOf = (id: string): EyeMarks | null => MARKS[id] ?? null;
+/** Разметка маскота в позе; без позы — в исходной. Закрытые глаза и поза без разметки — `null`, рисуется только контур. */
+export function eyesOf(id: string, pose?: string): EyeMarks | null {
+  const marks = MARKS[id];
+  if (!marks || pose === undefined || pose === BASE_POSE) return marks ?? null;
+  const eyes = marks.poses[pose] ?? [];
+  return eyes.length > 0 ? { ...marks, eyes } : null;
+}
 
 /** Начальные значения пилота: свечение 28 %, дымка 64 %. */
 export const GLOW = 0.28;

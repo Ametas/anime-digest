@@ -19,6 +19,7 @@ COPY web/packages/config/package.json packages/config/
 RUN pnpm install --frozen-lockfile
 COPY web/ .
 COPY libs/go/mascots/*.webp libs/go/mascots/*.json /repo/libs/go/mascots/
+COPY libs/go/mascots/poses/*.webp /repo/libs/go/mascots/poses/
 # Сайт: сборка падает, если в нём нашёлся админский код (bundle-guard).
 RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist && node scripts/lazy-guard.mjs apps/site/dist
 # Админка: собирается с базой /admin/, поэтому её ресурсы лежат под этим путём.

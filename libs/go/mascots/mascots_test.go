@@ -58,6 +58,8 @@ func TestEyeMarkupMatchesContours(t *testing.T) {
 		Color string       `json:"color"`
 		Pupil string       `json:"pupil"`
 		Eyes  [][5]float64 `json:"eyes"`
+		// Глаза в других позах: в профиль один, закрыты — пустой список.
+		Poses map[string][][5]float64 `json:"poses"`
 	}
 	if err := json.Unmarshal(data, &marks); err != nil {
 		t.Fatal(err)
@@ -76,7 +78,18 @@ func TestEyeMarkupMatchesContours(t *testing.T) {
 		if len(m.Color) != 7 || m.Color[0] != '#' || (m.Pupil != "slit" && m.Pupil != "round") || len(m.Eyes) != 2 {
 			t.Fatalf("eyes.json: bad entry %q: %+v", id, m)
 		}
-		for _, e := range m.Eyes {
+		eyes := m.Eyes
+		if len(m.Poses) != len(Poses(id)) {
+			t.Errorf("eyes.json: %q has markup for %d poses of %d", id, len(m.Poses), len(Poses(id)))
+		}
+		for _, pose := range Poses(id) {
+			marked, ok := m.Poses[pose]
+			if !ok || len(marked) > 2 {
+				t.Errorf("eyes.json: bad pose %q of %q: %v", pose, id, marked)
+			}
+			eyes = append(eyes, marked...)
+		}
+		for _, e := range eyes {
 			if e[0] <= 0 || e[0] >= Width || e[1] <= 0 || e[1] >= Height || e[3] <= 0 || e[4] <= 0 {
 				t.Fatalf("eyes.json: %q eye out of bounds: %v", id, e)
 			}
