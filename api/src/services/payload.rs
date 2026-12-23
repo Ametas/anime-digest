@@ -46,7 +46,8 @@ pub enum PayloadError {
     BadSignature,
 }
 
-fn mac(secret: &[u8], body: &str) -> HmacSha256 {
+/// HMAC-SHA256 от `body`: одна реализация подписи на приложение. Разные назначения различаются началом `body`.
+pub(crate) fn mac(secret: &[u8], body: &str) -> HmacSha256 {
     let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
     mac.update(body.as_bytes());
     mac

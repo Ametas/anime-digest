@@ -596,6 +596,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/site-guard:
+    put:
+      tags:
+      - admin
+      summary: Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+      operationId: arena_put_site_guard
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSiteGuard'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaSettings'
+        '400':
+          description: Такой модели нет в подключённых
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/site-model:
     put:
       tags:
@@ -6274,7 +6305,7 @@ paths:
       - recommendations
       summary: |-
         Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-        если модель не ответила, ход возвращается.
+        если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
       operationId: ask_ai_chat
       requestBody:
         content:
@@ -7916,6 +7947,7 @@ components:
       type: object
       required:
       - text
+      - refused
       - picks
       - latency_ms
       properties:
@@ -7927,15 +7959,23 @@ components:
           items:
             $ref: '#/components/schemas/TitleBrief'
           description: Названные тайтлы, найденные в каталоге, в порядке ответа.
+        refused:
+          type: boolean
+          description: 'Вопрос не прошёл проверку: ответа на него нет, в истории его не присылают. Ход засчитан.'
         remaining:
           type:
           - integer
           - 'null'
           format: int64
           description: Сколько ходов осталось сегодня; `null` — без ограничения.
+        seal:
+          type:
+          - string
+          - 'null'
+          description: Подпись пары «вопрос — ответ» для истории следующих вопросов; `null` у отказа.
         text:
           type: string
-          description: Ответ маскота без служебной строки с названиями.
+          description: Ответ маскота без служебной строки с названиями; при `refused` — отказ.
     AiRole:
       type: string
       enum:
@@ -7988,6 +8028,11 @@ components:
       properties:
         role:
           $ref: '#/components/schemas/AiRole'
+        seal:
+          type:
+          - string
+          - 'null'
+          description: 'Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает.'
         text:
           type: string
       additionalProperties: false
@@ -8205,6 +8250,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ArenaModelSetting'
+        site_guard:
+          type:
+          - string
+          - 'null'
+          description: 'Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет.'
         site_model:
           type:
           - string
@@ -13298,6 +13348,15 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    PutSiteGuard:
+      type: object
+      properties:
+        model:
+          type:
+          - string
+          - 'null'
+          description: Идентификатор подключённой модели; `null` выключает проверку вопросов.
       additionalProperties: false
     PutSiteModel:
       type: object

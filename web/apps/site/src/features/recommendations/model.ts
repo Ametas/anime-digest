@@ -17,11 +17,20 @@ export interface ChatMessage {
   text: string;
   picks?: TitleBrief[];
   persona?: Persona;
+  /** Подпись ответа: без неё API не примет его в историю. */
+  seal?: string | null;
+  /** Вопрос не по теме: вместо ответа отказ. */
+  refused?: boolean;
 }
 
-/** История для вопроса: последние `max` сообщений ленты, без карточек. */
-export function chatHistory(messages: ChatMessage[], max: number): AiAsk['history'] {
-  return messages.slice(-max).map((m) => ({ role: m.role, text: m.text }));
+/** История для вопроса: последние пары «вопрос — ответ» в пределах `max` сообщений. Отказы и вопросы без ответа в неё не входят. */
+export function chatHistory(messages: ChatMessage[], max: number): NonNullable<AiAsk['history']> {
+  const pairs = messages.flatMap((answer, i) => {
+    const question = messages[i - 1];
+    if (answer.role !== 'assistant' || !answer.seal || question?.role !== 'user') return [];
+    return [[{ role: question.role, text: question.text }, { role: answer.role, text: answer.text, seal: answer.seal }]];
+  });
+  return pairs.slice(-Math.floor(max / 2)).flat();
 }
 
 /** Положение шкалы тона «как обычно». */

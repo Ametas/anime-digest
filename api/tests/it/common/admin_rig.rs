@@ -114,6 +114,12 @@ impl Rig {
         id
     }
 
+    /// Очередь ответов заглушки: отдельно Anthropic и Gemini.
+    pub fn script(&self, anthropic_replies: Vec<Reply>, gemini_replies: Vec<Reply>) {
+        self.llm.on("POST /v1/messages", anthropic_replies);
+        self.llm.on("generateContent", gemini_replies);
+    }
+
     pub async fn post(&self, path: &str, body: Value) -> Resp {
         self.app.send(path, &self.cookie, Some(body)).await
     }

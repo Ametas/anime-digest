@@ -100,6 +100,15 @@ export function useSetEffort() {
   });
 }
 
+/** Модель, которая проверяет вопросы в чате сайта; `null` выключает проверку. Ответ — обновлённые настройки. */
+export function useSetSiteGuard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (model: string | null) => ok(await adminApi.PUT('/v1/admin/arena/site-guard', { body: { model } })),
+    onSuccess: (data) => qc.setQueryData([...KEY, 'settings'], data),
+  });
+}
+
 /** Модель ИИ-подбора на сайте: одна на всех пользователей. Ответ — обновлённые настройки. */
 export function useSetSiteModel() {
   const qc = useQueryClient();

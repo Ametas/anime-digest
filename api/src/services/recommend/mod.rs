@@ -4,6 +4,8 @@
 pub use anime_recommend::*;
 
 pub mod ai_chat;
+pub mod ai_guard;
+pub mod ai_history;
 pub mod browse;
 pub mod continuations;
 pub mod dismissals;

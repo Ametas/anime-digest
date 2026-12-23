@@ -239,7 +239,11 @@ pub fn router(state: AppState) -> Router {
         .route("/me/recommendations/facets", get(recommend::facets))
         .route(
             "/me/recommendations/ai",
-            get(recommend_ai::status).post(recommend_ai::ask),
+            get(recommend_ai::status)
+                .post(recommend_ai::ask)
+                .layer(DefaultBodyLimit::max(
+                    crate::services::recommend::ai_chat::MAX_BODY_BYTES,
+                )),
         )
         .route("/me/recommendations/taste", get(recommend::taste))
         .route(
@@ -357,6 +361,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/arena/usage", get(llm::spent))
         .route("/admin/arena/digest-model", put(llm::digest))
         .route("/admin/arena/site-model", put(arena::put_site_model))
+        .route("/admin/arena/site-guard", put(arena::put_site_guard))
         .route(
             "/admin/arena/settings",
             get(arena::settings).put(arena::put_setting),

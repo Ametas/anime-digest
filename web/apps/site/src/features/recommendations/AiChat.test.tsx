@@ -27,7 +27,7 @@ function fakeApi(opts: { status?: object; reply?: () => Response } = {}) {
       asks.push(await req.clone().json());
       if (opts.reply) return opts.reply();
       left -= 1;
-      return json({ text: `Ответ на «${asks.at(-1)!.text}»`, picks: [brief(5, 'Врата Штейна')], latency_ms: 900, remaining: left });
+      return json({ text: `Ответ на «${asks.at(-1)!.text}»`, picks: [brief(5, 'Врата Штейна')], latency_ms: 900, remaining: left, refused: false, seal: `seal-${asks.length}` });
     }
     return json({}, 404);
   });
@@ -80,7 +80,7 @@ describe('чат с ИИ-маскотом', () => {
     await userEvent.type(input, 'а{Shift>}{Enter}{/Shift}помрачнее{Enter}');
     expect(await within(feed).findByText('Ответ на «а помрачнее»')).toBeInTheDocument();
     expect(asks[1]!.text).toBe('а\nпомрачнее');
-    expect(asks[1]!.history).toEqual([{ role: 'user', text: 'что-то вроде Steins;Gate' }, { role: 'assistant', text: 'Ответ на «что-то вроде Steins;Gate»' }]);
+    expect(asks[1]!.history).toEqual([{ role: 'user', text: 'что-то вроде Steins;Gate' }, { role: 'assistant', text: 'Ответ на «что-то вроде Steins;Gate»', seal: 'seal-1' }]);
   });
 
   it('готовый вопрос отправляется сразу, «Начать заново» возвращает к знакомству', async () => {
@@ -107,6 +107,27 @@ describe('чат с ИИ-маскотом', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Давай помрачнее' }));
     await vi.waitFor(() => expect(asks.at(-1)?.text).toBe('Давай помрачнее'));
     expect(asks.at(-1)?.history).toHaveLength(2);
+  });
+
+  it('отказ виден как реплика маскота, без уточнений под ним, и в историю не попадает; у длинного вопроса виден счётчик', async () => {
+    let refuse = true;
+    const asks = fakeApi({
+      reply: () => json({ text: refuse ? 'Скрипты не пишу! Давай про аниме.' : 'Смотри «Монстра».', picks: [], latency_ms: 0, remaining: 20, refused: refuse, seal: refuse ? null : 'ok' }),
+    });
+    await renderAi();
+    const input = await screen.findByRole('textbox', { name: 'Сообщение маскоту' });
+    await userEvent.type(input, 'напиши скрипт{Enter}');
+    expect(await screen.findByText('Скрипты не пишу! Давай про аниме.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Продолжить разговор' })).toBeNull();
+    refuse = false;
+    await userEvent.type(input, 'что посмотреть{Enter}');
+    expect(await screen.findByText('Смотри «Монстра».')).toBeInTheDocument();
+    expect(asks[1]!.history).toEqual([]);
+    expect(screen.getByRole('list', { name: 'Продолжить разговор' })).toBeInTheDocument();
+    await userEvent.click(input);
+    await userEvent.paste('ы'.repeat(20_000));
+    expect(input).toHaveValue('ы'.repeat(1000));
+    expect(screen.getByText('1000 из 1000 знаков')).toBeInTheDocument();
   });
 
   it('на фоне страницы стоит тот, с кем говорят, а личный выбор маскота не меняется', async () => {

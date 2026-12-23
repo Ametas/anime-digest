@@ -23,6 +23,8 @@ pub struct Character {
     pub advice: &'static str,
     /// Как подбирает тайтлы в чате.
     pub advises: &'static str,
+    /// Готовый отказ в чате, когда вопрос не по теме, а проверка не написала его сама.
+    pub refusal: &'static str,
     /// Роль одной фразой: напоминание в самом конце длинного запроса чата.
     pub cue: &'static str,
     /// На что откликается: по этому редактор выбирает, кому есть что сказать о посте.
@@ -152,7 +154,7 @@ mod tests {
                 .samples
                 .iter()
                 .chain(&c.replies)
-                .chain([&c.advice])
+                .chain([&c.advice, &c.refusal])
                 .chain(&c.greetings)
                 .chain([&c.fallback])
                 .chain(ready.into_iter().flatten())
