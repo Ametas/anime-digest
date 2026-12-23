@@ -14,7 +14,7 @@
 | Служебные | `GET /health`, `GET /ready` (БД и Redis), `GET /openapi.json`, `GET /v1/ping` | — / bot |
 | Профиль | `GET /v1/me`, `PATCH /v1/me` (часовой пояс, язык, имя), `PUT /v1/me/settings` (время дайджеста, тихие часы, уведомления) | bot |
 | Связь с ботом | `POST /v1/me/bot-state` (`start`, `seen`, `blocked`, `unblocked`, `left`) | bot |
-| Реестр ботов | `GET /v1/bots`, `PUT /v1/bots/self` (бот сообщает свой username) | bot |
+| Реестр ботов | `GET /v1/bots` (только видимые, `hub.bots.visible`; доступен и сессии сайта), `PUT /v1/bots/self` (бот сообщает свой username) | bot |
 | Доступ и лимиты | `GET /v1/me/entitlements`, `GET /v1/me/features/{key}`, `POST /v1/me/usage/{key}` | bot |
 | Рефералы | `GET /v1/me/referrals` (атрибуция идёт при создании пользователя, см. §4) | bot |
 | Тарифы | `GET /v1/plans` | bot |

@@ -79,7 +79,6 @@ pub fn router(state: AppState) -> Router {
         .route("/channel/editorial/votes", post(editorial::channel_votes))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
-        .route("/bots", get(catalog::list_bots))
         .route("/bots/self", put(catalog::register_self))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 
@@ -93,6 +92,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
         .route("/plans", get(catalog::list_plans))
+        .route("/bots", get(catalog::list_bots))
         .route("/site/stories", get(stories::site_stories))
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))

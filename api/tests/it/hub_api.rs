@@ -462,15 +462,15 @@ async fn bot_registry_lists_bots_and_bots_register_their_own_username(pool: PgPo
         .call(Method::GET, "/v1/bots", Some(TOK_DIARY), None, None)
         .await;
     assert_eq!(r.status, StatusCode::OK);
-    let codes: Vec<&str> = r
-        .body
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|b| b["code"].as_str().unwrap())
-        .collect();
-    assert_eq!(codes, ["diary", "hub", "moderation"]);
-    assert!(r.body[0]["url"].is_null(), "username ещё не сообщён");
+    let find = |list: &serde_json::Value, code: &str| {
+        let bots = list.as_array().unwrap();
+        bots.iter().find(|b| b["code"] == code).cloned()
+    };
+    assert!(find(&r.body, "hub").is_some());
+    let diary = find(&r.body, "diary").unwrap();
+    assert!(diary["url"].is_null(), "username ещё не сообщён");
+    // служебных ботов в списке нет
+    assert!(find(&r.body, "moderation").is_none() && find(&r.body, "announcer").is_none());
 
     let r = app
         .call(
@@ -487,9 +487,29 @@ async fn bot_registry_lists_bots_and_bots_register_their_own_username(pool: PgPo
         .call(Method::GET, "/v1/bots", Some(TOK_DIARY), None, None)
         .await;
     assert_eq!(
-        r.body[1]["url"], "https://t.me/anime_hub_bot",
+        find(&r.body, "hub").unwrap()["url"],
+        "https://t.me/anime_hub_bot",
         "ссылка на хаб видна всем ботам"
     );
+    // скрытый бот из списка пропадает, но регистрируется как прежде
+    sqlx::query("update hub.bots set visible = false where code = 'hub'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let r = app
+        .call(
+            Method::PUT,
+            "/v1/bots/self",
+            Some(TOK_HUB),
+            None,
+            Some(json!({ "username": "anime_hub_bot" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = app
+        .call(Method::GET, "/v1/bots", Some(TOK_DIARY), None, None)
+        .await;
+    assert!(find(&r.body, "hub").is_none(), "{:?}", r.body);
 
     // бот правит только свою строку; мусорное имя отклоняется; бота нет в реестре — 404
     let r = app

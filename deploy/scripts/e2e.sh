@@ -189,7 +189,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
   expect_status "картинки наград (/api/v1/achievements/art) открыты на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/achievements/art/00000000-0000-4000-8000-000000000000/rare)"
   expect_status "лента канала (/api/v1/site/channel) открыта на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/site/channel)"
-  for closed in /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/openapi.json; do
+  for closed in /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/v1/bots/self /api/openapi.json; do
     expect_status "$closed закрыт на уровне Caddy" 404 "$(edge_status "$closed")"
   done
   check_not "сайт: в статике нет админского кода (/srv/site)" sh -c "docker compose exec -T proxy grep -rqE 'anime-hub-admin-bundle|createAdminClient|__Host-admin' /srv/site"

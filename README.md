@@ -54,7 +54,7 @@ make e2e
 | `make down` / `make reset` | остановить / остановить и удалить тома |
 | `make logs s=api` | логи сервиса (без `s` — всех) |
 | `make gen` | `openapi.yaml` из Rust → Go-клиент в `libs/go/apiclient` |
-| `make new-bot name=xxx` | новый бот из шаблона |
+| `make new-bot name=xxx [visible=yes] [title="Название"]` | новый бот из шаблона; `visible=yes` — показывать на сайте и в боте-хабе, иначе скрыт |
 | `make test-event bot=xxx` | тестовое событие в Redis Stream для бота |
 | `make e2e` | сквозная проверка поднятого стека |
 | `make test-db` | тесты схемы БД (временный Postgres в Docker или свой `DATABASE_URL`) |
@@ -327,7 +327,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 ## Добавить бота
 
 ```bash
-make new-bot name=reminders   # строчные латинские буквы и цифры
+make new-bot name=reminders visible=yes title="Напоминания"   # name: строчные латинские буквы и цифры; без visible=yes бот скрыт
 ```
 
 Скрипт копирует `bots/_template`, подключает модуль в `go.work`, добавляет сервис `bot-reminders`

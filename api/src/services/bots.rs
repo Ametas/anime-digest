@@ -1,7 +1,7 @@
 //! Реестр ботов.
 
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use crate::error::ApiError;
@@ -17,22 +17,34 @@ pub struct BotInfo {
     pub url: Option<String>,
 }
 
-pub async fn list_active(db: &PgPool) -> Result<Vec<BotInfo>, ApiError> {
-    let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
-        "select code, name, description, username from hub.bots where is_active order by code",
+#[derive(FromRow)]
+struct Row {
+    code: String,
+    name: String,
+    description: Option<String>,
+    username: Option<String>,
+}
+
+impl From<Row> for BotInfo {
+    fn from(r: Row) -> Self {
+        BotInfo {
+            url: r.username.as_ref().map(|u| format!("https://t.me/{u}")),
+            code: r.code,
+            name: r.name,
+            description: r.description,
+            username: r.username,
+        }
+    }
+}
+
+/// Боты, которых показываем людям. Служебные (`visible = false`) в список не попадают никому.
+pub async fn list_visible(db: &PgPool) -> Result<Vec<BotInfo>, ApiError> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "select code, name, description, username from hub.bots where is_active and visible order by code",
     )
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(code, name, description, username)| BotInfo {
-            url: username.as_ref().map(|u| format!("https://t.me/{u}")),
-            code,
-            name,
-            description,
-            username,
-        })
-        .collect())
+    Ok(rows.into_iter().map(BotInfo::from).collect())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -70,9 +82,12 @@ pub async fn register_self(
             "bot {bot_code} is not in the registry"
         )));
     }
-    list_active(db)
-        .await?
-        .into_iter()
-        .find(|b| b.code == bot_code)
+    let own: Option<Row> = sqlx::query_as(
+        "select code, name, description, username from hub.bots where code = $1 and is_active",
+    )
+    .bind(bot_code)
+    .fetch_optional(db)
+    .await?;
+    own.map(BotInfo::from)
         .ok_or_else(|| ApiError::NotFound(format!("bot {bot_code} is not active")))
 }
